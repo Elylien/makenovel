@@ -3,8 +3,9 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const sessions = new WeakMap();
+let editionWrite = false;
 
-function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAuthorDataRoot }) {
+function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite, openProject }) {
   const { BrowserWindow, dialog, ipcMain, shell } = require('electron');
   const existing = sessions.get(parent);
   if (existing && !existing.isDestroyed()) { existing.show(); existing.focus(); return existing; }
@@ -22,7 +23,10 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
     import(pathToFileURL(path.join(authorToolsRoot, 'load-native.mjs')).href),
     import('./voice-script.mjs'), import('./voice-delivery.mjs'),
   ]);
-  let reviewed, lastOutput, busy = false;
+  let reviewed, lastOutput, lastEdition, busy = false, creatingEdition = false;
+  win.on('close', event => {
+    if (creatingEdition) event.preventDefault();
+  });
   const choose = async title => {
     const answer = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'dontAddToRecent'] });
     return answer.canceled ? null : answer.filePaths[0];
@@ -48,6 +52,10 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
         if (error) throw Error(error);
         return;
       }
+      if (action === 'open-edition' && lastEdition) {
+        await openProject(lastEdition);
+        return;
+      }
       const [tools, loader, script, delivery] = await deps;
       if (action === 'listen' && reviewed) return await delivery.readReviewedRecording(reviewed.dir, reviewed.report, id);
       const collect = async () => {
@@ -68,9 +76,10 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
         const dir = action === 'review' ? await choose('选择含 voice-job.json 的录音任务目录') : reviewed?.dir;
         if (!dir) return null;
         reviewed = null;
-        const report = await delivery.reviewVoiceJob(dir, await collect());
-        reviewed = { dir, report };
-        return report;
+        const current = await collect();
+        const report = await delivery.reviewVoiceJob(dir, current);
+        reviewed = { dir, report, source: { gameName, schemaVersion: current.schemaVersion, workspaceId: current.workspaceId } };
+        return { ...report, bindableIds: report.rows.filter(delivery.canBindRecording).map(row => row.id) };
       }
       if (action === 'deliver' && reviewed) {
         const dir = await destination('选择核准录音的交付位置');
@@ -78,6 +87,21 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
         const result = await delivery.exportReviewedVoices(dir, reviewed.dir, await collect(), reviewed.report);
         lastOutput = result.directory;
         return result;
+      }
+      if (action === 'create-edition' && reviewed) {
+        if (hasPendingWrite()) throw Error('另一项作品写入正在进行，请稍后再生成配音版。');
+        editionWrite = creatingEdition = true;
+        try {
+          const { createVoicedEdition } = await import('./voiced-edition.mjs');
+          const result = await createVoicedEdition({
+            authorRoot: await verifiedAuthorDataRoot(), gameName, sheet: reviewed.source, jobDir: reviewed.dir,
+            review: reviewed.report, native: await loader.loadNative(), selectedIds: id,
+          });
+          lastEdition = result.name;
+          return result;
+        } finally {
+          editionWrite = creatingEdition = false;
+        }
       }
       throw Error('请先核对录音任务。');
     } finally { busy = false; }
@@ -88,4 +112,4 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
   win.loadURL(page);
   return win;
 }
-module.exports = { openVoiceWindow };
+module.exports = { openVoiceWindow, hasEditionWrite: () => editionWrite };

@@ -27,7 +27,7 @@ async function run() {
   const scenePath = path.join(game,'scene/start.txt');
   const source = '林:请开门 -vocal=harbor.wav; @makenovel-node gate\n林:我等你; @makenovel-node wait\n林:天亮了; @makenovel-node dawn\n';
   await fs.writeFile(scenePath,source);
-  await fs.writeFile(path.join(game,'config.txt'),'Game_name:港口;\nGame_key:harbor-cast;\n');
+  await fs.writeFile(path.join(game,'config.txt'),'Game_name:港口;\nGame_key:harbor-cast;\nDefault_Language:zh_CN;\nTextbox_theme:imss;\n');
   const env = {...process.env, MAKENOVEL_REPO_ROOT:repo, MAKENOVEL_AUTHOR_DATA:author,
     MAKENOVEL_NODE_PATH:path.join(resources,'node/node.exe'), MAKENOVEL_DESKTOP_PORT:portText,
     MAKENOVEL_DESKTOP_DATA:path.join(runDir,'profile')};
@@ -100,6 +100,62 @@ async function run() {
     assert.equal(receipt.entries.length,1); assert.equal(receipt.entries[0].nodeId,'gate');
     assert.equal(await fs.readFile(scenePath,'utf8'),source.replace('我等你','我陪你'));
     step('Auditioned approved WAV and exported only the matching line with its original target');
+    await fs.writeFile(path.join(job,'recordings',sheet.rows[2].id+'.wav'),wav);
+    await page.locator('#refresh-review').click();
+    await page.waitForFunction(()=>document.querySelector('#count').textContent.includes('可交付 2 条'));
+    await page.locator('#plan-edition').click();
+    await page.locator('#choose-none').click();
+    assert.equal(await page.locator('#create-edition').isDisabled(), true);
+    await page.locator('#choose-all').click();
+    await page.locator('#cancel-edition').click();
+    assert.deepEqual(await fs.readdir(path.dirname(path.dirname(game))), [gameName]);
+    await page.locator('#plan-edition').click();
+    await page.locator('#edition-lines input').last().uncheck();
+    assert.match(await page.locator('#edition-count').innerText(), /已选 1 句/);
+    await page.screenshot({path:path.join(runDir,'edition-plan.png')});
+    await page.locator('#create-edition').click();
+    await page.locator('#open-edition').waitFor();
+    const games = path.dirname(path.dirname(game));
+    const copies = (await fs.readdir(games)).filter(name => name !== gameName);
+    assert.equal(copies.length,1);
+    const edition = path.join(games,copies[0],'game');
+    const bound = await fs.readFile(path.join(edition,'scene/start.txt'),'utf8');
+    const target = bound.match(/请开门 -vocal=([^;]+)/)?.[1];
+    assert.ok(target && target !== 'harbor.wav');
+    assert.deepEqual(await fs.readFile(path.join(edition,'vocal',target)),wav);
+    assert.equal(bound, source.replace('我等你','我陪你').replace('harbor.wav',target));
+    assert.equal(await fs.readFile(scenePath,'utf8'),source.replace('我等你','我陪你'));
+    assert.doesNotMatch(await fs.readFile(path.join(edition,'config.txt'),'utf8'), /Game_key:harbor-cast;/);
+    step('Selected one of two approved lines and created a separately playable project in the library');
+
+    const editorOpened = app.waitForEvent('window');
+    await page.locator('#open-edition').click();
+    const editionEditor = await editorOpened;
+    await editionEditor.waitForURL(url => decodeURIComponent(url.hash).includes(copies[0]));
+    const editionOwner = await app.browserWindow(editionEditor);
+    await editionOwner.evaluate(win => win.focus());
+    const playerOpened = app.waitForEvent('window');
+    await app.evaluate(({Menu,BrowserWindow}) => {
+      const menu = Menu.getApplicationMenu().items.find(item => item.label === '游玩').submenu;
+      const item = menu.items.find(item => item.accelerator === 'F6');
+      item.click(item, BrowserWindow.getFocusedWindow(), {});
+    });
+    const player = await playerOpened;
+    await player.waitForURL(url => decodeURIComponent(url.pathname).includes(copies[0]));
+    const start = player.getByText(/^(开始游戏|开始新游戏|Start(?: Game)?)$/i).first();
+    const gate = player.getByText(/PRESS THE SCREEN TO START|点击屏幕开始/i).first();
+    const lang = player.getByText('简体中文',{exact:true}).first();
+    await Promise.race([start.waitFor(), gate.waitFor(), lang.waitFor()]);
+    if (await gate.isVisible()) await gate.click();
+    if (await lang.isVisible()) await lang.click();
+    await start.click();
+    await player.waitForFunction(expected => {
+      const audio = document.querySelector('#currentVocal');
+      return audio && decodeURI(audio.currentSrc).endsWith('/game/vocal/' + expected) && audio.currentTime > 0;
+    }, target);
+    record.playback = await player.locator('#currentVocal').evaluate(a => ({source:a.currentSrc,elapsed:a.currentTime,duration:a.duration}));
+    await player.screenshot({path:path.join(runDir,'edition-playback.png')});
+    step('Opened the copy through Studio and played its newly bound recording in the F6 game window');
     record.passed = true;
   } catch(error) {
     record.error = error.stack;

@@ -20,7 +20,7 @@ function trueArgument(value) {
     (typeof value === 'string' && value.trim().toLowerCase() === 'true');
 }
 
-function sceneRows(native, snapshot, scene) {
+export function sceneRows(native, snapshot, scene) {
   const sentences = native.parseNative(snapshot.text);
   const { nodes, diagnostics } = native.inspectSceneIdentity(snapshot.text, sentences);
   const byLine = new Map(nodes.map(node => [node.startLine, node]));

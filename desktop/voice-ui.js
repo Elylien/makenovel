@@ -3,6 +3,58 @@ const el = id => document.getElementById(id);
 const labels = {ready:'可交付',missing:'待录音',unknown:'未识别录音',unstable:'需核对身份',removed:'台词已移除',changed:'台词已修改',dynamic:'动态配音',duplicate:'多份候选',invalid:'录音不可用',conflict:'目标冲突',new:'新增台词'};
 let tab = 'script', sheet, report, busy = false, limit = 80;
 let playbackUrl = '', playbackRequest = 0;
+const editionSelection = new Map();
+let bindableIds = new Set();
+function updateEditionCount() {
+  const scenes = new Set(editionSelection.values());
+  el('edition-count').textContent = `已选 ${editionSelection.size} 句 · ${scenes.size} 个场景`;
+  el('create-edition').disabled = editionSelection.size === 0;
+}
+function showEditionPlan() {
+  stopListening();
+  editionSelection.clear();
+  const groups = new Map();
+  for (const row of report.rows) {
+    if (!bindableIds.has(row.id)) continue;
+    if (!groups.has(row.scene)) groups.set(row.scene, []);
+    groups.get(row.scene).push(row);
+  }
+  const content = document.createDocumentFragment();
+  for (const [scene, lines] of groups) {
+    const group = document.createElement('fieldset');
+    const title = document.createElement('legend');
+    title.textContent = scene;
+    group.append(title);
+    for (const row of lines) {
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox'; box.checked = true; box.value = row.id;
+      editionSelection.set(row.id, scene);
+      box.onchange = () => {
+        if (box.checked) editionSelection.set(row.id, scene);
+        else editionSelection.delete(row.id);
+        updateEditionCount();
+      };
+      const line = document.createElement('span');
+      line.textContent = `第 ${row.line} 行 · ${row.speaker}　${row.text}`;
+      const change = document.createElement('small');
+      change.textContent = row.voice ? `替换对白绑定 · 原配音 ${row.voice}` : '为这句对白添加配音';
+      line.append(change); label.append(box, line); group.append(label);
+    }
+    content.append(group);
+  }
+  el('edition-lines').replaceChildren(content);
+  updateEditionCount();
+  el('edition-plan').showModal();
+}
+function selectEditionLines(checked) {
+  for (const box of el('edition-lines').querySelectorAll('input')) {
+    box.checked = checked;
+    if (checked) editionSelection.set(box.value, box.closest('fieldset').querySelector('legend').textContent);
+  }
+  if (!checked) editionSelection.clear();
+  updateEditionCount();
+}
 function stopListening() {
   playbackRequest++;
   const player = el('player');
@@ -52,7 +104,8 @@ function render() {
   const list = rows().filter(r => (!el('role').value || r.speaker === el('role').value) &&
     (script || !el('state').value || r.status === el('state').value) &&
     (!query || [r.scene,r.speaker,r.text,r.id,r.filename,r.voice].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)));
-  el('count').textContent = script ? `显示 ${list.length} / ${rows().length} 条台词` : report ? `显示 ${list.length} 条 · 可交付 ${report.readyCount} 条` : '';
+  el('count').textContent = script ? `显示 ${list.length} / ${rows().length} 条台词` : report ?
+    `显示 ${list.length} 条 · 可交付 ${report.readyCount} 条 · 可绑定 ${bindableIds.size} 条` : '';
   el('rows').replaceChildren(...list.slice(0, limit).map(r => {
     const tr = document.createElement('tr');
     cell(tr, r.scene || '任务外文件', r.line ? '第 ' + r.line + ' 行' : '');
@@ -66,7 +119,7 @@ function render() {
     const destination = r.status === 'changed' ? '当前配音：' + (r.voice || '未指定配音') : r.target;
     const detail = script ? r.reason || r.voice || '待分配配音路径' : [r.reason,recording,destination].filter(Boolean).join('\n');
     cell(tr, script ? r.id : labels[r.status] || r.status, detail);
-    if (!script && r.status === 'ready') {
+    if (!script && bindableIds.has(r.id)) {
       const button = document.createElement('button');
       button.type = 'button'; button.textContent = '试听'; button.disabled = busy;
       button.onclick = () => listen(r); tr.lastElementChild.append(button);
@@ -80,21 +133,32 @@ function render() {
   el('job').disabled = busy || !sheet?.rows.length;
   el('refresh-review').disabled = busy || !report;
   el('deliver').disabled = busy || !report?.readyCount;
+  el('plan-edition').disabled = busy || !report || !bindableIds.size;
+  el('open-edition').disabled = busy;
 }
 function switchTab(next) {
   stopListening();
   tab = next; limit = 80; el('query').value = ''; el('role').value = ''; el('state').value = '';
   refreshFilters(); render();
 }
-async function run(action) {
+async function run(action, payload) {
   if (busy) return;
   stopListening();
-  busy = true; el('error').hidden = true; el('notice').textContent = '处理中…'; render();
+  busy = true; el('error').hidden = true;
+  el('notice').textContent = action === 'create-edition' ? '正在复制作品并绑定录音…' : '处理中…';
+  render();
   try {
-    const result = await window.voiceDesk.invoke(action);
+    const result = await window.voiceDesk.invoke(action, payload);
     el('notice').textContent = '';
     if (action === 'scan') { sheet = result; el('game').textContent = sheet.gameName; }
-    if (result && ['review','refresh-review'].includes(action)) report = result;
+    if (result && ['review','refresh-review'].includes(action)) {
+      report = result;
+      bindableIds = new Set(result.bindableIds);
+    }
+    if (action === 'create-edition') {
+      el('edition-receipt').textContent = `${result.name} · 已绑定 ${result.count} 句，涉及 ${result.sceneCount} 个场景。`;
+      el('edition-result').hidden = false;
+    }
     if (result?.directory) {
       el('notice').textContent = `已导出 ${result.count} 条 · ${result.directory}`;
       el('open-output').hidden = false;
@@ -112,5 +176,14 @@ el('script-tab').onclick = () => switchTab('script'); el('review-tab').onclick =
 for (const id of ['query','role','state']) el(id).oninput = () => { limit = 80; render(); };
 el('more').onclick = () => { limit += 80; render(); };
 el('stop').onclick = stopListening;
+el('plan-edition').onclick = showEditionPlan;
+el('choose-all').onclick = () => selectEditionLines(true);
+el('choose-none').onclick = () => selectEditionLines(false);
+el('cancel-edition').onclick = () => el('edition-plan').close();
+el('create-edition').onclick = () => {
+  el('edition-plan').close();
+  run('create-edition', [...editionSelection.keys()]);
+};
+el('open-edition').onclick = () => run('open-edition');
 window.addEventListener('pagehide', stopListening);
 run('scan');

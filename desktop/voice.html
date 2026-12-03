@@ -7,13 +7,22 @@
 <nav aria-label="工作视图"><button id="script-tab" aria-pressed="true">录音台本</button><button id="review-tab" aria-pressed="false">返录核对</button></nav></header>
 <main><section class="toolbar" aria-label="操作">
 <div id="script-actions"><button id="reload">刷新台本</button> <button class="primary" id="job">导出全作录音任务…</button></div>
-<div id="review-actions" hidden><button id="review">打开录音任务…</button> <button id="refresh-review">重新核对</button> <button class="primary" id="deliver">导出核准录音…</button></div></section>
+<div id="review-actions" hidden><button id="review">打开录音任务…</button> <button id="refresh-review">重新核对</button> <button id="deliver">导出核准录音…</button> <button class="primary" id="plan-edition">生成配音版作品…</button></div></section>
 <p id="guide"></p>
 <div class="filters"><label>查找<input id="query" type="search" placeholder="角色、台词、场景或录音编号"></label>
 <label>角色<select id="role"><option value="">全部角色</option></select></label>
 <label id="state-filter" hidden>核对结果<select id="state"></select></label></div>
 <div class="progress"><strong id="count"></strong><span id="notice" role="status"></span><button id="open-output" hidden>打开输出目录</button></div>
 <div id="error" role="alert" hidden></div>
+<div id="edition-result" hidden><span id="edition-receipt"></span> <button id="open-edition">打开配音版作品</button></div>
 <div id="audition" hidden><span id="playing"></span> <audio id="player" controls></audio> <button id="stop">结束试听</button></div>
 <div class="scroll"><table><thead><tr><th>场景与位置</th><th>角色与台词</th><th id="last-heading">录音信息</th></tr></thead><tbody id="rows"></tbody></table>
-<p id="empty"></p><button id="more" hidden></button></div></main><script src="voice-ui.js"></script></body></html>
+<p id="empty"></p><button id="more" hidden></button></div></main>
+<dialog id="edition-plan" aria-labelledby="edition-title">
+  <h2 id="edition-title">生成配音版作品</h2>
+  <p>在作品库创建独立副本，把选中的录音绑定到对应对白。其他台词沿用原稿，副本使用独立的玩家进度。</p>
+  <div class="edition-tools"><button id="choose-all">全选</button> <button id="choose-none">清空选择</button></div>
+  <div id="edition-lines"></div>
+  <footer><span id="edition-count" aria-live="polite"></span><button id="cancel-edition">返回</button><button class="primary" id="create-edition">生成副本</button></footer>
+</dialog>
+<script src="voice-ui.js"></script></body></html>

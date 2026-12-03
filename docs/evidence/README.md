@@ -4,6 +4,7 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [配音版作品](VOICED_EDITION.md) | 按句选取返录、跨场景绑定、创建独立作品、F6 对白播放核准音频 |
 | [配音交接与玩家补测](VOICE_PRODUCTION.md) | 原生 Studio 发单、改词、试听、交付；独立玩家键位与收藏批量管理的局部补验 |
 | [ROUND38_CONFIG_AND_MEDIA](ROUND38_CONFIG_AND_MEDIA.md) | 配置草稿跨重启恢复、磁盘版本对照与单文件素材变更联合验收 |
 | [ROUND36_ASSET_REFERENCES](ROUND36_ASSET_REFERENCES.md) | Studio 与作者 CLI 跨场景检查素材引用、缺失文件及动态路径 |

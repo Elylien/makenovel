@@ -184,7 +184,7 @@ export async function reviewVoiceJob(jobDir, currentSheet) {
     while (parent !== '.' && !targets.has(parent)) parent = path.posix.dirname(parent);
     if (targets.get(key).size > 1 || parentTargets.has(key) || targets.has(parent)) {
       row.status = 'conflict';
-      row.reason = '配音目标与其他台词或目录共用，请先拆分目标并重新发单。';
+      row.reason = '原交付路径与其他台词或目录冲突。生成配音版可为本句建立独立绑定；按原路径交付需先拆分目标。';
     }
   }
   return { rows, readyCount: rows.filter(row => row.status === 'ready').length,
@@ -219,8 +219,14 @@ export async function exportReviewedVoices(parentDir, jobDir, currentSheet, revi
   return { directory: destination, count: ready.length };
 }
 
+// A shared delivery target prevents exporting to that path. Each line in a
+// voiced edition receives a new file, so those verified takes can still be used.
+export function canBindRecording(row) {
+  return row.status === 'ready' || row.status === 'conflict';
+}
+
 export async function readReviewedRecording(jobDir, review, id) {
-  const row = review.rows.find(item => item.id === id && item.status === 'ready');
+  const row = review.rows.find(item => item.id === id && canBindRecording(item));
   if (!row) throw Error('请选择已核对的录音。');
   const recordings = await directory(path.join(jobDir, 'recordings'));
   const bytes = await regularBytes(path.join(recordings, row.filename), maxAudioSize);

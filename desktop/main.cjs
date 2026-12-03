@@ -94,7 +94,8 @@ async function reloadActiveGame() {
 }
 function hasPendingWrite() {
   const workbench = require.cache[require.resolve('./workbench.cjs')]?.exports;
-  return importing || sealing || delivering || Boolean(workbench?.hasWorkbenchWrite?.());
+  const voice = require.cache[require.resolve('./voice-window.cjs')]?.exports;
+  return importing || sealing || delivering || Boolean(workbench?.hasWorkbenchWrite?.() || voice?.hasEditionWrite());
 }
 function authorDataRoot() { return backend?.status.activeUserDataRoot || config.authorData; }
 async function verifiedAuthorDataRoot() {
@@ -399,6 +400,7 @@ function createMenus() {
         if (!record) throw new Error('请先打开需要配音的作品。');
         const win = require('./voice-window.cjs').openVoiceWindow({
           parent: record.window, gameName: record.gameName, origin: config.origin, authorToolsRoot, verifiedAuthorDataRoot,
+          hasPendingWrite, openProject,
         });
         if (!record.children.has(win)) {
           windows.attach(record, win);
