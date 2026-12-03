@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>MakeNovel · 立绘差分对齐</title>
+  <link rel="stylesheet" href="studio-theme.css">
+  <link rel="stylesheet" href="figure-alignment.css">
+  <script defer src="studio-theme.js"></script>
+  <script defer src="figure-alignment-ui.js"></script>
+</head>
+<body>
+  <header>
+    <div><h1>立绘差分对齐</h1><p id="game-name">当前作品</p></div>
+    <label class="appearance">外观<select id="appearance"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+  </header>
+  <main>
+    <div id="status" role="status" aria-live="polite">正在读取作品立绘…</div>
+    <fieldset id="workspace" disabled aria-label="立绘差分对齐工具">
+      <section class="plans">
+        <label>已有方案<select id="plans"><option value="">选择方案</option></select></label>
+        <button id="load" disabled>打开方案</button><button id="new">新建方案</button><button id="refresh">刷新目录</button>
+        <span id="plan-state" class="hint"></span>
+      </section>
+      <div class="layout">
+        <aside class="catalog">
+          <div class="heading"><h2>选择立绘</h2><span id="selected-count">0 / 24</span></div>
+          <p class="hint">勾选 2 至 24 张 PNG。默认按可见部分的底边中心对齐。</p>
+          <label>查找文件<input type="search" id="search" placeholder="输入路径或文件名" autocomplete="off"></label>
+          <div id="assets" role="group" aria-label="可选立绘文件"></div>
+          <p id="empty" class="hint"></p>
+        </aside>
+        <div class="work-area">
+          <section class="panel">
+            <div class="heading"><h2>校准立绘</h2><span id="current-size" class="hint"></span></div>
+            <div class="selectors">
+              <label>基准立绘<select id="reference" aria-label="基准立绘"></select></label>
+              <label>当前立绘<select id="current" aria-label="当前立绘"></select></label>
+            </div>
+            <p id="image-warning" class="warning" role="status" hidden></p>
+            <div class="previews">
+              <section><h3>原图锚点</h3>
+                <p class="hint">点击原图内双方共有的位置，例如脚底。透明留白也可点选。</p>
+                <canvas id="original" width="400" height="300" aria-label="当前立绘的完整原图与锚点">可在下方输入锚点坐标。</canvas>
+                <div class="anchors">
+                  <label>锚点 X<input type="number" id="anchor-x" step="1" min="0"></label>
+                  <label>锚点 Y<input type="number" id="anchor-y" step="1" min="0"></label>
+                </div>
+                <div class="actions"><button id="reset">重置到底边中心</button><button class="primary" id="accept" hidden>确认新版锚点</button></div>
+              </section>
+              <section><h3>公共画布对照</h3>
+                <p class="hint" id="canvas-size">选定立绘后可查看对齐效果。</p>
+                <canvas id="comparison" width="400" height="300" aria-label="基准与当前立绘在公共画布中的对照"></canvas>
+                <label class="overlay"><input type="checkbox" id="overlay" checked>叠加基准立绘</label>
+                <label>当前立绘不透明度<input type="range" id="opacity" min="10" max="100" value="65"></label>
+              </section>
+            </div>
+          </section>
+          <section class="panel">
+            <h2>生成对齐立绘</h2>
+            <p id="output-note" class="hint">生成独立 PNG，每张使用相同的画布和公共锚点。</p>
+            <div class="field-row"><label>新输出目录名<input id="folder" value="对齐立绘" autocomplete="off"></label><button id="generate" class="primary" disabled>生成 PNG</button></div>
+            <details id="output" hidden><summary id="output-summary"></summary><ul id="output-paths"></ul></details>
+          </section>
+          <section class="panel">
+            <h2>保存校准方案</h2>
+            <p class="hint">保留所选文件、基准立绘和锚点。打开已有方案后，输入不同名称可另存。</p>
+            <div class="field-row"><label>方案名称<input id="plan-name" autocomplete="off" placeholder="例如：主角正面差分"></label><button id="save" disabled>保存方案</button><button id="save-as" disabled>另存为新方案</button></div>
+          </section>
+        </div>
+      </div>
+    </fieldset>
+  </main>
+</body>
+</html>
