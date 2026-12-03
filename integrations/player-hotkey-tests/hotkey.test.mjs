@@ -3,39 +3,47 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 if (!('navigator' in globalThis)) Object.defineProperty(globalThis, 'navigator', { value: {} });
-const { useSpaceAndEnter } = await import(pathToFileURL(process.env.PLAYER_HOTKEY_BUNDLE).href);
+const { useSpaceAndEnter, useSkip, usePanic, useToggleFullScreen } = await import(pathToFileURL(process.env.PLAYER_HOTKEY_BUNDLE).href);
 
-function mount(t) {
+function mount(t, hooks = [useSpaceAndEnter]) {
   const priorDocument = globalThis.document;
+  const priorWindow = globalThis.window;
   const listeners = new Map();
+  const windowListeners = new Map();
   const state = {
     gui: { current: {
       showTitle: false, showMenuPanel: false, showBacklog: false,
       showFlowchart: false, showPanicOverlay: false, showTextBox: true,
     } },
-    cleanups: [], stops: 0, advances: 0, onAdvance: undefined,
-    dispatch({ component, visibility }) { this.gui.current[component] = visibility; },
+    cleanups: [], stops: 0, advances: 0, fastStarts: 0, fastStops: 0, fullscreen: 0, onAdvance: undefined,
+    dispatch({ component, visibility }) { if (component) this.gui.current[component] = visibility; },
     next() { this.advances++; this.onAdvance?.(); },
   };
   globalThis.__playerHotkey = state;
-  globalThis.document = {
+  const target = handlersByType => ({
     addEventListener(type, handler) {
-      const handlers = listeners.get(type) ?? new Set();
+      const handlers = handlersByType.get(type) ?? new Set();
       handlers.add(handler);
-      listeners.set(type, handlers);
+      handlersByType.set(type, handlers);
     },
-    removeEventListener(type, handler) { listeners.get(type)?.delete(handler); },
-  };
-  useSpaceAndEnter();
+    removeEventListener(type, handler) { handlersByType.get(type)?.delete(handler); },
+  });
+  globalThis.document = target(listeners);
+  globalThis.window = target(windowListeners);
+  hooks.forEach(hook => hook());
   t.after(() => {
     state.cleanups.forEach(cleanup => cleanup());
     globalThis.document = priorDocument;
+    globalThis.window = priorWindow;
     delete globalThis.__playerHotkey;
   });
   return {
-    state, listeners,
-    dispatch(type, keyCode, repeat = false) {
-      for (const handler of listeners.get(type) ?? []) handler({ keyCode, repeat });
+    state, listeners, windowListeners,
+    dispatch(type, key, repeat = false, extra = {}) {
+      const event = { code: typeof key === 'string' ? key : '', keyCode: typeof key === 'number' ? key : 0,
+        repeat, preventDefault() { this.defaultPrevented = true; }, ...extra };
+      for (const handler of windowListeners.get(type) ?? []) handler(event);
+      for (const handler of listeners.get(type) ?? []) handler(event);
     },
   };
 }
@@ -111,11 +119,59 @@ test('hidden text box is revealed before a later key advances the story', t => {
 });
 
 test('unmount removes the registered keyboard and existing blur listeners', t => {
-  const { state, listeners, dispatch } = mount(t);
-  assert.deepEqual([...listeners.keys()], ['keydown', 'keyup', 'blur']);
+  const { state, listeners, windowListeners, dispatch } = mount(t);
+  assert.deepEqual([...listeners.keys()], ['keydown']);
+  assert.deepEqual([...windowListeners.keys()], ['keyup', 'blur']);
   state.cleanups.forEach(cleanup => cleanup());
   state.cleanups.length = 0;
-  assert.ok([...listeners.values()].every(handlers => handlers.size === 0));
+  assert.ok([...listeners.values(), ...windowListeners.values()].every(handlers => handlers.size === 0));
   dispatch('keydown', 32);
   assert.equal(state.advances, 0);
+});
+
+const remapped = { advance: ['KeyJ'], skip: ['KeyK'], panic: ['KeyP'], fullscreen: ['KeyF'] };
+
+test('new bindings are used immediately by all four actions', t => {
+  const { state, dispatch } = mount(t, [useSpaceAndEnter, useSkip, usePanic, useToggleFullScreen]);
+  state.bindings = remapped;
+  dispatch('keydown', 'Space');
+  dispatch('keydown', 'KeyJ');
+  dispatch('keyup', 'KeyJ');
+  dispatch('keydown', 'KeyK');
+  dispatch('keyup', 'KeyK');
+  dispatch('keydown', 'KeyP');
+  dispatch('keyup', 'KeyP');
+  dispatch('keydown', 'F11');
+  dispatch('keydown', 'KeyF');
+  assert.equal(state.advances, 1);
+  assert.equal(state.fastStarts, 1);
+  assert.equal(state.fastStops, 1);
+  assert.equal(state.gui.current.showPanicOverlay, true);
+  assert.equal(state.fullscreen, 1);
+});
+
+test('releasing a held skip still stops it inside an input after rebinding', t => {
+  const { state, dispatch } = mount(t, [useSkip]);
+  dispatch('keydown', 'ControlRight', false, {ctrlKey: true});
+  state.bindings = remapped;
+  dispatch('keyup', 'ControlRight', false, {target: {closest: () => true}, defaultPrevented: true});
+  assert.equal(state.fastStarts, 1);
+  assert.equal(state.fastStops, 1);
+});
+
+test('isolated keyup, modifier chords, IME, and capture controls cannot trigger gameplay', t => {
+  const { state, dispatch } = mount(t, [useSpaceAndEnter, usePanic, useToggleFullScreen]);
+  state.bindings = {...remapped, panic: ['Control']};
+  dispatch('keyup', 'ControlLeft');
+  dispatch('keydown', 'ControlLeft', false, {ctrlKey: true});
+  dispatch('keydown', 'KeyJ', false, {ctrlKey: true});
+  dispatch('keyup', 'ControlLeft');
+  for (const extra of [{isComposing: true}, {keyCode: 229}, {target: {closest: () => true}}]) {
+    dispatch('keydown', 'KeyJ', false, extra);
+    dispatch('keyup', 'KeyJ');
+    dispatch('keydown', 'KeyF', false, extra);
+  }
+  assert.equal(state.advances, 0);
+  assert.equal(state.fullscreen, 0);
+  assert.equal(state.gui.current.showPanicOverlay, false);
 });

@@ -112,6 +112,17 @@ test('invalid global variables/read history and appreciation data fail preflight
     const rows=records();mutate(rows[0].value);await assert.rejects(h.api.prepareSaveImport(await archiveOf(rows)));
   }
 });
+
+test('keyboard preferences survive backup preparation and conflicting bindings are rejected', async () => {
+  const h = await harness();
+  const rows = records();
+  const bindings = { advance: ['KeyJ', 'Enter'], skip: ['Control'], panic: ['Escape'], fullscreen: ['KeyF'] };
+  rows[0].value.optionData.keyBindings = bindings;
+  assert.ok(await h.api.prepareSaveImport(await archiveOf(rows)));
+  bindings.skip = ['KeyJ'];
+  await assert.rejects(h.api.prepareSaveImport(await archiveOf(rows)), /键位/);
+  assert.equal(h.commitArgs, undefined);
+});
 test('unrecognized local suffix and non-plain local records are preserved by refusing restoration',async()=>{
   const h=await harness();h.current.push({key:`${namespace}-future-feature`,value:{unknown:true}});
   await assert.rejects(h.api.prepareSaveImport(await archiveOf()),/未知记录/);h.current.pop();h.current[0].value=new Map();

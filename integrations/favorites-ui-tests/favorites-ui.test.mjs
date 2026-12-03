@@ -104,6 +104,26 @@ function panelFixture(controller){const s=fixture();const handlers=new Map(),win
   globalThis.document={hidden:false,getElementById:()=>vocal,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers.set(name,fn),removeEventListener:name=>handlers.delete(name)};
   const h=new Hooks();const render=(active=true)=>h.render(()=>Favorites({controller,active}));return{s,h,render,handlers,windowHandlers,audios,released,vocal};}
 const controller=(entries=[])=>({entries,loading:false,busy:false,error:'',notice:'',available:true,refresh:async()=>{},remove:async()=>{}});
+test('batch management confirms all matching favorites including the next page', async () => {
+  const matches = Array.from({length: 43}, (_, index) => entry('line-' + index));
+  const c = controller([...matches, entry('other', {speaker: '岚', text: '其他台词'})]);
+  const calls = [];
+  c.removeSelected = async ids => { calls.push(ids); return true; };
+  const panel = panelFixture(c);
+  find(panel.render(), n => n.props.type === 'search').props.onChange({target: {value: '雨后'}});
+  button(panel.render(), '批量管理').props.onClick();
+  button(panel.render(), '选中全部匹配项（43）').props.onClick();
+  button(panel.render(), '移除所选…').props.onClick();
+  button(panel.render(), '返回选择').props.onClick();
+  assert.deepEqual(calls, []);
+  button(panel.render(), '移除所选…').props.onClick();
+  button(panel.render(), '确认移除').props.onClick();
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(new Set(calls[0]), new Set(matches.map(item => item.id)));
+  assert.ok(button(panel.render(), '批量管理'));
+  panel.h.unmount();
+});
 test('favorites list has accessible search, filter, sort, voice controls and no story jump',()=>{const c=controller([entry('a',{voice:'a.wav'})]);const h=panelFixture(c);const tree=h.render();
   assert.ok(find(tree,n=>n.type==='input'&&n.props.type==='search'));assert.ok(find(tree,n=>n.type==='select'));assert.ok(button(tree,'试听语音'));assert.ok(button(tree,'取消收藏'));
   assert.equal(h.s.jumps,0);assert.equal(find(tree,n=>n.props.onDoubleClick&&n.type==='article'),undefined);h.h.unmount();});

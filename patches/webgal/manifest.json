@@ -56,6 +56,14 @@
     {
       "file": "0014-runtime-ai-branch.patch",
       "sha256": "77038eb96f7b29d9eb3497ef0e469a249adcd2bcc58fb9c024b80a2db5f4f7ce"
+    },
+    {
+      "sha256": "5451ea60c2f4324bd4fd97e71e0115c4dc29ee88d08da5b265817cea5ec6dc4e",
+      "file": "0015-favorites-batch-management.patch"
+    },
+    {
+      "file": "0016-player-key-bindings.patch",
+      "sha256": "3f588785ce86889080b9a2ce99cf2ebd9861ac2e57792884815f4547758a6cce"
     }
   ]
 }
