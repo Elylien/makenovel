@@ -91,8 +91,16 @@ fs.open = async (...args) => {
   return handle;
 };
 const { TextFileTransactions } = require(config.source);
+// Keep the underlying operation for failed workers. Production HTTP responses
+// intentionally do not expose absolute filesystem paths.
+class ObservedTransactions extends TextFileTransactions {
+  fileError(error, committed) {
+    if (error.syscall) this.lastIoError = { code: error.code, syscall: error.syscall, path: error.path, dest: error.dest };
+    return super.fileError(error, committed);
+  }
+}
 (async () => {
-  const transaction = new TextFileTransactions(() => config.gamesRoot, config.lockWaitMs ?? 5000);
+  const transaction = new ObservedTransactions(() => config.gamesRoot, config.lockWaitMs ?? 5000);
   for (let attempt = 0; attempt < 20; attempt++) {
     try {
       const snapshot = await transaction.read(config.game, config.scene);
@@ -102,7 +110,7 @@ const { TextFileTransactions } = require(config.source);
     } catch (error) {
       const detail = error.getResponse?.();
       if (config.retryConflicts && detail?.code === 'REVISION_CONFLICT') continue;
-      send({ type: 'result', status: error.getStatus?.(), detail, error: error.message, at: Date.now() });
+      send({ type: 'result', status: error.getStatus?.(), detail, io: transaction.lastIoError, error: error.message, at: Date.now() });
       return;
     }
   }

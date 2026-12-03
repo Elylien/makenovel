@@ -128,7 +128,10 @@ test('concurrent first claims with delayed ticket publication never enter togeth
     await Promise.all(workers.map(candidate => candidate.until('choosing')));
     workers.forEach(candidate => candidate.child.send({ type: 'proceed' }));
     const results = await Promise.all(workers.map(candidate => candidate.completed));
-    assert.deepEqual(results.map(result => response(result).status), [200, 200, 200, 200]);
+    await fs.writeFile(path.join(f.gamesRoot, 'writer-results.json'), JSON.stringify(results, null, 2));
+    const responses = results.map(response);
+    assert.deepEqual(responses.map(result => result.status), [200, 200, 200, 200],
+      `round ${round} writer failures: ${JSON.stringify(responses.filter(result => result.status !== 200))}`);
     assert.equal(overlap, false, `critical-section overlap in round ${round}`);
     assert.equal(active, 0);
     await assert.rejects(fs.stat(f.lock), { code: 'ENOENT' });
@@ -152,14 +155,19 @@ test('a live owner inside the transaction is never reclaimed or overwritten', as
   const active = writer(t, f, { mode: 'hold-rename', ownerUUID: 'ffffffff-ffff-4fff-afff-ffffffffffff' });
   await active.until('holding');
   const initialClaims = await fs.readdir(f.lock);
-  const contender = writer(t, f, { lockWaitMs: 150, ownerUUID: '00000000-0000-4000-a000-000000000000' });
+  const contender = writer(t, f, { lockWaitMs: 150, ownerUUID: '00000000-0000-4000-a000-000000000000',
+    transientClaimFailure: { operation: 'unlink', count: 1 } });
   const nextTicket = await contender.until('ticket');
   const activeTicket = await active.until('ticket');
   assert.equal(nextTicket.ticket, activeTicket.ticket + 1, 'a new claim takes a later ticket even with an earlier UUID');
-  assert.equal(response(await contender.completed).detail.code, 'WRITE_LOCKED');
-  const denied = await writer(t, f, { transientClaimFailure: { operation: 'readFile', count: 2 } }).completed;
-  assert.equal(response(denied).detail.code, 'TEXT_FILE_IO_ERROR');
-  assert.equal(denied.messages.filter(message => message.type === 'injected-claim-failure').length, 1, 'access denial for a live PID is never retried as stale ownership');
+  const blocked = await contender.completed;
+  assert.equal(response(blocked).detail.code, 'WRITE_LOCKED');
+  assert.ok(!blocked.messages.some(message => message.type === 'injected-claim-failure'), 'never attempts to unlink a live owner');
+  if (process.platform !== 'win32') {
+    const denied = await writer(t, f, { transientClaimFailure: { operation: 'readFile', count: 2 } }).completed;
+    assert.equal(response(denied).detail.code, 'TEXT_FILE_IO_ERROR');
+    assert.equal(denied.messages.filter(message => message.type === 'injected-claim-failure').length, 1);
+  }
   assert.deepEqual(await fs.readdir(f.lock), initialClaims);
   assert.equal(await fs.readFile(f.target, 'utf8'), original);
   active.child.send({ type: 'release' });
@@ -254,6 +262,39 @@ test('Windows delete-pending reads and deletions retry only the dead owner path 
     const result = await writer(t, f, { transientClaimFailure: { operation, count: 2 } }).completed;
     assert.equal(response(result).status, 200);
     assert.equal(result.messages.filter(message => message.type === 'injected-claim-failure').length, 2);
+    assert.equal(await fs.readFile(f.target, 'utf8'), f.text);
+    await assert.rejects(fs.stat(f.lock), { code: 'ENOENT' });
+  }
+});
+
+test('Windows read sharing failures never skip or remove a live writer claim', { skip: process.platform !== 'win32' }, async t => {
+  for (const count of [2, 1000000]) {
+    const f = await fixture(`live-claim-read-${count}`);
+    const owner = writer(t, f, { mode: 'hold-rename' });
+    await owner.until('holding');
+    const [filename] = await fs.readdir(f.lock);
+    const claim = path.join(f.lock, filename);
+    const originalClaim = await fs.readFile(claim);
+    const result = await writer(t, f, {
+      lockWaitMs: 400, transientClaimFailure: { operation: 'readFile', count },
+    }).completed;
+    const outcome = response(result);
+    const injections = result.messages.filter(message => message.type === 'injected-claim-failure');
+    assert.ok(injections.length > 1, JSON.stringify(outcome));
+    if (count === 2) {
+      assert.equal(injections.length, 2);
+      assert.equal(outcome.detail.code, 'WRITE_LOCKED');
+      assert.ok(result.messages.some(message => message.type === 'ticket'));
+    } else {
+      assert.equal(outcome.status, 403);
+      assert.equal(outcome.detail.ioCode, 'EPERM');
+      assert.ok(outcome.at - injections[0].at < 1500, 'read errors respect the original lock deadline');
+    }
+    assert.deepEqual(await fs.readdir(f.lock), [filename]);
+    assert.deepEqual(await fs.readFile(claim), originalClaim);
+    assert.equal(await fs.readFile(f.target, 'utf8'), original);
+    owner.child.send({ type: 'release' });
+    assert.equal(response(await owner.completed).status, 200);
     assert.equal(await fs.readFile(f.target, 'utf8'), f.text);
     await assert.rejects(fs.stat(f.lock), { code: 'ENOENT' });
   }

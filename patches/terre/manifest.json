@@ -120,6 +120,10 @@
     {
       "file": "0030-terre-application-e2e.patch",
       "sha256": "06d73a7e473b346dcef1c1ba1f00f8390f643e296aa190b16ac061aee48ee0e9"
+    },
+    {
+      "file": "0031-live-claim-read-sharing.patch",
+      "sha256": "9bbe9a342f59ba61b08a48c4c24273d4e357db0f14b6fa66f288d050f48bdde2"
     }
   ]
 }
