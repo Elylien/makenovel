@@ -15,6 +15,12 @@ if (process.isMainFrame) {
     version: '0.0.30', kind: gameName ? 'editor' : 'library', gameName,
     previewSessionId,
     openProject: name => ipcRenderer.invoke('makenovel-open-project', name),
+    openAssetManager: path => ipcRenderer.invoke('makenovel-open-asset-manager', path),
+    onAssetChanged: listener => {
+      const changed = (_event, change) => listener(change);
+      ipcRenderer.on('makenovel-asset-changed', changed);
+      return () => ipcRenderer.removeListener('makenovel-asset-changed', changed);
+    },
     openLibrary: () => ipcRenderer.invoke('makenovel-open-library'),
     getWindowContext: () => ipcRenderer.invoke('makenovel-window-context'),
   });

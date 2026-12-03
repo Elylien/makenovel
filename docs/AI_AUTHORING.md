@@ -20,7 +20,7 @@ node integrations/author-tools/cli.mjs schema --name route-plan
 node integrations/author-tools/cli.mjs doctor --origin http://127.0.0.1:3011
 ```
 
-`discover` 返回26个命令的API名称、必填/默认选项、示例、读写影响和结果判读规则；`<命令> --help` 与 `help <命令>` 均为离线 JSON。`schema` 不加名称时列出八份schema：`operations`、`proposal`、`route-plan`、`project-creation`、`scene-creation`、`asset-import`、`config-changes`、`performance-preset`。提案schema是审阅辅助，不是手工拼造提案或跳过原生校验的途径；节点身份、源码字节限制、解析语义、摘要与操作重放仍由实际工具核对。路线变量字符串、作品名与路径的实际长度上限按UTF-16单元计数，schema的Unicode码点 `maxLength` 仅为外层范围，含非BMP字符时仍须通过实际校验。
+`discover` 返回27个命令的API名称、必填/默认选项、示例、读写影响和结果判读规则；`<命令> --help` 与 `help <命令>` 均为离线 JSON。`schema` 不加名称时列出九份schema：`operations`、`proposal`、`route-plan`、`project-creation`、`scene-creation`、`asset-import`、`asset-change`、`config-changes`、`performance-preset`。提案schema是审阅辅助，不是手工拼造提案或跳过原生校验的途径；节点身份、源码字节限制、解析语义、摘要与操作重放仍由实际工具核对。路线变量字符串、作品名与路径的实际长度上限按UTF-16单元计数，schema的Unicode码点 `maxLength` 仅为外层范围，含非BMP字符时仍须通过实际校验。
 
 `doctor` 只访问明确选中服务的profile和作品目录；追加 `--game '<真实gameName>' --path game/scene/start.txt` 会核验该保存版本的字节修订和工作区身份。返回 `connected:true` 仅证明 `verified` 列出的读取接口；`unverified` 明确保留写入、GUI草稿、视觉预览、播放器和导出的未验证范围。`readOnly:true` 表示不写作品/配置、不迁移资料库；原生status读取可能确保服务目录存在，因此不代表整个文件系统零写入。profile前后变化会拒绝诊断。失败仍走结构化stderr/退出码1，附所选origin及3011提示，不尝试备用服务。
 
@@ -82,6 +82,32 @@ $report.references | Where-Object { $_.command -eq 'say' -and $_.category -eq 'v
 本地静态引用给出作品相对路径 `path` 和 `present` 或 `missing`。变量路径标为 `dynamic`，外部地址标为 `external`，无法静态定位的目标标为 `unresolved`。后三类保留表达式供作者复核，`path` 为 `null`。报告只覆盖已识别的场景语句，配置、模板及未保存草稿另行检查。
 
 原生 `playEffect` 和对白配音都从 `game/vocal/` 取文件。插入音效的提案也检查这个目录。若旧版提案把音效列为 `se`，重新用原 `operations.json` 生成并审阅提案。旧提案在重放检查时会报告 `PROPOSAL_CONTENT_MISMATCH`，保留原文件供对照。
+
+## 原位替换与删除素材
+
+`asset-change` 一次操作一个已有媒体文件。换图时先预览哪些场景、配置项或模板会受影响，提交后这些位置继续使用原素材路径。删除只对没有直接引用、可能引用或其他阻止原因的目标开放，提交时将文件移至系统回收站。换图和删除都针对作品已保存的内容。
+
+```powershell
+$origin = 'http://127.0.0.1:3011'
+$workspace = node integrations/author-tools/cli.mjs workspace --origin $origin | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '无法读取作品库' }
+$target = @('asset-change', '--origin', $origin, '--workspace', $workspace.workspaceId, '--game', 'my-game', '--path', 'game/background/港口/清晨.png')
+$replace = $target + @('--operation', 'replace', '--file', 'E:/创作素材/新版清晨.png')
+$plan = node integrations/author-tools/cli.mjs @replace --mode preview | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '无法生成素材变更预览' }
+$plan.impacts | Format-Table sourcePath, line, kind, certainty, raw, reason
+$plan.blockers
+```
+
+核对 `current` 与 `replacement` 中的大小和 SHA256，按行查看 `impacts`。其中 `direct` 表示直接引用，`possible` 表示可能使用该文件，`line` 可为空。所选新文件应与目标同格式，最大 16 MiB。`.jpg` 和 `.jpeg` 视为同一格式。预览的 `canCommit` 为真时，可用对应的 `planHash` 和同一份新文件提交。
+
+```powershell
+if ($plan.canCommit) {
+  node integrations/author-tools/cli.mjs @replace --mode commit --plan-hash $plan.planHash
+}
+```
+
+删除时改用 `--operation delete` 并省略 `--file`，先执行 `--mode preview`。阅读该次预览的 `impacts`、`blockers` 与 `canCommit` 后，再将该次摘要用于提交。目标、来源内容或引用发生变化时应重新预览。成功提交返回 `committed:true` 和 `requiresReseal:true`，需要交付新版游戏时重新封存和导出。命令超时或连接中断后可用 `asset-catalog` 核对目标存在性及字节修订。
 
 ## 素材、配置与演出预设（0.0.31）
 
@@ -241,7 +267,8 @@ node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --p
 | 修改有限对白、登记ID、插入命令/预设 | `propose/review/validate/commit`，`presets/preset-operations` | 单场景四种操作；没有任意源码替换、节点删除/重排或完整分支向导协议 |
 | 新建作品/场景 | `workspace/create-project/create-scene` | 明确工作区、只创建不存在目标；Windows项目原子发布，场景保留原生源码字节；不自动接入入口、封存或导出 |
 | 新增媒体与有限配置修改 | `import-asset/config/config-update` | 媒体16MiB、仅新增；配置明确预览/提交及workspace/revision，Game_key只读 |
-| 资源替换/重命名/删除、模板修改 | Terre内部HTTP端点存在 | 尚未形成此作者CLI统一契约；不能因端点存在就声称与受控CLI等价 |
+| 原位替换或删除媒体 | `asset-change` | 预览影响，按摘要提交；删除受直接和可能引用保护 |
+| 资源重命名、模板修改 | Terre 内部 HTTP 端点 | 此作者 CLI 尚未覆盖 |
 | 作品封存/验证 | 开发仓库 `npm.cmd run game:seal -- -GamePath <作品根目录> -Action Verify/Init/Update`；包内 `resources/game-manifest/cli.mjs` | 独立工具，不属于author-tools命令；显式停止作者写入后封存，需遵守原工具的参数和结果格式 |
 | Windows游戏导出 | 开发仓库 `npm.cmd run game:export -- -GamePath <作品根目录> -OutputName <名称>`；Studio菜单 | 导出工具有独立构建/来源要求，未与author-tools的JSON错误契约统一 |
 | 真实预览窗口、从指定句播放、播放器菜单/存档 | 当前使用原生界面 | 此CLI无视觉预览和玩家控制端点；控制流报告不能取代这些操作 |

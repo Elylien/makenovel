@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-const { patchConfigField, createConfigEditSession } = await import(pathToFileURL(process.env.CONFIG_EDITOR_TEST_BUNDLE).href);
+const { patchConfigField, createConfigEditSession, createConfigDraftStore, describeConfigDraft, copyableConfigDraft } =
+  await import(pathToFileURL(process.env.CONFIG_EDITOR_TEST_BUNDLE).href);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const initial = '\uFEFF; author comment\r\nGame_name:旧名; keep trailing comment\r\nGame_key:identity;\r\nFuture: opaque | fields -keep=true;\r\n';
 const workspaceId = hash('workspace');
@@ -133,4 +134,86 @@ test('quick and full views keep empty input and a conflicting proposal through a
   assert.equal(quick.snapshot.text, f.text);
   stopQuick();
   stopFull();
+});
+
+function recoveryFixture() {
+  const entries = new Map(), writes = [];
+  const storage = { get length() { return entries.size; }, key: i => [...entries.keys()][i] ?? null,
+    getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value), removeItem: key => entries.delete(key) };
+  const disk = { text: initial, workspaceId, offline: false, failSave: false };
+  const read = async () => {
+    if (disk.offline) throw new Error('offline');
+    return { text: disk.text, workspaceId: disk.workspaceId, revision: hash(disk.text) };
+  };
+  const reopen = async (game = '雨后') => {
+    const session = createConfigEditSession({ read, save: async input => {
+      writes.push(input);
+      if (disk.failSave || disk.workspaceId !== input.expectedWorkspaceId || hash(disk.text) !== input.expectedRevision)
+        throw { response: { data: { code: 'REVISION_CONFLICT' } } };
+      disk.text = input.text; return read();
+    } }, createConfigDraftStore(game, () => storage));
+    await session.load();
+    return session;
+  };
+  return { disk, storage, entries, writes, reopen };
+}
+
+test('raw text survives an abrupt session loss and remains isolated by project and workspace', async () => {
+  const f = recoveryFixture(), a = await f.reopen();
+  a.editField('Description', '原文;无效'); a.editField('Game_name', '');
+  assert.deepEqual((await f.reopen('另一部作品')).state.fieldDrafts, {});
+  f.disk.workspaceId = hash('different library'); assert.deepEqual((await f.reopen()).state.fieldDrafts, {});
+  f.disk.workspaceId = workspaceId;
+  const again = await f.reopen();
+  assert.equal(again.state.recovered, true);
+  assert.deepEqual(again.state.fieldDrafts, { Description: '原文;无效', Game_name: '' });
+  assert.equal(await again.saveRecovered(), false); assert.equal(f.writes.length, 0);
+  again.editField('Description', '已经修正'); await again.setField('Description', ['已经修正']);
+  assert.equal(f.writes.length, 0, 'finishing a field only stages recovered input');
+  await again.saveRecovered(); assert.equal(f.writes.length, 1);
+  assert.match(f.disk.text, /Game_name:; keep trailing comment/); assert.match(f.disk.text, /Description:已经修正;/);
+  assert.equal(f.entries.size, 0); assert.equal((await f.reopen()).state.recovered, false);
+});
+
+test('stale recovery shows raw and legal edits, rebases only changed fields and requires a separate save', async () => {
+  const f = recoveryFixture(), a = await f.reopen();
+  const advanced = initial.replace('旧名', '磁盘改名') + '; new comment\r\nFromAI:preserve;\r\n';
+  f.disk.text = advanced;
+  a.editField('Description', '未完成;');
+  await a.setField('Game_name', ['作者改名']);
+  const b = await f.reopen(), [copy] = b.state.recoveries;
+  assert.equal(b.state.recovered, false); assert.equal(b.state.pendingText, null);
+  assert.deepEqual(describeConfigDraft(copy, b.state.snapshot).find(row => row.key === 'Game_name'),
+    { key: 'Game_name', before: '旧名', current: '磁盘改名', proposed: '作者改名', raw: undefined });
+  assert.deepEqual(JSON.parse(copyableConfigDraft(copy)).rawFields, { Description: '未完成;' });
+  assert.equal(b.restoreCopy(copy.id), true); assert.equal(f.writes.length, 1); assert.equal(f.disk.text, advanced);
+  assert.deepEqual(b.state.fieldDrafts, { Description: '未完成;' });
+  assert.equal(b.state.pendingText, advanced.replace('磁盘改名', '作者改名'));
+  b.editField('Description', '修正'); await b.saveRecovered();
+  assert.equal(f.writes.at(-1).expectedRevision, hash(advanced)); assert.equal(f.writes.length, 2);
+  assert.equal(f.disk.text, advanced.replace('磁盘改名', '作者改名') + 'Description:修正;\r\n');
+  assert.equal((await f.reopen()).state.recoveries.length, 0);
+});
+
+test('concurrent drafts are independently recoverable and removing an older row cannot consume newer edits', async () => {
+  const f = recoveryFixture(), a = await f.reopen(), b = await f.reopen();
+  a.editField('Game_name', '甲'); b.editField('Game_name', '乙');
+  const picker = await f.reopen(), staleA = picker.state.recoveries.find(row => row.fields.Game_name === '甲');
+  assert.equal(picker.state.recoveries.length, 2);
+  a.editField('Game_name', '甲的新输入'); picker.discardCopy(staleA.id);
+  const after = await f.reopen(), candidates = after.state.recoveries;
+  assert.deepEqual(candidates.map(row => row.fields.Game_name).sort(), ['乙','甲的新输入'].sort());
+  after.restoreCopy(candidates[0].id); await after.load(true);
+  const remaining = await f.reopen(); assert.equal(remaining.state.fieldDrafts.Game_name, candidates[1].fields.Game_name);
+  assert.equal(f.writes.length, 0);
+});
+
+test('comparison and failed explicit discard retain the draft; successful discard persists across reopen', async () => {
+  const f = recoveryFixture(), a = await f.reopen();
+  f.disk.text = initial + 'AI:external;\r\n'; await a.setField('Description', ['尚未提交']);
+  f.disk.offline = true; assert.equal(await a.load(true), false); assert.equal(f.entries.size, 1);
+  f.disk.offline = false; assert.equal(await a.compareDisk(), true);
+  const [copy] = a.state.recoveries; assert.match(copyableConfigDraft(copy), /尚未提交/);
+  assert.equal(a.discardCopy(copy.id), true); assert.equal(f.entries.size, 0);
+  assert.equal((await f.reopen()).state.recovered, false); assert.equal(f.disk.text, initial + 'AI:external;\r\n');
 });

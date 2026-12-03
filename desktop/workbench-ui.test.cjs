@@ -10,6 +10,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, 'workbench.html'), 'utf8');
 const script = fs.readFileSync(path.join(__dirname, 'workbench-ui.js'), 'utf8');
 const draftsScript = fs.readFileSync(path.join(__dirname, 'workbench-drafts.js'), 'utf8');
+const assetsScript = fs.readFileSync(path.join(__dirname, 'workbench-assets.js'), 'utf8');
 const draftKey = require('./workbench-drafts.js').key;
 function storageFixture() { const data = new Map(); return { get length() { return data.size; }, key: index => [...data.keys()][index] ?? null, getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key), data }; }
 const persistedDrafts = storage => [...storage.data].filter(([name]) => name.startsWith(require('./workbench-drafts.js').prefix)).flatMap(([, raw]) => JSON.parse(raw).entries);
@@ -108,6 +109,9 @@ async function fixture(options = {}) {
     if (action === 'source') return (options.source || source)(value.gameName, value.path);
     if (action === 'inspect') return report(value.gameName);
     if (action === 'asset-references') return referenceReport(value.gameName);
+    if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [
+      { path: 'game/background/未被引用.png', size: 120, revision: 'c'.repeat(64) }] };
+    if (action === 'asset-cancel') return { cancelled: true };
     if (action === 'propose') return review(value.gameName, value.path);
     if (action === 'import') return imports.shift() ?? null;
     if (action === 'validate') return { valid: true, proposalHash: 'b'.repeat(64), diagnostics: [] };
@@ -133,6 +137,7 @@ async function fixture(options = {}) {
   };
   const context = vm.createContext({ document, window: { authorWorkbench: { invoke }, localStorage: storage }, console });
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
+  vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
   vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
   await settle();
   const get = id => document.getElementById(id);
@@ -258,6 +263,26 @@ test('switching projects clears prior reference results and ignores an in-flight
   hold.result.resolve(referenceReport('alpha')); await Promise.all([scanning, changing]);
   assert.equal(f.get('reference-results').hidden, true); assert.equal(f.get('reference-list').children.length, 0);
   assert.match(f.get('source').textContent, /beta/); f.assertSerialized();
+});
+
+test('a selected catalog file can be previewed independently of its scene use; blocked template references show the line and preserve the draft', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  const path = 'game/background/未被引用.png';
+  f.get('tab-references').click();
+  f.get('asset-category').value = 'background'; await f.get('asset-category').onchange();
+  assert.equal(f.get('asset-file').value, path);
+  const pending = f.defer('asset-preview'), preview = f.get('asset-delete').click(); await pending.entered.promise;
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', path, expectedWorkspaceId: 'f'.repeat(64), operation: 'delete' });
+  pending.result.resolve({ path, operation: 'delete', current: { revision: 'd'.repeat(64), size: 120 }, replacement: null,
+    planHash: 'e'.repeat(64), canCommit: false, impacts: [{ kind: 'template', certainty: 'direct', sourcePath: 'styles/title.scss',
+      line: 7, raw: 'background: url(未被引用.png);', reason: '标题背景' }], blockers: ['请先解除引用。'] });
+  await preview;
+  assert.equal(f.get('asset-plan').hidden, false); assert.equal(f.get('asset-commit').disabled, true);
+  assert.match(f.get('asset-impacts').textContent, /styles\/title\.scss · 第 7 行/);
+  assert.match(f.get('asset-impacts').textContent, /background: url/); assert.match(f.get('asset-blockers').textContent, /解除引用/);
+  await f.get('asset-cancel').click(); assert.equal(f.get('asset-plan').hidden, true);
+  assert.equal(f.get('commit').disabled, false); assert.equal(f.get('text').value, '修改后的对白');
+  assert.equal(f.calls.some(call => call.action === 'asset-commit'), false);
 });
 
 test('changing scenes discards a late source result and waits for its IPC before requesting the new source', async () => {

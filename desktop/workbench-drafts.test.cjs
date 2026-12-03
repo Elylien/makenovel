@@ -193,7 +193,7 @@ test('missing storage enumeration reports unavailable instead of silently losing
 // to reach the same read/publication point. No browser, service or user data is used.
 async function concurrentOwners(contexts, { maxEntries = 256, publicationBarrier = false } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'makenovel-draft-concurrency-'));
-  const synchronization = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 2);
+  const synchronization = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * 3);
   const workerSource = `
     const fs = require('node:fs'), path = require('node:path'), { createHash } = require('node:crypto');
     const { workerData: d, parentPort } = require('node:worker_threads');
@@ -212,8 +212,12 @@ async function concurrentOwners(contexts, { maxEntries = 256, publicationBarrier
       getItem(key) { const value = record(file(key))?.value ?? null; if (key === drafts.key && !readOnce) { readOnce = true; meet(0); } return value; },
       setItem(key, value) {
         const target = file(key), temporary = target + '.' + d.index + '.tmp';
+        // Both owners must pass their final capacity check before either key
+        // becomes visible. Otherwise one can reject early and skip the barrier.
+        const firstPublication = d.publicationBarrier && !writeOnce;
+        if (firstPublication) { writeOnce = true; meet(1); }
         fs.writeFileSync(temporary, JSON.stringify({ key, value })); fs.renameSync(temporary, target);
-        if (d.publicationBarrier && !writeOnce) { writeOnce = true; meet(1); }
+        if (firstPublication) meet(2);
       },
       removeItem(key) { try { fs.unlinkSync(file(key)); } catch(e) { if(e.code !== 'ENOENT') throw e; } },
     };

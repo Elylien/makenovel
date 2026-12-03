@@ -34,7 +34,7 @@ The compatibility default remains `http://127.0.0.1:3001`. Native Studio normall
 
 ## Discovery, help and connection diagnosis
 
-`discover` / API `getDiscovery()` returns all 26 commands with API names, required/default options, examples, write effects and result interpretation. `<command> --help` and `help <command>` return the same offline JSON; top-level help preserves its command-to-option map. `schema` lists eight schemas: `operations`, `proposal`, `route-plan`, `project-creation`, `scene-creation`, `asset-import`, `config-changes`, and `performance-preset`; `getSchema(name)` returns JSON Schema 2020-12. The schemas document inputs and generated artifacts; native parser/identity/revision checks, byte limits and proposal replay remain authoritative. String length limits use UTF-16 code units at runtime; schema maxLength counts Unicode code points and is only an outer bound. The generated proposal schema is not a manual editing shortcut.
+`discover` / API `getDiscovery()` returns all 27 commands with API names, required/default options, examples, write effects and result interpretation. `<command> --help` and `help <command>` return the same offline JSON; top-level help preserves its command-to-option map. `schema` lists nine schemas: `operations`, `proposal`, `route-plan`, `project-creation`, `scene-creation`, `asset-import`, `asset-change`, `config-changes`, and `performance-preset`; `getSchema(name)` returns JSON Schema 2020-12. The schemas document inputs and generated artifacts; native parser/identity/revision checks, byte limits and proposal replay remain authoritative. String length limits use UTF-16 code units at runtime; schema maxLength counts Unicode code points and is only an outer bound. The generated proposal schema is not a manual editing shortcut.
 
 ## Find asset uses in saved scenes
 
@@ -43,6 +43,16 @@ The compatibility default remains `http://127.0.0.1:3001`. Native Studio normall
 Each use includes its `category`, `expression`, `status`, `scenePath`, one-based physical `line`, `command`, original statement `raw`, and `sceneRevision`. Local static references have a project-relative `path` and status `present` or `missing`. For a `dynamic`, `external` or `unresolved` reference, inspect its expression and original statement. These rows carry `path: null`. The scope is recognized uses in saved scenes. Check configuration and templates separately when assessing a file's use elsewhere in the project.
 
 Native `playEffect` loads its audio from `game/vocal/`, as does dialogue voice playback. New proposals check this location. To use an older proposal that recorded an effect under `se`, generate it again from the original operations and review the new digest. Replaying the old artifact reports `PROPOSAL_CONTENT_MISMATCH` before any save.
+
+## Replace or delete saved media
+
+Use `asset-change --help` for CLI flags and `schema --name asset-change` for the HTTP request. The JavaScript calls are `previewAssetChange(client, input)` and `commitAssetChange(client, {...input, expectedPlanHash})`. Both send `POST /api/manageGame/authorAssetChange` with the mode set by the function. Pass the observed `expectedWorkspaceId`, `gameName`, project-relative `path` and `operation` to both calls.
+
+- For `replace`, supply the replacement bytes as `contentBase64` in both calls. The CLI reads an explicit `--file` within 16 MiB and checks that its extension matches the target, allowing .jpg and .jpeg interchangeably. Replacement preserves the project path.
+- For `delete`, omit the replacement bytes. The preview lists known and possible references and explains blockers. Deletion requires a clear impact list and `canCommit:true`.
+- Inspect `current`, `replacement`, `impacts` and `blockers`; then commit the same operation with the preview's `planHash` using `--plan-hash`. Successful commits return `committed:true` and `requiresReseal:true`. Generate a fresh preview after changes. After a transport failure, inspect the saved catalog before retrying.
+
+Asset reference scans and asset changes default to a 60-second request timeout. An explicit `createClient({timeoutMs})` overrides the default.
 
 ## Media, config and presets (0.0.31)
 

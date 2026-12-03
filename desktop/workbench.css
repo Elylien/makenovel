@@ -15,6 +15,15 @@
 .reference-item .pill{flex-shrink:0}
 .reference-item button[aria-expanded="true"]{border-color:var(--accent)}
 .reference-item .source-code{margin:0 0 6px}
+.asset-manager>summary{font-weight:600}
+.asset-fields{display:grid;grid-template-columns:minmax(100px,.65fr) minmax(180px,1.5fr) auto;align-items:end;gap:12px;margin:14px 0}
+.asset-plan{border-top:1px solid var(--line);padding-top:16px;margin-top:14px;overflow-wrap:anywhere}
+#asset-plan-bytes{white-space:pre-line}
+.asset-impacts{list-style:none;padding:0;max-height:360px;overflow:auto}
+.asset-impacts li{margin:10px 0;padding:8px 10px;border-left:2px solid var(--line);overflow-wrap:anywhere}
+.asset-impacts pre{margin-top:4px;padding:6px 10px}
+#asset-blockers{color:var(--error);padding-left:20px}
+@media(max-width:900px){.asset-fields{grid-template-columns:minmax(0,1fr)}.asset-fields button{justify-self:start}}
 @media(max-width:640px){.reference-filters{grid-template-columns:1fr}}
 .masthead{padding:20px 26px;gap:16px;min-height:106px}
 .brand h1{font-size:24px;letter-spacing:.02em;margin:5px 0}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { loadNative } from './load-native.mjs';
-import { createClient, listAssetCatalog, listAssetReferences, importAsset, readConfig, updateConfig, getPresets, createPresetOperations,
+import { createClient, listAssetCatalog, listAssetReferences, importAsset, previewAssetChange, commitAssetChange, readConfig, updateConfig, getPresets, createPresetOperations,
   createProposal, reviewProposal, validateProposal, computeProposalHash, getSchema } from './author-tools.mjs';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const workspaceId = '1'.repeat(64), gameName = 'fixture';
@@ -62,6 +62,40 @@ test('import transmits explicit absent revision and rejects malformed content/wo
   }
   assert.equal(f.requests.length, 1);
   await assert.rejects(importAsset(fixture(() => ({ created: true })).client, { gameName, path: 'game/background/new.png', contentBase64, expectedWorkspaceId: workspaceId }), { code: 'INVALID_SERVER_RESPONSE' });
+});
+test('asset change ties a commit to its preview, workspace and replacement bytes', async () => {
+  const bytes = Buffer.from([255, 216, 255, 224]), planHash = hash('preview');
+  const input = { gameName, path: 'game/background/港口.jpg', operation: 'replace', expectedWorkspaceId: workspaceId, contentBase64: bytes.toString('base64') };
+  const plan = { schemaVersion: 1, gameName, path: input.path, operation: input.operation, workspaceId, planHash,
+    current: { size: 5, revision: hash('prior') }, replacement: { size: bytes.length, revision: hash(bytes) },
+    impacts: [{ sourcePath: 'game/config.txt', line: 2, raw: 'Title_img:港口.jpg;', kind: 'config', certainty: 'direct', reason: 'Title_img' }],
+    blockers: [], canCommit: true, committed: false, requiresReseal: false };
+  const f = fixture((route, body) => ({ ...plan, committed: body.mode === 'commit', requiresReseal: body.mode === 'commit' }));
+  const preview = await previewAssetChange(f.client, input);
+  assert.deepEqual(preview, plan);
+  const committed = await commitAssetChange(f.client, { ...input, expectedPlanHash: preview.planHash });
+  assert.equal(committed.committed, true);
+  assert.deepEqual(f.requests, [
+    { route: 'authorAssetChange', body: { ...input, mode: 'preview' } },
+    { route: 'authorAssetChange', body: { ...input, mode: 'commit', expectedPlanHash: planHash } },
+  ]);
+  await assert.rejects(commitAssetChange(f.client, input), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(previewAssetChange(f.client, { ...input, expectedPlanHash: planHash }), { code: 'INVALID_ARGUMENT' });
+  await assert.rejects(previewAssetChange(f.client, { ...input, operation: 'delete' }), { code: 'INVALID_ARGUMENT' });
+  assert.equal(f.requests.length, 2);
+  const wrongBytes = fixture(() => ({ ...plan, replacement: plan.current }));
+  await assert.rejects(previewAssetChange(wrongBytes.client, input), { code: 'INVALID_SERVER_RESPONSE' });
+  await assert.rejects(commitAssetChange(f.client, { ...input, expectedPlanHash: hash('different plan') }), { code: 'INVALID_SERVER_RESPONSE' });
+});
+test('deletion previews surface possible references and refuse contradictory eligibility', async () => {
+  const input = { gameName, path: 'game/vocal/voice.ogg', expectedWorkspaceId: workspaceId, operation: 'delete' };
+  const plan = { schemaVersion: 1, gameName, path: input.path, operation: input.operation, workspaceId, planHash: hash('blocked'),
+    current: { size: 5, revision: hash('voice') }, replacement: null, canCommit: false, committed: false, requiresReseal: false,
+    impacts: [{ kind: 'scene', certainty: 'possible', sourcePath: 'game/scene/start.txt', line: 3, raw: 'say:问好 -{voice}.ogg;', reason: 'dynamic' }], blockers: ['dynamic reference'] };
+  const preview = await previewAssetChange(fixture(() => plan).client, input);
+  assert.equal(preview.canCommit, false);
+  assert.deepEqual(preview.impacts, plan.impacts);
+  await assert.rejects(previewAssetChange(fixture(() => ({ ...plan, canCommit: true, blockers: [] })).client, input), { code: 'INVALID_SERVER_RESPONSE' });
 });
 test('config preview and commit preserve native bytes and validate every returned field', async () => {
   const f = fixture(), config = await readConfig(f.client, { gameName });

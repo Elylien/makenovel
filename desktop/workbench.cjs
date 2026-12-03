@@ -129,11 +129,12 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
         if (operation === 'replace') {
           const extension = path.extname(targetPath).toLowerCase();
           if (!extension) throw new Error('目标素材没有可识别的文件扩展名。');
-          const chosen = await dialog.showOpenDialog(win, { title: '选择替换素材', filters: [{ name: '同格式素材', extensions: [extension.slice(1)] }], properties: ['openFile'] });
+          const formats = ['.jpg', '.jpeg'].includes(extension) ? ['jpg', 'jpeg'] : [extension.slice(1)];
+          const chosen = await dialog.showOpenDialog(win, { title: '选择替换素材', filters: [{ name: '同格式素材', extensions: formats }], properties: ['openFile'] });
           if (chosen.canceled) return { ok: true, result: null };
           session.assertCurrent(epoch);
           const filename = chosen.filePaths[0];
-          if (path.extname(filename).toLowerCase() !== extension) throw new Error('请选择与目标扩展名相同的素材文件。');
+          if (!formats.includes(path.extname(filename).slice(1).toLowerCase())) throw new Error('请选择与目标格式相同的素材文件。');
           const file = await fs.open(filename, 'r');
           try {
             const stat = await file.stat();
@@ -163,7 +164,8 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
           const plan = session.assetPlan;
           if (!plan || plan.hash !== value?.planHash) throw new Error('请重新预览本次素材更改。');
           const verb = plan.input.operation === 'replace' ? '替换' : '删除';
-          prompt = { title: '确认素材更改', message: `确定${verb}“${currentGame}”的素材？`, detail: plan.input.path, buttons: ['取消', verb + '素材'] };
+          const detail = plan.input.operation === 'delete' ? plan.input.path + '\n将文件移至系统回收站。' : plan.input.path;
+          prompt = { title: '确认素材更改', message: `确定${verb}“${currentGame}”的素材？`, detail, buttons: ['取消', verb + '素材'] };
         }
         const result = await dialog.showMessageBox(win, { type: 'question', ...prompt, defaultId: 0, cancelId: 0 });
         if (result.response !== 1) return { ok: true, result: null };
@@ -172,6 +174,8 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
       if (writing) writingWindows.add(win);
       try {
         const result = await session.perform(action, value);
+        if (action === 'asset-commit' && result?.committed && !parent.isDestroyed())
+          parent.webContents.send('makenovel-asset-changed', { gameName: currentGame, path: result.path, operation: result.operation });
         return { ok: true, result: replacementName ? { ...result, replacementName } : result };
       } finally { if (writing) writingWindows.delete(win); }
     } catch (error) { return { ok: false, error: { code: error.code || 'WORKBENCH_ERROR', message: error.message, details: error.details } }; }

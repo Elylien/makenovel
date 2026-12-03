@@ -1,6 +1,10 @@
 # Terre 补丁重放
 
-更新于 2026-12-03，MakeNovel `0.0.31`。Terre 的 26 份顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份补丁提供已保存剧本的跨场景素材引用服务与真实文件系统回归。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md) 说明工作台和 CLI 的验证范围。补丁文件及 SHA-256 见[清单](../../patches/terre/manifest.json)。WebGAL 的补丁顺序与 SHA-256 见独立的[运行时清单](../../patches/webgal/manifest.json)，变更说明见[运行时补丁](RUNTIME_PATCHES.md)。
+更新于 2026-12-03，MakeNovel `0.0.31`。本工作树的 28 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+
+第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
+
+WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 
 ## 第三十一轮模板、作者素材配置与共享预设
 

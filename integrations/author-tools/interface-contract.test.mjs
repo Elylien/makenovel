@@ -26,7 +26,7 @@ function transport(replace) {
 
 test('offline discovery connects every advertised command to a real API with explicit effect and option rules', () => {
   const manifest = author.getDiscovery();
-  assert.equal(Object.keys(manifest.commands).length, 26);
+  assert.equal(Object.keys(manifest.commands).length, 27);
   for (const [name, info] of Object.entries(manifest.commands)) {
     assert.equal(typeof author[info.api], 'function', `${name} API exists`);
     assert.equal(author.getCliHelp(name).effect, info.effect);
@@ -37,6 +37,9 @@ test('offline discovery connects every advertised command to a real API with exp
   assert.equal(manifest.commands.commit.effect, 'author-source-write');
   assert.equal(manifest.commands['run-story'].effect, 'service-read');
   assert.equal(manifest.commands['asset-references'].effect, 'service-read');
+  assert.deepEqual(manifest.commands['asset-change'].apiByMode, { preview: 'previewAssetChange', commit: 'commitAssetChange' });
+  assert.equal(manifest.commands['asset-change'].effect, 'author-asset-preview-or-write');
+  assert.equal(typeof author.commitAssetChange, 'function');
   assert.equal(manifest.connection.defaultOrigin, 'http://127.0.0.1:3001');
   assert.equal(manifest.connection.automaticDiscovery, false);
   manifest.commands.commit.options['review-hash'].required = false;
@@ -45,7 +48,7 @@ test('offline discovery connects every advertised command to a real API with exp
 });
 
 test('schemas distinguish caller operations from generated proposals and preserve route defaults', () => {
-  assert.deepEqual(author.getSchema().schemas.sort(), ['asset-import', 'config-changes', 'operations', 'performance-preset', 'project-creation', 'proposal', 'route-plan', 'scene-creation']);
+  assert.deepEqual(author.getSchema().schemas.sort(), ['asset-change', 'asset-import', 'config-changes', 'operations', 'performance-preset', 'project-creation', 'proposal', 'route-plan', 'scene-creation']);
   assert.deepEqual([...COMMANDS.schema.options.name.enum].sort(), author.getSchema().schemas.sort());
   const input = author.getSchema('operations');
   const artifact = author.getSchema('proposal');

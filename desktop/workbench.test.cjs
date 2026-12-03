@@ -142,3 +142,36 @@ test('navigation discards a late story execution report from the previous contex
   assert.equal(session.proposal, null);
   assert.equal(session.busy, false);
 });
+
+test('asset commits send only the reviewed bytes and target, preserve the proposal and consume the plan', async () => {
+  const { session, proposal } = fixture();
+  await session.perform('import', proposal); await session.perform('validate');
+  const hash = 'd'.repeat(64);
+  let committed;
+  session.run = async (action, input) => {
+    if (action === 'asset-preview') return { canCommit: true, planHash: hash };
+    committed = input; return { committed: true };
+  };
+  const original = { gameName: '甲作品', path: 'game/background/车站.png', operation: 'replace',
+    expectedWorkspaceId: 'b'.repeat(64), contentBase64: 'aGVsbG8=' };
+  await session.perform('asset-preview', original);
+  await assert.rejects(session.perform('asset-commit', { planHash: 'e'.repeat(64) }), /重新预览/);
+  await session.perform('asset-commit', { planHash: hash, path: 'another.png', contentBase64: 'changed' });
+  assert.deepEqual(committed, { ...original, expectedPlanHash: hash });
+  assert.equal(session.validatedHash, proposal.proposalHash);
+  await assert.rejects(session.perform('asset-commit', { planHash: hash }), /重新预览/);
+});
+
+test('closing or blocking an asset preview prevents its commit while keeping the scene proposal', async () => {
+  const { session, proposal } = fixture();
+  await session.perform('import', proposal);
+  let canCommit = true;
+  session.run = async () => ({ canCommit, planHash: 'h' });
+  await session.perform('asset-preview', { operation: 'delete' });
+  await session.perform('asset-cancel');
+  await assert.rejects(session.perform('asset-commit', { planHash: 'h' }), /重新预览/);
+  canCommit = false;
+  await session.perform('asset-preview', { operation: 'delete' });
+  await assert.rejects(session.perform('asset-commit', { planHash: 'h' }), /重新预览/);
+  assert.deepEqual(session.proposal, proposal);
+});
