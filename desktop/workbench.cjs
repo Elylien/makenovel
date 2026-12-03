@@ -3,6 +3,8 @@ const fs = require('node:fs/promises');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { WorkbenchSession } = require('./workbench-session.cjs');
+const { DialogueBatch } = require('./dialogue-batch.cjs');
+const replacementActions = new Set(['replace-preview', 'replace-history', 'replace-apply', 'replace-undo']);
 const writingWindows = new Set();
 const confirmingWindows = new Set();
 const hasWorkbenchWrite = () => writingWindows.size > 0 || confirmingWindows.size > 0;
@@ -72,7 +74,9 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
     children.add(child);
     const parts = []; let size = 0, stderr = '', failure;
     const timer = setTimeout(() => { failure = new Error('工具请求超时，请重新读取作品核对结果。'); child.kill(); }, action.startsWith('asset-') ? 75000 : 60000);
-    child.stdout.on('data', chunk => { size += chunk.length; if (size > 20 * 1024 * 1024) { failure = new Error('工具响应过大。'); child.kill(); } else parts.push(chunk); });
+    // Batch preparation returns both source revisions for the reviewed scenes.
+    const outputLimit = (action === 'replace-prepare' ? 64 : 20) * 1024 * 1024;
+    child.stdout.on('data', chunk => { size += chunk.length; if (size > outputLimit) { failure = new Error(action === 'replace-prepare' ? '本批场景源码过大，请减少所选场景再应用。' : '工具响应过大。'); child.kill(); } else parts.push(chunk); });
     child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
     child.on('error', error => { failure = error; });
     child.on('close', () => {
@@ -88,6 +92,7 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
     child.stdin.end(JSON.stringify({ action, origin, value }));
   });
   const session = new WorkbenchSession(run);
+  const replacements = new DialogueBatch(run, () => path.join(require('electron').app.getPath('userData'), 'dialogue-batches'));
   let handling = false;
   // One unique channel per window, and both WebContents + main-frame URL are checked.
   const channel = 'makenovel-workbench-' + win.webContents.id;
@@ -98,6 +103,8 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
       catch (error) { return { ok: false, error: { code: error.code || 'WORKBENCH_ERROR', message: error.message } }; }
     }
     if (action === 'discard') {
+      if (writingWindows.has(win)) return { ok: false, error: { code: 'WORKBENCH_COMMITTING', message: '请等待写入完成。' } };
+      replacements.discard();
       try { return { ok: true, result: await session.perform('discard') }; }
       catch (error) { return { ok: false, error: { code: error.code || 'WORKBENCH_ERROR', message: error.message } }; }
     }
@@ -123,8 +130,21 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
         value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, ''));
       }
       const requestedGame = value?.gameName;
-      if (['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import'].includes(action) && requestedGame !== currentGame) {
+      if ((replacementActions.has(action) || ['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import'].includes(action)) && requestedGame !== currentGame) {
         throw Object.assign(new Error('此工作台只操作所属作品。请从另一作品的编辑窗口打开它的工作台。'), { code: 'WORKBENCH_PROJECT_MISMATCH' });
+      }
+      if (replacementActions.has(action)) {
+        const write = action === 'replace-apply' || action === 'replace-undo';
+        if (write) writingWindows.add(win);
+        try {
+          const result = await replacements.perform(action, value);
+          session.assertCurrent(epoch);
+          if (write && (result.applied || result.issues.length)) {
+            session.validatedHash = null;
+            session.assetPlan = null;
+          }
+          return { ok: true, result };
+        } finally { if (write) writingWindows.delete(win); }
       }
       let replacementName;
       if (action === 'asset-preview') {

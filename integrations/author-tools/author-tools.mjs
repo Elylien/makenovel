@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { loadNative } from './load-native.mjs';
 import { createStoryInspector, STORY_INSPECTION_LIMITS, STORY_SEARCH_LIMITS } from './story-inspection.mjs';
 import { createStoryExecutor } from './story-execution.mjs';
+import { createDialogueReplacer } from './dialogue-replace.mjs';
 import { STORY_RUN_LIMITS } from '../story-runner/contract.mjs';
 import { DEFAULT_ORIGIN, DESKTOP_ORIGIN, getDiscovery, getSchema, getCliHelp } from './interface-contract.mjs';
 export { getDiscovery, getSchema, getCliHelp };
@@ -149,7 +150,11 @@ export function getCapabilities() {
     unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'multi-file source edits', 'asset renaming', 'automatic merge', 'preview or Windows acceptance'],
   };
 }
-export const { listScenes, inspectStory, searchStory } = createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative });
+const storyInspector = createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative });
+export const { listScenes, inspectStory, searchStory } = storyInspector;
+export const { previewDialogueReplace, prepareDialogueReplace, writeDialogueScene } = createDialogueReplacer({
+  withSavedScenes: storyInspector.withSavedScenes, getWorkspace, request, checkedSnapshot, checkedText, target, fail, sha256, loadNative,
+});
 export const runStory = createStoryExecutor({ request, checkedSnapshot, target, listScenes, loadNative, AuthorToolError });
 export async function getCommands() {
   const native = await loadNative();

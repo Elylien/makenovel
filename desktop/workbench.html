@@ -79,6 +79,26 @@
   <label class="checkbox-label"><input id="story-case" type="checkbox"><span>区分大小写</span></label>
   <button id="story-search-submit" type="button" class="primary" disabled>查找</button>
 </div>
+<details id="replace-section" class="card dialogue-replace">
+  <summary>批量替换对白</summary>
+  <p class="hint">在整部作品已保存的对白正文中替换原词。先看修改前后，再提交勾选的对白。</p>
+  <div class="replace-fields">
+    <div><label for="replace-query">对白中的原词</label><input id="replace-query" type="text" autocomplete="off"></div>
+    <div><label for="replace-with">替换为</label><input id="replace-with" type="text" autocomplete="off" placeholder="留空可删除原词"></div>
+    <label class="checkbox-label"><input id="replace-case" type="checkbox"><span>区分大小写</span></label>
+    <button id="replace-preview" type="button" disabled>预览替换</button>
+  </div>
+  <p id="replace-status" class="hint" role="status" aria-live="polite"></p>
+  <div id="replace-review" hidden>
+    <div class="replace-toolbar"><strong id="replace-count"></strong><div class="row"><button id="replace-all" type="button" class="small-button quiet">全选</button><button id="replace-none" type="button" class="small-button quiet">清除勾选</button></div></div>
+    <ol id="replace-list" class="replace-list" aria-label="逐句对照修改"></ol>
+    <nav id="replace-pages" class="row" aria-label="对白预览分页" hidden><button id="replace-prev" type="button" class="small-button quiet">上一页</button><span id="replace-page"></span><button id="replace-next" type="button" class="small-button quiet">下一页</button></nav>
+    <button id="replace-apply" type="button" class="primary" disabled>提交勾选的对白</button>
+  </div>
+  <details id="replace-skipped" hidden><summary id="replace-skipped-summary">略过的对白</summary><ul id="replace-skipped-list" class="replace-list"></ul><button id="replace-skipped-more" type="button" class="small-button quiet" hidden>查看更多</button></details>
+  <div class="replace-history"><h3>撤销上一批替换</h3><p id="replace-history-state" class="hint" role="status"></p><div class="row"><button id="replace-history" type="button" class="small-button quiet">刷新撤销记录</button><button id="replace-undo" type="button" class="small-button" disabled>撤销上一批</button></div></div>
+  <ul id="replace-issues" class="replace-issues" aria-label="需要处理的场景"></ul>
+</details>
 <p id="story-search-summary" class="hint" role="status" aria-live="polite"></p>
 <ul id="story-search-list" class="issue-list" aria-label="剧本查找结果"></ul>
 <nav id="story-search-paging" class="row" aria-label="查找结果分页" hidden><button id="story-search-prev" class="small-button quiet">上一页</button><span id="story-search-page"></span><button id="story-search-next" class="small-button quiet">下一页</button></nav>
@@ -96,4 +116,4 @@
 <div id="review-content" class="card" hidden><div class="row"><span id="review-state" class="pill warning">待审阅</span><button id="export" class="small-button" disabled>另存提案</button><button id="discard" class="small-button quiet" disabled>丢弃提案</button></div><p id="review-target" class="review-target"></p><div id="review-summary" class="review-summary" aria-label="提案改动摘要"></div><div class="diff"><div class="diff-before"><h3>原内容</h3><pre id="removed"></pre></div><div class="diff-after"><h3>拟修改为</h3><pre id="added"></pre></div></div><div id="validation-results" class="inline-diagnostics" aria-label="提案校验结果"></div><details><summary>高级详情 · 完整提案与版本信息</summary><pre id="review"></pre></details><div class="row review-actions"><button id="validate" disabled>校验版本与素材</button><button id="commit" class="primary" disabled>提交已审阅提案</button></div><p class="hint">提交前再次校验版本。成功后在编辑器重新打开场景，并重新封存作品后再导出。</p></div>
 </section>
 <footer id="status-footer" class="status-wrap" hidden><details id="status-details" class="status-details" hidden><summary id="status-details-summary">查看错误详情</summary><pre id="error-details"></pre></details></footer>
-</main></div><script src="studio-theme.js"></script><script src="workbench-drafts.js"></script><script src="workbench-assets.js"></script><script src="workbench-search.js"></script><script src="story-route-map.js"></script><script src="workbench-route-map.js"></script><script src="route-cases.js"></script><script src="workbench-cases.js"></script><script src="workbench-ui.js"></script></body></html>
+</main></div><script src="studio-theme.js"></script><script src="workbench-drafts.js"></script><script src="workbench-assets.js"></script><script src="workbench-search.js"></script><script src="story-route-map.js"></script><script src="workbench-route-map.js"></script><script src="route-cases.js"></script><script src="workbench-cases.js"></script><script src="workbench-replace.js"></script><script src="workbench-ui.js"></script></body></html>

@@ -98,6 +98,25 @@ pre{font-size:13px}
 @media(max-width:700px){.map-controls,.map-connections{grid-template-columns:minmax(0,1fr)}.map-connections{grid-template-areas:"focus" "before" "after"}.map-focus{align-items:flex-start}.map-focus h4{min-width:110px}}
 .story-search-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
 .story-query-field{flex:1 1 210px;min-width:0}
+.dialogue-replace{margin:14px 0}
+.dialogue-replace>summary{color:var(--ink);font-size:15px;font-weight:600}
+.replace-fields,.replace-toolbar,.replace-check{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.replace-fields{align-items:flex-end}.replace-fields>div{flex:1 1 150px}
+.replace-fields .checkbox-label{margin:0;min-height:38px;display:flex;align-items:center;gap:5px}
+.replace-fields .checkbox-label input,.replace-check input{width:auto;min-height:0}
+.replace-toolbar{justify-content:space-between;margin:14px 0 8px}
+.replace-list{display:grid;gap:8px;list-style:none;padding:0;margin:8px 0 12px}
+.replace-list>li{padding:10px 12px;border:1px solid var(--line);border-radius:7px;min-width:0;overflow-wrap:anywhere}
+.replace-check{justify-content:flex-start;margin:0 0 7px;font-size:13px}
+.replace-diff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.replace-side{min-width:0;border-inline-start:2px solid var(--line-strong);padding-inline-start:8px}
+.replace-side pre{color:var(--ink);font:inherit;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;padding:0;margin:0;background:transparent;border:0}
+.replace-before mark{background:var(--error-soft);color:var(--error);font-weight:600}
+.replace-after mark{background:var(--success-soft);color:var(--success);font-weight:600}
+.replace-history{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.replace-history h3{margin:0}.replace-issues{color:var(--error);padding-inline-start:20px}.replace-issues:empty{display:none}
+#replace-pages{margin:8px 0}
+@media(max-width:750px){.replace-diff{grid-template-columns:minmax(0,1fr)}}
 .story-search-form .checkbox-label{align-self:flex-end;margin:0;min-height:38px;display:inline-flex;align-items:center;gap:6px}
 .story-search-form .checkbox-label input{width:auto;min-height:0}
 #story-search-summary{margin:16px 0 10px}

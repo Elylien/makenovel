@@ -1,6 +1,6 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。工作树 `E:\kaifas\game\makenovel-route-library` 的 `codex/route-regression-library` 从分支导航提交 `69c27d2` 建立。编剧可保存结局和选择点，改稿后重跑全部用例，检查并接受预期内的改动。Windows 增量预览入口为本工作树 `.local/MakeNovel Studio 路线用例/MakeNovel.exe`，运行时保留同目录资源。16 项局部测试通过，已在独立 Studio 窗口核对关闭重开、改稿复跑和更新预期。全量回归留待集中运行。[路线用例验收](evidence/ROUTE_CASES.md)
+更新于 2026-12-03，开发版本为 0.0.31。工作树 `E:\kaifas\game\makenovel-dialogue-replace`，分支 `codex/dialogue-batch-replace`，基于路线用例提交 `07d788f`。本轮实现 E-14 的跨场景对白替换、逐句差异审阅和批次撤销。Windows 增量预览入口为本工作树 `.local/MakeNovel Studio 对白批改/MakeNovel.exe`，运行时保留同目录资源。旧路线用例程序及其本机记录在 `E:\kaifas\game\makenovel-route-library`。全量回归留待集成阶段。[对白批改验收](evidence/DIALOGUE_BATCH_REPLACE.md) · [路线用例验收](evidence/ROUTE_CASES.md)
 
 下列第 38 轮及更早的历史包、样片和原始日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达和剧本查找的历史程序及本机验收数据位于 `E:\kaifas\game\makenovel-ai-branch`。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
 
@@ -8,6 +8,7 @@
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
+| 跨场景统一称呼或地名 | 在编辑窗口按 Ctrl+Shift+F，展开「批量替换对白」，预览后勾选要修改的句子。可在同一处查看和撤销最近的批次。 | [操作说明](DESKTOP_GUIDE.md#跨场景批量替换对白) |
 | 改稿后核对多个结局与分支 | 在作品编辑器按 Ctrl+Shift+K，打开「作品检查」。试走到结局或选择点后保存命名用例，后续只需重跑。 | [操作说明](DESKTOP_GUIDE.md#保存和复跑路线用例) |
 | 查找一句台词、角色名或命令 | 在作品编辑器按 Ctrl+Shift+F。结果可打开工作台中的场景源码，选中匹配行对应的节点并准备修改。 | [操作说明](DESKTOP_GUIDE.md#在作品中查找剧本) · [验收记录](evidence/STORY_SEARCH.md) |
 | 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |

@@ -204,9 +204,13 @@ test('host rejects cross-project reads and imported proposals before dispatching
     modules: { 'node:fs/promises': { stat: async () => ({ isFile: () => true, size: bytes.length }), readFile: async () => bytes } },
   });
   const win = openWorkbench(options), { invoke, event } = invocation(win, handlers);
-  for (const action of ['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import']) {
+  for (const action of ['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import', 'replace-preview', 'replace-history', 'replace-apply', 'replace-undo']) {
     const result = await invoke(event, { action, value: { gameName: 'foreign' } });
     assert.equal(result.ok, false); assert.equal(result.error.code, 'WORKBENCH_PROJECT_MISMATCH', action);
+  }
+  for (const action of ['replace-prepare', 'replace-write']) {
+    const result = await invoke(event, { action, value: { gameName: options.currentGame, text: 'unreviewed' } });
+    assert.equal(result.ok, false); assert.match(result.error.message, /未知创作工具操作/);
   }
 });
 

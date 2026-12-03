@@ -124,6 +124,16 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
     checkBudget(context);
   }
 
+  function withSavedScenes(client, gameName, read, options = {}) {
+    checkGame(gameName);
+    return bounded(async context => {
+      const sources = await readSavedScenes(client, gameName, context);
+      const result = await read(sources);
+      await recheckSavedScenes(client, gameName, sources, context);
+      return result;
+    }, options);
+  }
+
   function searchStory(client, { gameName, query, caseSensitive = false, offset = 0, limit = STORY_SEARCH_LIMITS.defaultPageSize } = {}, options = {}) {
     checkGame(gameName);
     if (typeof query !== 'string' || !query.length || query.length > STORY_SEARCH_LIMITS.maxQueryLength || /[\r\n]/.test(query)) {
@@ -268,5 +278,5 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
       return report;
     });
   }
-  return { listScenes, inspectStory, searchStory };
+  return { listScenes, inspectStory, searchStory, withSavedScenes };
 }

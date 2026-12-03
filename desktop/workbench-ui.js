@@ -22,6 +22,7 @@ const referencePageSize = 50;
 const referenceStatuses = { present: '文件存在', missing: '缺失文件', dynamic: '动态路径', external: '外部资源', unresolved: '待人工判断' };
 const assetManager = createWorkbenchAssets();
 const storySearch = createWorkbenchSearch();
+const dialogueReplace = createWorkbenchReplace({ getContext: routeCaseContext, perform, request, onWrite: afterDialogueReplace });
 const routeMap = createWorkbenchRouteMap({ locate: locateMapLine });
 const caseLibrary = createWorkbenchCases({
   getContext: routeCaseContext,
@@ -153,6 +154,7 @@ function controls() {
   const blocked = view.busy || view.discarding;
   assetManager.updateControls(blocked);
   storySearch.updateControls(blocked);
+  dialogueReplace.controls(blocked);
   caseLibrary.controls(blocked);
   byId('game').disabled = !!view.pinnedGame || view.committing || !view.projects.length;
   byId('return-editor').disabled = view.committing || !!view.returningEditor;
@@ -357,6 +359,7 @@ function sourceLine(text, number, selected) {
   return row;
 }
 function showSource(source, line, selectLocatedNode = false) {
+  if (view.source && view.source.path === source.path && view.source.revision !== source.revision) dialogueReplace.refresh();
   storySearch.observeSource(source);
   if (view.report && view.report.scenes.find(scene => scene.path === view.path)?.revision !== source.revision) {
     view.report = null; renderReport(); byId('check-state').textContent = '场景保存版本已变化，旧检查结果已失效。请重新检查作品。'; byId('check-state').className = 'hint check-note stale';
@@ -392,6 +395,29 @@ function showSource(source, line, selectLocatedNode = false) {
 async function readSource(epoch, line) {
   const source = await request('source', target(), epoch); current(epoch);
   showSource(source, line);
+}
+async function afterDialogueReplace(epoch) {
+  current(epoch);
+  saveInputs();
+  if (view.review) {
+    view.validated = false;
+    byId('review-state').textContent = '剧本已批改，请重新校验提案';
+    byId('review-state').className = 'pill warning';
+    byId('validation-results').replaceChildren();
+  }
+  storySearch.clear('剧本已更新，可重新查找。');
+  clearReferences('剧本已更新，可重新检查素材引用。');
+  assetManager.reset(false);
+  view.report = null; renderReport();
+  view.routeReport = null; renderRoute();
+  if (view.path) {
+    try { await readSource(epoch); }
+    catch (error) {
+      current(epoch);
+      clearSource('读取批改后的版本失败，请点击「重新读取场景」。');
+      status(error.message, 'error');
+    }
+  }
 }
 
 function openLocatedSource(source, line) {

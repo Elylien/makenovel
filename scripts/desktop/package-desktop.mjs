@@ -233,7 +233,7 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   const require = createRequire(path.join(terreRoot, 'package.json'));
   const native = await require('esbuild').build({ absWorkingDir: repoRoot, entryPoints: [path.join(repoRoot, 'integrations/author-tools/native.ts')], alias: { 'webgal-parser': require.resolve('webgal-parser') }, bundle: true, platform: 'node', format: 'esm', target: 'node22', write: false, metafile: true });
   for (const input of Object.keys(native.metafile.inputs)) { const filename = path.resolve(repoRoot, input); sources.set(filename, hash(await fs.readFile(filename))); }
-  for (const name of ['author-tools.mjs', 'story-inspection.mjs', 'story-execution.mjs', 'interface-contract.mjs', 'cli.mjs', 'README.md']) await copyFile(path.join(repoRoot, 'integrations/author-tools', name), path.join(outputRoot, 'resources/author-tools', name));
+  for (const name of ['author-tools.mjs', 'story-inspection.mjs', 'story-execution.mjs', 'dialogue-replace.mjs', 'interface-contract.mjs', 'cli.mjs', 'README.md']) await copyFile(path.join(repoRoot, 'integrations/author-tools', name), path.join(outputRoot, 'resources/author-tools', name));
   await writeGenerated('resources/author-tools/native.mjs', native.outputFiles[0].contents, Object.keys(native.metafile.inputs));
   await writeGenerated('resources/author-tools/load-native.mjs', "export function loadNative() { return import('./native.mjs'); }\n", 'Precompiled real shared Terre contracts; no runtime compiler or workspace write.');
   const storyRuntime = await buildStoryRuntime({ write: false, metafile: true });
