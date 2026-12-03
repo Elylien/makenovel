@@ -75,11 +75,9 @@ async function archive(f, { overrides = {}, omit = [], nativeConfig = config, na
   for (const relative of Object.keys(sourceFiles).filter((key) => key.startsWith('game/'))) {
     if (!omit.includes('public/' + relative)) await write(app, 'public/' + relative, await fs.readFile(path.join(f.sourceRoot, relative)));
   }
-  await WebgalFsService.prototype.replaceTextFile.call({
-    isActiveScenePath: async () => false,
-    readTextFile: (file) => fs.readFile(file, 'utf8'),
-    logger: { log() {} },
-  }, path.join(app, 'public/manifest.json'), ['WebGAL DEMO', 'WebGAL'], [nativeConfig.Description, nativeConfig.Game_name]);
+  const nativeFiles = new WebgalFsService({ log() {} });
+  nativeFiles.gamesRoot = () => path.join(f.dir, 'author-library');
+  await nativeFiles.replaceTextFile(path.join(app, 'public/manifest.json'), ['WebGAL DEMO', 'WebGAL'], [nativeConfig.Description, nativeConfig.Game_name]);
   for (const [relative, bytes] of Object.entries(overrides)) await write(app, relative, bytes);
   const asarPath = path.join(f.dir, name + '.asar');
   await asar.createPackage(app, asarPath);

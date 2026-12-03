@@ -253,7 +253,7 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await writeGenerated('使用说明.txt', 'MakeNovel 桌面创作套件\r\n\r\n双击 MakeNovel.exe。请保留整个文件夹，不能只复制 EXE。\r\n编辑器、预览与导出游戏均为独立程序窗口。首次使用的数据与日志位于用户 AppData 的 MakeNovel Studio 目录。\r\n本包不含本地旧作品或私有输入；使用菜单导入作品副本。\r\n本开发包没有发行签名；Windows 游戏导出仍使用锁定上游 Electron 29.3.3 壳。\r\n来源、依赖和逐文件校验见 makenovel-desktop.json 与 resources/notices。\r\n', 'Generated package instructions');
   await copyFile(path.join(repoRoot, 'docs/DESKTOP_GUIDE.md'), path.join(outputRoot, '使用指南.md'));
   // Keep both the top-level user guide and resources/author-tools/README links usable offline.
-  for (const name of ['AI_AUTHORING.md', 'PERFORMANCE_PRESETS.md', 'RUNTIME_AI_BRANCH.md']) {
+  for (const name of ['AI_AUTHORING.md', 'PERFORMANCE_PRESETS.md', 'RUNTIME_AI_BRANCH.md', 'VOICE_PRODUCTION.md', 'PLAYER_FAVORITES.md']) {
     await copyFile(path.join(repoRoot, 'docs', name), path.join(outputRoot, name));
     await copyFile(path.join(repoRoot, 'docs', name), path.join(outputRoot, 'docs', name));
   }

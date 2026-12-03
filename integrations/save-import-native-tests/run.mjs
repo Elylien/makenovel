@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
@@ -61,8 +62,13 @@ async function phase(name) {
   const env = {...process.env}; delete env.ELECTRON_RUN_AS_NODE; delete env.NODE_OPTIONS; delete env.NODE_PATH;
   await new Promise((resolve,reject) => {
     const child = spawn(executable,args,{cwd:runRoot,windowsHide:true,env,stdio:['ignore','pipe','pipe']});
-    let output=''; child.stdout.on('data',x=>{output+=x});child.stderr.on('data',x=>{output+=x});
-    const timeout=setTimeout(()=>{child.kill();reject(new Error(`Native ${name} timed out\n${output}`));},90000);
+    let output='';
+    const timeout=setTimeout(()=>{child.kill();reject(new Error(`Native ${name} stalled; evidence: ${runRoot}\n${output}`));},90000);
+    createInterface({input:child.stdout}).on('line',line=>{
+      output+=line+'\n';
+      if(line.startsWith('Native case: '))timeout.refresh();
+    });
+    child.stderr.on('data',x=>{output+=x});
     child.on('error',error=>{clearTimeout(timeout);reject(error)});
     child.on('exit',code=>{clearTimeout(timeout);code===0?resolve():reject(new Error(`Native ${name} exited ${code}; evidence: ${runRoot}\n${output}`))});
   });

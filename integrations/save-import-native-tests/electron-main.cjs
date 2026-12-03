@@ -15,7 +15,8 @@ const namespace = `makenovel-v1:11111111-1111-4111-8111-111111111111:${'a'.repea
 const backupKey = 'makenovel-backup-v1:11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222';
 const foreignKey = `makenovel-v1:33333333-3333-4333-8333-333333333333:${'b'.repeat(64)}`;
 const fixture = { namespace, backupKey, foreignKey, storeName: 'player_records' };
-const watchdog = setTimeout(() => { console.error('Native integration watchdog expired'); app.exit(1); }, 75000);
+let activeCase = phase + ' startup';
+const watchdog = setTimeout(() => { console.error('Native integration watchdog expired during ' + activeCase); app.exit(1); }, 75000);
 function execute(window, fn, ...args) {
   return window.webContents.executeJavaScript(`(${fn.toString()})(...${JSON.stringify(args)})`);
 }
@@ -30,6 +31,9 @@ async function page() {
   return window;
 }
 async function test(name, operation) {
+  activeCase = name;
+  watchdog.refresh();
+  console.log('Native case: ' + name);
   const started = Date.now();
   const details = await operation();
   cases.push({ name, status: 'passed', elapsedMs: Date.now() - started, ...(details ? {details} : {}) });
