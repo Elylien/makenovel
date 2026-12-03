@@ -188,10 +188,38 @@ test('host rejects cross-project reads and imported proposals before dispatching
     modules: { 'node:fs/promises': { stat: async () => ({ isFile: () => true, size: bytes.length }), readFile: async () => bytes } },
   });
   const win = openWorkbench(options), { invoke, event } = invocation(win, handlers);
-  for (const action of ['source', 'scenes', 'inspect', 'asset-references', 'run-story', 'propose', 'import']) {
+  for (const action of ['source', 'scenes', 'inspect', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import']) {
     const result = await invoke(event, { action, value: { gameName: 'foreign' } });
     assert.equal(result.ok, false); assert.equal(result.error.code, 'WORKBENCH_PROJECT_MISMATCH', action);
   }
+});
+
+test('replacement uses the file chosen by the native dialog and retains its previewed bytes for confirmation', async () => {
+  const { WorkbenchSession } = require('./workbench-session.cjs');
+  const seen = [];
+  class Session extends WorkbenchSession {
+    constructor() {
+      super(async (action, input) => {
+        seen.push({ action, input });
+        return { canCommit: true, planHash: 'chosen', committed: action === 'asset-commit', path: input.path, operation: input.operation };
+      });
+    }
+  }
+  let bytes = Buffer.from('first version');
+  const host = fixture({
+    dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: ['chosen.png'] }), showMessageBox: async () => ({ response: 1 }) },
+    modules: { './workbench-session.cjs': { WorkbenchSession: Session },
+      'node:fs/promises': { open: async () => ({ stat: async () => ({ isFile: () => true, size: bytes.length }), readFile: async () => bytes, close: async () => {} }) } },
+  });
+  const win = host.openWorkbench(host.options), { event, invoke } = invocation(win, host.handlers);
+  const selected = { gameName: 'original', path: 'game/background/bg.png', operation: 'replace', expectedWorkspaceId: 'w' };
+  const preview = await invoke(event, { action: 'asset-preview', value: { ...selected, contentBase64: 'renderer-data' } });
+  assert.equal(preview.result.replacementName, 'chosen.png');
+  const first = bytes.toString('base64'); bytes = Buffer.from('rewritten after preview');
+  const result = await invoke(event, { action: 'asset-commit', value: { planHash: 'chosen', ...selected, path: 'other.png', contentBase64: 'new-data' } });
+  assert.equal(result.result.committed, true);
+  assert.equal(seen[0].input.contentBase64, first); assert.equal(seen[1].input.contentBase64, first);
+  assert.equal(seen[1].input.path, selected.path); assert.equal(seen[1].input.expectedPlanHash, 'chosen');
 });
 
 test('return-to-editor never cancels an active write and becomes available after it resolves', async () => {

@@ -367,6 +367,16 @@ async function deliverCurrentWork(format = 'directory') {
   }
 }
 
+function openProjectWorkbench(record, assetTarget) {
+  if (!record) throw new Error('请先打开所属作品的编辑窗口。');
+  const win = require('./workbench.cjs').openWorkbench({ parent: record.window, origin: config.origin,
+    authorToolsRoot, nodeExecutable: config.nodePath, currentGame: record.gameName, assetTarget });
+  if (!record.children.has(win)) {
+    windows.attach(record, win);
+    win.once('closed', () => windows.detach(win));
+  }
+  return win;
+}
 function createMenus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '作品', submenu: [
@@ -384,18 +394,7 @@ function createMenus() {
       { role: 'cut', label: '剪切' }, { role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' }, { role: 'selectAll', label: '全选' },
     ] },
     { label: '创作工具', submenu: [
-        { label: '作品检查与创作提案…', accelerator: 'CmdOrCtrl+Shift+K', click: menuAction(() => {
-        const game = getCurrentGame();
-        if (!game) throw new Error('请先在作品窗口中打开要检查的作品。');
-        const { openWorkbench } = require('./workbench.cjs');
-        const win = openWorkbench({ parent: game.record.window, origin: config.origin, authorToolsRoot,
-          nodeExecutable: config.nodePath, profileRoot: authorDataRoot(), currentGame: game.name });
-        if (!game.record.children.has(win)) {
-          windows.attach(game.record, win);
-          win.once('closed', () => windows.detach(win));
-        }
-        return win;
-      }) },
+      { label: '作品检查与创作提案…', accelerator: 'CmdOrCtrl+Shift+K', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record)) },
       { label: '封存当前作品版本…', click: menuAction(sealCurrentWork) },
       { label: '交付当前作品的 Windows 游戏…', click: menuAction(() => deliverCurrentWork()) },
       { label: '制作当前作品的游戏 ZIP…', click: menuAction(() => deliverCurrentWork('zip')) },
@@ -441,6 +440,13 @@ if (config && app.requestSingleInstanceLock()) {
   });
   ipcMain.handle('makenovel-open-project', async (event, name) => {
     trustedEditor(event); await openProject(name); return { opened: true, gameName: name };
+  });
+  ipcMain.handle('makenovel-open-asset-manager', (event, assetPath) => {
+    const record = windows.ownerOf(trustedEditor(event));
+    if (typeof assetPath !== 'string' || !/^game\/(background|figure|bgm|se|vocal|video)\/.+/.test(assetPath)
+      || assetPath.split('/').some(part => !part || part.startsWith('.') || part.includes('\\'))) throw new Error('请选择作品里的素材文件。');
+    openProjectWorkbench(record, assetPath);
+    return { opened: true };
   });
   ipcMain.handle('makenovel-open-library', async event => {
     trustedEditor(event); await openLibrary(); return { opened: true };

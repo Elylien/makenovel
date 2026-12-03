@@ -106,7 +106,15 @@
       "sha256": "f3898d30aa824f5a5d2ce4f56737a1d407e5934940b7f89de6593f9051293898"
     },
     {
-      "file": "0027-visual-ai-branch-authoring.patch",
+      "file": "0027-asset-change-preview.patch",
+      "sha256": "2e218c402900297dff2c462bd2c0e1ae4fd65e942f42dbbf0a07846eac329b2d"
+    },
+    {
+      "file": "0028-config-draft-recovery.patch",
+      "sha256": "0d6c77a0fd2de8ec7d261be1305adeb28bc5ca177f0c74be811cba565a73d69d"
+    },
+    {
+      "file": "0029-visual-ai-branch-authoring.patch",
       "sha256": "a9fc85814524fc82dc5826d84fc44f316a52b2933cc56e6190334321df79eae6"
     }
   ]

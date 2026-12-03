@@ -20,6 +20,7 @@ const tabs = ['check', 'references', 'edit', 'review'];
 const referenceView = { report: null, page: 0, pages: 0, expanded: null };
 const referencePageSize = 50;
 const referenceStatuses = { present: '文件存在', missing: '缺失文件', dynamic: '动态路径', external: '外部资源', unresolved: '待人工判断' };
+const assetManager = createWorkbenchAssets();
 let routeChoiceButtons = [];
 const sceneScope = source => JSON.stringify([source.workspaceId, source.gameName, source.path]);
 function draftWarning(error) { byId('draft-warning').hidden = !error; byId('draft-warning').textContent = error?.message || ''; }
@@ -111,6 +112,7 @@ function clearSource(message = '从左侧目录选择一个已保存的场景。
 function resetContext({ keepSource = false, keepReport = false } = {}) {
   if (view.committing) return null;
   const epoch = ++view.epoch; clearReview('上下文已切换，旧提案已失效。请重新生成或打开提案。');
+  assetManager.reset(!keepReport);
   if (!keepSource) clearSource('正在读取所选场景…');
   view.routeReport = null; renderRoute();
   if (!keepReport) { view.report = null; renderReport(); clearReferences(); }
@@ -129,11 +131,12 @@ async function perform(message, task, { epoch = view.epoch, replace = false, com
     if (view.path && !view.source) byId('edit-empty').textContent = '未能读取场景。请查看错误信息，或点击“重新读取场景”重试。';
     if (view.review && !preserveReview) { byId('review-state').textContent = error.code === 'REVISION_CONFLICT' ? '提案已过期' : '需要重新校验'; byId('review-state').className = 'pill warning'; }
     const messages = { REVISION_CONFLICT: '场景已被其他操作修改。请重新读取场景，并根据新版本生成提案。', WORKSPACE_CHANGED: '作品目录已经变化，请刷新后重新准备提案。' };
-    status(messages[error.code] || error.message, 'error', { code: error.code, message: error.message, details: error.details });
-  } finally { if (view.operation === operation) { view.busy = false; view.committing = false; controls(); } }
+    status((preserveReview ? null : messages[error.code]) || error.message, 'error', { code: error.code, message: error.message, details: error.details });
+  } finally { if (view.operation === operation) { view.busy = false; view.committing = false; controls(); void assetManager.openPending(); } }
 }
 function controls() {
   const blocked = view.busy || view.discarding;
+  assetManager.updateControls(blocked);
   byId('game').disabled = !!view.pinnedGame || view.committing || !view.projects.length;
   byId('return-editor').disabled = view.committing || !!view.returningEditor;
   byId('refresh').disabled = view.committing;
@@ -384,6 +387,7 @@ async function refreshProjects() {
   const previousGame = view.gameName, previousPath = view.path; view.scenes = []; view.path = ''; resetRouteInputs(); const epoch = resetContext(); renderScenes();
   return perform('正在刷新作品与场景目录…', async () => {
     const init = await request('init', undefined, epoch); const allProjects = await request('projects', undefined, epoch); current(epoch);
+    if (init.assetTarget) assetManager.queue(init.assetTarget);
     view.pinnedGame = typeof init.pinnedGame === 'string' ? init.pinnedGame : '';
     const projects = view.pinnedGame ? allProjects.filter(project => project.gameName === view.pinnedGame) : allProjects;
     view.projects = projects; byId('game').replaceChildren();
@@ -518,23 +522,25 @@ byId('refresh').onclick = refreshProjects;
 byId('read').onclick = () => { if (view.path) return selectScene(view.path, undefined, true); };
 byId('scene-search').oninput = renderScenes;
 byId('issue-filter').onchange = renderReport;
-byId('scan-references').onclick = () => {
-  if (!view.gameName || view.busy || view.discarding) return;
-  const gameName = view.gameName;
+async function readReferenceReport(epoch) {
   referenceView.report = null; referenceView.page = 0; renderReferenceList();
   byId('reference-summary').textContent = '正在检查已保存的场景…';
+  try {
+    const report = await request('asset-references', { gameName: view.gameName }, epoch);
+    referenceView.report = report;
+    const missing = report.references.filter(ref => ref.status === 'missing').length;
+    const uncertain = report.references.filter(ref => ref.status === 'dynamic' || ref.status === 'unresolved').length;
+    byId('reference-summary').textContent = `共检查 ${report.scenesScanned} 个场景，发现 ${report.references.length} 处引用。其中 ${missing} 处缺失文件，${uncertain} 处需人工判断。`;
+    renderReferenceList();
+  } catch (error) {
+    if (epoch === view.epoch) byId('reference-summary').textContent = '本次检查未完成，可重新检查。';
+    throw error;
+  }
+}
+byId('scan-references').onclick = () => {
+  if (!view.gameName || view.busy || view.discarding) return;
   return perform('正在检查素材引用…', async epoch => {
-    try {
-      const report = await request('asset-references', { gameName }, epoch);
-      referenceView.report = report;
-      const missing = report.references.filter(ref => ref.status === 'missing').length;
-      const uncertain = report.references.filter(ref => ref.status === 'dynamic' || ref.status === 'unresolved').length;
-      byId('reference-summary').textContent = `共检查 ${report.scenesScanned} 个场景，发现 ${report.references.length} 处引用。其中 ${missing} 处缺失文件，${uncertain} 处需人工判断。`;
-      renderReferenceList(); status('素材引用检查完成。');
-    } catch (error) {
-      if (epoch === view.epoch) byId('reference-summary').textContent = '本次检查未完成，可重新检查。';
-      throw error;
-    }
+    await readReferenceReport(epoch); status('素材引用检查完成。');
   }, { preserveReview: true });
 };
 byId('reference-search').oninput = byId('reference-filter').onchange = () => { referenceView.page = 0; renderReferenceList(); };
@@ -555,14 +561,14 @@ byId('patch').onclick = () => { if (!byId('patch').disabled) return propose([{ t
 byId('register').onclick = () => { if (!byId('register').disabled) return propose([{ type: 'registerIds' }]); };
 byId('insert').onclick = () => { if (!byId('insert').disabled) return propose([{ type: 'insertBefore', beforeNodeId: byId('node').value || null, statement: byId('statement').value }]); };
 byId('import').onclick = () => perform('正在打开创作提案…', async epoch => {
-  clearReview(); await invoke('discard'); current(epoch);
+  clearReview(); assetManager.reset(false); await invoke('discard'); current(epoch);
   const review = await request('import', undefined, epoch);
   if (!review) { status('已取消打开提案。'); return; }
   try {
     if (view.pinnedGame && review.gameName !== view.pinnedGame) throw new Error('这份提案属于另一个作品。请在对应作品窗口的工作台中打开。');
     if (!view.projects.some(project => project.gameName === review.gameName)) throw new Error('提案所属作品不在当前作品目录中，请先导入该作品，再重新打开提案。');
     if (review.gameName !== view.gameName || review.path !== view.path) {
-      if (review.gameName !== view.gameName) clearReferences();
+      if (review.gameName !== view.gameName) { clearReferences(); assetManager.reset(); }
       view.gameName = review.gameName; view.scenes = []; view.path = ''; view.report = null; view.routeReport = null; resetRouteInputs(); renderRoute(); byId('game').value = view.gameName; byId('scene-search').value = ''; clearSource('正在读取提案所属场景…');
       await readCatalog(epoch, review.path);
       if (view.path !== review.path) throw new Error('提案所属场景不在当前目录中，已停止审阅。请核对提案目标。');
@@ -595,10 +601,12 @@ byId('commit').onclick = () => {
     if (result?.committed) {
       saveInputs(); const consumed = inputDrafts.consume(view.reviewDraftRefs);
       clearReferences('场景已保存，可重新检查素材引用。');
+      assetManager.reset(false);
       clearReview('提案已提交。可以回到场景编辑重新读取，核对刚保存的内容。'); clearSource('提案已写入。点击上方“重新读取场景”核对内容。'); view.report = null; renderReport(); view.routeReport = null; renderRoute();
       if (!consumed.ok) draftWarning(consumed.error);
       status('提案已提交。请重新读取核对，并在编辑器重新打开该场景；导出前需重新封存作品。');
     } else { byId('review-state').textContent = '提交已取消 · 请重新校验'; byId('review-state').className = 'pill warning'; status('已取消提交，作品没有改变。'); }
   }, { commit: true });
 };
+window.authorWorkbench.onAssetTarget?.(path => { assetManager.queue(path); void assetManager.openPending(); });
 controls(); void refreshProjects();

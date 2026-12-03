@@ -5,6 +5,7 @@
 | 报告 | 内容 |
 | --- | --- |
 | [图形自由表达分支](VISUAL_AI_BRANCH.md) | 作者表单、源码往返、Studio F6 预览与补丁验证 |
+| [ROUND38_CONFIG_AND_MEDIA](ROUND38_CONFIG_AND_MEDIA.md) | 配置草稿跨重启恢复、磁盘版本对照与单文件素材变更联合验收 |
 | [ROUND36_ASSET_REFERENCES](ROUND36_ASSET_REFERENCES.md) | Studio 与作者 CLI 跨场景检查素材引用、缺失文件及动态路径 |
 | [ROUND35_MISTLINE](ROUND35_MISTLINE.md) | 原创视觉小说《雾线以北》完整版与独立播放器验收 |
 | [ROUND34_RUNTIME_AI_BRANCH](ROUND34_RUNTIME_AI_BRANCH.md) | 游戏内自由表达分支、Studio 预览和独立 Windows 样片 |

@@ -76,6 +76,12 @@ async function fixture(t, source = original) {
         category: 'background', path: null, expression: '{weather}.png', status: 'dynamic',
         scenePath, line: 4, command: 'changeBg', raw: 'changeBg:{weather}.png;', sceneRevision: hash(text),
       }] };
+    } else if (request.url === '/api/manageGame/authorAssetChange' && request.method === 'POST') {
+      const { operation, path: target, contentBase64, mode } = payload;
+      const bytes = contentBase64 && Buffer.from(contentBase64, 'base64');
+      output = { schemaVersion: 1, workspaceId, gameName, operation, path: target, planHash: hash('media change'),
+        current: { size: 5, revision: hash('prior') }, replacement: bytes ? { size: bytes.length, revision: hash(bytes) } : null,
+        impacts: [], blockers: [], canCommit: true, committed: mode === 'commit', requiresReseal: mode === 'commit' };
     } else if (request.url === '/api/manageGame/saveTextSnapshot' && request.method === 'POST') {
       saves.push(payload);
       if (payload.expectedRevision !== hash(text) || payload.expectedWorkspaceId !== workspaceId) {
@@ -142,6 +148,25 @@ test('CLI asset-references prints the saved scene location and target expression
   assert.deepEqual(report.references[0], { category: 'background', path: null, expression: '{weather}.png', status: 'dynamic',
     scenePath, line: 4, command: 'changeBg', raw: 'changeBg:{weather}.png;', sceneRevision: hash(f.text) });
   assert.deepEqual(f.requests.map(({ url, body }) => ({ url, body })), [{ url: '/api/manageGame/authorAssetReferences', body: { gameName } }]);
+});
+
+test('CLI asset-change selects same-format bytes and sends the plan hash only for commit', async t => {
+  const f = await fixture(t), workspace = hash('isolated CLI protocol fixture');
+  const file = path.join(f.directory, '新封面.JPEG');
+  const bytes = Buffer.from([255, 216, 255, 224]);
+  await writeFile(file, bytes);
+  const base = ['asset-change', '--origin', f.origin, '--game', gameName, '--workspace', workspace, '--path', 'game/background/封面.jpg'];
+  const replace = [...base, '--operation', 'replace', '--file', file];
+  const plan = success(await run([...replace, '--mode', 'preview']));
+  const commit = success(await run([...replace, '--mode', 'commit', '--plan-hash', plan.planHash]));
+  assert.equal(commit.requiresReseal, true);
+  assert.equal(f.requests[0].body.contentBase64, bytes.toString('base64'));
+  assert.equal(f.requests[0].body.expectedPlanHash, undefined);
+  assert.equal(f.requests[1].body.expectedPlanHash, plan.planHash);
+  refusal(await run([...base, '--operation', 'delete', '--file', file, '--mode', 'preview']), 'INVALID_ARGUMENT');
+  refusal(await run([...base, '--operation', 'replace', '--file', file + '.png', '--mode', 'preview']), 'INVALID_ARGUMENT');
+  refusal(await run([...base, '--operation', 'delete', '--mode', 'commit']), 'INVALID_ARGUMENT');
+  assert.equal(f.requests.length, 2);
 });
 
 test('CLI doctor checks one selected HTTP service and source without mutating fixture source', async t => {

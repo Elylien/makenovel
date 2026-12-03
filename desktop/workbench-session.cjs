@@ -56,6 +56,7 @@ class WorkbenchSession {
         const hash = this.validatedHash; this.validatedHash = null;
         this.committing = true;
         const result = await runCurrent('commit', { proposal: this.proposal, hash });
+        this.assetPlan = null;
         this.proposal = null;
         return result;
       }

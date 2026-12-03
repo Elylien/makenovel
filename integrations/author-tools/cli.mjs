@@ -1,5 +1,6 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { AuthorToolError, createClient, getCapabilities, getDiscovery, getSchema, getCliHelp, checkConnection, getCommands, getPresets, createPresetOperations, getWorkspace, createProject, createScene, listProjects, listAssets, listAssetCatalog, listAssetReferences, importAsset, readConfig, updateConfig, listScenes, inspectStory, runStory, readScene, diagnoseScene, createProposal, reviewProposal, validateProposal, commitProposal } from './author-tools.mjs';
+import { extname } from 'node:path';
+import { AuthorToolError, createClient, getCapabilities, getDiscovery, getSchema, getCliHelp, checkConnection, getCommands, getPresets, createPresetOperations, getWorkspace, createProject, createScene, listProjects, listAssets, listAssetCatalog, listAssetReferences, importAsset, previewAssetChange, commitAssetChange, readConfig, updateConfig, listScenes, inspectStory, runStory, readScene, diagnoseScene, createProposal, reviewProposal, validateProposal, commitProposal } from './author-tools.mjs';
 import { COMMANDS } from './interface-contract.mjs';
 
 const ALLOWED = Object.fromEntries(Object.entries(COMMANDS).map(([key, value]) => [key, Object.keys(value.options)]));
@@ -19,10 +20,23 @@ async function localFile(filename, json = true) {
 async function localAsset(filename) {
   if (!filename) fail('INVALID_ARGUMENT', 'A local media file is required.');
   const entry = await stat(filename);
-  if (!entry.isFile() || entry.size < 1 || entry.size > 16 * 1024 * 1024) fail('FILE_TOO_LARGE', 'Import a nonempty regular media file within 16 MiB.');
+  if (!entry.isFile() || entry.size < 1 || entry.size > 16 * 1024 * 1024) fail('FILE_TOO_LARGE', 'Select a nonempty regular media file within 16 MiB.');
   const bytes = await readFile(filename);
   if (!bytes.length || bytes.length > 16 * 1024 * 1024) fail('FILE_TOO_LARGE', 'Asset changed size or exceeds 16 MiB.');
   return bytes.toString('base64');
+}
+const mediaExtension = path => extname(path).toLowerCase().replace(/^\.jpeg$/, '.jpg');
+async function assetChange(client, options) {
+  const { game, path, workspace, operation, mode, file, 'plan-hash': expectedPlanHash } = options;
+  if (!['preview', 'commit'].includes(mode)) fail('INVALID_ARGUMENT', 'Choose --mode preview or commit.');
+  const input = { gameName: game, path, expectedWorkspaceId: workspace, operation, expectedPlanHash };
+  if (operation === 'replace') {
+    if (!file || !path || !mediaExtension(path) || mediaExtension(file) !== mediaExtension(path)) {
+      fail('INVALID_ARGUMENT', 'Replacement requires --file with the target media extension (.jpg and .jpeg are equivalent).');
+    }
+    input.contentBase64 = await localAsset(file);
+  } else if (file) fail('INVALID_ARGUMENT', 'Only a replacement accepts --file.');
+  return mode === 'preview' ? previewAssetChange(client, input) : commitAssetChange(client, input);
 }
 try {
   const [command, ...args] = process.argv.slice(2);
@@ -63,6 +77,7 @@ try {
     else if (command === 'assets') result = await listAssets(client, { gameName: options.game, category: options.category });
     else if (command === 'asset-catalog') result = await listAssetCatalog(client, { gameName: options.game, category: options.category });
     else if (command === 'asset-references') result = await listAssetReferences(client, { gameName: options.game });
+    else if (command === 'asset-change') result = await assetChange(client, options);
     else if (command === 'import-asset') result = await importAsset(client, { ...selected, contentBase64: await localAsset(options.file), expectedWorkspaceId: options.workspace });
     else if (command === 'config') result = await readConfig(client, { gameName: options.game });
     else if (command === 'config-update') result = await updateConfig(client, { gameName: options.game, changes: await localFile(options.changes), expectedRevision: options.revision, expectedWorkspaceId: options.workspace, mode: options.mode });

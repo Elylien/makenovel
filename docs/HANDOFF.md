@@ -1,31 +1,30 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。本工作树 `codex/visual-ai-branch` 提供游戏内自由表达的图形作者入口。Windows 程序位于 `.local/desktop-packages/MakeNovel Studio 自由表达 20261203-142140/MakeNovel.exe`，请保留完整目录。打开作品的场景图形编辑器，展开一条选择，点击「添加自由表达」或「编辑自由表达」。[使用说明](RUNTIME_AI_BRANCH.md) · [构建与验收记录](evidence/VISUAL_AI_BRANCH.md)
-
-本工作树从主目录第 36 轮的本地源码建立了独立快照。以下第 36 轮及更早的作品、程序和原始日志路径均以原工作目录 `E:\kaifas\game\makenovel` 为起点。并行的素材替换与删除开发在该目录推进。
-
-本次交付包已实测图形配置、保存重开和 F6 固定及自由输入路线，隔离样片位于本工作树 `.scratch/visual-branch/studio-eAS04b/`。从 Studio 导出样片时，Windows 拒绝复制播放器模板的一项 DLL，独立玩家复验尚待完成。[最终窗口记录](evidence/local/visual-ai-branch/studio-eAS04b/result.json) · [导出现场](evidence/VISUAL_AI_BRANCH.md)
+更新于 2026-12-03，开发版本为 0.0.31。当前工作树合入第 38 轮的配置草稿恢复和素材管理，以及图形自由表达分支。前者的历史包、样片及日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达的独立包和操作证据保存在当前工作树。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
 
 ## 按任务选择入口
+
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
 | 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |
 | 在编辑时预览当前作品 | 从源码仓库用 `npm.cmd run desktop:start` 启动开发版 Studio，打开作品后按 F6，在独立预览窗口游玩。此入口读取已经构建的编辑器。 | 《雾线以北》的开发预览走到第二章旧邮站。[桌面指南](DESKTOP_GUIDE.md) · [预览记录](evidence/ROUND35_MISTLINE.md) |
 | 脱离 Studio 玩《雾线以北》 | 保留整个 `.local/exports/雾线以北 完整版 20261203-125452-7df552/`，双击其中的 `WebGAL.exe`。 | 独立播放器走完两个固定选项结局、读回第三章普通槽，并核对三段配乐的解码和播放进度。四种固定选项组合另有路线检查。[独立玩家记录](evidence/ROUND35_MISTLINE.md) |
-| 在 Studio 查看素材的使用位置 | 保留完整目录，双击 `.local/desktop-packages/MakeNovel Studio 20261203-133218-37c41a/MakeNovel.exe`。打开作品，在编辑窗口按 Ctrl+Shift+K，选择「素材引用」。 | 本包实测了共用背景、缺失配音定位和过期行号刷新。用于复查的作者库在 `.scratch/round36-asset-references/author/`，独立 profile 在同级 `profile/`，本次端口 3096。[验收记录](evidence/ROUND36_ASSET_REFERENCES.md) |
+| 管理作品素材 | 在当前包打开作品，按 Ctrl+Shift+K，选择「素材引用 → 管理素材文件」。先查看具体场景及其他可能引用，再决定替换或删除。 | [操作说明](DESKTOP_GUIDE.md#原位替换或删除一个素材) · [引用查询](evidence/ROUND36_ASSET_REFERENCES.md) · [素材变更](evidence/ROUND38_CONFIG_AND_MEDIA.md) |
+| 恢复未保存的配置 | 用同一 Studio 用户配置和资料库重新打开作品。若磁盘也有更改，在「配置 → 查看恢复草稿」中对照。 | 测试作品和 profile 位于 `.scratch/round38-author-workflow/config-native-Wu8jqA/`。[恢复操作](DESKTOP_GUIDE.md#重新打开作品后恢复配置草稿) |
 | 单独复查游戏内自由表达 | 《渡口的最后一盏灯》作者工程在 `.local/round34-author/games/ai-ferry/`，玩家入口为 `.local/exports/MakeNovel AI 分支样片 20261123-134625-1542e2/WebGAL.exe`。 | 独立玩家用本机模拟服务验证匹配、澄清、取消和读档。真实服务对作者案例的选路表现仍待验证。[样片记录](evidence/ROUND34_RUNTIME_AI_BRANCH.md) · [模拟服务用法](../integrations/runtime-ai-demo/README.md) |
 
 ## 下一次接手
 
-从[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)开始。优先补编辑窗口关闭后的配置草稿恢复。素材管理下一步是将引用查询用于替换预览和跨文件修订保护。独立玩家的干净 Windows、普通用户、整机断网与重启读档验证可用现有候选包并行安排。详细验收条件和先后关系写在路线图中。
+后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。图形自由表达分支继续由另一工作树推进，整合时以双方的 Terre 源码及各自登记的补丁为准。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
 
-第 36 轮开发与验收位于 `main`（`c141994`）。两套子模块的 HEAD 与锁定提交一致，工作树中保留跨轮的源码、补丁和未跟踪目录。验收结束后已正常退出本轮 Studio 并释放 3096 端口。恢复开发前重新核对本机工作树、进程和监听端口。选择新的隔离作品库和 profile，避免覆盖封存作品、玩家数据、既有开发稿与历史收据。已有 CLI 客户端要确认当前资料库和实际 origin。[AI 作者说明](AI_AUTHORING.md)
+本轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
 
 ```powershell
 git status --short --branch
 git submodule status
-Get-NetTCPConnection -State Listen -LocalPort 3000,3001,3011,3012,3077,3078,3080,3095,3096 -ErrorAction SilentlyContinue
+git worktree list
+Get-NetTCPConnection -State Listen -LocalPort 3011,3012,3137,3138,3147,3148 -ErrorAction SilentlyContinue
 ```
 
 需要新 Studio 包时，先关闭本项目所属的 Studio 和开发服务，再依次执行 `baseline:build`、`editor:build`、`desktop:build`，对新输出目录执行 `desktop:verify`。批量回归使用项目测试代理，构建、导出与桌面操作由主代理协调。[构建与测试入口](TESTING.md) · [测试代理工作流](TEST_AGENT_WORKFLOW.md)

@@ -18,7 +18,7 @@
 
 ## 构建与来源
 
-WebGAL 运行时沿用既有 14 份补丁。Terre 增加图形入口、表单与选择参数读写，变更归集于[第 27 份补丁](../../patches/terre/0027-visual-ai-branch-authoring.patch)。[补丁清单](../../patches/terre/manifest.json) · [运行时构建](local/visual-ai-branch/runtime-build.log) · [编辑器构建](local/visual-ai-branch/editor-build.log)
+WebGAL 运行时沿用既有 14 份补丁。Terre 增加图形入口、表单与选择参数读写，变更归集于[图形编辑补丁](../../patches/terre/0029-visual-ai-branch-authoring.patch)（独立分支原编号 27，合入第 38 轮后编号 29）。[补丁清单](../../patches/terre/manifest.json) · [运行时构建](local/visual-ai-branch/runtime-build.log) · [编辑器构建](local/visual-ai-branch/editor-build.log)
 
 编辑器构建收据覆盖 426 个来源文件与 267 个产物。独立重放在构建期间的首次检查遇到尚未与补丁匹配的开发树，停在创建副本之前。构建结束后重放 27 份补丁，18 项检查通过，完整树为 `d36912771cd07d99610209ce97a1b3cdb8ac28cd`。开发树与重放树相同，逆序回到锁定基线。以上检查单独记账。[首轮收据](local/visual-ai-branch/terre-replay.json) · [最终重放](local/visual-ai-branch/terre-replay-final.json)
 
