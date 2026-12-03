@@ -1,6 +1,10 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。Studio 和作者 CLI 现可检查整部作品的场景素材引用。可直接使用下列新 Windows 目录包。
+更新于 2026-12-03，开发版本为 0.0.31。本工作树 `codex/visual-ai-branch` 提供游戏内自由表达的图形作者入口。Windows 程序位于 `.local/desktop-packages/MakeNovel Studio 自由表达 20261203-142140/MakeNovel.exe`，请保留完整目录。打开作品的场景图形编辑器，展开一条选择，点击「添加自由表达」或「编辑自由表达」。[使用说明](RUNTIME_AI_BRANCH.md) · [构建与验收记录](evidence/VISUAL_AI_BRANCH.md)
+
+本工作树从主目录第 36 轮的本地源码建立了独立快照。以下第 36 轮及更早的作品、程序和原始日志路径均以原工作目录 `E:\kaifas\game\makenovel` 为起点。并行的素材替换与删除开发在该目录推进。
+
+本次交付包已实测图形配置、保存重开和 F6 固定及自由输入路线，隔离样片位于本工作树 `.scratch/visual-branch/studio-eAS04b/`。从 Studio 导出样片时，Windows 拒绝复制播放器模板的一项 DLL，独立玩家复验尚待完成。[最终窗口记录](evidence/local/visual-ai-branch/studio-eAS04b/result.json) · [导出现场](evidence/VISUAL_AI_BRANCH.md)
 
 ## 按任务选择入口
 

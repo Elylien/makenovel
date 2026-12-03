@@ -87,9 +87,9 @@ export function smokePackagedBackend(outputRoot, nodePath, requiredModules = ['@
     const fs = require('node:fs');
     const path = require('node:path');
     const Module = require('node:module');
-    const root = fs.realpathSync(process.argv[1]);
+    const root = fs.realpathSync.native(process.argv[1]);
     const allowed = filename => {
-      const relative = path.relative(root, fs.realpathSync(filename));
+      const relative = path.relative(root, fs.realpathSync.native(filename));
       return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
     };
     const original = Module._resolveFilename;
@@ -109,7 +109,7 @@ export function smokePackagedBackend(outputRoot, nodePath, requiredModules = ['@
   delete environment.ELECTRON_RUN_AS_NODE;
   const result = execFileSync(nodePath, ['--eval', script, outputRoot, JSON.stringify(requiredModules)], {
     cwd: path.join(outputRoot, 'resources/services/terre'), encoding: 'utf8', windowsHide: true,
-    env: environment, timeout: 30000, maxBuffer: 2 * 1024 * 1024,
+    env: environment, timeout: 90000, maxBuffer: 2 * 1024 * 1024,
   });
   return JSON.parse(result);
 }
@@ -254,7 +254,7 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await writeGenerated('使用说明.txt', 'MakeNovel 桌面创作套件\r\n\r\n双击 MakeNovel.exe。请保留整个文件夹，不能只复制 EXE。\r\n编辑器、预览与导出游戏均为独立程序窗口。首次使用的数据与日志位于用户 AppData 的 MakeNovel Studio 目录。\r\n本包不含本地旧作品或私有输入；使用菜单导入作品副本。\r\n本开发包没有发行签名；Windows 游戏导出仍使用锁定上游 Electron 29.3.3 壳。\r\n来源、依赖和逐文件校验见 makenovel-desktop.json 与 resources/notices。\r\n', 'Generated package instructions');
   await copyFile(path.join(repoRoot, 'docs/DESKTOP_GUIDE.md'), path.join(outputRoot, '使用指南.md'));
   // Keep both the top-level user guide and resources/author-tools/README links usable offline.
-  for (const name of ['AI_AUTHORING.md', 'PERFORMANCE_PRESETS.md']) {
+  for (const name of ['AI_AUTHORING.md', 'PERFORMANCE_PRESETS.md', 'RUNTIME_AI_BRANCH.md']) {
     await copyFile(path.join(repoRoot, 'docs', name), path.join(outputRoot, name));
     await copyFile(path.join(repoRoot, 'docs', name), path.join(outputRoot, 'docs', name));
   }

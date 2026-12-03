@@ -104,6 +104,10 @@
     {
       "file": "0026-scene-asset-references.patch",
       "sha256": "f3898d30aa824f5a5d2ce4f56737a1d407e5934940b7f89de6593f9051293898"
+    },
+    {
+      "file": "0027-visual-ai-branch-authoring.patch",
+      "sha256": "a9fc85814524fc82dc5826d84fc44f316a52b2933cc56e6190334321df79eae6"
     }
   ]
 }

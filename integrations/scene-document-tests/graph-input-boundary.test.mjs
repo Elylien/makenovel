@@ -28,6 +28,36 @@ function find(node,predicate){if(node==null||typeof node!=='object')return; if(A
 }
 const input=tree=>find(tree,x=>x.type==='textarea');
 const sentence=tree=>find(tree,x=>x.type==='sentence-editor');
+
+test('a free-expression form keeps its draft bound to the opened choice and releases preview on cancel', async () => {
+  const h = await harness();
+  const source = 'choose:留:stay|走:leave;\nlabel:stay;\nlabel:leave;';
+  h.document.edit(source);
+  const holds = new Set();
+  globalThis.__aiPreviewHold = path => { holds.add(path); return () => holds.delete(path); };
+  const render = () => { const tree = h.render(); h.graph.commit(); return tree; };
+  const form = tree => find(tree, node => node.type === 'ai-branch-editor');
+  try {
+    find(render(), node => node.type === 'button' && node.props.children === '添加自由表达').props.onClick();
+    const opened = form(render());
+    assert.deepEqual(opened.props.model.choices.map(choice => choice.target), ['stay', 'leave']);
+    assert.equal(holds.size, 1);
+    const newer = '; 外部编辑后行号变化\n' + source;
+    h.document.edit(newer);
+    opened.props.onApply(null);
+    const stale = form(render());
+    assert.match(stale.props.error, /场景已变化/);
+    assert.equal(h.document.getSnapshot().text, newer);
+    stale.props.onClose();
+    assert.equal(form(render()), undefined);
+    assert.equal(holds.size, 0);
+  } finally {
+    h.say.unmount();
+    h.graph.unmount();
+    delete globalThis.__aiPreviewHold;
+  }
+});
+
 async function harness(){
   const transport={read:async()=>({text:'say:原文 -clear; @makenovel-node test-say',revision:A}),save:async text=>({text,revision:B})};
   const document=new SceneDocument(transport,{read:()=>null,write:()=>{},clear:()=>{}});await document.load();

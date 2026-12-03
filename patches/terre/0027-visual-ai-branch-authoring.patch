@@ -1,0 +1,662 @@
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 6252f3ade29d967b85a7a974e98b44b216fc32a9..d13a0a8d16f9a0d260454f07e66409b7f2926024 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -28,6 +28,9 @@ import { createDirectorSession, type DirectorSession } from '../SceneDocument/di
+ import { resolveDirectorNavigation, type DirectorSourceNavigation, type DirectorNavigationLocator } from '../SceneDocument/directorNavigation';
+ import { BranchWizard } from './components/BranchWizard';
+ import { createBranchSession, type BranchSession } from '../SceneDocument/branchAuthoring';
++import { AiBranchEditor } from './components/AiBranchEditor';
++import { readAiBranchAuthoring, writeAiBranchAuthoring, type AiBranchDraft } from '../SceneDocument/aiBranchAuthoring';
++import { holdScenePreview } from '../SceneDocument/sceneDocumentRegistry';
+ 
+ interface IGraphicalEditorProps {
+   targetPath: string;
+@@ -49,6 +52,7 @@ interface SentenceRowProps {
+   onDuplicate: (index: number) => void;
+   onConfirmDialogue: (index: number) => void;
+   onOpenDirector: (index: number) => void;
++  onOpenAiBranch: (startLine: number) => void;
+   sentence: ISentence;
+   sentenceItem: SentenceItem;
+   /** 语句在图形编辑器中的序号；一条多行语句只占一行，因此它不等于文件行号 */
+@@ -112,8 +116,17 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   }, [locatedSource, locatedSourceValid]);
+   const [directorSession, setDirectorSession] = useState<{ targetPath: string; session: DirectorSession } | null>(null);
+   const [branchSession, setBranchSession] = useState<{ targetPath: string; session: BranchSession } | null>(null);
++  const [aiBranch, setAiBranch] = useState<{
++    targetPath: string; startLine: number; source: string; historyVersion: number; revision: string;
++    model: ReturnType<typeof readAiBranchAuthoring>; error?: string;
++  } | null>(null);
++  const localFormOpen = !!(aiBranch || directorSession || branchSession);
++  const aiBranchPath = aiBranch?.targetPath;
++  useLayoutEffect(() => {
++    if (aiBranchPath === props.targetPath) return holdScenePreview(aiBranchPath);
++  }, [aiBranchPath, props.targetPath]);
+   const branchInsertionFocus = useRef<{ targetPath: string; historyVersion: number; line: number } | null>(null);
+-  useEffect(() => { setDirectorSession(null); setBranchSession(null); }, [document]);
++  useEffect(() => { setDirectorSession(null); setBranchSession(null); setAiBranch(null); }, [document]);
+   const [foldedNodes, setFoldedNodes] = useState<Record<string, boolean>>({});
+   const identity = useMemo(() => {
+     try { return inspectSceneIdentity(state.text, nativeRanges(state.text)); }
+@@ -239,6 +252,40 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     }));
+   };
+ 
++  const openAiBranch = (startLine: number) => {
++    const current = document.getSnapshot();
++    if (!current.revision || current.isComposing || ['loading', 'saving', 'conflict'].includes(current.status)) {
++      document.reportMessage('请先完成输入并处理当前保存状态，再编辑自由表达。');
++      return;
++    }
++    if (current.text !== state.text) {
++      document.reportMessage('选择语句已更新，请重新打开自由表达设置。');
++      return;
++    }
++    try {
++      setAiBranch({ targetPath: props.targetPath, startLine, source: current.text, revision: current.revision,
++        historyVersion: current.historyVersion, model: readAiBranchAuthoring(current.text, startLine) });
++    } catch (error) {
++      document.reportMessage(error instanceof Error ? error.message : '无法读取此选择的自由表达设置。');
++    }
++  };
++  const applyAiBranch = (draft: AiBranchDraft | null) => {
++    if (!aiBranch || aiBranch.targetPath !== props.targetPath) return;
++    const current = document.getSnapshot();
++    if (current.text !== aiBranch.source || current.historyVersion !== aiBranch.historyVersion || current.revision !== aiBranch.revision ||
++        current.isComposing || ['loading', 'saving', 'conflict'].includes(current.status)) {
++      setAiBranch({ ...aiBranch, error: '场景已变化。请取消并重新打开这条选择，再应用设置。' });
++      return;
++    }
++    try {
++      document.edit(writeAiBranchAuthoring(current.text, aiBranch.startLine, draft), { resyncControls: true });
++      document.reportMessage(draft ? '自由表达设置已应用到场景草稿。' : '已从场景草稿移除自由表达，固定选项已保留。');
++      setAiBranch(null);
++    } catch (error) {
++      setAiBranch({ ...aiBranch, error: error instanceof Error ? error.message : '自由表达设置未能应用。' });
++    }
++  };
++
+   const changeShowSentence = useCallback((index: number) => {
+     const target = sentences[index];
+     const head = target && sentenceDataRef.current[target.startLine];
+@@ -485,6 +532,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       onDuplicate: duplicateSentence,
+       onConfirmDialogue: confirmDialogue,
+       onOpenDirector: openDirector,
++      onOpenAiBranch: openAiBranch,
+       index: i,
+       startLine: sentence.startLine,
+       foldedSentence: foldedLines[sentence.startLine] ?? sentenceItem.content,
+@@ -506,7 +554,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+ 
+   return <div ref={rootRef} className={styles.main} id="graphical-editor-main"
+     onFocusCapture={event => {
+-      if (directorSession || branchSession || !(event.target instanceof HTMLElement)) return;
++      if (localFormOpen || !(event.target instanceof HTMLElement)) return;
+       const row = event.target.closest<HTMLElement>('[data-source-start-line]');
+       if (row) {
+         const line = Number(row.dataset.sourceStartLine);
+@@ -514,10 +562,10 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+         editorLineHolder.recordSceneEditingLine(props.targetPath, line + 1);
+       }
+     }}
+-    onCompositionStartCapture={() => { if (!directorSession && !branchSession) document.setComposing(true); }}
+-    onCompositionEndCapture={() => { if (!directorSession && !branchSession) queueMicrotask(() => queueMicrotask(() => document.setComposing(false))); }}
++    onCompositionStartCapture={() => { if (!localFormOpen) document.setComposing(true); }}
++    onCompositionEndCapture={() => { if (!localFormOpen) queueMicrotask(() => queueMicrotask(() => document.setComposing(false))); }}
+     onKeyDownCapture={event => {
+-    if (directorSession || branchSession) return;
++    if (localFormOpen) return;
+     const previewShortcut = event.key === 'Enter' && event.shiftKey;
+     if (!(event.ctrlKey || event.metaKey) || event.altKey || (!['z', 'y', 's'].includes(event.key.toLowerCase()) && !previewShortcut)) return;
+     if (event.nativeEvent.isComposing || event.keyCode === 229 || document.getSnapshot().isComposing) {
+@@ -537,6 +585,8 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   }}>
+     {directorSession?.targetPath === props.targetPath && <DirectorPanel key={props.targetPath} initialSession={directorSession.session} document={document} targetPath={props.targetPath} onClose={() => setDirectorSession(null)} onLocate={locateDirectorSource} />}
+     {branchSession?.targetPath === props.targetPath && <BranchWizard key={props.targetPath} initialSession={branchSession.session} document={document} targetPath={props.targetPath} onClose={() => setBranchSession(null)} />}
++    {aiBranch?.targetPath === props.targetPath && <AiBranchEditor model={aiBranch.model} error={aiBranch.error}
++      onApply={applyAiBranch} onClose={() => setAiBranch(null)} />}
+     <DocumentBar document={document} state={state} onSaveAndPreview={saveAndPreview} onRegisterNodes={registerNodes} onLocate={(line) => {
+       const index = sentences.findIndex(sentence => sentence.startLine <= line - 1 && sentence.endLine >= line - 1);
+       if (index >= 0) rowVirtualizer.scrollToIndex(index, { align: 'center' });
+@@ -616,6 +666,8 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+   const index = i + 1;
+   const lineNumber = startLine + 1;
+   const sentenceConfig = sentenceEditorConfig.find((e) => e.type === sentence.command) ?? sentenceEditorDefault;
++  const isChoice = sentence.command === commandType.choose;
++  const hasAiBranch = isChoice && sentence.args.some(arg => arg.key === 'aiBranch');
+   const SentenceEditor = sentenceConfig.component;
+   const argOption = sentenceConfig !== sentenceEditorDefault && sentence.command !== commandType.comment && <SentenceArgOption
+     sentence={sentence}
+@@ -652,7 +704,7 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+       <div className={styles.seArea}>
+         <div className={styles.head}>
+           <div className={styles.title}>
+-            {props.block?.graphicalEditable ? sentenceConfig.title() : props.block?.kind === 'comment' ? '源码注释' : props.block?.kind === 'blank' ? '空行' : '高级源码 · 只读'}
++            {isChoice || props.block?.graphicalEditable ? sentenceConfig.title() : props.block?.kind === 'comment' ? '源码注释' : props.block?.kind === 'blank' ? '空行' : '高级源码 · 只读'}
+             {props.node && <small style={{ marginLeft: 8, fontWeight: 'normal', fontSize: 11, display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }} title={props.node.nodeId}>{props.node.nodeId ? `ID ${props.node.nodeId}` : '未登记身份'}</small>}
+           </div>
+           <div className={styles.optionButton}
+@@ -685,9 +737,15 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+           </div>
+         </div>
+         {sentenceItem.show && <div className={styles.sentenceEditBody}>
++          {isChoice && <div className={styles.aiBranchTools}>
++            <button type="button" onClick={() => props.onOpenAiBranch(startLine)}>{hasAiBranch ? '编辑自由表达' : '添加自由表达'}</button>
++          </div>}
+           {props.block?.graphicalEditable ? <SentenceEditor key={`${targetPath}:${props.historyVersion}`} sentence={sentence} index={index} onSubmit={(newSentence) => {
+             props.onUpdate(newSentence, i);
+-          }} targetPath={targetPath} sceneLabels={sceneLabels} extraOptions={argOption} /> : <div>
++          }} targetPath={targetPath} sceneLabels={sceneLabels} extraOptions={argOption} /> : hasAiBranch ? <details className={styles.aiBranchSource}>
++            <summary>查看选择语句源码</summary>
++            <pre>{props.block?.raw ?? props.foldedSentence}</pre>
++          </details> : <div>
+             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '4px 0 10px' }}>{props.block?.raw ?? props.foldedSentence}</pre>
+             <p>原始文本已保留。复杂参数、多行或未知指令请在源码模式编辑。</p>
+             {props.block?.kind === 'advanced' && props.block.startLine === props.block.endLine && <button type="button" onClick={() => props.onConfirmDialogue(i)}>确认为角色对白</button>}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..2782721f95e9b765996106434df64dc50bac9f74
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
+@@ -0,0 +1,160 @@
++import { useRef, useState } from 'react';
++import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from '@fluentui/react-components';
++import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
++import { validateAiBranchDraft, type AiBranchAuthoring, type AiBranchDraft } from '../../SceneDocument/aiBranchAuthoring';
++import styles from './aiBranchEditor.module.scss';
++
++interface AiBranchEditorProps {
++  model: AiBranchAuthoring;
++  onApply: (draft: AiBranchDraft | null) => void;
++  onClose: () => void;
++  error?: string;
++}
++
++type Route = AiBranchDraft['routes'][number];
++interface RouteRow extends Route {
++  text: string;
++  reason?: string;
++  selected: boolean;
++  order: number;
++}
++
++const routeId = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
++
++function freshId(preferred: string, used: Set<string>): string {
++  if (!used.has(preferred) && routeId.test(preferred)) return preferred;
++  let number = 1;
++  while (used.has(`route_${number}`)) number++;
++  return `route_${number}`;
++}
++
++function initialRows({ choices, config }: AiBranchAuthoring): RouteRow[] {
++  const existing = config?.routes ?? [];
++  const usedIds = new Set(existing.map(route => route.id));
++  const usedRoutes = new Set<number>();
++  const selectPair = !config && choices.filter(choice => !choice.reason).length === 2;
++  const rows = choices.map((choice, index) => {
++    const order = existing.findIndex((route, i) => !usedRoutes.has(i) && route.target === choice.target);
++    if (order >= 0) {
++      usedRoutes.add(order);
++      return { ...choice, ...existing[order], order, selected: true };
++    }
++    const id = freshId(choice.target, usedIds);
++    usedIds.add(id);
++    return { ...choice, id, intent: '', order: existing.length + index, selected: selectPair && !choice.reason };
++  });
++  // Keep broken mappings visible until the author explicitly unchecks them.
++  existing.forEach((route, order) => {
++    if (usedRoutes.has(order)) return;
++    const duplicate = choices.some(choice => choice.target === route.target);
++    rows.push({ ...route, order, selected: true, text: route.target || '无目标的路线',
++      reason: duplicate ? '此目标有重复映射，请取消多余的路线。' : '原固定选项已移除，请取消此路线并选择新目标。' });
++  });
++  return rows;
++}
++
++const fields = [
++  { key: 'scope', label: '匹配范围', placeholder: '只判断玩家如何回应挂灯邀请。', max: 800, rows: 2 },
++  { key: 'context', label: '场景事实', placeholder: '末班渡船还未靠岸，守灯人邀请玩家留下帮忙。', max: 2400, rows: 3 },
++  { key: 'clarify', label: '澄清提示', placeholder: '玩家的表达有多种解释时，想问玩家什么？', max: 240, rows: 2 },
++] as const;
++
++export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEditorProps) {
++  const [prompts, setPrompts] = useState(() => ({
++    scope: model.config?.scope ?? '',
++    context: model.config?.context ?? '',
++    clarify: model.config?.clarify ?? '你更倾向于哪一种选择？可以说得具体一点，也可以直接点击选项。',
++  }));
++  const [rows, setRows] = useState(() => initialRows(model));
++  const [validation, setValidation] = useState('');
++  const composing = useRef(false);
++  const selected = rows.filter(row => row.selected);
++  const updateRow = (index: number, change: Partial<RouteRow>) => {
++    setValidation('');
++    setRows(previous => previous.map((row, i) => i === index ? { ...row, ...change } : row));
++  };
++  const apply = () => {
++    if (composing.current || model.problem) return;
++    const draft: AiBranchDraft = {
++      ...prompts,
++      routes: selected.sort((a, b) => a.order - b.order).map(({ id, target, intent }) => ({ id, target, intent })),
++    };
++    const issue = validateAiBranchDraft(draft, model.choices);
++    if (issue) setValidation(issue);
++    else onApply(draft);
++  };
++  return <Dialog open onOpenChange={(event, data) => {
++    if (data.open) return;
++    if (data.type === 'backdropClick' || composing.current || (data.type === 'escapeKeyDown' && isImeKeyEvent(data.event))) {
++      event.preventDefault();
++    } else onClose();
++  }}>
++    <DialogSurface className={styles.surface} data-makenovel-ai-branch-editor="true"
++      onCompositionStartCapture={() => { composing.current = true; }}
++      onCompositionEndCapture={() => { composing.current = false; }}
++      onKeyDownCapture={event => {
++        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
++        const key = event.key.toLowerCase();
++        if (!['s', 'y', 'z'].includes(key)) return;
++        event.stopPropagation();
++        if (key !== 's') return;
++        event.preventDefault();
++        if (!isImeKeyEvent(event)) apply();
++      }}>
++      <DialogBody className={styles.body}>
++        <DialogTitle>自由表达分支</DialogTitle>
++        <DialogContent className={styles.content}>
++          {model.problem ? <div role="alert">
++            <p>{model.problem}</p>
++            <p>请关闭此窗口，切换到源码编辑并检查这条选择的 <code>-aiBranch</code> 参数。</p>
++          </div> : <>
++            <p className={styles.intro}>玩家可以输入自己的回答，匹配到你勾选的路线。所有可用的固定选项仍可直接点击。</p>
++            {fields.map(field => <label className={styles.field} key={field.key}>
++              <span>{field.label}</span>
++              <textarea rows={field.rows} maxLength={field.max} value={prompts[field.key]} placeholder={field.placeholder}
++                onChange={event => {
++                  const value = event.currentTarget.value;
++                  setValidation('');
++                  setPrompts(current => ({ ...current, [field.key]: value }));
++                }} />
++            </label>)}
++            <fieldset className={styles.routes}>
++              <legend>参与匹配的固定选项</legend>
++              <p className={styles.hint}>勾选 2–4 条路线，并写明什么回答应进入该路线。已勾选 {selected.length} 条。</p>
++              {rows.map((row, index) => {
++                const limitReached = !row.selected && selected.length >= 4;
++                const needsId = row.selected && !row.reason && (!routeId.test(row.id)
++                  || selected.some(other => other !== row && other.id === row.id));
++                return <div className={styles.route} key={index}>
++                  <label className={styles.choice}>
++                    <input type="checkbox" checked={row.selected} disabled={!row.selected && (!!row.reason || limitReached)}
++                      onChange={event => updateRow(index, { selected: event.currentTarget.checked })} />
++                    <span>{row.text || '未命名选项'}</span>
++                    <code>{row.target}</code>
++                  </label>
++                  {row.reason && <p className={styles.hint}>{row.reason}</p>}
++                  {row.selected && !row.reason && <label className={styles.field}>
++                    <span>匹配意图</span>
++                    <textarea rows={2} maxLength={240} value={row.intent} aria-label={`${row.text}的匹配意图`}
++                      placeholder="答应留下，愿意帮对方把灯挂起来。"
++                      onChange={event => updateRow(index, { intent: event.currentTarget.value })} />
++                  </label>}
++                  {needsId && <Button size="small" onClick={() => updateRow(index, {
++                    id: freshId(row.target, new Set(rows.filter(other => other !== row).map(other => other.id))),
++                  })}>修复路线标识</Button>}
++                </div>;
++              })}
++            </fieldset>
++          </>}
++        </DialogContent>
++        {(error || validation) && <div role="alert" className={styles.error}>{error || validation}</div>}
++        <DialogActions className={styles.actions}>
++          {model.hasArgument && !model.problem && <Button className={styles.remove}
++            onClick={() => { if (!composing.current) onApply(null); }}>停用自由表达</Button>}
++          <Button onClick={() => { if (!composing.current) onClose(); }}>{model.problem ? '关闭' : '取消'}</Button>
++          {!model.problem && <Button appearance="primary" onClick={apply}>应用到草稿</Button>}
++        </DialogActions>
++      </DialogBody>
++    </DialogSurface>
++  </Dialog>;
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f6769c87788c426d7cb35fec4b8f1cd76c1fd49
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
+@@ -0,0 +1,127 @@
++.surface.surface {
++  width: min(640px, calc(100vw - 32px));
++  max-width: 640px;
++  max-height: calc(100dvh - 32px);
++  overflow: hidden;
++}
++
++.body.body {
++  display: flex;
++  flex-direction: column;
++  gap: 12px;
++  max-height: calc(100dvh - 84px);
++  min-height: 0;
++}
++
++.content.content {
++  min-height: 0;
++  margin: 0;
++  overflow-y: auto;
++  padding: 2px 6px 4px 2px;
++}
++
++.intro,
++.hint {
++  color: var(--text-sub);
++  margin: 0 0 12px;
++}
++
++.field {
++  display: flex;
++  flex-direction: column;
++  gap: 4px;
++  margin-bottom: 12px;
++  font-weight: 600;
++}
++
++.field textarea {
++  box-sizing: border-box;
++  min-width: 0;
++  width: 100%;
++  padding: 7px 9px;
++  border: var(--border-md);
++  border-radius: 4px;
++  background: var(--bg-card);
++  color: var(--text);
++  font: inherit;
++  font-weight: 400;
++  resize: vertical;
++}
++
++.field textarea:focus-visible,
++.choice input:focus-visible {
++  outline: 2px solid var(--primary);
++  outline-offset: 1px;
++}
++
++.routes {
++  min-width: 0;
++  margin: 16px 0 0;
++  padding: 0;
++  border: 0;
++}
++
++.routes legend {
++  margin: 0 0 4px;
++  padding: 0;
++  font-weight: 600;
++}
++
++.route {
++  margin: 6px 0;
++  padding: 9px 12px;
++  border: var(--border-md);
++  border-radius: 6px;
++}
++
++.route .field,
++.route .hint {
++  margin: 8px 0 0;
++}
++
++.choice {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: baseline;
++  column-gap: 7px;
++  overflow-wrap: anywhere;
++}
++
++.choice input {
++  margin: 0;
++  accent-color: var(--primary);
++}
++
++.choice code {
++  color: var(--text-sub);
++  font-size: 0.88em;
++}
++
++.error {
++  padding: 6px 10px;
++  border-inline-start: 3px solid var(--colorPaletteRedBorderActive);
++  overflow-wrap: anywhere;
++}
++
++.actions.actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++  justify-content: flex-end;
++}
++
++.remove {
++  margin-inline-end: auto;
++}
++
++@media (max-width: 560px) {
++  .surface.surface {
++    width: calc(100vw - 20px);
++    max-height: calc(100dvh - 20px);
++    padding: 14px;
++  }
++
++  .body.body {
++    max-height: calc(100dvh - 48px);
++  }
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+index 98c07a300f12fad45c332bc0c33eadfaeaaf07e7..653c978f0af95bc8b9b47cb1847e047e3d9bd09b 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+@@ -238,6 +238,21 @@
+ }
+ 
+ .sentenceEditorWrapper:focus-within .optionButtonContainer { opacity: 1; }
++.aiBranchTools, .aiBranchSource { width: 100%; min-width: 0; }
++.aiBranchTools button {
++  background: var(--bg-card);
++  color: var(--primary);
++  border: var(--border-md);
++  border-radius: var(--radius-md);
++  padding: 4px 10px;
++  font: inherit;
++  cursor: pointer;
++}
++.aiBranchSource {
++  font-weight: normal;
++  summary { cursor: pointer; }
++  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
++}
+ .branchTools {
+   display: flex;
+   align-items: center;
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/aiBranchAuthoring.ts b/packages/origine2/src/pages/editor/SceneDocument/aiBranchAuthoring.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..df069a20b2109bf81cbb76906de23eed7d38aae4
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/aiBranchAuthoring.ts
+@@ -0,0 +1,174 @@
++import { commandType } from 'webgal-parser/src/interface/sceneInterface';
++import { assignMissingNodeIds, inspectSceneIdentity } from './sceneContract';
++import { freshNodeId, nativeRanges } from './graphicalSourceEdits';
++
++export interface AiBranchChoice {
++  text: string;
++  target: string;
++  reason?: string;
++}
++
++export interface AiBranchDraft {
++  scope: string;
++  context: string;
++  clarify: string;
++  routes: { id: string; target: string; intent: string }[];
++}
++
++export interface AiBranchAuthoring {
++  choices: AiBranchChoice[];
++  hasArgument: boolean;
++  config: AiBranchDraft | null;
++  problem?: string;
++}
++
++const identifier = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
++const fields = ['scope', 'context', 'clarify', 'routes'];
++const routeFields = ['id', 'target', 'intent'];
++
++function hasFields(value: unknown, keys: string[]): value is Record<string, unknown> {
++  return value !== null && typeof value === 'object' && !Array.isArray(value)
++    && Object.keys(value).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
++}
++
++// Keep obsolete mappings editable. Only their shape matters when opening the form.
++function readConfig(raw: unknown): AiBranchDraft | null {
++  if (typeof raw !== 'string') return null;
++  let value: unknown;
++  try { value = JSON.parse(raw); } catch { return null; }
++  if (!hasFields(value, fields) || typeof value.scope !== 'string' || typeof value.context !== 'string'
++    || typeof value.clarify !== 'string' || !Array.isArray(value.routes)) return null;
++  const routes: AiBranchDraft['routes'] = [];
++  for (const route of value.routes) {
++    if (!hasFields(route, routeFields) || typeof route.id !== 'string'
++      || typeof route.target !== 'string' || typeof route.intent !== 'string') return null;
++    routes.push({ id: route.id, target: route.target, intent: route.intent });
++  }
++  return { scope: value.scope, context: value.context, clarify: value.clarify, routes };
++}
++
++type NativeScene = ReturnType<typeof nativeRanges>;
++
++// The native preprocessor folds ordinary indented '|' and '-' continuations.
++// Keep physical offsets here so the rest of the statement is never reprinted.
++function locateArgument(statement: string) {
++  const lines = statement.split('\n');
++  let offset = 0;
++  let insertAt = 0;
++  let token: { end: number; valueStart: number; value: string; removalStart: number } | undefined;
++  const explicitFold = lines.slice(0, -1).some(line => line.replace(/\r$/, '').endsWith('\\'));
++  for (const line of lines) {
++    const text = line.replace(/\r$/, '');
++    const code = text.split(/(?<!\\);/, 1)[0];
++    const indent = code.length - code.trimStart().length;
++    const leadingArg = offset > 0 && code.trimStart().startsWith('-') && indent > 0;
++    const start = leadingArg ? indent - 1 : 0;
++    const logical = leadingArg ? ' ' + code.slice(indent) : code;
++    insertAt = offset + code.trimEnd().length;
++    for (const match of logical.matchAll(/ -(.*?)(?= -|$)/gs)) {
++      const argument = match[1];
++      const equals = argument.indexOf('=');
++      if (equals < 0 || argument.slice(0, equals).trim() !== 'aiBranch') continue;
++      const rawValue = argument.slice(equals + 1);
++      const valueStart = offset + start + match.index + 2 + equals + 1 + rawValue.length - rawValue.trimStart().length;
++      const tokenStart = offset + start + match.index;
++      // If this whole continuation goes away, join its comment to the previous
++      // line, where the native parser still associates it with the same node.
++      const wholeLine = leadingArg && !match.index && logical.trimEnd() === match[0].trimEnd();
++      const previousEol = statement.slice(offset - 2, offset) === '\r\n' ? 2 : 1;
++      token = { end: tokenStart + match[0].trimEnd().length, valueStart,
++        value: rawValue.trim().replaceAll('\\;', ';'), removalStart: wholeLine ? offset - previousEol : tokenStart };
++    }
++    if (code.length !== text.length) break;
++    offset += line.length + 1;
++  }
++  return { explicitFold, insertAt, token };
++}
++
++function projectChoice(source: string, ranges: NativeScene, startLine: number) {
++  const sentence = ranges.find(entry => entry.startLine === startLine && !entry.isLineBreakHolder);
++  if (!sentence || sentence.command !== commandType.choose) throw new Error('请选择一条原生选择语句。');
++  const node = inspectSceneIdentity(source, ranges).nodes.find(entry => entry.startLine === startLine)!;
++  const location = locateArgument(source.slice(node.start, node.end));
++
++  const labels = ranges.filter(entry => entry.command === commandType.label).map(entry => entry.content);
++  const choices: AiBranchChoice[] = sentence.content.split(/(?<!\\)\|/).map(script => {
++    const parts = script.trim().split('->');
++    const [name, target = ''] = (parts[1] ?? parts[0]).split(/(?<!\\):/);
++    // Match the native player's displayed name after argument/condition parsing.
++    const text = name.replace(/\\\\/g, '\\').replace(/\\([|:,;.])/g, '$1');
++    return { text, target };
++  });
++  for (const choice of choices) {
++    if (!identifier.test(choice.target)) choice.reason = '自由表达需要本场景内的英文标签。';
++    else if (choices.filter(other => other.target === choice.target).length > 1) choice.reason = '多个选项指向同一标签。';
++    else if (!labels.includes(choice.target)) choice.reason = '本场景中找不到该标签。';
++    else if (labels.indexOf(choice.target) !== labels.lastIndexOf(choice.target)) choice.reason = '本场景中有重名标签。';
++  }
++
++  const args = sentence.args.filter(arg => arg.key === 'aiBranch');
++  const config = args.length === 1 ? readConfig(args[0].value) : null;
++  let problem: string | undefined;
++  if (location.explicitFold) problem = '此选择含有手写的反斜线续行，请在源码编辑器中配置自由表达。';
++  else if (args.length > 1) problem = '此选择含有重复的 aiBranch 参数，请在源码中保留一份。';
++  else if (args.length && !config) problem = '现有 aiBranch 包含无法识别的字段或格式，请在源码中检查。';
++  else if (args.length && location.token?.value !== args[0].value) problem = '此自由表达参数横跨多行，请在源码中把 JSON 放在同一行。';
++  return { model: { choices, hasArgument: args.length > 0, config, problem }, node, location };
++}
++
++export function readAiBranchAuthoring(source: string, startLine: number): AiBranchAuthoring {
++  return projectChoice(source, nativeRanges(source), startLine).model;
++}
++
++// Only escape inside JSON strings. WebGAL interprets semicolons, " -", and
++// {variables} before JSON.parse, and its interpolation uses JS replacement strings.
++function encodeConfig(draft: AiBranchDraft): string {
++  const escapes: Record<string, string> = {
++    ';': '\\u003b', ' -': ' \\u002d', '-': '\\u002d', '{': '\\u007b', '}': '\\u007d', '$': '\\u0024',
++  };
++  return JSON.stringify(draft).replace(/"(?:\\.|[^"\\])*"/g,
++    token => token.replace(/;| -|-(?=concat)|[{}\u0024]/g, char => escapes[char]));
++}
++
++export function validateAiBranchDraft(draft: AiBranchDraft, choices: readonly AiBranchChoice[]): string | null {
++  const rules = [
++    ['表达范围', draft.scope, 800], ['场景事实', draft.context, 2400], ['澄清提示', draft.clarify, 240],
++  ] as const;
++  for (const [label, value, limit] of rules) {
++    if (!value.trim() || value.length > limit) return label + '需填写 1–' + limit + ' 个字符。';
++  }
++  if (draft.routes.length < 2 || draft.routes.length > 4) return '请为 2–4 个固定选项配置自由表达。';
++  const ids = new Set<string>();
++  const targets = new Set<string>();
++  for (const route of draft.routes) {
++    const choice = choices.find(entry => entry.target === route.target);
++    if (!choice || choice.reason) return '路线「' + route.target + '」不可用：' + (choice?.reason ?? '固定选项已变更。');
++    if (!identifier.test(route.id) || ids.has(route.id)) return '路线标识须唯一，并使用 1–64 位英文标识符。';
++    if (targets.has(route.target)) return '每个固定选项只能映射一次。';
++    if (!route.intent.trim() || route.intent.length > 240) return '请为「' + choice.text + '」填写 1–240 个字符的玩家意图。';
++    ids.add(route.id);
++    targets.add(route.target);
++  }
++  if (encodeConfig(draft).length > 8192) return '配置编码后超过播放器的 8192 字符上限，请缩短文字。';
++  return null;
++}
++
++/** Edit one native argument in place, keeping author spelling, comments and other arguments. */
++export function writeAiBranchAuthoring(source: string, startLine: number, draft: AiBranchDraft | null): string {
++  const ranges = nativeRanges(source);
++  const { model, node, location } = projectChoice(source, ranges, startLine);
++  if (model.problem) throw new Error(model.problem);
++  if (draft) {
++    const issue = validateAiBranchDraft(draft, model.choices);
++    if (issue) throw new Error(issue);
++  }
++  if (JSON.stringify(draft) === JSON.stringify(model.config)) return source;
++
++  const { token, insertAt } = location;
++  const start = token ? (draft ? token.valueStart : token.removalStart) : insertAt;
++  const end = token?.end ?? start;
++  const replacement = draft ? (token ? '' : ' -aiBranch=') + encodeConfig(draft) : '';
++  const result = source.slice(0, node.start + start) + replacement + source.slice(node.start + end);
++  return assignMissingNodeIds(result, nativeRanges(result), freshNodeId, { eligibleStartLines: [startLine] }).source;
++}
++

@@ -25,6 +25,8 @@ const mocks = {
   '@hello-pangea/dnd': `export const DragDropContext='drag-context'; const provided={innerRef:()=>{},draggableProps:{},dragHandleProps:{},droppableProps:{}}; export const Droppable=p=>p.children(provided),Draggable=p=>p.children(provided);`,
   './SentenceEditor': `export const sentenceEditorConfig=[]; export const sentenceEditorDefault={component:'sentence-editor', title:()=>''};`,
   './components/DirectorPanel': `export const DirectorPanel='director-panel';`,
+  './components/AiBranchEditor': `export const AiBranchEditor='ai-branch-editor';`,
+  '../SceneDocument/sceneDocumentRegistry': `export const holdScenePreview=path=>globalThis.__aiPreviewHold(path);`,
   '@/store/useEditorStore': `export default {use:{subPage:()=>"test",updateExpand:()=>index=>globalThis.__figureExpand?.(index)}};`,
   '@/pages/editor/GraphicalEditor/components/TerrePanel': `export const TerrePanel='shared-panel';`,
   '@/pages/editor/GraphicalEditor/components/SearchableCascader': `export default 'cascader';`,
