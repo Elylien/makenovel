@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>MakeNovel · 素材署名与发行清单</title>
+  <link rel="stylesheet" href="studio-theme.css">
+  <link rel="stylesheet" href="asset-credits.css">
+  <script defer src="studio-theme.js"></script>
+  <script defer src="asset-credits-ui.js"></script>
+</head>
+<body>
+  <header>
+    <div><h1>素材署名与发行清单</h1><p id="game-name">正在读取当前作品…</p></div>
+    <div class="appearance"><label for="appearance">外观</label>
+      <select id="appearance"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select>
+    </div>
+  </header>
+  <main>
+    <div id="status" role="status" aria-live="polite" aria-atomic="true">正在读取素材清单…</div>
+    <fieldset id="workspace" disabled aria-label="当前作品素材">
+      <section class="overview" aria-labelledby="overview-heading">
+        <div>
+          <h2 id="overview-heading">发行准备</h2>
+          <dl class="metrics">
+            <div><dt>现有素材</dt><dd id="total">—</dd></div>
+            <div><dt>可署名</dt><dd id="ready">—</dd></div>
+            <div><dt>需处理</dt><dd id="issues">—</dd></div>
+            <div><dt>文件缺失</dt><dd id="missing">—</dd></div>
+          </dl>
+        </div>
+        <div class="exports">
+          <div class="actions"><button id="credits" class="primary" disabled>导出片尾署名 TXT</button><button id="report" disabled>导出审核清单 JSON</button></div>
+          <p class="hint" id="export-note">读取后可导出。</p>
+        </div>
+      </section>
+      <section class="catalog" aria-labelledby="catalog-heading">
+        <div class="section-heading"><h2 id="catalog-heading">素材登记</h2><button id="refresh">刷新清单</button></div>
+        <div class="filters">
+          <label>查找素材<input type="search" id="search" placeholder="输入文件路径或作者" autocomplete="off"></label>
+          <label>素材类别<select id="category"><option value="">全部类别</option></select></label>
+          <label>审核状态<select id="filter-state"><option value="">全部状态</option></select></label>
+        </div>
+        <div class="selection-bar">
+          <label class="check"><input type="checkbox" id="select-all">全选筛选结果</label>
+          <span id="selection-count" class="hint" aria-live="polite"></span>
+          <button id="edit" class="primary" disabled>编辑所选登记</button>
+          <button id="clear" disabled>清空选择</button>
+        </div>
+        <div class="table-scroll"><table>
+          <thead><tr><th scope="col">选择</th><th scope="col">素材文件</th><th scope="col">作者 / 来源</th><th scope="col">审核状态</th></tr></thead>
+          <tbody id="items"></tbody>
+        </table></div>
+        <p id="empty" class="hint" hidden>没有符合条件的素材。</p>
+        <div class="pager" id="catalog-pages" hidden><button id="previous">上一页</button><span id="page-label"></span><button id="next">下一页</button></div>
+      </section>
+      <section id="editor" hidden aria-labelledby="edit-heading">
+        <h2 id="edit-heading" tabindex="-1">编辑登记</h2>
+        <p class="hint" id="edit-note"></p>
+        <p class="warning" id="conflict" role="status" hidden></p>
+        <form id="entry-form">
+          <div class="fields">
+            <label>登记状态<select id="entry-status"><option value="pending">待核实</option><option value="placeholder">临时占位</option><option value="ready">可署名</option></select></label>
+            <label>作者<input type="text" id="author" autocomplete="off" placeholder="作者或机构名称"></label>
+            <label>来源<input type="text" id="source" autocomplete="off" placeholder="来源页面、作品名或自制说明"></label>
+            <label>许可与授权依据<input type="text" id="license" autocomplete="off" placeholder="许可名称、授权链接或凭证编号"></label>
+            <label class="wide">片尾署名文字（选填，留空使用作者名）<textarea id="credit" rows="2" placeholder="填写署名时需保留的原文"></textarea></label>
+          </div>
+          <p class="hint">登记为“可署名”需要填写作者、来源和许可。</p>
+          <div class="actions">
+            <button type="submit" id="preview" class="primary">预览登记变更</button>
+            <button type="button" id="copy">复制草稿</button>
+            <button type="button" id="discard">放弃草稿</button>
+          </div>
+        </form>
+        <label id="manual-copy" hidden>草稿全文（可按 Ctrl+C 复制）<textarea id="draft-text" rows="5" readonly></textarea></label>
+        <section id="review" hidden aria-labelledby="review-heading">
+          <h3 id="review-heading" tabindex="-1">确认替换登记</h3>
+          <p id="review-note"></p>
+          <h4>将写入的登记</h4><dl id="proposed" class="values"></dl>
+          <h4>各素材当前的登记</h4><div id="originals"></div>
+          <div id="review-pages" class="pager" hidden><button id="review-previous">上一页</button><span id="review-page-label"></span><button id="review-next">下一页</button></div>
+          <div class="actions"><button id="save" class="primary">确认保存</button><button id="back">返回修改</button></div>
+        </section>
+      </section>
+    </fieldset>
+  </main>
+</body>
+</html>

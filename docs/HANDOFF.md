@@ -4,6 +4,8 @@
 
 ## 按任务选择入口
 
+本工作树 `codex/asset-credits` 基于恢复仓提交 `dadb3b8`。在作品编辑窗口打开「创作工具 → 素材署名与发行清单…」。本轮完成署名登记与两个导出格式的局部测试和开发版桌面操作。完整回归、合并与新 Windows 目录包留到后续集中执行。[操作指南](DESKTOP_GUIDE.md#准备素材署名与发行清单) · [本轮记录](evidence/ASSET_CREDITS.md)
+
 图形自由表达分支的源码和 Windows Studio 目录包位于并行工作树 `E:\kaifas\game\makenovel-ai-branch`（`codex/visual-ai-branch`）。该分支以第 36 轮为基础，已单独验证表单编辑、保存重开和 F6 选路。接续或整合此功能时参阅[该工作树的交接](../../makenovel-ai-branch/docs/HANDOFF.md)。本目录的素材替换与删除有独立的实现和验证状态。
 
 | 要做什么 | 从哪里开始 | 已有记录 |

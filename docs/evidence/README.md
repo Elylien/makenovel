@@ -4,6 +4,7 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [ASSET_CREDITS](ASSET_CREDITS.md) | 素材署名、批量登记、换版复核与对外交付文字 |
 | [PROJECT_RECOVERY](PROJECT_RECOVERY.md) | 本机作品还原点、文件差异和恢复副本 |
 | [ROUND38_CONFIG_AND_MEDIA](ROUND38_CONFIG_AND_MEDIA.md) | 配置草稿跨重启恢复、磁盘版本对照与单文件素材变更联合验收 |
 | [ROUND36_ASSET_REFERENCES](ROUND36_ASSET_REFERENCES.md) | Studio 与作者 CLI 跨场景检查素材引用、缺失文件及动态路径 |
