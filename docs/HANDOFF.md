@@ -8,6 +8,7 @@
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
+| 为整部作品建立还原点或找回旧稿 | 主工作树中运行 `.local/desktop-packages/MakeNovel Studio Recovery 20261203T070922Z/MakeNovel.exe`，选择「作品 → 作品恢复仓…」。原作已移走时从作品库窗口进入。 | 源码分支 `codex/studio-project-recovery` 基于公共快照 `ddec4a5`，独立工作树与主工作树同级。[操作](DESKTOP_GUIDE.md#给整个作品建立还原点) · [构建与验收](evidence/PROJECT_RECOVERY.md) |
 | 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |
 | 在编辑时预览当前作品 | 从源码仓库用 `npm.cmd run desktop:start` 启动开发版 Studio，打开作品后按 F6，在独立预览窗口游玩。此入口读取已经构建的编辑器。 | 《雾线以北》的开发预览走到第二章旧邮站。[桌面指南](DESKTOP_GUIDE.md) · [预览记录](evidence/ROUND35_MISTLINE.md) |
 | 脱离 Studio 玩《雾线以北》 | 保留整个 `.local/exports/雾线以北 完整版 20261203-125452-7df552/`，双击其中的 `WebGAL.exe`。 | 独立播放器走完两个固定选项结局、读回第三章普通槽，并核对三段配乐的解码和播放进度。四种固定选项组合另有路线检查。[独立玩家记录](evidence/ROUND35_MISTLINE.md) |

@@ -11,6 +11,7 @@ const { startBackend, readProfileStatus } = require('./backend-service.cjs');
 const { createQuitLifecycle } = require('./quit-lifecycle.cjs');
 const { acquireProfileLock } = require('./profile-lock.cjs');
 const { importGame } = require('./import-game.cjs');
+const { openRecoveryWindow, hasRecoveryWrite } = require('./recovery-window.cjs');
 const { createNavigationGuard } = require('./navigation.cjs');
 const { findLatestExport, deliverExport } = require('./deliver-export.cjs');
 
@@ -94,7 +95,7 @@ async function reloadActiveGame() {
 }
 function hasPendingWrite() {
   const workbench = require.cache[require.resolve('./workbench.cjs')]?.exports;
-  return importing || sealing || delivering || Boolean(workbench?.hasWorkbenchWrite?.());
+  return importing || sealing || delivering || hasRecoveryWrite() || Boolean(workbench?.hasWorkbenchWrite?.());
 }
 function authorDataRoot() { return backend?.status.activeUserDataRoot || config.authorData; }
 async function verifiedAuthorDataRoot() {
@@ -208,7 +209,7 @@ function createEditorWindow(gameName = null) {
   win.on('close', event => {
     if (hasPendingWrite()) {
       event.preventDefault();
-      void dialog.showMessageBox(win, { type: 'info', message: '作品正在写入，请等待导入、封存、交付或提案提交完成后关闭。', buttons: ['知道了'] });
+      void dialog.showMessageBox(win, { type: 'info', message: '作品正在写入，请等待当前操作完成后关闭。', buttons: ['知道了'] });
     }
   });
   win.webContents.on('page-title-updated', event => { event.preventDefault(); win.setTitle(title); });
@@ -382,6 +383,13 @@ function createMenus() {
     { label: '作品', submenu: [
       { label: '作品库 · 打开其他作品', accelerator: 'CmdOrCtrl+Shift+H', click: menuAction(openLibrary) },
       { label: '导入作品文件夹…', click: menuAction(importWork) },
+      { label: '作品恢复仓…', click: menuAction(() => {
+        const record = getCurrentGame()?.record;
+        const parent = record?.window || windows.library;
+        if (!parent) throw new Error('请先打开作品库或编辑窗口。');
+        openRecoveryWindow({ parent, gameName: record?.gameName || null, verifiedAuthorDataRoot,
+          profileRoot: config.dataRoot, openProject, hasPendingWrite });
+      }) },
       { label: '打开作品库', click: menuAction(async () => {
         const error = await shell.openPath(path.join(await verifiedAuthorDataRoot(), 'games'));
         if (error) throw new Error(error);
@@ -489,7 +497,7 @@ if (config && app.requestSingleInstanceLock()) {
 app.on('before-quit', event => {
   if (hasPendingWrite()) {
     event.preventDefault();
-    void dialog.showMessageBox(dialogParent(), { type: 'info', message: '作品正在写入，请等待导入、封存、交付或提案提交完成后退出。', buttons: ['知道了'] });
+    void dialog.showMessageBox(dialogParent(), { type: 'info', message: '作品正在写入，请等待当前操作完成后退出。', buttons: ['知道了'] });
   }
 });
 app.on('window-all-closed', () => app.quit());
