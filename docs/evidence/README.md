@@ -4,6 +4,7 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [主线合并与全量回归](INTEGRATED_FULL_REGRESSION.md) | 各会话分支集成、完整自动测试、补丁重放、Windows 包和独立玩家 |
 | [FIGURE_ALIGNMENT](FIGURE_ALIGNMENT.md) | 立绘差分校准、具名方案、公共画布输出与换图位置验证 |
 | [ASSET_CREDITS](ASSET_CREDITS.md) | 素材署名、批量登记、换版复核与对外交付文字 |
 | [PROJECT_RECOVERY](PROJECT_RECOVERY.md) | 本机作品还原点、文件差异和恢复副本 |

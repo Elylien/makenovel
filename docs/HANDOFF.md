@@ -1,13 +1,18 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。工作树 `E:\kaifas\game\makenovel-dialogue-replace`，分支 `codex/dialogue-batch-replace`，基于路线用例提交 `07d788f`。本轮实现 E-14 的跨场景对白替换、逐句差异审阅和批次撤销。Windows 增量预览入口为本工作树 `.local/MakeNovel Studio 对白批改/MakeNovel.exe`，运行时保留同目录资源。旧路线用例程序及其本机记录在 `E:\kaifas\game\makenovel-route-library`。全量回归留待集成阶段。[对白批改验收](evidence/DIALOGUE_BATCH_REPLACE.md) · [路线用例验收](evidence/ROUTE_CASES.md)
+更新于 2026-12-03，开发版本为 0.0.31。当前主工作树为 `E:\kaifas\game\makenovel`，分支 `main`。对白批改、路线用例、素材署名、立绘对齐、作品恢复仓、配音版生成、玩家收藏和键位改动已并入主线。Terre 使用 31 份补丁，WebGAL 使用 16 份补丁。集成构建、全量测试及桌面验证以[主线验证记录](evidence/INTEGRATED_FULL_REGRESSION.md)为准。
 
-下列第 38 轮及更早的历史包、样片和原始日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达和剧本查找的历史程序及本机验收数据位于 `E:\kaifas\game\makenovel-ai-branch`。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
+本机集成 Studio 入口为 `.local/desktop-packages/MakeNovel Studio 主线 20261203-165015-15b76b/MakeNovel.exe`，包含 Windows 并发保存修复。保留整个目录。独立玩家样片位于 `.local/exports/集成验收 潮汐 20261203-162647-09c0ff/WebGAL.exe`。本机 Studio 直接导出 Windows 目录仍遭 DLL 写入拒绝，仓库命令行导出已实测。[已知问题](KNOWN_ISSUES.md)
+
+第 38 轮及更早的历史包、样片和原始日志位于主工作目录。各功能首次实测所用的忽略目录仍在各自的工作树中，可从对应的历史报告查找。[证据索引](evidence/README.md)
 
 ## 按任务选择入口
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
+| 从整个作品的旧稿继续创作 | 在作品编辑器进入「作品 → 作品恢复仓…」创建还原点；从作品库窗口可以找回已经移走的作品。 | [恢复操作](DESKTOP_GUIDE.md#给整个作品建立还原点) |
+| 给立绘差分对齐或为发行整理署名 | 打开作品，从「创作工具」选择「立绘差分对齐…」生成同画布 PNG，或进入「素材署名与发行清单…」整理来源并导出片尾文字。 | [立绘操作](DESKTOP_GUIDE.md#对齐同一角色的立绘差分) · [署名操作](DESKTOP_GUIDE.md#准备素材署名与发行清单) |
+| 制作可直接试玩的配音版 | 「创作工具 → 配音交接…」可发出台本，按稳定台词编号检查返录，勾选后为作品副本批量绑定音频，再打开副本按 F6。 | [配音交接](VOICE_PRODUCTION.md) · [副本验证](evidence/VOICED_EDITION.md) |
 | 跨场景统一称呼或地名 | 在编辑窗口按 Ctrl+Shift+F，展开「批量替换对白」，预览后勾选要修改的句子。可在同一处查看和撤销最近的批次。 | [操作说明](DESKTOP_GUIDE.md#跨场景批量替换对白) |
 | 改稿后核对多个结局与分支 | 在作品编辑器按 Ctrl+Shift+K，打开「作品检查」。试走到结局或选择点后保存命名用例，后续只需重跑。 | [操作说明](DESKTOP_GUIDE.md#保存和复跑路线用例) |
 | 查找一句台词、角色名或命令 | 在作品编辑器按 Ctrl+Shift+F。结果可打开工作台中的场景源码，选中匹配行对应的节点并准备修改。 | [操作说明](DESKTOP_GUIDE.md#在作品中查找剧本) · [验收记录](evidence/STORY_SEARCH.md) |
@@ -20,7 +25,7 @@
 
 ## 下一次接手
 
-后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。本分支包含两边已登记的 Terre 补丁。后续整合应保留相同补丁内容及顺序。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
+从合并后的 `main` 和本次验证记录继续开发。后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
 
 第 38 轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
 
