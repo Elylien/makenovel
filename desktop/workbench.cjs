@@ -7,17 +7,20 @@ const writingWindows = new Set();
 const confirmingWindows = new Set();
 const hasWorkbenchWrite = () => writingWindows.size > 0 || confirmingWindows.size > 0;
 const workbenchWindows = new Map();
-const initialAssetTargets = new WeakMap();
+const initialDestinations = new WeakMap();
 const initializedWindows = new WeakSet();
-function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, currentGame, assetTarget }) {
+function showDestination(win, destination) {
+  if (!destination.assetTarget && !destination.openSearch) return;
+  if (!initializedWindows.has(win)) initialDestinations.set(win, destination);
+  else if (destination.assetTarget) win.webContents.send('makenovel-workbench-asset', destination.assetTarget);
+  else win.webContents.send('makenovel-workbench-search');
+}
+function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, currentGame, assetTarget, openSearch }) {
   const { BrowserWindow, Menu, ipcMain, dialog } = require('electron');
   if (!parent || parent.isDestroyed()) throw new Error('请先打开所属作品的编辑窗口。');
   const workbenchWindow = workbenchWindows.get(parent);
   if (workbenchWindow && !workbenchWindow.isDestroyed()) {
-    if (assetTarget) {
-      if (initializedWindows.has(workbenchWindow)) workbenchWindow.webContents.send('makenovel-workbench-asset', assetTarget);
-      else initialAssetTargets.set(workbenchWindow, assetTarget);
-    }
+    showDestination(workbenchWindow, { assetTarget, openSearch });
     if (workbenchWindow.isMinimized()) workbenchWindow.restore();
     workbenchWindow.show();
     workbenchWindow.focus();
@@ -31,7 +34,7 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
     title: `${currentGame} · MakeNovel 工作台`, backgroundColor: '#f5f3ed',
     webPreferences: { preload: path.join(__dirname, 'workbench-preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   workbenchWindows.set(parent, win);
-  if (assetTarget) initialAssetTargets.set(win, assetTarget);
+  showDestination(win, { assetTarget, openSearch });
   win.webContents.on('page-title-updated', event => { event.preventDefault(); win.setTitle(`${currentGame} · MakeNovel 工作台`); });
   let commitPending = false;
   const focusEditor = () => {
@@ -47,6 +50,8 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
       { role: 'undo', label: '撤销' }, { role: 'redo', label: '重做' }, { type: 'separator' },
       { role: 'cut', label: '剪切' }, { role: 'copy', label: '复制' },
       { role: 'paste', label: '粘贴' }, { role: 'selectAll', label: '全选' },
+      { type: 'separator' },
+      { label: '在作品中查找剧本…', accelerator: 'CmdOrCtrl+Shift+F', click: () => showDestination(win, { openSearch: true }) },
     ] },
     { label: '窗口', submenu: [
       { label: '返回编辑器', accelerator: 'F7', click: () => {
@@ -102,9 +107,9 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
     try {
       if (action === 'init') {
         initializedWindows.add(win);
-        const assetTarget = initialAssetTargets.get(win);
-        initialAssetTargets.delete(win);
-        return { ok: true, result: { currentGame, pinnedGame: currentGame, origin, assetTarget } };
+        const destination = initialDestinations.get(win);
+        initialDestinations.delete(win);
+        return { ok: true, result: { currentGame, pinnedGame: currentGame, origin, ...destination } };
       }
       if (action === 'import') {
         const chosen = await dialog.showOpenDialog(win, { title: '打开 AI 创作提案', filters: [{ name: 'MakeNovel 提案', extensions: ['json'] }], properties: ['openFile'] });
@@ -118,7 +123,7 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
         value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, ''));
       }
       const requestedGame = value?.gameName;
-      if (['source', 'scenes', 'inspect', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import'].includes(action) && requestedGame !== currentGame) {
+      if (['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import'].includes(action) && requestedGame !== currentGame) {
         throw Object.assign(new Error('此工作台只操作所属作品。请从另一作品的编辑窗口打开它的工作台。'), { code: 'WORKBENCH_PROJECT_MISMATCH' });
       }
       let replacementName;

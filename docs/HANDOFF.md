@@ -1,12 +1,14 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。当前工作树合入第 38 轮的配置草稿恢复和素材管理，以及图形自由表达分支。前者的历史包、样片及日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达的独立包和操作证据保存在当前工作树。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
+更新于 2026-12-03，开发版本为 0.0.31。此工作树 `codex/studio-story-search` 的 Windows 程序位于 `.local/desktop-packages/MakeNovel Studio 剧本查找 20261203-150011-dcc7d5/MakeNovel.exe`。请保留完整目录。该包整合了全作品剧本查找、配置草稿恢复、素材管理和图形自由表达。查找验收用的《雾线以北》副本位于 `.scratch/story-search/studio-RAki1p/`。[剧本查找与包校验](evidence/STORY_SEARCH.md)
+
+下列第 38 轮及更早的历史包、样片和原始日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达的独立包和验收记录位于本工作树。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
 
 ## 按任务选择入口
 
-
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
+| 查找一句台词、角色名或命令 | 在作品编辑器按 Ctrl+Shift+F。结果可打开工作台中的场景源码，选中匹配行对应的节点并准备修改。 | [操作说明](DESKTOP_GUIDE.md#在作品中查找剧本) · [验收记录](evidence/STORY_SEARCH.md) |
 | 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |
 | 在编辑时预览当前作品 | 从源码仓库用 `npm.cmd run desktop:start` 启动开发版 Studio，打开作品后按 F6，在独立预览窗口游玩。此入口读取已经构建的编辑器。 | 《雾线以北》的开发预览走到第二章旧邮站。[桌面指南](DESKTOP_GUIDE.md) · [预览记录](evidence/ROUND35_MISTLINE.md) |
 | 脱离 Studio 玩《雾线以北》 | 保留整个 `.local/exports/雾线以北 完整版 20261203-125452-7df552/`，双击其中的 `WebGAL.exe`。 | 独立播放器走完两个固定选项结局、读回第三章普通槽，并核对三段配乐的解码和播放进度。四种固定选项组合另有路线检查。[独立玩家记录](evidence/ROUND35_MISTLINE.md) |
@@ -16,9 +18,9 @@
 
 ## 下一次接手
 
-后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。图形自由表达分支继续由另一工作树推进，整合时以双方的 Terre 源码及各自登记的补丁为准。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
+后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。本分支包含两边已登记的 Terre 补丁。后续整合应保留相同补丁内容及顺序。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
 
-本轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
+第 38 轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
 
 ```powershell
 git status --short --branch

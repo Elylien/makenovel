@@ -18,6 +18,7 @@ node integrations/author-tools/cli.mjs projects --origin http://127.0.0.1:3011
 node integrations/author-tools/cli.mjs assets --origin http://127.0.0.1:3011 --game my-game --category figure
 node integrations/author-tools/cli.mjs asset-references --origin http://127.0.0.1:3011 --game my-game
 node integrations/author-tools/cli.mjs scenes --origin http://127.0.0.1:3011 --game my-game
+node integrations/author-tools/cli.mjs search-story --origin http://127.0.0.1:3011 --game my-game --query 渡口
 node integrations/author-tools/cli.mjs inspect --origin http://127.0.0.1:3011 --game my-game --entry game/scene/start.txt
 node integrations/author-tools/cli.mjs run-story --origin http://127.0.0.1:3011 --plan .local/author-proposals/route-plan.json
 node integrations/author-tools/cli.mjs source --origin http://127.0.0.1:3011 --game my-game --path game/scene/start.txt
@@ -34,7 +35,7 @@ The compatibility default remains `http://127.0.0.1:3001`. Native Studio normall
 
 ## Discovery, help and connection diagnosis
 
-`discover` / API `getDiscovery()` returns all 27 commands with API names, required/default options, examples, write effects and result interpretation. `<command> --help` and `help <command>` return the same offline JSON; top-level help preserves its command-to-option map. `schema` lists nine schemas: `operations`, `proposal`, `route-plan`, `project-creation`, `scene-creation`, `asset-import`, `asset-change`, `config-changes`, and `performance-preset`; `getSchema(name)` returns JSON Schema 2020-12. The schemas document inputs and generated artifacts; native parser/identity/revision checks, byte limits and proposal replay remain authoritative. String length limits use UTF-16 code units at runtime; schema maxLength counts Unicode code points and is only an outer bound. The generated proposal schema is not a manual editing shortcut.
+`discover` / API `getDiscovery()` returns all 28 commands with API names, required/default options, examples, write effects and result interpretation. `<command> --help` and `help <command>` return the same offline JSON; top-level help preserves its command-to-option map. `schema` lists nine schemas: `operations`, `proposal`, `route-plan`, `project-creation`, `scene-creation`, `asset-import`, `asset-change`, `config-changes`, and `performance-preset`; `getSchema(name)` returns JSON Schema 2020-12. The schemas document inputs and generated artifacts; native parser/identity/revision checks, byte limits and proposal replay remain authoritative. String length limits use UTF-16 code units at runtime; schema maxLength counts Unicode code points and is only an outer bound. The generated proposal schema is not a manual editing shortcut.
 
 ## Find asset uses in saved scenes
 
@@ -115,6 +116,10 @@ The API is`runStory(client, {gameName, entryPath?, initialVariables?, initialGlo
 The worker uses production parser/executor/variables/conditions/choice callbacks and scene call/change/return logic. It reads no player profile and writes no author source. Saved catalog/workspace/revisions are verified before and after execution; detected change rejects the result. Rendering/audio/timing are unavailable: default presentation commands stop; explicitly selecting`record-and-skip` records every omission and makes any completed path`completed-with-omissions`. Unknown or unsupported source still stops. Results include located dialogue, choices, source revisions, trace, final worker variables and a specific end/stop reason. Exit0 includes blocked/choice-required/limit outcomes; inspect`status`, not just process success. Full contract, bounds and package dependencies: [story runner](../story-runner/README.md).
 
 ## Saved story inspection
+
+`search-story` finds literal text in the saved source of every catalogued scene, including dialogue, parameters and comments. In JavaScript, call `searchStory(client, {gameName, query, caseSensitive?, offset?, limit?}, {signal?})`. The query accepts 1–256 UTF-16 code units on one line. Punctuation and spaces are literal. Matching uses Unicode case folding by default. Pass `--case-sensitive true` for exact case.
+
+Results give `scannedScenes`, `totalLines` (matching lines), `totalMatches` (non-overlapping occurrences) and `matches` in path and physical-line order. Use `--offset` to skip matching lines and `--limit` to select a page size from 1 to 100 (default 50). Each row identifies the scene `path`, byte `revision`, one-based `line` and first `column`. `matchCount` covers the whole line. `excerpt` shows up to 320 UTF-16 units around the first hit. Its zero-based source offset is `excerptStart` and its highlighted `ranges` use half-open `{start, end}` offsets into the excerpt. `lineLength` is the full line length. Display columns exclude the file BOM and CRLF terminators. Each page rechecks the saved scene catalog, workspace and revisions before returning.
 
 `scenes` recursively lists ordinary lowercase `.txt` files under the selected work's `game/scene` directory. Dotfiles and unrelated file types are not presented as scenes. Each entry has `path` (for example `game/scene/chapter/a.txt`), `relativePath` (`chapter/a.txt`), and basename `name`. The API is `listScenes(client, { gameName })`; its result has `schemaVersion: 1`, `gameName`, `scenes`, `coverage: "recursive-saved-scene-catalog"`, and `executed: false`. This metadata listing does not read scene text or establish an atomic workspace snapshot.
 

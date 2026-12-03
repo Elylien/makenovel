@@ -11,6 +11,7 @@ const html = fs.readFileSync(path.join(__dirname, 'workbench.html'), 'utf8');
 const script = fs.readFileSync(path.join(__dirname, 'workbench-ui.js'), 'utf8');
 const draftsScript = fs.readFileSync(path.join(__dirname, 'workbench-drafts.js'), 'utf8');
 const assetsScript = fs.readFileSync(path.join(__dirname, 'workbench-assets.js'), 'utf8');
+const searchScript = fs.readFileSync(path.join(__dirname, 'workbench-search.js'), 'utf8');
 const draftKey = require('./workbench-drafts.js').key;
 function storageFixture() { const data = new Map(); return { get length() { return data.size; }, key: index => [...data.keys()][index] ?? null, getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key), data }; }
 const persistedDrafts = storage => [...storage.data].filter(([name]) => name.startsWith(require('./workbench-drafts.js').prefix)).flatMap(([, raw]) => JSON.parse(raw).entries);
@@ -89,6 +90,13 @@ function referenceReport(gameName) {
   ] };
 }
 
+function searchReport(input) {
+  const excerpt = 'say:回忆与回忆;';
+  return { ...input, workspaceId: 'f'.repeat(64), scannedScenes: 2, totalLines: 1, totalMatches: 2,
+    matches: [{ path: nestedPath, revision: 'a'.repeat(64), line: 3, column: 5, matchCount: 2,
+      excerpt, excerptStart: 0, lineLength: excerpt.length, ranges: [{ start: 4, end: 6 }, { start: 7, end: 9 }] }] };
+}
+
 function routeResult(input, overrides = {}) {
   return { schemaVersion: 1, status: 'choice-required', reason: 'choice-required', executed: true, coverage: 'headless-native-control-flow', input,
     summary: { steps: 2, dialogues: 1, choicesUsed: input.choices.length, omissions: 0, sourceScenes: 1, maxDepth: 0 },
@@ -107,6 +115,7 @@ async function fixture(options = {}) {
     if (action === 'projects') return [{ gameName: 'alpha', name: '甲作品' }, { gameName: 'beta', name: '乙作品' }];
     if (action === 'scenes') return { gameName: value.gameName, scenes: catalogs[value.gameName] || [] };
     if (action === 'source') return (options.source || source)(value.gameName, value.path);
+    if (action === 'search-story') return (options.search || searchReport)(value);
     if (action === 'inspect') return report(value.gameName);
     if (action === 'asset-references') return referenceReport(value.gameName);
     if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [
@@ -135,14 +144,16 @@ async function fixture(options = {}) {
       return { ok: true, result: clone(result) };
     } finally { if (authorOperation) active--; }
   };
-  const context = vm.createContext({ document, window: { authorWorkbench: { invoke }, localStorage: storage }, console });
+  let openSearch;
+  const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; } }, localStorage: storage }, console });
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
+  vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
   vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
   await settle();
   const get = id => document.getElementById(id);
   const f = {
-    document, calls, imports, get, normal, storage,
+    document, calls, imports, get, normal, storage, openSearch,
     defer(action, matches = () => true) { const hold = { action, matches, result: deferred(), entered: deferred() }; holds.push(hold); return hold; },
     sceneButtons() { return get('scene-list').children.map(li => li.children[0]); },
     async change(gameName) { get('game').value = gameName; const pending = get('game').onchange(); await settle(); return pending; },
@@ -213,6 +224,86 @@ test('readonly inspection filters diagnostics and opens the exact nested source 
   assert.equal(f.get('source-details').open, true);
   assert.equal(f.get('inspection-detail').hidden, false, 'unchanged saved source retains its diagnostic report');
   assert.equal(f.calls.some(call => ['propose', 'validate', 'commit'].includes(call.action)), false);
+});
+
+test('story search opens the saved nested line and edits its node while retaining a validated proposal and both input drafts', async () => {
+  const f = await fixture({ init: { currentGame: 'alpha', openSearch: true }, source(game, path) {
+    const data = source(game, path);
+    if (path === nestedPath) data.text = data.text.replace('第三行', '回忆与回忆');
+    return data;
+  } });
+  const field = f.get('story-query');
+  assert.equal(f.document.activeElement, field);
+  assert.equal(f.get('panel-search').hidden, false);
+  await f.propose(); await f.get('validate').click();
+  f.get('text').value = '原节点上的后续输入'; f.get('text').oninput();
+  const before = f.calls.length;
+  f.openSearch();
+  field.value = '回忆'; field.oninput();
+  const key = { key: 'Enter', preventDefault() {} };
+  await field.onkeydown({ ...key, isComposing: true });
+  assert.equal(f.calls.length, before);
+  await field.onkeydown(key);
+  assert.match(f.get('story-search-summary').textContent, /1 行.*2 处/);
+  const hit = f.get('story-search-list').children[0].children[0];
+  assert.deepEqual(hit.children[1].children.filter(node => node.tagName === 'MARK').map(node => node.textContent), ['回忆', '回忆']);
+  await hit.click();
+  assert.equal(f.get('panel-edit').hidden, false);
+  assert.equal(f.get('source-details').open, true);
+  assert.equal(f.document.activeElement.dataset.line, '3');
+  assert.equal(f.get('node').value, 'alpha:last');
+  assert.equal(f.get('text').value, '');
+  assert.equal(f.get('commit').disabled, false);
+  assert.deepEqual(f.calls.slice(before).map(call => call.action), ['search-story', 'source']);
+  f.get('text').value = '目标节点的输入'; f.get('text').oninput();
+  assert.match(f.get('patch').textContent, /替换当前提案/);
+  f.get('back-to-search').click();
+  assert.equal(field.value, '回忆'); assert.equal(f.document.activeElement, hit);
+  await hit.click(); assert.equal(f.get('text').value, '目标节点的输入');
+  assert.ok(persistedDrafts(f.storage).some(entry => entry.text === '原节点上的后续输入'));
+  await f.get('commit').click();
+  assert.equal(f.get('story-search-list').children.length, 0);
+  assert.equal(f.get('text').value, '目标节点的输入'); f.assertSerialized();
+});
+
+test('story search rechecks the workspace, game, path and revision before navigating or touching a review', async () => {
+  for (const changed of [{ workspaceId: 'e'.repeat(64) }, { gameName: 'beta' }, { path: firstPath }, { revision: 'd'.repeat(64) }]) {
+    const f = await fixture(); await f.propose(); await f.get('validate').click();
+    f.openSearch(); f.get('story-query').value = '回忆'; f.get('story-query').oninput();
+    await f.get('story-search-submit').click();
+    const old = f.get('story-search-list').children[0].children[0];
+    const hold = f.defer('source'); const locating = old.click(); await hold.entered.promise;
+    hold.result.resolve({ ...source('alpha', nestedPath), ...changed }); await locating;
+    assert.equal(f.get('panel-search').hidden, false);
+    assert.equal(f.get('context-path').textContent, 'start.txt');
+    assert.match(f.get('status').textContent, /重新查找/);
+    assert.equal(f.get('story-search-list').children.length, 0);
+    assert.equal(f.get('commit').disabled, false);
+    const count = f.calls.length; await old.click(); assert.equal(f.calls.length, count);
+  }
+});
+
+test('search pages retain literal whitespace and case and reject a late page after project switch', async () => {
+  const f = await fixture({ search(input) {
+    const page = searchReport(input);
+    return { ...page, totalLines: 52, totalMatches: 104,
+      matches: Array.from({ length: Math.min(52 - input.offset, input.limit) }, (_, i) => ({ ...page.matches[0], line: input.offset + i + 1 })) };
+  } });
+  f.openSearch(); const field = f.get('story-query');
+  field.value = ' Say '; field.oninput(); f.get('story-case').checked = true; f.get('story-case').onchange();
+  await f.get('story-search-submit').click();
+  assert.equal(f.get('story-search-list').children.length, 50);
+  await f.get('story-search-next').click();
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', query: ' Say ', caseSensitive: true, offset: 50, limit: 50 });
+  assert.match(f.get('story-search-page').textContent, /2 \/ 2/);
+  assert.equal(f.get('story-search-list').children.length, 2);
+  assert.equal(f.get('story-search-next').disabled, true);
+  const hold = f.defer('search-story'), previous = f.get('story-search-prev').click(); await hold.entered.promise;
+  const changing = f.change('beta'); hold.result.resolve(searchReport(f.calls.find(call => call.action === 'search-story').value));
+  await Promise.all([previous, changing]);
+  assert.equal(f.get('story-search-list').children.length, 0);
+  assert.equal(field.value, ''); assert.equal(f.get('story-case').checked, false);
+  f.assertSerialized();
 });
 
 test('rereading a changed saved source invalidates the old inspection instead of keeping stale diagnostics', async () => {

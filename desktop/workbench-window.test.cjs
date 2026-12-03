@@ -82,6 +82,22 @@ test('closing removes its IPC handler and allows a fresh tool window next time',
   assert.equal(windows.length, 2); assert.equal(handlers.size, 1);
 });
 
+test('story find opens at startup and focuses the existing workbench on subsequent requests', async () => {
+  const { openWorkbench, handlers, options, windows } = fixture();
+  const win = openWorkbench({ ...options, assetTarget: 'game/figure/old.png' });
+  openWorkbench({ ...options, openSearch: true });
+  const { invoke, event } = invocation(win, handlers);
+  const initial = (await invoke(event, { action: 'init' })).result;
+  assert.equal(initial.openSearch, true);
+  assert.equal(initial.assetTarget, undefined);
+  const sent = [];
+  win.webContents.send = channel => sent.push(channel);
+  openWorkbench({ ...options, openSearch: true });
+  win.menu.flatMap(group => group.submenu).find(item => item.accelerator === 'CmdOrCtrl+Shift+F').click();
+  assert.deepEqual(sent, ['makenovel-workbench-search', 'makenovel-workbench-search']);
+  assert.equal(windows.length, 1);
+});
+
 test('tool editing roles target its own menu and returning to the editor is explicit', () => {
   const { openWorkbench, parent, options } = fixture();
   const win = openWorkbench(options);
@@ -188,7 +204,7 @@ test('host rejects cross-project reads and imported proposals before dispatching
     modules: { 'node:fs/promises': { stat: async () => ({ isFile: () => true, size: bytes.length }), readFile: async () => bytes } },
   });
   const win = openWorkbench(options), { invoke, event } = invocation(win, handlers);
-  for (const action of ['source', 'scenes', 'inspect', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import']) {
+  for (const action of ['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import']) {
     const result = await invoke(event, { action, value: { gameName: 'foreign' } });
     assert.equal(result.ok, false); assert.equal(result.error.code, 'WORKBENCH_PROJECT_MISMATCH', action);
   }
