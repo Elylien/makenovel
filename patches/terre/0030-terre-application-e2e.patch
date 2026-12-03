@@ -1,0 +1,38 @@
+diff --git a/packages/terre2/test/app.e2e-spec.ts b/packages/terre2/test/app.e2e-spec.ts
+index 50cda62332e9474925e819ff946358a9c40d1bf2..6b9e15f6a74c0d2b6deecdc85e552ecd5293b92a 100644
+--- a/packages/terre2/test/app.e2e-spec.ts
++++ b/packages/terre2/test/app.e2e-spec.ts
+@@ -6,7 +6,7 @@ import { AppModule } from './../src/app.module';
+ describe('AppController (e2e)', () => {
+   let app: INestApplication;
+ 
+-  beforeEach(async () => {
++  beforeAll(async () => {
+     const moduleFixture: TestingModule = await Test.createTestingModule({
+       imports: [AppModule],
+     }).compile();
+@@ -15,10 +15,22 @@ describe('AppController (e2e)', () => {
+     await app.init();
+   });
+ 
+-  it('/ (GET)', () => {
++  afterAll(async () => {
++    if (app) await app.close();
++  });
++
++  it('serves the Terre landing page', () => {
+     return request(app.getHttpServer())
+       .get('/')
+       .expect(200)
+-      .expect('Hello World!');
++      .expect('Content-Type', /html/)
++      .expect(/WebGAL Terre/);
++  });
++
++  it('reports API readiness', () => {
++    return request(app.getHttpServer())
++      .get('/api/test')
++      .expect(200)
++      .expect('WebGAL Terre Application API Test OK');
+   });
+ });

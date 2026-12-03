@@ -116,6 +116,10 @@
     {
       "file": "0029-visual-ai-branch-authoring.patch",
       "sha256": "a9fc85814524fc82dc5826d84fc44f316a52b2933cc56e6190334321df79eae6"
+    },
+    {
+      "file": "0030-terre-application-e2e.patch",
+      "sha256": "06d73a7e473b346dcef1c1ba1f00f8390f643e296aa190b16ac061aee48ee0e9"
     }
   ]
 }

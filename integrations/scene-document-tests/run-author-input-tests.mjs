@@ -7,6 +7,7 @@ import path from 'node:path';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(new URL('../../vendor/WebGAL_Terre/package.json', import.meta.url));
 const { build } = require('esbuild');
+const ts = require('typescript');
 const source = path.join(root, 'vendor/WebGAL_Terre/packages/origine2/src');
 const out = path.join(root, '.scratch/author-input-tests');
 await mkdir(out, { recursive: true });
@@ -21,12 +22,15 @@ const entryPaths = new Set(Object.values(entries).map(relative => path.join(sour
 const importedNames = new Map();
 for (const entry of entryPaths) {
   const code = await readFile(entry, 'utf8');
-  for (const [, specifier, module] of code.matchAll(/import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+  const file = ts.createSourceFile(entry, code, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  for (const statement of file.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    const module = statement.moduleSpecifier.text;
     const names = importedNames.get(module) ?? new Set();
-    const named = specifier.match(/\{([^}]*)\}/)?.[1] ?? '';
-    for (const part of named.split(',')) {
-      const name = part.trim().split(/\s+as\s+/)[0];
-      if (name) names.add(name);
+    for (const specifier of bindings.elements) {
+      if (!specifier.isTypeOnly) names.add((specifier.propertyName ?? specifier.name).text);
     }
     importedNames.set(module, names);
   }
@@ -34,6 +38,7 @@ for (const entry of entryPaths) {
 const mocks = {
   react: `const h=()=>globalThis.__authorInputHooks;
     export const useState=x=>h().state(x),useRef=x=>h().ref(x),useMemo=fn=>fn(),useEffect=()=>{};
+    export const useSyncExternalStore=(_subscribe,getSnapshot)=>getSnapshot();
     export default {};`,
   'react/jsx-runtime': `export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx,Fragment='Fragment';`,
   '@lingui/macro': `export const t=(text,...args)=>text.reduce((s,v,i)=>s+v+(args[i]??''),''); export const Trans='Trans';`,

@@ -17,6 +17,11 @@ await fs.mkdir(scratch, { recursive: true });
 const run = await fs.mkdtemp(path.join(scratch, 'run-'));
 const { sha256, fileHashes, hashMapSignature, prepareExportExpectations, verifyFinalArchive, assertExportSourcesUnchanged } = integrity;
 const config = { Game_name: '完整离线作品', Description: '原生描述' };
+function fixtureFiles(directory) {
+  const service = new WebgalFsService({ log() {} });
+  service.gamesRoot = () => path.join(directory, 'author-library');
+  return service;
+}
 const write = async (rootPath, name, bytes) => {
   const target = path.join(rootPath, name);
   await fs.mkdir(path.dirname(target), { recursive: true });
@@ -75,9 +80,7 @@ async function archive(f, { overrides = {}, omit = [], nativeConfig = config, na
   for (const relative of Object.keys(sourceFiles).filter((key) => key.startsWith('game/'))) {
     if (!omit.includes('public/' + relative)) await write(app, 'public/' + relative, await fs.readFile(path.join(f.sourceRoot, relative)));
   }
-  const nativeFiles = new WebgalFsService({ log() {} });
-  nativeFiles.gamesRoot = () => path.join(f.dir, 'author-library');
-  await nativeFiles.replaceTextFile(path.join(app, 'public/manifest.json'), ['WebGAL DEMO', 'WebGAL'], [nativeConfig.Description, nativeConfig.Game_name]);
+  await fixtureFiles(f.dir).replaceTextFile(path.join(app, 'public/manifest.json'), ['WebGAL DEMO', 'WebGAL'], [nativeConfig.Description, nativeConfig.Game_name]);
   for (const [relative, bytes] of Object.entries(overrides)) await write(app, relative, bytes);
   const asarPath = path.join(f.dir, name + '.asar');
   await asar.createPackage(app, asarPath);
@@ -180,12 +183,7 @@ test('missing manifest is explicitly rejected for shared and self-contained engi
 test('native missing-file behavior creates a non-JSON sentinel, explaining the explicit manifest requirement', async () => {
   const dir = await fs.mkdtemp(path.join(run, 'native-missing-manifest-'));
   const manifestPath = path.join(dir, 'manifest.json');
-  const nativeContext = {
-    isActiveScenePath: async () => false,
-    readTextFile: (file) => WebgalFsService.prototype.readTextFile.call({}, file),
-    logger: { log() {} },
-  };
-  const result = await WebgalFsService.prototype.replaceTextFile.call(nativeContext,
+  const result = await fixtureFiles(dir).replaceTextFile(
     manifestPath, ['WebGAL DEMO', 'WebGAL'], [config.Description, config.Game_name]);
   assert.equal(result, 'Replaced.');
   const written = await fs.readFile(manifestPath, 'utf8');

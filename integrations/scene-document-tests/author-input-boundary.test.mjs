@@ -83,14 +83,21 @@ for (const [variant, flags] of variants) {
     assert.equal(render().props.open, false);
   });
 
-  test(`game configuration name: ${variant} does not commit or close editing`, () => {
+  test(`game configuration name: ${variant} does not commit or close editing`, async () => {
     const hooks = new Hooks(), saved = [];
-    const render = () => hooks.render(GameConfigEditor, { value: '原名称', onChange: value => saved.push(value) });
+    let draft = '原名称';
+    const render = () => hooks.render(GameConfigEditor, { value: draft, compact: false,
+      onEdit: value => { draft = value; },
+      onSubmit: (value, retry) => { saved.push({value,retry}); return true; },
+    });
     first(render(), node => node.type === 'span' && node.props.onClick).props.onClick();
+    first(render(), type('Input')).props.onChange({}, { value: '中文名称' });
     first(render(), type('Input')).props.onKeyDown(event(flags));
     assert.deepEqual(saved, []);
+    assert.equal(first(render(), type('Input')).props.value, '中文名称');
     first(render(), type('Input')).props.onKeyDown(event());
-    assert.deepEqual(saved, ['中文名称']);
+    await Promise.resolve();
+    assert.deepEqual(saved, [{value:'中文名称',retry:true}]);
     assert.equal(nodes(render(), type('Input')).length, 0);
   });
 

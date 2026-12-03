@@ -21,12 +21,26 @@ if (!fs.existsSync(protocolEntry)) {
 }
 
 const jestEntry = require.resolve('jest/bin/jest', { paths: [backendRoot] });
+const args = process.argv.slice(2);
+const e2e = args[0] === '--e2e';
+const env = { ...process.env };
+if (e2e) {
+  args.shift();
+  const scratch = path.resolve(__dirname, '../../.scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  const fixture = fs.mkdtempSync(path.join(scratch, 'terre-api-e2e-'));
+  env.WEBGAL_USER_DATA_ROOT = path.join(fixture, 'author');
+  env.WEBGAL_LOG_ROOT = path.join(fixture, 'logs');
+  env.WEBGAL_DESKTOP_MODE = '1';
+  env.WEBGAL_OPEN_BROWSER = '0';
+}
 const result = spawnSync(process.execPath, [
   jestEntry,
   '--config', path.join(__dirname, 'jest.config.cjs'),
   '--runInBand',
-  ...process.argv.slice(2),
-], { cwd: backendRoot, stdio: 'inherit', env: process.env });
+  ...(e2e ? ['--rootDir', path.join(backendRoot, 'test'), '--testRegex', '\\.e2e-spec\\.ts$'] : []),
+  ...args,
+], { cwd: backendRoot, stdio: 'inherit', env });
 
 if (result.error) {
   console.error(result.error.message);
