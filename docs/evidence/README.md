@@ -4,6 +4,7 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [作者分支导航](STORY_ROUTE_MAP.md) | 场景来路、去向、条件、未解析引用和标签行定位，局部测试及 Windows 增量预览 |
 | [全作品剧本查找](STORY_SEARCH.md) | 作者 CLI 和 Windows 工作台的跨场景搜索、分页与源码行定位 |
 | [图形自由表达分支](VISUAL_AI_BRANCH.md) | 作者表单、源码往返、Studio F6 预览与补丁验证 |
 | [ROUND38_CONFIG_AND_MEDIA](ROUND38_CONFIG_AND_MEDIA.md) | 配置草稿跨重启恢复、磁盘版本对照与单文件素材变更联合验收 |

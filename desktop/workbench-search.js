@@ -97,9 +97,7 @@ function createWorkbenchSearch() {
           if (!catalog.scenes.some(scene => scene.path === match.path)) throw new Error('该场景已移出作品，请重新查找。');
           view.scenes = catalog.scenes; renderRouteEntries();
         }
-        saveInputs();
-        view.path = match.path;
-        renderScenes(); selectTab('edit'); showSource(source, match.line, true);
+        openLocatedSource(source, match.line);
         locatedButton = button;
         byId('back-to-search').hidden = false;
         const node = byId('node').value ? '已选中对应节点。' : '此行没有已登记的目标节点。';

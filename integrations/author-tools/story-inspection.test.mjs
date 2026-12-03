@@ -136,6 +136,10 @@ test('native labels choices calls and changes produce exact saved-source referen
   assert.ok(report.routes.every(route => route.resolution === 'resolved'));
   assert.deepEqual(report.routes.filter(route => route.kind === 'choose').map(route => [route.line, route.label, route.targetLabel, route.condition]), [[2, '回忆', 'recall', '(trust>=5)'], [2, '同行', 'ending', '[trust>=5]'], [2, '等待', 'merge', undefined]]);
   assert.equal(report.routes.find(route => route.kind === 'changeScene').targetPath, 'game/scene/结局/同行.txt');
+  assert.deepEqual(report.routes.filter(route => route.kind === 'choose').map(route => [route.rawTarget, route.targetLine]), [
+    ['recall', 3], ['ending', 6], ['merge', 8],
+  ]);
+  assert.equal(report.routes.find(route => route.kind === 'changeScene').targetLine, 1);
   assert.equal(report.scenes.find(scene => scene.name === 'start.txt').labelCount, 3);
   assert.ok([...f.reads.values()].every(count => count === 2));
   assert.ok(f.calls.every(call => call.method === 'GET' || call.url.endsWith('/textSnapshot')));
@@ -155,6 +159,9 @@ test('dynamic routes, dynamic labels, external targets and advanced source remai
   const report = await inspect(f);
   assert.equal(report.summary.errorCount, 0);
   assert.deepEqual(report.routes.map(route => route.resolution), ['unknown', 'dynamic', 'unknown']);
+  assert.deepEqual(report.routes.map(route => [route.rawTarget, route.targetLine]), [
+    ['later', undefined], ['{next}.txt', undefined], ['https://example.invalid/a.txt', undefined],
+  ]);
   for (const code of ['DYNAMIC_LABEL', 'LABEL_TARGET_UNCERTAIN', 'DYNAMIC_ROUTE_TARGET', 'EXTERNAL_SCENE_TARGET', 'AMBIGUOUS_OR_UNREGISTERED_COMMAND']) assert.ok(report.diagnostics.some(item => item.code === code), code);
   assert.ok(f.calls.every(call => new URL(call.url).hostname === '127.0.0.1'));
 });

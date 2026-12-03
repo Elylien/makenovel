@@ -22,6 +22,7 @@ const referencePageSize = 50;
 const referenceStatuses = { present: '文件存在', missing: '缺失文件', dynamic: '动态路径', external: '外部资源', unresolved: '待人工判断' };
 const assetManager = createWorkbenchAssets();
 const storySearch = createWorkbenchSearch();
+const routeMap = createWorkbenchRouteMap({ locate: locateMapLine });
 let routeChoiceButtons = [];
 const sceneScope = source => JSON.stringify([source.workspaceId, source.gameName, source.path]);
 function draftWarning(error) { byId('draft-warning').hidden = !error; byId('draft-warning').textContent = error?.message || ''; }
@@ -226,6 +227,7 @@ function renderScenes() {
 }
 function renderReport() {
   const report = view.report; const summary = report?.summary;
+  routeMap.render(report);
   for (const [id, key] of [['metric-scenes', 'sceneCount'], ['metric-dialogues', 'dialogueCount'], ['metric-errors', 'errorCount'], ['metric-warnings', 'warningCount']]) byId(id).textContent = summary ? String(summary[key]) : id === 'metric-scenes' && view.scenes.length ? String(view.scenes.length) : '—';
   byId('check-state').textContent = report ? `已检查 ${summary.sceneCount} 个场景、${summary.routeCount} 处引用。静态检查不运行剧情、不计算条件结果；文件在此后仍可能被修改。` : '尚未检查。检查只读取已保存的文件，不运行剧情。';
   byId('check-state').className = 'hint check-note'; byId('inspection-detail').hidden = !report;
@@ -376,6 +378,47 @@ function showSource(source, line, selectLocatedNode = false) {
 async function readSource(epoch, line) {
   const source = await request('source', target(), epoch); current(epoch);
   showSource(source, line);
+}
+
+function openLocatedSource(source, line) {
+  saveInputs();
+  view.path = source.path;
+  renderScenes();
+  selectTab('edit');
+  showSource(source, line, true);
+}
+
+function locateMapLine(report, path, line, sourcePath = path) {
+  if (report !== view.report || view.busy || view.discarding || view.gameName !== report.gameName) return;
+  return perform('正在核对分支位置…', async epoch => {
+    for (const scenePath of new Set([sourcePath, path])) {
+      const expected = report.scenes.find(scene => scene.path === scenePath);
+      let source;
+      try {
+        source = await request('source', { gameName: report.gameName, path: scenePath }, epoch);
+      } catch (error) {
+        if (view.report === report) {
+          view.report = null; renderReport();
+          byId('check-state').textContent = '场景读取失败，请重新检查整个作品后定位。';
+        }
+        throw error;
+      }
+      if (report !== view.report) return;
+      if (!expected || source.workspaceId !== report.workspaceId || source.revision !== expected.revision ||
+          source.path !== scenePath || source.gameName !== report.gameName) {
+        view.report = null;
+        renderReport();
+        const message = '分支来源或目标已变化，请重新检查整个作品后定位。';
+        byId('check-state').textContent = message;
+        throw new Error(message);
+      }
+      if (scenePath === path) {
+        byId('back-to-search').hidden = true;
+        openLocatedSource(source, line);
+        status(`已定位 ${relative(path)} 第 ${line} 行。可用「返回作品检查」继续查看分支。`);
+      }
+    }
+  }, { preserveReview: true });
 }
 function selectScene(path, line, keepTab = false) {
   if (view.committing) return;
@@ -572,7 +615,7 @@ byId('inspect').onclick = () => {
   return perform('正在检查整个作品…', async epoch => {
     try { const report = await request('inspect', { gameName }, epoch); view.report = report; renderReport(); status(`作品检查完成：${report.summary.errorCount} 个需要修复、${report.summary.warningCount} 个需要留意。点击问题可定位源场景。`); }
     catch (error) { if (epoch === view.epoch) { byId('check-state').textContent = '本次检查未完成。请处理错误后重新检查；未显示部分结果。'; byId('check-state').className = 'hint check-note stale'; } throw error; }
-  });
+  }, { preserveReview: true });
 };
 byId('patch').onclick = () => { if (!byId('patch').disabled) return propose([{ type: 'patchDialogue', nodeId: byId('node').value, text: byId('text').value }]); };
 byId('register').onclick = () => { if (!byId('register').disabled) return propose([{ type: 'registerIds' }]); };

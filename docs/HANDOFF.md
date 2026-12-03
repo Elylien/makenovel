@@ -1,8 +1,8 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。此工作树 `codex/studio-story-search` 的 Windows 程序位于 `.local/desktop-packages/MakeNovel Studio 剧本查找 20261203-150011-dcc7d5/MakeNovel.exe`。请保留完整目录。该包整合了全作品剧本查找、配置草稿恢复、素材管理和图形自由表达。查找验收用的《雾线以北》副本位于 `.scratch/story-search/studio-RAki1p/`。[剧本查找与包校验](evidence/STORY_SEARCH.md)
+更新于 2026-12-03，开发版本为 0.0.31。分支 `codex/story-route-map` 从剧本查找版本 `6ce188b` 建立。Windows 增量预览程序在本工作树 `.local/MakeNovel Studio 分支导航/MakeNovel.exe`，请保留完整目录。在作品工作台检查整个作品后，可沿场景的来路和去向浏览，或打开具体源码行。已运行分支导航局部测试和独立 Studio 窗口验证。全量回归留到积累更多改动后执行。[分支导航验收](evidence/STORY_ROUTE_MAP.md)
 
-下列第 38 轮及更早的历史包、样片和原始日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达的独立包和验收记录位于本工作树。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
+下列第 38 轮及更早的历史包、样片和原始日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达和剧本查找的历史程序及本机验收数据位于 `E:\kaifas\game\makenovel-ai-branch`。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
 
 ## 按任务选择入口
 

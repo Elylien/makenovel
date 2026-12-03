@@ -208,7 +208,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
         const addRoute = (sentence, destination, extra = {}, forcedInvalid = false) => {
           if (routes.length >= limits.maxRoutes) fail('INSPECTION_LIMIT', '路线引用超过 10000 条。');
           const line = sentence.startLine + 1, kind = sentence.commandRaw;
-          const route = { sourcePath: snapshot.path, line, kind, ...extra, resolution: 'resolved' };
+          const route = { sourcePath: snapshot.path, line, kind, ...extra, rawTarget: destination ?? '', resolution: 'resolved' };
           routes.push(route);
           const condition = sentence.args.find(arg => arg.key === 'when');
           if (condition !== undefined) route.condition = [extra.condition, `-when=${String(condition.value)}`].filter(Boolean).join(' ');
@@ -227,7 +227,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
             else if (!matches.length) {
               route.resolution = dynamicLabels ? 'unknown' : 'missing';
               addDiagnostic(dynamicLabels ? 'warning' : 'error', dynamicLabels ? 'LABEL_TARGET_UNCERTAIN' : 'LABEL_TARGET_MISSING', dynamicLabels ? `未找到静态标签 ${destination}，但场景含动态标签，结果未确定。` : `找不到本场景标签：${destination}。`, snapshot.path, line);
-            }
+            } else route.targetLine = matches[0];
             return;
           }
           if (/https?:\/\//i.test(destination)) {
@@ -241,6 +241,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
           }
           route.targetPath = `game/scene/${relativePath}`;
           if (!fileSet.has(route.targetPath)) { route.resolution = 'missing'; addDiagnostic('error', 'SCENE_TARGET_MISSING', `找不到场景文件：${relativePath}。`, snapshot.path, line); }
+          else route.targetLine = 1;
         };
         for (const sentence of sentences) {
           if (['callScene', 'changeScene', 'jumpLabel'].includes(sentence.commandRaw)) addRoute(sentence, sentence.content);

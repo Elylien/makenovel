@@ -116,7 +116,7 @@ async function fixture(options = {}) {
     if (action === 'scenes') return { gameName: value.gameName, scenes: catalogs[value.gameName] || [] };
     if (action === 'source') return (options.source || source)(value.gameName, value.path);
     if (action === 'search-story') return (options.search || searchReport)(value);
-    if (action === 'inspect') return report(value.gameName);
+    if (action === 'inspect') return (options.inspect || report)(value.gameName);
     if (action === 'asset-references') return referenceReport(value.gameName);
     if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [
       { path: 'game/background/未被引用.png', size: 120, revision: 'c'.repeat(64) }] };
@@ -149,6 +149,9 @@ async function fixture(options = {}) {
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
   vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
+  for (const name of ['story-route-map.js', 'workbench-route-map.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, name), 'utf8'), context, { filename: name });
+  }
   vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
   await settle();
   const get = id => document.getElementById(id);
@@ -666,4 +669,47 @@ test('visible error summary opens and focuses details, then clears them after a 
   assert.match(f.get('error-details').textContent, /必须是/);
   f.get('route-variables').value = '{}'; await f.get('run-story').click();
   assert.equal(f.get('status-error-link').hidden, true); assert.equal(f.get('status-footer').hidden, true);
+});
+
+function branchMapReport(gameName) {
+  const snapshot = report(gameName);
+  return { ...snapshot, workspaceId: 'f'.repeat(64), entryPath: firstPath,
+    routes: [{ sourcePath: firstPath, line: 3, kind: 'choose', label: '打开回忆', condition: '[trust]',
+      resolution: 'resolved', targetPath: nestedPath, rawTarget: '章节/回忆.txt' }] };
+}
+function mapAction(root, action) {
+  if (root.dataset.mapAction === action) return root;
+  return root.children.map(child => mapAction(child, action)).find(Boolean);
+}
+test('branch map opens the checked target line and keeps the reviewed proposal', async () => {
+  const f = await fixture({ inspect: branchMapReport });
+  await f.propose(); await f.get('validate').click();
+  f.get('tab-check').click(); await f.get('inspect').click();
+  assert.equal(f.get('story-route-map').hidden, false);
+  assert.match(f.get('map-outgoing').textContent, /打开回忆/);
+  const before = f.calls.length;
+  await mapAction(f.get('map-outgoing'), 'target').click();
+  await settle();
+  assert.deepEqual(f.calls.slice(before).map(x => x.value.path), [firstPath, nestedPath]);
+  assert.equal(f.get('panel-edit').hidden, false);
+  assert.equal(f.get('source').children[0].dataset.line, '1');
+  assert.match(f.get('source').children[0].className, /selected/);
+  assert.equal(f.get('commit').disabled, false);
+  f.assertSerialized();
+});
+test('branch map invalidates the report when the origin of a cross-scene link changed', async () => {
+  let revised = false;
+  const f = await fixture({ inspect: branchMapReport, source(gameName, path) {
+    const saved = source(gameName, path);
+    if (revised && path === firstPath) saved.revision = '9'.repeat(64);
+    return saved;
+  } });
+  await f.get('inspect').click(); revised = true;
+  const before = f.calls.length;
+  await mapAction(f.get('map-outgoing'), 'target').click();
+  await settle();
+  assert.deepEqual(f.calls.slice(before).map(x => x.value.path), [firstPath]);
+  assert.equal(f.get('story-route-map').hidden, true);
+  assert.match(f.get('check-state').textContent, /重新检查/);
+  assert.equal(f.get('panel-edit').hidden, true);
 });
