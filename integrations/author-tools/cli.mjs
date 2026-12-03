@@ -1,6 +1,6 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { extname } from 'node:path';
-import { AuthorToolError, createClient, getCapabilities, getDiscovery, getSchema, getCliHelp, checkConnection, getCommands, getPresets, createPresetOperations, getWorkspace, createProject, createScene, listProjects, listAssets, listAssetCatalog, listAssetReferences, importAsset, previewAssetChange, commitAssetChange, readConfig, updateConfig, listScenes, inspectStory, runStory, readScene, diagnoseScene, createProposal, reviewProposal, validateProposal, commitProposal } from './author-tools.mjs';
+import { AuthorToolError, createClient, getCapabilities, getDiscovery, getSchema, getCliHelp, checkConnection, getCommands, getPresets, createPresetOperations, getWorkspace, createProject, createScene, listProjects, listAssets, listAssetCatalog, listAssetReferences, importAsset, previewAssetChange, commitAssetChange, readConfig, updateConfig, listScenes, inspectStory, searchStory, runStory, readScene, diagnoseScene, createProposal, reviewProposal, validateProposal, commitProposal } from './author-tools.mjs';
 import { COMMANDS } from './interface-contract.mjs';
 
 const ALLOWED = Object.fromEntries(Object.entries(COMMANDS).map(([key, value]) => [key, Object.keys(value.options)]));
@@ -52,7 +52,8 @@ try {
     const options = {};
     for (let i = 0; i < args.length; i += 2) {
       const key = args[i]?.replace(/^--/, '');
-      if (!args[i]?.startsWith('--') || !ALLOWED[command].includes(key) || Object.hasOwn(options, key) || !args[i + 1] || args[i + 1].startsWith('--')) fail('INVALID_ARGUMENT', 'Unknown, duplicate or incomplete command option.');
+      const literalQuery = command === 'search-story' && key === 'query';
+      if (!args[i]?.startsWith('--') || !ALLOWED[command].includes(key) || Object.hasOwn(options, key) || !args[i + 1] || (!literalQuery && args[i + 1].startsWith('--'))) fail('INVALID_ARGUMENT', 'Unknown, duplicate or incomplete command option.');
       options[key] = args[i + 1];
     }
     // Keep existing validation/error codes in the command implementations.
@@ -83,6 +84,13 @@ try {
     else if (command === 'config-update') result = await updateConfig(client, { gameName: options.game, changes: await localFile(options.changes), expectedRevision: options.revision, expectedWorkspaceId: options.workspace, mode: options.mode });
     else if (command === 'scenes') result = await listScenes(client, { gameName: options.game });
     else if (command === 'inspect') result = await inspectStory(client, { gameName: options.game, entryPath: options.entry });
+    else if (command === 'search-story') {
+      const caseFlag = options['case-sensitive'];
+      if (caseFlag !== undefined && !['true', 'false'].includes(caseFlag)) fail('INVALID_ARGUMENT', 'Use --case-sensitive true or false.');
+      const decimal = value => value === undefined ? undefined : /^\d+$/.test(value) ? Number(value) : NaN;
+      result = await searchStory(client, { gameName: options.game, query: options.query,
+        caseSensitive: caseFlag === 'true', offset: decimal(options.offset), limit: decimal(options.limit) });
+    }
     else if (command === 'run-story') result = await runStory(client, await localFile(options.plan));
     else if (command === 'source') result = await readScene(client, selected);
     else if (command === 'diagnose') result = await diagnoseScene(await localFile(options.file, false));

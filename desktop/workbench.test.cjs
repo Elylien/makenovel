@@ -88,7 +88,7 @@ test('discard during validation invalidates late valid response and future commi
 
 test('readonly catalog and inspection forward their target, without creating a proposal', async () => {
   const { session, calls } = fixture();
-  for (const action of ['scenes', 'inspect', 'asset-references']) {
+  for (const action of ['scenes', 'inspect', 'search-story', 'asset-references']) {
     await session.perform(action, { gameName: '中文作品' });
     assert.deepEqual(calls.at(-1), { action, value: { gameName: '中文作品' } });
     assert.equal(session.proposal, null);

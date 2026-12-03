@@ -20,7 +20,7 @@ node integrations/author-tools/cli.mjs schema --name route-plan
 node integrations/author-tools/cli.mjs doctor --origin http://127.0.0.1:3011
 ```
 
-`discover` 返回27个命令的API名称、必填/默认选项、示例、读写影响和结果判读规则；`<命令> --help` 与 `help <命令>` 均为离线 JSON。`schema` 不加名称时列出九份schema：`operations`、`proposal`、`route-plan`、`project-creation`、`scene-creation`、`asset-import`、`asset-change`、`config-changes`、`performance-preset`。提案schema是审阅辅助，不是手工拼造提案或跳过原生校验的途径；节点身份、源码字节限制、解析语义、摘要与操作重放仍由实际工具核对。路线变量字符串、作品名与路径的实际长度上限按UTF-16单元计数，schema的Unicode码点 `maxLength` 仅为外层范围，含非BMP字符时仍须通过实际校验。
+`discover` 返回28个命令的API名称、必填/默认选项、示例、读写影响和结果判读规则；`<命令> --help` 与 `help <命令>` 均为离线 JSON。`schema` 不加名称时列出九份schema：`operations`、`proposal`、`route-plan`、`project-creation`、`scene-creation`、`asset-import`、`asset-change`、`config-changes`、`performance-preset`。提案schema是审阅辅助，不是手工拼造提案或跳过原生校验的途径；节点身份、源码字节限制、解析语义、摘要与操作重放仍由实际工具核对。路线变量字符串、作品名与路径的实际长度上限按UTF-16单元计数，schema的Unicode码点 `maxLength` 仅为外层范围，含非BMP字符时仍须通过实际校验。
 
 `doctor` 只访问明确选中服务的profile和作品目录；追加 `--game '<真实gameName>' --path game/scene/start.txt` 会核验该保存版本的字节修订和工作区身份。返回 `connected:true` 仅证明 `verified` 列出的读取接口；`unverified` 明确保留写入、GUI草稿、视觉预览、播放器和导出的未验证范围。`readOnly:true` 表示不写作品/配置、不迁移资料库；原生status读取可能确保服务目录存在，因此不代表整个文件系统零写入。profile前后变化会拒绝诊断。失败仍走结构化stderr/退出码1，附所选origin及3011提示，不尝试备用服务。
 
@@ -64,6 +64,16 @@ node integrations/author-tools/cli.mjs source --origin http://127.0.0.1:3011 --g
 | `insertPreset` | 用与图形编辑器相同的预设构建器生成一条演出，再按相同节点身份与提案事务插入；不能传任意动画帧替代预设 |
 
 插入集合为 `say`、`changeBg`、`changeFigure`、`bgm`、`playEffect`、`wait`、`end`、`label`、`jumpLabel`、`setVar`。命令存在不代表所有动态参数都支持；不明确或需要高级源码处理的输入会被拒绝。`choose`、`callScene`、`changeScene` 可查询、诊断和静态检查引用，本批不通过提案插入；已有脚本可由下述路线接口按实际条件执行。图形分支向导已有条件及跨场景入口；0.0.30另提供下面的受控新建作品和场景接口。
+
+## 查找已保存的剧本
+
+使用 `search-story` 搜索一部作品所有场景的已保存原文。参数 `--query` 接收单行字面量，空格和标点按原文匹配。需要区分大小写时加 `--case-sensitive true`。
+
+```powershell
+node integrations/author-tools/cli.mjs search-story --game 'mistline-complete' --query '北岸' --origin http://127.0.0.1:3011
+```
+
+`totalMatches` 统计整部作品出现次数，`totalLines` 统计命中的物理行。用 `--offset` 和 `--limit` 按命中行翻页，默认每页 50 行。每条结果含场景路径、源码修订、从 1 开始的行列、原文摘要及其 UTF-16 高亮区间。定位或据此准备修改前，用 `source` 核对同一资料库和场景修订。返回的摘要可截短，完整脚本由 `source` 读取。
 
 ## 跨场景查找素材引用
 

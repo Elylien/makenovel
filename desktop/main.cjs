@@ -370,10 +370,10 @@ async function deliverCurrentWork(format = 'directory') {
   }
 }
 
-function openProjectWorkbench(record, assetTarget) {
+function openProjectWorkbench(record, destination = {}) {
   if (!record) throw new Error('请先打开所属作品的编辑窗口。');
   const win = require('./workbench.cjs').openWorkbench({ parent: record.window, origin: config.origin,
-    authorToolsRoot, nodeExecutable: config.nodePath, currentGame: record.gameName, assetTarget });
+    authorToolsRoot, nodeExecutable: config.nodePath, currentGame: record.gameName, ...destination });
   if (!record.children.has(win)) {
     windows.attach(record, win);
     win.once('closed', () => windows.detach(win));
@@ -417,6 +417,7 @@ function createMenus() {
         openCreditsWindow({ parent: record.window, gameName: record.gameName, origin: config.origin,
           authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite });
       }) },
+      { label: '在作品中查找剧本…', accelerator: 'CmdOrCtrl+Shift+F', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record, { openSearch: true })) },
       { label: '封存当前作品版本…', click: menuAction(sealCurrentWork) },
       { label: '交付当前作品的 Windows 游戏…', click: menuAction(() => deliverCurrentWork()) },
       { label: '制作当前作品的游戏 ZIP…', click: menuAction(() => deliverCurrentWork('zip')) },
@@ -467,7 +468,7 @@ if (config && app.requestSingleInstanceLock()) {
     const record = windows.ownerOf(trustedEditor(event));
     if (typeof assetPath !== 'string' || !/^game\/(background|figure|bgm|se|vocal|video)\/.+/.test(assetPath)
       || assetPath.split('/').some(part => !part || part.startsWith('.') || part.includes('\\'))) throw new Error('请选择作品里的素材文件。');
-    openProjectWorkbench(record, assetPath);
+    openProjectWorkbench(record, { assetTarget: assetPath });
     return { opened: true };
   });
   ipcMain.handle('makenovel-open-library', async event => {

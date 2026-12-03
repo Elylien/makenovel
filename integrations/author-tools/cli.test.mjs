@@ -299,6 +299,24 @@ test('CLI scenes recursively lists saved scene metadata using only catalog reads
   assert.equal(f.requests.length, 2); assert.ok(f.requests.every(request => request.method === 'GET'));
 });
 
+test('CLI search-story parses literal queries, boolean flags and numeric pages against the saved-source API', async t => {
+  const f = await storyFixture(t);
+  const common = ['search-story', '--origin', f.origin, '--game', gameName];
+  const report = success(await run([...common, '--query', 'LABEL', '--case-sensitive', 'false', '--offset', '1', '--limit', '1']));
+  assert.equal(report.totalLines, 3);
+  assert.equal(report.totalMatches, 3);
+  assert.deepEqual(report.matches.map(row => [row.path, row.line, row.column]), [[scenePath, 4, 5]]);
+  const none = success(await run([...common, '--query', 'LABEL', '--case-sensitive', 'true']));
+  assert.equal(none.totalMatches, 0);
+  assert.equal(success(await run([...common, '--query', '--help'])).query, '--help');
+  const before = f.requests.length;
+  for (const flag of [['--case-sensitive', 'yes'], ['--offset', '-1'], ['--limit', '2e1']]) {
+    refusal(await run([...common, '--query', '标签', ...flag]), 'INVALID_ARGUMENT');
+  }
+  assert.equal(f.requests.length, before);
+  assert.ok(f.requests.every(request => request.method === 'GET' || request.url === '/api/manageGame/textSnapshot'));
+});
+
 test('CLI inspect returns content errors as an unexecuted report and rechecks every saved revision', async t => {
   const f = await storyFixture(t);
   const result = success(await run(['inspect', '--origin', f.origin, '--game', gameName, '--entry', scenePath]));

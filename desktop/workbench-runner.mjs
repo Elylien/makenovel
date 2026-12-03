@@ -15,6 +15,10 @@ try {
   if (action === 'projects') result = await tools.listProjects(client);
   else if (action === 'scenes') result = await tools.listScenes(client, value);
   else if (action === 'inspect') result = await tools.inspectStory(client, value);
+  else if (action === 'search-story') result = await tools.searchStory(client, value);
+  else if (action === 'replace-preview') result = await tools.previewDialogueReplace(client, value);
+  else if (action === 'replace-prepare') result = await tools.prepareDialogueReplace(client, value);
+  else if (action === 'replace-write') result = await tools.writeDialogueScene(client, value);
   else if (action === 'asset-references') result = await tools.listAssetReferences(client, value);
   else if (action === 'asset-catalog') result = await tools.listAssetCatalog(client, value);
   else if (action === 'asset-preview') result = await tools.previewAssetChange(client, value);

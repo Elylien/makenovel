@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { loadNative } from './load-native.mjs';
-import { createStoryInspector, STORY_INSPECTION_LIMITS } from './story-inspection.mjs';
+import { createStoryInspector, STORY_INSPECTION_LIMITS, STORY_SEARCH_LIMITS } from './story-inspection.mjs';
 import { createStoryExecutor } from './story-execution.mjs';
+import { createDialogueReplacer } from './dialogue-replace.mjs';
 import { STORY_RUN_LIMITS } from '../story-runner/contract.mjs';
 import { DEFAULT_ORIGIN, DESKTOP_ORIGIN, getDiscovery, getSchema, getCliHelp } from './interface-contract.mjs';
 export { getDiscovery, getSchema, getCliHelp };
@@ -136,9 +137,9 @@ function checkedSnapshot(value) {
 export function getCapabilities() {
   return { schemaVersion: 1, name: 'makenovel-author-tools', transport: 'existing-loopback-terre-api',
     operations: ['registerIds', 'patchDialogue', 'insertBefore', 'insertPreset'], insertCommands: [...INSERT_COMMANDS],
-    categories: [...CATEGORIES], readOperations: ['getCapabilities', 'getDiscovery', 'getSchema', 'getCliHelp', 'getCommands', 'checkConnection', 'listProjects', 'listAssets', 'listAssetReferences', 'listScenes', 'readScene', 'diagnoseScene', 'inspectStory', 'runStory', 'reviewProposal', 'validateProposal'],
+    categories: [...CATEGORIES], readOperations: ['getCapabilities', 'getDiscovery', 'getSchema', 'getCliHelp', 'getCommands', 'checkConnection', 'listProjects', 'listAssets', 'listAssetReferences', 'listScenes', 'readScene', 'diagnoseScene', 'inspectStory', 'searchStory', 'runStory', 'reviewProposal', 'validateProposal'],
     discovery: { command: 'discover', commandHelp: '<command> --help', schemas: 'schema', doctor: 'doctor --origin <selected-origin>', defaultOrigin: DEFAULT_ORIGIN, desktopExample: DESKTOP_ORIGIN },
-    limits: { maxOperations: MAX_OPERATIONS, maxSourceBytes: MAX_TEXT_BYTES, assetListing: 'one directory level per native category', storyInspection: { ...STORY_INSPECTION_LIMITS }, storyExecution: { ...STORY_RUN_LIMITS } },
+    limits: { maxOperations: MAX_OPERATIONS, maxSourceBytes: MAX_TEXT_BYTES, assetListing: 'one directory level per native category', storyInspection: { ...STORY_INSPECTION_LIMITS }, storySearch: { ...STORY_SEARCH_LIMITS }, storyExecution: { ...STORY_RUN_LIMITS } },
     guarantees: ['same native parser and identity edits as GUI', 'expected revision and workspace on commit', 'review digest required', 'no visual playback or automatic sealing', 'isolated bounded native route execution on rechecked saved snapshots'],
     creationOperations: ['getWorkspace', 'createProject', 'createScene'],
     creationLimits: { projectPlatform: 'win32', projectTemplate: 'installed-WebGAL-game-template', sceneMaxBytes: MAX_TEXT_BYTES, overwrite: false, workspaceRequired: true },
@@ -149,7 +150,11 @@ export function getCapabilities() {
     unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'multi-file source edits', 'asset renaming', 'automatic merge', 'preview or Windows acceptance'],
   };
 }
-export const { listScenes, inspectStory } = createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative });
+const storyInspector = createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative });
+export const { listScenes, inspectStory, searchStory } = storyInspector;
+export const { previewDialogueReplace, prepareDialogueReplace, writeDialogueScene } = createDialogueReplacer({
+  withSavedScenes: storyInspector.withSavedScenes, getWorkspace, request, checkedSnapshot, checkedText, target, fail, sha256, loadNative,
+});
 export const runStory = createStoryExecutor({ request, checkedSnapshot, target, listScenes, loadNative, AuthorToolError });
 export async function getCommands() {
   const native = await loadNative();

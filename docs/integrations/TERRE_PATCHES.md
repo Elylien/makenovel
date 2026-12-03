@@ -1,8 +1,10 @@
 # Terre 补丁重放
 
-更新于 2026-12-03，MakeNovel `0.0.31`。本工作树的 28 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+更新于 2026-12-03，MakeNovel `0.0.31`。本工作树的 29 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
 
-第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
+第 27 份接入素材面板、影响预览和按摘要提交的服务。第 29 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
+
+第 29 份提供图形自由表达编辑，与先前独立分支使用的第 27 份内容相同。[作者操作](../RUNTIME_AI_BRANCH.md)
 
 WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 

@@ -7,6 +7,11 @@
 | [FIGURE_ALIGNMENT](FIGURE_ALIGNMENT.md) | 立绘差分校准、具名方案、公共画布输出与换图位置验证 |
 | [ASSET_CREDITS](ASSET_CREDITS.md) | 素材署名、批量登记、换版复核与对外交付文字 |
 | [PROJECT_RECOVERY](PROJECT_RECOVERY.md) | 本机作品还原点、文件差异和恢复副本 |
+| [跨场景对白替换](DIALOGUE_BATCH_REPLACE.md) | 逐句差异与选择、按版本写入、跨窗口撤销和冲突保全 |
+| [路线回归用例库](ROUTE_CASES.md) | 命名保存路线、重开工作台、复跑差异与更新预期的局部验证 |
+| [作者分支导航](STORY_ROUTE_MAP.md) | 场景来路、去向、条件、未解析引用和标签行定位，局部测试及 Windows 增量预览 |
+| [全作品剧本查找](STORY_SEARCH.md) | 作者 CLI 和 Windows 工作台的跨场景搜索、分页与源码行定位 |
+| [图形自由表达分支](VISUAL_AI_BRANCH.md) | 作者表单、源码往返、Studio F6 预览与补丁验证 |
 | [ROUND38_CONFIG_AND_MEDIA](ROUND38_CONFIG_AND_MEDIA.md) | 配置草稿跨重启恢复、磁盘版本对照与单文件素材变更联合验收 |
 | [ROUND36_ASSET_REFERENCES](ROUND36_ASSET_REFERENCES.md) | Studio 与作者 CLI 跨场景检查素材引用、缺失文件及动态路径 |
 | [ROUND35_MISTLINE](ROUND35_MISTLINE.md) | 原创视觉小说《雾线以北》完整版与独立播放器验收 |

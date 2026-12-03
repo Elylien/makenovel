@@ -26,7 +26,7 @@ function transport(replace) {
 
 test('offline discovery connects every advertised command to a real API with explicit effect and option rules', () => {
   const manifest = author.getDiscovery();
-  assert.equal(Object.keys(manifest.commands).length, 27);
+  assert.equal(Object.keys(manifest.commands).length, 28);
   for (const [name, info] of Object.entries(manifest.commands)) {
     assert.equal(typeof author[info.api], 'function', `${name} API exists`);
     assert.equal(author.getCliHelp(name).effect, info.effect);
@@ -37,6 +37,8 @@ test('offline discovery connects every advertised command to a real API with exp
   assert.equal(manifest.commands.commit.effect, 'author-source-write');
   assert.equal(manifest.commands['run-story'].effect, 'service-read');
   assert.equal(manifest.commands['asset-references'].effect, 'service-read');
+  assert.equal(manifest.commands['search-story'].effect, 'service-read');
+  assert.ok(author.getCapabilities().readOperations.includes('searchStory'));
   assert.deepEqual(manifest.commands['asset-change'].apiByMode, { preview: 'previewAssetChange', commit: 'commitAssetChange' });
   assert.equal(manifest.commands['asset-change'].effect, 'author-asset-preview-or-write');
   assert.equal(typeof author.commitAssetChange, 'function');

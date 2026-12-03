@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { AuthorToolError, createClient, getCapabilities, listScenes, inspectStory } from './author-tools.mjs';
+import { AuthorToolError, createClient, getCapabilities, listScenes, inspectStory, searchStory } from './author-tools.mjs';
 import { STORY_INSPECTION_LIMITS, createStoryInspector } from './story-inspection.mjs';
 import { loadNative } from './load-native.mjs';
 const hash = text => createHash('sha256').update(text).digest('hex');
@@ -47,6 +47,73 @@ function fixture(sources, options = {}) {
 const inspect = f => inspectStory(f.client, { gameName });
 const rejects = code => error => error instanceof AuthorToolError && error.code === code;
 
+test('literal search pages matching lines in path order and counts every saved occurrence including comments', async () => {
+  const source = '\uFEFF; 渡口 渡口\r\nfuturePlugin:渡口;\rsay:结束;';
+  const f = fixture({ '章/后记.txt': 'say:渡口;', 'start.txt': source, '.notes.txt': '渡口', 'notes.md': '渡口' });
+  const report = await searchStory(f.client, { gameName, query: '渡口', limit: 2 });
+  assert.equal(report.workspaceId, workspaceId);
+  assert.equal(report.scannedScenes, 2);
+  assert.equal(report.totalLines, 3);
+  assert.equal(report.totalMatches, 4);
+  assert.deepEqual(report.matches[0], {
+    path: 'game/scene/start.txt', revision: hash(source), line: 1, column: 3, matchCount: 2,
+    excerpt: '; 渡口 渡口', excerptStart: 0, lineLength: 7, ranges: [{ start: 2, end: 4 }, { start: 5, end: 7 }],
+  });
+  assert.equal(report.matches[1].line, 2);
+  const next = await searchStory(f.client, { gameName, query: '渡口', offset: 2, limit: 2 });
+  assert.deepEqual(next.matches.map(row => [row.path, row.column]), [['game/scene/章/后记.txt', 5]]);
+  assert.equal(next.totalMatches, 4);
+  const past = await searchStory(f.client, { gameName, query: '渡口', offset: 20 });
+  assert.deepEqual(past.matches, []);
+  assert.equal(past.totalLines, 3);
+  const legacy = await searchStory(f.client, { gameName, query: '结束' });
+  assert.deepEqual(legacy.matches.map(row => [row.line, row.column]), [[3, 5]]);
+});
+
+test('search preserves original Unicode offsets and metacharacters, including astral case pairs and literal spaces', async () => {
+  const f = fixture({ 'start.txt': 'İ😀Aa  [.*]|\\$  𐐀𐐨' });
+  const find = (query, options) => searchStory(f.client, { gameName, query, ...options });
+  const folded = await find('a');
+  assert.deepEqual(folded.matches[0].ranges, [{ start: 3, end: 4 }, { start: 4, end: 5 }]);
+  assert.equal((await find('a', { caseSensitive: true })).totalMatches, 1);
+  const special = (await find('[.*]|\\$')).matches[0];
+  assert.deepEqual(special.ranges, [{ start: 7, end: 14 }]);
+  const spaces = await find('  ');
+  assert.equal(spaces.totalMatches, 2);
+  assert.deepEqual((await find('𐐨')).matches[0].ranges, [{ start: 16, end: 18 }, { start: 18, end: 20 }]);
+  const empty = await searchStory(fixture({}).client, { gameName, query: '空' });
+  assert.equal(empty.workspaceId, null);
+  assert.deepEqual(empty.matches, []);
+});
+
+test('long lines retain the exact first column, bounded readable context and counts beyond the visible excerpt', async () => {
+  const source = 'λ'.repeat(100) + '😀' + 'λ'.repeat(47) + 'a'.repeat(1000);
+  const report = await searchStory(fixture({ 'start.txt': source }).client, { gameName, query: 'a' });
+  const row = report.matches[0];
+  assert.equal(row.column, 150);
+  assert.equal(row.lineLength, source.length);
+  assert.equal(row.matchCount, 1000);
+  assert.equal(report.totalMatches, 1000);
+  assert.ok(row.excerpt.length <= 320 && row.excerpt.length >= 318);
+  assert.equal(row.excerpt, source.slice(row.excerptStart, row.excerptStart + row.excerpt.length));
+  assert.doesNotMatch(row.excerpt, /^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/);
+  assert.equal(row.excerptStart + row.ranges[0].start + 1, row.column);
+  assert.ok(row.ranges.every(({ start, end }) => row.excerpt.slice(start, end) === 'a'));
+});
+
+test('search rejects catalog, workspace or source races even if the changed scene was outside the requested page', async () => {
+  const sources = { 'a.txt': 'say:雨;', 'b.txt': 'say:雨;' };
+  const find = options => searchStory(fixture(sources, options).client, { gameName, query: '雨', limit: 1 });
+  await assert.rejects(find({ text: (file, n) => file === 'b.txt' && n === 2 ? 'end;' : sources[file] }), rejects('SCENE_CHANGED'));
+  await assert.rejects(find({ workspace: (file, n) => n === 2 ? hash('different') : workspaceId }), rejects('WORKSPACE_CHANGED'));
+  await assert.rejects(find({ catalog: (_dir, n, values) => ({ dirInfo: n === 2 ? values.slice(1) : values }) }), rejects('SCENE_CATALOG_CHANGED'));
+  const f = fixture({});
+  for (const invalid of [{ query: '' }, { query: 'a\r\nb' }, { query: 'x'.repeat(257) }, { offset: -1 }, { offset: 1.5 }, { limit: 101 }, { caseSensitive: 'true' }]) {
+    assert.throws(() => searchStory(f.client, { gameName, query: '雨', ...invalid }), rejects('INVALID_ARGUMENT'));
+  }
+  assert.equal(f.calls.length, 0);
+});
+
 test('recursive catalog lists exact nested Chinese paths, skips dotfiles and does not read or write scenes', async () => {
   const f = fixture({ 'start.txt': 'end;', '第二章/雨夜.txt': 'end;', '.hidden.txt': 'end;', 'notes.md': 'ignored' });
   const result = await listScenes(f.client, { gameName });
@@ -69,6 +136,10 @@ test('native labels choices calls and changes produce exact saved-source referen
   assert.ok(report.routes.every(route => route.resolution === 'resolved'));
   assert.deepEqual(report.routes.filter(route => route.kind === 'choose').map(route => [route.line, route.label, route.targetLabel, route.condition]), [[2, '回忆', 'recall', '(trust>=5)'], [2, '同行', 'ending', '[trust>=5]'], [2, '等待', 'merge', undefined]]);
   assert.equal(report.routes.find(route => route.kind === 'changeScene').targetPath, 'game/scene/结局/同行.txt');
+  assert.deepEqual(report.routes.filter(route => route.kind === 'choose').map(route => [route.rawTarget, route.targetLine]), [
+    ['recall', 3], ['ending', 6], ['merge', 8],
+  ]);
+  assert.equal(report.routes.find(route => route.kind === 'changeScene').targetLine, 1);
   assert.equal(report.scenes.find(scene => scene.name === 'start.txt').labelCount, 3);
   assert.ok([...f.reads.values()].every(count => count === 2));
   assert.ok(f.calls.every(call => call.method === 'GET' || call.url.endsWith('/textSnapshot')));
@@ -88,6 +159,9 @@ test('dynamic routes, dynamic labels, external targets and advanced source remai
   const report = await inspect(f);
   assert.equal(report.summary.errorCount, 0);
   assert.deepEqual(report.routes.map(route => route.resolution), ['unknown', 'dynamic', 'unknown']);
+  assert.deepEqual(report.routes.map(route => [route.rawTarget, route.targetLine]), [
+    ['later', undefined], ['{next}.txt', undefined], ['https://example.invalid/a.txt', undefined],
+  ]);
   for (const code of ['DYNAMIC_LABEL', 'LABEL_TARGET_UNCERTAIN', 'DYNAMIC_ROUTE_TARGET', 'EXTERNAL_SCENE_TARGET', 'AMBIGUOUS_OR_UNREGISTERED_COMMAND']) assert.ok(report.diagnostics.some(item => item.code === code), code);
   assert.ok(f.calls.every(call => new URL(call.url).hostname === '127.0.0.1'));
 });

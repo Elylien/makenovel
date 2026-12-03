@@ -17,6 +17,7 @@ const mocks = {
   '@fluentui/react-icons': `export const Add20Filled='icon',Add20Regular='icon',ArrowRight20Filled='icon',ArrowRight20Regular='icon',Delete20Filled='icon',Delete20Regular='icon',bundleIcon=()=> 'icon';`,
   '../../ChooseFile/ChooseFile': `export default 'choose-file';`,
   '../../SceneDocument/sceneDocumentRegistry': `export const holdScenePreview=path=>globalThis.__branchPreviewHold(path);`,
+  '../SceneDocument/sceneDocumentRegistry': `export const holdScenePreview=path=>globalThis.__branchPreviewHold(path);`,
   '../../SceneDocument/branchSceneCatalog': `export const readBranchSceneCatalog=path=>globalThis.__branchReadSceneCatalog(path);`,
   axios: `export default {get:(...args)=>globalThis.__branchCatalogGet(...args),isAxiosError:error=>Boolean(error?.isAxiosError)};`,
   './components/BranchWizard': `export const BranchWizard='branch-wizard';`,
@@ -39,6 +40,8 @@ const mocks = {
 };
 await build({entryPoints:{
   branch: path.join(editor, 'SceneDocument/branchAuthoring.ts'),
+  aiAuthoring: path.join(editor, 'SceneDocument/aiBranchAuthoring.ts'),
+  aiProtocol: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts'),
   catalog: path.join(editor, 'SceneDocument/branchSceneCatalog.ts'),
   document: path.join(editor, 'SceneDocument/sceneDocument.ts'),
   identity: path.join(editor, 'SceneDocument/sceneContract.ts'),
@@ -51,6 +54,6 @@ plugins:[{name:'wizard-ui-boundary',setup(api){
   api.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'mock'}:args.path.endsWith('.scss')?{path:'styles',namespace:'mock'}:undefined);
   api.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:args.path==='styles'?'export default {};':mocks[args.path],loader:'js'}));
 }}]});
-const run=spawnSync(process.execPath,['--test',...['branch-authoring','wizard-boundary','graph-entry','conditional-branch','conditional-runtime','scene-catalog','choose-editor'].map(name=>fileURLToPath(new URL(`./${name}.test.mjs`,import.meta.url)))],{stdio:'inherit',env:{...process.env,BRANCH_AUTHORING_BUNDLE:out}});
+const run=spawnSync(process.execPath,['--test',...['branch-authoring','wizard-boundary','graph-entry','conditional-branch','conditional-runtime','scene-catalog','choose-editor','ai-branch-authoring'].map(name=>fileURLToPath(new URL(`./${name}.test.mjs`,import.meta.url)))],{stdio:'inherit',env:{...process.env,BRANCH_AUTHORING_BUNDLE:out}});
 if(run.error)throw run.error;
 process.exitCode=run.status??1;

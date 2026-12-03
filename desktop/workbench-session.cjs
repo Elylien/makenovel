@@ -21,7 +21,7 @@ class WorkbenchSession {
       return result;
     };
     try {
-      if (['projects', 'source', 'scenes', 'inspect', 'asset-references', 'asset-catalog', 'run-story'].includes(action)) return await runCurrent(action, value);
+      if (['projects', 'source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'run-story'].includes(action)) return await runCurrent(action, value);
       if (action === 'asset-cancel') { this.assetPlan = null; return { cancelled: true }; }
       if (action === 'asset-preview') {
         this.assetPlan = null;

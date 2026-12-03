@@ -5,6 +5,20 @@ export const STORY_INSPECTION_LIMITS = Object.freeze({
   maxRoutes: 10000, maxDiagnostics: 10000, maxReportBytes: 4 * 1024 * 1024, concurrency: 4, timeoutMs: 30000,
 });
 
+export const STORY_SEARCH_LIMITS = Object.freeze({ maxQueryLength: 256, defaultPageSize: 50, maxPageSize: 100, excerptLength: 320 });
+const physicalNewline = /\r\n|\r|\n/;
+
+function makeSearchRow(snapshot, line, lineText, firstColumn) {
+  const width = STORY_SEARCH_LIMITS.excerptLength;
+  let start = Math.max(0, Math.min(firstColumn - 48, lineText.length - width));
+  let end = Math.min(lineText.length, start + width);
+  // Cropping between UTF-16 surrogate halves would display a broken character.
+  if (/[\uDC00-\uDFFF]/.test(lineText.charAt(start))) start++;
+  if (/[\uDC00-\uDFFF]/.test(lineText.charAt(end))) end--;
+  return { path: snapshot.path, revision: snapshot.revision, line, column: firstColumn + 1, matchCount: 0,
+    lineLength: lineText.length, excerpt: lineText.slice(start, end), excerptStart: start, ranges: [] };
+}
+
 export function createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative }) {
   const limits = STORY_INSPECTION_LIMITS;
   const plainSegment = value => safeSegment(value) && !value.includes('%');
@@ -83,21 +97,92 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
     return bounded(async context => ({ schemaVersion: 1, gameName, scenes: await catalog(client, gameName, context),
       coverage: 'recursive-saved-scene-catalog', executed: false }), options);
   }
+  async function readSavedScenes(client, gameName, context) {
+    const files = await catalog(client, gameName, context);
+    let workspaceId = null, bytes = 0, sourceLines = 0;
+    const snapshots = await batchMap(files, async file => {
+      const value = checkedSnapshot(await request(client, 'textSnapshot', { gameName, path: file.path }, context));
+      if (workspaceId === null) workspaceId = value.workspaceId;
+      if (workspaceId !== value.workspaceId) fail('WORKSPACE_CHANGED', '读取期间作品工作区发生变化，请重新检查。');
+      bytes += Buffer.byteLength(value.text, 'utf8'); sourceLines += value.text.split(physicalNewline).length;
+      if (bytes > limits.maxTotalSourceBytes || sourceLines > limits.maxSourceLines) fail('INSPECTION_LIMIT', '作品源码超过 16 MiB 或 100000 行检查上限。');
+      return { ...file, ...value };
+    }, context);
+    return { files, snapshots, workspaceId };
+  }
+
+  // Terre provides per-file reads. Verify the catalog and the observed revisions
+  // again before exposing any multi-file inspection or search results.
+  async function recheckSavedScenes(client, gameName, { files, snapshots, workspaceId }, context) {
+    const afterFiles = await catalog(client, gameName, context);
+    if (JSON.stringify(afterFiles) !== JSON.stringify(files)) fail('SCENE_CATALOG_CHANGED', '读取期间场景目录发生变化，请重新检查。');
+    await batchMap(snapshots, async snapshot => {
+      const current = checkedSnapshot(await request(client, 'textSnapshot', { gameName, path: snapshot.path }, context));
+      if (current.workspaceId !== workspaceId) fail('WORKSPACE_CHANGED', '复核时工作区已变化，请重新检查。');
+      if (current.revision !== snapshot.revision) fail('SCENE_CHANGED', '读取期间场景源码发生变化，请重新检查。', { path: snapshot.path });
+    }, context);
+    checkBudget(context);
+  }
+
+  function withSavedScenes(client, gameName, read, options = {}) {
+    checkGame(gameName);
+    return bounded(async context => {
+      const sources = await readSavedScenes(client, gameName, context);
+      const result = await read(sources);
+      await recheckSavedScenes(client, gameName, sources, context);
+      return result;
+    }, options);
+  }
+
+  function searchStory(client, { gameName, query, caseSensitive = false, offset = 0, limit = STORY_SEARCH_LIMITS.defaultPageSize } = {}, options = {}) {
+    checkGame(gameName);
+    if (typeof query !== 'string' || !query.length || query.length > STORY_SEARCH_LIMITS.maxQueryLength || /[\r\n]/.test(query)) {
+      fail('INVALID_ARGUMENT', '请输入 1–256 个 UTF-16 单元的单行查找文字。');
+    }
+    if (typeof caseSensitive !== 'boolean' || !Number.isSafeInteger(offset) || offset < 0
+      || !Number.isInteger(limit) || limit < 1 || limit > STORY_SEARCH_LIMITS.maxPageSize) {
+      fail('INVALID_ARGUMENT', '大小写选项须为布尔值，offset 须为非负整数，limit 须为 1–100 的整数。');
+    }
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'gu' : 'giu');
+    return bounded(async context => {
+      const sources = await readSavedScenes(client, gameName, context);
+      const matches = [];
+      let totalLines = 0, totalMatches = 0;
+      for (const snapshot of sources.snapshots) {
+        checkBudget(context);
+        // Monaco hides the encoding signature and line terminators.
+        const lines = snapshot.text.replace(/^\uFEFF/, '').split(physicalNewline);
+        for (const [index, line] of lines.entries()) {
+          let match = pattern.exec(line);
+          if (!match) continue;
+          const row = totalLines >= offset && matches.length < limit ? makeSearchRow(snapshot, index + 1, line, match.index) : null;
+          totalLines++;
+          let count = 0;
+          do {
+            count++;
+            if (row) {
+              const start = match.index - row.excerptStart;
+              if (start < row.excerpt.length) row.ranges.push({ start, end: Math.min(start + match[0].length, row.excerpt.length) });
+            }
+            match = pattern.exec(line);
+          } while (match);
+          totalMatches += count;
+          if (row) { row.matchCount = count; matches.push(row); }
+        }
+      }
+      await recheckSavedScenes(client, gameName, sources, context);
+      return { schemaVersion: 1, workspaceId: sources.workspaceId, gameName, query, caseSensitive, totalLines, totalMatches,
+        scannedScenes: sources.snapshots.length, offset, limit, matches };
+    }, options);
+  }
+
   function inspectStory(client, { gameName, entryPath = 'game/scene/start.txt' } = {}) {
     checkGame(gameName); target({ gameName, path: entryPath });
     return bounded(async context => {
       const native = await loadNative(); checkBudget(context);
-      const files = await catalog(client, gameName, context);
+      const sources = await readSavedScenes(client, gameName, context);
+      const { files, snapshots, workspaceId } = sources;
       const fileSet = new Set(files.map(file => file.path));
-      let workspaceId = null, bytes = 0, sourceLines = 0;
-      const snapshots = await batchMap(files, async file => {
-        const value = checkedSnapshot(await request(client, 'textSnapshot', { gameName, path: file.path }, context));
-        if (workspaceId === null) workspaceId = value.workspaceId;
-        if (workspaceId !== value.workspaceId) fail('WORKSPACE_CHANGED', '读取期间作品工作区发生变化，请重新检查。');
-        bytes += Buffer.byteLength(value.text, 'utf8'); sourceLines += value.text.split('\n').length;
-        if (bytes > limits.maxTotalSourceBytes || sourceLines > limits.maxSourceLines) fail('INSPECTION_LIMIT', '作品源码超过 16 MiB 或 100000 行检查上限。');
-        return { ...file, ...value };
-      }, context);
       const diagnostics = [], routes = [], scenes = [];
       const addDiagnostic = (severity, code, message, path, line = 1) => {
         if (diagnostics.length >= limits.maxDiagnostics) fail('INSPECTION_LIMIT', '诊断条目超过 10000 个。');
@@ -133,7 +218,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
         const addRoute = (sentence, destination, extra = {}, forcedInvalid = false) => {
           if (routes.length >= limits.maxRoutes) fail('INSPECTION_LIMIT', '路线引用超过 10000 条。');
           const line = sentence.startLine + 1, kind = sentence.commandRaw;
-          const route = { sourcePath: snapshot.path, line, kind, ...extra, resolution: 'resolved' };
+          const route = { sourcePath: snapshot.path, line, kind, ...extra, rawTarget: destination ?? '', resolution: 'resolved' };
           routes.push(route);
           const condition = sentence.args.find(arg => arg.key === 'when');
           if (condition !== undefined) route.condition = [extra.condition, `-when=${String(condition.value)}`].filter(Boolean).join(' ');
@@ -152,7 +237,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
             else if (!matches.length) {
               route.resolution = dynamicLabels ? 'unknown' : 'missing';
               addDiagnostic(dynamicLabels ? 'warning' : 'error', dynamicLabels ? 'LABEL_TARGET_UNCERTAIN' : 'LABEL_TARGET_MISSING', dynamicLabels ? `未找到静态标签 ${destination}，但场景含动态标签，结果未确定。` : `找不到本场景标签：${destination}。`, snapshot.path, line);
-            }
+            } else route.targetLine = matches[0];
             return;
           }
           if (/https?:\/\//i.test(destination)) {
@@ -166,6 +251,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
           }
           route.targetPath = `game/scene/${relativePath}`;
           if (!fileSet.has(route.targetPath)) { route.resolution = 'missing'; addDiagnostic('error', 'SCENE_TARGET_MISSING', `找不到场景文件：${relativePath}。`, snapshot.path, line); }
+          else route.targetLine = 1;
         };
         for (const sentence of sentences) {
           if (['callScene', 'changeScene', 'jumpLabel'].includes(sentence.commandRaw)) addRoute(sentence, sentence.content);
@@ -184,16 +270,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
           }
         }
       }
-      // No server API provides an atomic multi-file read. Re-read both metadata
-      // and revisions; a detected change refuses the report instead of mixing it.
-      const afterFiles = await catalog(client, gameName, context);
-      if (JSON.stringify(afterFiles) !== JSON.stringify(files)) fail('SCENE_CATALOG_CHANGED', '读取期间场景目录发生变化，请重新检查。');
-      await batchMap(snapshots, async snapshot => {
-        const current = checkedSnapshot(await request(client, 'textSnapshot', { gameName, path: snapshot.path }, context));
-        if (current.workspaceId !== workspaceId) fail('WORKSPACE_CHANGED', '复核时工作区已变化，请重新检查。');
-        if (current.revision !== snapshot.revision) fail('SCENE_CHANGED', '读取期间场景源码发生变化，请重新检查。', { path: snapshot.path });
-      }, context);
-      checkBudget(context);
+      await recheckSavedScenes(client, gameName, sources, context);
       const report = { schemaVersion: 1, gameName, entryPath, workspaceId, scenes, routes, diagnostics,
         summary: { sceneCount: scenes.length, routeCount: routes.length, dialogueCount: scenes.reduce((sum, scene) => sum + scene.dialogueCount, 0), errorCount: diagnostics.filter(item => item.severity === 'error').length, warningCount: diagnostics.filter(item => item.severity === 'warning').length },
         executed: false, coverage: 'static-saved-source-references', consistency: 'rechecked-snapshots-and-catalog-not-atomic' };
@@ -201,5 +278,5 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
       return report;
     });
   }
-  return { listScenes, inspectStory };
+  return { listScenes, inspectStory, searchStory, withSavedScenes };
 }

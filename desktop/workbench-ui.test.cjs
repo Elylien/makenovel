@@ -11,6 +11,7 @@ const html = fs.readFileSync(path.join(__dirname, 'workbench.html'), 'utf8');
 const script = fs.readFileSync(path.join(__dirname, 'workbench-ui.js'), 'utf8');
 const draftsScript = fs.readFileSync(path.join(__dirname, 'workbench-drafts.js'), 'utf8');
 const assetsScript = fs.readFileSync(path.join(__dirname, 'workbench-assets.js'), 'utf8');
+const searchScript = fs.readFileSync(path.join(__dirname, 'workbench-search.js'), 'utf8');
 const draftKey = require('./workbench-drafts.js').key;
 function storageFixture() { const data = new Map(); return { get length() { return data.size; }, key: index => [...data.keys()][index] ?? null, getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key), data }; }
 const persistedDrafts = storage => [...storage.data].filter(([name]) => name.startsWith(require('./workbench-drafts.js').prefix)).flatMap(([, raw]) => JSON.parse(raw).entries);
@@ -89,6 +90,13 @@ function referenceReport(gameName) {
   ] };
 }
 
+function searchReport(input) {
+  const excerpt = 'say:回忆与回忆;';
+  return { ...input, workspaceId: 'f'.repeat(64), scannedScenes: 2, totalLines: 1, totalMatches: 2,
+    matches: [{ path: nestedPath, revision: 'a'.repeat(64), line: 3, column: 5, matchCount: 2,
+      excerpt, excerptStart: 0, lineLength: excerpt.length, ranges: [{ start: 4, end: 6 }, { start: 7, end: 9 }] }] };
+}
+
 function routeResult(input, overrides = {}) {
   return { schemaVersion: 1, status: 'choice-required', reason: 'choice-required', executed: true, coverage: 'headless-native-control-flow', input,
     summary: { steps: 2, dialogues: 1, choicesUsed: input.choices.length, omissions: 0, sourceScenes: 1, maxDepth: 0 },
@@ -107,7 +115,9 @@ async function fixture(options = {}) {
     if (action === 'projects') return [{ gameName: 'alpha', name: '甲作品' }, { gameName: 'beta', name: '乙作品' }];
     if (action === 'scenes') return { gameName: value.gameName, scenes: catalogs[value.gameName] || [] };
     if (action === 'source') return (options.source || source)(value.gameName, value.path);
-    if (action === 'inspect') return report(value.gameName);
+    if (action === 'search-story') return (options.search || searchReport)(value);
+    if (action.startsWith('replace-')) return options.replace(action, value);
+    if (action === 'inspect') return (options.inspect || report)(value.gameName);
     if (action === 'asset-references') return referenceReport(value.gameName);
     if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [
       { path: 'game/background/未被引用.png', size: 120, revision: 'c'.repeat(64) }] };
@@ -117,7 +127,7 @@ async function fixture(options = {}) {
     if (action === 'validate') return { valid: true, proposalHash: 'b'.repeat(64), diagnostics: [] };
     if (action === 'commit') return { committed: true };
     if (action === 'export') return { saved: true };
-    if (action === 'run-story') return routeResult(value);
+    if (action === 'run-story') return (options.runStory || routeResult)(value);
     throw new Error(`unexpected IPC action ${action}`);
   };
   const invoke = async (action, value) => {
@@ -135,14 +145,19 @@ async function fixture(options = {}) {
       return { ok: true, result: clone(result) };
     } finally { if (authorOperation) active--; }
   };
-  const context = vm.createContext({ document, window: { authorWorkbench: { invoke }, localStorage: storage }, console });
+  let openSearch;
+  const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; } }, localStorage: storage }, crypto: require('node:crypto').webcrypto, console });
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
+  vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
+  for (const name of ['story-route-map.js', 'workbench-route-map.js', 'route-cases.js', 'workbench-cases.js', 'workbench-replace.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, name), 'utf8'), context, { filename: name });
+  }
   vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
   await settle();
   const get = id => document.getElementById(id);
   const f = {
-    document, calls, imports, get, normal, storage,
+    document, calls, imports, get, normal, storage, openSearch,
     defer(action, matches = () => true) { const hold = { action, matches, result: deferred(), entered: deferred() }; holds.push(hold); return hold; },
     sceneButtons() { return get('scene-list').children.map(li => li.children[0]); },
     async change(gameName) { get('game').value = gameName; const pending = get('game').onchange(); await settle(); return pending; },
@@ -213,6 +228,193 @@ test('readonly inspection filters diagnostics and opens the exact nested source 
   assert.equal(f.get('source-details').open, true);
   assert.equal(f.get('inspection-detail').hidden, false, 'unchanged saved source retains its diagnostic report');
   assert.equal(f.calls.some(call => ['propose', 'validate', 'commit'].includes(call.action)), false);
+});
+
+test('story search opens the saved nested line and edits its node while retaining a validated proposal and both input drafts', async () => {
+  const f = await fixture({ init: { currentGame: 'alpha', openSearch: true }, source(game, path) {
+    const data = source(game, path);
+    if (path === nestedPath) data.text = data.text.replace('第三行', '回忆与回忆');
+    return data;
+  } });
+  const field = f.get('story-query');
+  assert.equal(f.document.activeElement, field);
+  assert.equal(f.get('panel-search').hidden, false);
+  await f.propose(); await f.get('validate').click();
+  f.get('text').value = '原节点上的后续输入'; f.get('text').oninput();
+  const before = f.calls.length;
+  f.openSearch();
+  field.value = '回忆'; field.oninput();
+  const key = { key: 'Enter', preventDefault() {} };
+  await field.onkeydown({ ...key, isComposing: true });
+  assert.equal(f.calls.length, before);
+  await field.onkeydown(key);
+  assert.match(f.get('story-search-summary').textContent, /1 行.*2 处/);
+  const hit = f.get('story-search-list').children[0].children[0];
+  assert.deepEqual(hit.children[1].children.filter(node => node.tagName === 'MARK').map(node => node.textContent), ['回忆', '回忆']);
+  await hit.click();
+  assert.equal(f.get('panel-edit').hidden, false);
+  assert.equal(f.get('source-details').open, true);
+  assert.equal(f.document.activeElement.dataset.line, '3');
+  assert.equal(f.get('node').value, 'alpha:last');
+  assert.equal(f.get('text').value, '');
+  assert.equal(f.get('commit').disabled, false);
+  assert.deepEqual(f.calls.slice(before).map(call => call.action), ['search-story', 'source']);
+  f.get('text').value = '目标节点的输入'; f.get('text').oninput();
+  assert.match(f.get('patch').textContent, /替换当前提案/);
+  f.get('back-to-search').click();
+  assert.equal(field.value, '回忆'); assert.equal(f.document.activeElement, hit);
+  await hit.click(); assert.equal(f.get('text').value, '目标节点的输入');
+  assert.ok(persistedDrafts(f.storage).some(entry => entry.text === '原节点上的后续输入'));
+  await f.get('commit').click();
+  assert.equal(f.get('story-search-list').children.length, 0);
+  assert.equal(f.get('text').value, '目标节点的输入'); f.assertSerialized();
+});
+
+test('story search rechecks the workspace, game, path and revision before navigating or touching a review', async () => {
+  for (const changed of [{ workspaceId: 'e'.repeat(64) }, { gameName: 'beta' }, { path: firstPath }, { revision: 'd'.repeat(64) }]) {
+    const f = await fixture(); await f.propose(); await f.get('validate').click();
+    f.openSearch(); f.get('story-query').value = '回忆'; f.get('story-query').oninput();
+    await f.get('story-search-submit').click();
+    const old = f.get('story-search-list').children[0].children[0];
+    const hold = f.defer('source'); const locating = old.click(); await hold.entered.promise;
+    hold.result.resolve({ ...source('alpha', nestedPath), ...changed }); await locating;
+    assert.equal(f.get('panel-search').hidden, false);
+    assert.equal(f.get('context-path').textContent, 'start.txt');
+    assert.match(f.get('status').textContent, /重新查找/);
+    assert.equal(f.get('story-search-list').children.length, 0);
+    assert.equal(f.get('commit').disabled, false);
+    const count = f.calls.length; await old.click(); assert.equal(f.calls.length, count);
+  }
+});
+
+test('search pages retain literal whitespace and case and reject a late page after project switch', async () => {
+  const f = await fixture({ search(input) {
+    const page = searchReport(input);
+    return { ...page, totalLines: 52, totalMatches: 104,
+      matches: Array.from({ length: Math.min(52 - input.offset, input.limit) }, (_, i) => ({ ...page.matches[0], line: input.offset + i + 1 })) };
+  } });
+  f.openSearch(); const field = f.get('story-query');
+  field.value = ' Say '; field.oninput(); f.get('story-case').checked = true; f.get('story-case').onchange();
+  await f.get('story-search-submit').click();
+  assert.equal(f.get('story-search-list').children.length, 50);
+  await f.get('story-search-next').click();
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', query: ' Say ', caseSensitive: true, offset: 50, limit: 50 });
+  assert.match(f.get('story-search-page').textContent, /2 \/ 2/);
+  assert.equal(f.get('story-search-list').children.length, 2);
+  assert.equal(f.get('story-search-next').disabled, true);
+  const hold = f.defer('search-story'), previous = f.get('story-search-prev').click(); await hold.entered.promise;
+  const changing = f.change('beta'); hold.result.resolve(searchReport(f.calls.find(call => call.action === 'search-story').value));
+  await Promise.all([previous, changing]);
+  assert.equal(f.get('story-search-list').children.length, 0);
+  assert.equal(field.value, ''); assert.equal(f.get('story-case').checked, false);
+  f.assertSerialized();
+});
+
+const replaceScope = { workspaceId: 'f'.repeat(64), gameName: 'alpha' };
+function replacementPreview(input, size = 2) {
+  const { query, replacement, caseSensitive } = input;
+  const matches = Array.from({ length: size }, (_, i) => ({ path: i % 2 ? nestedPath : firstPath, line: i + 1,
+    nodeId: 'n' + i, speaker: '林', count: 2, revision: 'a'.repeat(64), before: query + ' / ' + query, after: replacement + ' / ' + replacement }));
+  return { ...replaceScope, query, replacement, caseSensitive, token: 'review-1', matches,
+    skipped: [{ path: firstPath, line: 30, before: '保留的高级对白', reason: '此句未登记身份。' }] };
+}
+async function openReplace(f) {
+  f.get('tab-search').click();
+  const section = f.get('replace-section'); section.open = true; section.ontoggle(); await settle();
+}
+function replaceTerms(f, from, to) {
+  const query = f.get('replace-query'), replacement = f.get('replace-with');
+  query.value = from; query.oninput(); replacement.value = to; replacement.oninput();
+}
+
+test('dialogue replacement reviews literal diffs, selects across pages, and undoes the named batch after reopening', async () => {
+  let history = { remaining: 0, batchId: null, query: '', replacement: '' };
+  const replacementHost = (action, value) => {
+    if (action === 'replace-preview') return replacementPreview(value, 26);
+    if (action === 'replace-history') return history;
+    if (action === 'replace-apply') {
+      history = { remaining: 1, batchId: 'batch-a', query: '[旧]', replacement: '$&' };
+      return { ...history, applied: 1, issues: [] };
+    }
+    if (action === 'replace-undo') {
+      history = { remaining: 1, batchId: 'older', query: '灯', replacement: '灯塔' };
+      return { ...history, applied: 1, issues: [] };
+    }
+    throw new Error('unexpected action ' + action);
+  };
+  const f = await fixture({ replace: replacementHost }); await openReplace(f);
+  assert.equal(f.get('replace-undo').disabled, true);
+  replaceTerms(f, '[旧]', '$&'); f.get('replace-case').checked = true; f.get('replace-case').onchange();
+  const query = f.get('replace-query'), count = f.calls.length;
+  await query.onkeydown({ key: 'Enter', keyCode: 229, preventDefault() {} });
+  assert.equal(f.calls.length, count);
+  await query.onkeydown({ key: 'Enter', preventDefault() {} });
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', expectedWorkspaceId: replaceScope.workspaceId, query: '[旧]', replacement: '$&', caseSensitive: true });
+  const rows = f.get('replace-list');
+  assert.equal(rows.children.length, 25); assert.equal(f.get('replace-skipped').hidden, false);
+  assert.match(f.get('replace-skipped-list').textContent, /start.txt.*30.*未登记身份/);
+  const diff = rows.children[0].children[1];
+  assert.deepEqual(diff.children.map(side => side.children[1].children.filter(node => node.tagName === 'MARK').map(node => node.textContent)), [['[旧]', '[旧]'], ['$&', '$&']]);
+  f.get('replace-none').click(); assert.equal(f.get('replace-apply').disabled, true);
+  f.get('replace-next').click(); assert.equal(rows.children.length, 1);
+  const box = rows.children[0].children[0].children[0]; box.checked = true; box.onchange();
+  assert.match(f.get('replace-count').textContent, /1 \/ 26/);
+  f.get('replace-prev').click();
+  await f.get('replace-apply').click();
+  assert.deepEqual(f.calls.find(call => call.action === 'replace-apply').value, { ...replaceScope, token: 'review-1', indices: [25] });
+  assert.equal(f.get('replace-review').hidden, true);
+  assert.match(f.get('replace-history-state').textContent, /旧.*\$&.*1 个场景/);
+
+  const reopened = await fixture({ replace: replacementHost }); await openReplace(reopened);
+  assert.equal(reopened.get('replace-undo').disabled, false);
+  await reopened.get('replace-undo').click();
+  assert.deepEqual(reopened.calls.find(call => call.action === 'replace-undo').value, { ...replaceScope, batchId: 'batch-a' });
+  assert.match(reopened.get('replace-history-state').textContent, /灯塔/);
+  assert.equal(reopened.get('replace-undo').disabled, false);
+  f.assertSerialized(); reopened.assertSerialized();
+});
+
+test('dialogue replacement invalidates edited or late previews and preserves checked identities after a conflicting apply', async () => {
+  let size = 2;
+  const f = await fixture({ replace(action, value) {
+    if (action === 'replace-preview') return replacementPreview(value, size);
+    if (action === 'replace-history') return { remaining: 0, batchId: null };
+    if (action === 'replace-apply') throw new Error('场景版本已变化。');
+  } });
+  await openReplace(f); replaceTerms(f, '一盏', '两盏');
+  await f.get('replace-preview').click();
+  const rows = f.get('replace-list'), box = rows.children[0].children[0].children[0];
+  box.checked = false; box.onchange(); await f.get('replace-apply').click();
+  assert.match(f.get('replace-status').textContent, /版本已变化/); assert.equal(f.get('replace-review').hidden, true);
+  size = 3; await f.get('replace-preview').click();
+  assert.deepEqual(rows.children.map(row => row.children[0].children[0].checked), [false, true, false]);
+  const original = f.get('replace-query').value;
+  const hold = f.defer('replace-preview'), pending = f.get('replace-preview').click(); await hold.entered.promise;
+  replaceTerms(f, '换词', ''); hold.result.resolve(replacementPreview({ query: original, replacement: '两盏', caseSensitive: false }));
+  await pending; assert.equal(rows.children.length, 0); assert.equal(f.get('replace-apply').disabled, true);
+
+  const old = f.defer('replace-preview'), search = f.get('replace-preview').click(); await old.entered.promise;
+  const switching = f.change('beta'); old.result.resolve(replacementPreview({ query: '换词', replacement: '', caseSensitive: false }));
+  await Promise.all([search, switching]); await settle();
+  assert.equal(f.get('replace-query').value, ''); assert.equal(rows.children.length, 0); f.assertSerialized();
+});
+
+test('dialogue replacement surfaces an uncertain scene receipt and rereads saved source even with zero confirmed writes', async () => {
+  const f = await fixture({ replace(action, value) {
+    if (action === 'replace-history') return { remaining: 0, batchId: null };
+    if (action === 'replace-preview') return replacementPreview(value);
+    if (action === 'replace-apply') return { applied: 0, remaining: 1, batchId: 'pending', query: '旧名', replacement: '新名',
+      issues: [nestedPath + ' 写入回执中断。'] };
+  } });
+  await f.propose(); await f.get('validate').click();
+  await openReplace(f); replaceTerms(f, '旧名', '新名'); await f.get('replace-preview').click();
+  assert.equal(f.get('commit').disabled, false);
+  const count = f.calls.length; await f.get('replace-apply').click();
+  assert.match(f.get('replace-issues').textContent, /回忆.*回执中断/);
+  assert.ok(f.calls.slice(count).some(call => call.action === 'source'));
+  assert.equal(f.get('replace-undo').disabled, false);
+  assert.equal(f.get('commit').disabled, true);
+  assert.equal(f.get('review-content').hidden, false); f.assertSerialized();
 });
 
 test('rereading a changed saved source invalidates the old inspection instead of keeping stale diagnostics', async () => {
@@ -575,4 +777,107 @@ test('visible error summary opens and focuses details, then clears them after a 
   assert.match(f.get('error-details').textContent, /必须是/);
   f.get('route-variables').value = '{}'; await f.get('run-story').click();
   assert.equal(f.get('status-error-link').hidden, true); assert.equal(f.get('status-footer').hidden, true);
+});
+
+function branchMapReport(gameName) {
+  const snapshot = report(gameName);
+  return { ...snapshot, workspaceId: 'f'.repeat(64), entryPath: firstPath,
+    routes: [{ sourcePath: firstPath, line: 3, kind: 'choose', label: '打开回忆', condition: '[trust]',
+      resolution: 'resolved', targetPath: nestedPath, rawTarget: '章节/回忆.txt' }] };
+}
+function mapAction(root, action) {
+  if (root.dataset.mapAction === action) return root;
+  return root.children.map(child => mapAction(child, action)).find(Boolean);
+}
+test('branch map opens the checked target line and keeps the reviewed proposal', async () => {
+  const f = await fixture({ inspect: branchMapReport });
+  await f.propose(); await f.get('validate').click();
+  f.get('tab-check').click(); await f.get('inspect').click();
+  assert.equal(f.get('story-route-map').hidden, false);
+  assert.match(f.get('map-outgoing').textContent, /打开回忆/);
+  const before = f.calls.length;
+  await mapAction(f.get('map-outgoing'), 'target').click();
+  await settle();
+  assert.deepEqual(f.calls.slice(before).map(x => x.value.path), [firstPath, nestedPath]);
+  assert.equal(f.get('panel-edit').hidden, false);
+  assert.equal(f.get('source').children[0].dataset.line, '1');
+  assert.match(f.get('source').children[0].className, /selected/);
+  assert.equal(f.get('commit').disabled, false);
+  f.assertSerialized();
+});
+test('branch map invalidates the report when the origin of a cross-scene link changed', async () => {
+  let revised = false;
+  const f = await fixture({ inspect: branchMapReport, source(gameName, path) {
+    const saved = source(gameName, path);
+    if (revised && path === firstPath) saved.revision = '9'.repeat(64);
+    return saved;
+  } });
+  await f.get('inspect').click(); revised = true;
+  const before = f.calls.length;
+  await mapAction(f.get('map-outgoing'), 'target').click();
+  await settle();
+  assert.deepEqual(f.calls.slice(before).map(x => x.value.path), [firstPath]);
+  assert.equal(f.get('story-route-map').hidden, true);
+  assert.match(f.get('check-state').textContent, /重新检查/);
+  assert.equal(f.get('panel-edit').hidden, true);
+});
+
+function caseReport(input, ending = '天亮了') {
+  return routeResult(input, { gameName: input.gameName, status: 'completed', reason: 'end', pendingChoice: null,
+    dialogues: [{ path: input.entryPath, line: 1, speaker: '我', text: ending, nodeId: 'final' }],
+    finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {} } });
+}
+async function saveRouteCase(f, name) {
+  await f.get('run-story').click();
+  f.get('case-name').value = name;
+  f.get('case-name').oninput();
+  assert.equal(f.get('case-save').disabled, false);
+  await f.get('case-save').click();
+}
+function caseAction(f, action, index = 0) {
+  const row = f.get('case-list').children[index];
+  return row.children.flatMap(child => child.children).find(node => node.dataset.caseAction === action);
+}
+test('route case survives reopening, loads the executed inputs and adopts a changed ending explicitly', async () => {
+  const storage = storageFixture();
+  const first = await fixture({ storage, runStory: caseReport });
+  first.get('route-seed').value = '42'; first.get('route-globals').value = '{"seen":true}';
+  await saveRouteCase(first, '灯塔结局');
+  const f = await fixture({ storage, runStory: input => caseReport(input, '灯灭了') });
+  await f.propose(); await f.get('validate').click();
+  await caseAction(f, 'load').click();
+  assert.equal(f.get('route-seed').value, '42'); assert.equal(f.get('route-globals').value, '{"seen":true}');
+  await f.get('case-run-all').click();
+  assert.match(f.get('case-progress').textContent, /1 条有差异/);
+  assert.match(f.get('case-list').textContent, /预期.*天亮了.*实际.*灯灭了/);
+  await caseAction(f, 'run').click();
+  assert.match(f.get('case-progress').textContent, /1 条有差异/);
+  await caseAction(f, 'update').click(); await caseAction(f, 'run').click();
+  assert.match(f.get('case-progress').textContent, /1 条符合预期/);
+  assert.equal(f.get('commit').disabled, false); f.assertSerialized();
+});
+test('route case batch continues after a failed request and can stop queued cases', async () => {
+  let failures = 0;
+  const f = await fixture({ runStory(input) {
+    if (failures > 0) { failures--; throw new Error('场景读取失败'); }
+    return caseReport(input);
+  } });
+  await saveRouteCase(f, 'A'); await saveRouteCase(f, 'B');
+  failures = 1; await f.get('case-run-all').click();
+  assert.match(f.get('case-progress').textContent, /1 条符合预期，0 条有差异，1 条失败/);
+  assert.match(f.get('case-list').textContent, /场景读取失败/);
+  const hold = f.defer('run-story'), running = f.get('case-run-all').click(); await hold.entered.promise;
+  const count = f.calls.length;
+  await f.get('case-stop').click(); hold.result.resolve(caseReport(f.calls.at(-1).value)); await running;
+  assert.equal(f.calls.length, count); assert.match(f.get('case-progress').textContent, /1 条未运行/); f.assertSerialized();
+});
+test('route case batch drops a late result when changing works', async () => {
+  const f = await fixture({ runStory: caseReport });
+  await saveRouteCase(f, '私有路线');
+  const hold = f.defer('run-story'), running = f.get('case-run-all').click(); await hold.entered.promise;
+  const queued = f.calls.at(-1).value, changing = f.change('beta'); await settle();
+  hold.result.resolve(caseReport(queued)); await Promise.all([running, changing]);
+  assert.equal(f.get('case-list').children.length, 0); assert.equal(f.get('case-progress').textContent, '');
+  await f.change('alpha'); assert.match(f.get('case-list').textContent, /私有路线/);
+  await caseAction(f, 'remove').click(); assert.equal(f.get('case-list').children.length, 0);
 });

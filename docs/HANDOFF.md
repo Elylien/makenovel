@@ -1,18 +1,16 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。主工作树的新 Windows Studio 目录包为 `.local/desktop-packages/MakeNovel Studio 20261203-141709-59515b/`。保留整个目录，双击其中的 `MakeNovel.exe`，可使用配置草稿恢复、素材影响预览、替换和删除。[联合验收记录](evidence/ROUND38_CONFIG_AND_MEDIA.md)
+更新于 2026-12-03，开发版本为 0.0.31。工作树 `E:\kaifas\game\makenovel-dialogue-replace`，分支 `codex/dialogue-batch-replace`，基于路线用例提交 `07d788f`。本轮实现 E-14 的跨场景对白替换、逐句差异审阅和批次撤销。Windows 增量预览入口为本工作树 `.local/MakeNovel Studio 对白批改/MakeNovel.exe`，运行时保留同目录资源。旧路线用例程序及其本机记录在 `E:\kaifas\game\makenovel-route-library`。全量回归留待集成阶段。[对白批改验收](evidence/DIALOGUE_BATCH_REPLACE.md) · [路线用例验收](evidence/ROUTE_CASES.md)
+
+下列第 38 轮及更早的历史包、样片和原始日志位于主工作目录 `E:\kaifas\game\makenovel`。图形自由表达和剧本查找的历史程序及本机验收数据位于 `E:\kaifas\game\makenovel-ai-branch`。[第 38 轮记录](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [图形自由表达记录](evidence/VISUAL_AI_BRANCH.md)
 
 ## 按任务选择入口
 
-主工作树的 N-04B 已接入玩家自定义键位，入口为游戏「设置 → 键位」。下次与收藏批量管理一起运行 `test:player-hotkey`、`test:save-import` 并重建独立玩家。实机重点核对旧数据默认值、主键和备用键、冲突提示、长按后切窗、中文输入、重启保持及同版本备份恢复。本次未运行验证，现有第 38 轮目录包早于该改动。[玩家键位说明](DESKTOP_GUIDE.md#自定义玩家键位)
-
-主工作树在第 38 轮包之后接入了 N3 玩家收藏批量管理，已登记 WebGAL 补丁 `0015-favorites-batch-management.patch`。本次按要求推迟验证。后续一起运行 `test:favorites` 和 `test:favorites-ui`，重建运行时与播放器后，在隔离玩家数据中复查跨页全选、返回选择、确认移除与重启保持。[玩家操作](PLAYER_FAVORITES.md#批量整理)
-
-并行工作树 `E:\kaifas\game\makenovel-ai-branch` 的 `codex/studio-story-search` 分支已整合第 38 轮、图形自由表达和全作品剧本查找。在「创作工具 → 在作品中查找剧本」可定位已保存的台词。该工作树提供独立 Windows Studio 目录包，基线截止第 38 轮。本目录此后新增的玩家功能另行验证。[并行工作树交接](../../makenovel-ai-branch/docs/HANDOFF.md) · [查找验收](../../makenovel-ai-branch/docs/evidence/STORY_SEARCH.md)
-
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
-| 为整部作品建立还原点或找回旧稿 | 主工作树中运行 `.local/desktop-packages/MakeNovel Studio Recovery 20261203T070922Z/MakeNovel.exe`，选择「作品 → 作品恢复仓…」。原作已移走时从作品库窗口进入。 | 源码分支 `codex/studio-project-recovery` 基于公共快照 `ddec4a5`，独立工作树与主工作树同级。[操作](DESKTOP_GUIDE.md#给整个作品建立还原点) · [构建与验收](evidence/PROJECT_RECOVERY.md) |
+| 跨场景统一称呼或地名 | 在编辑窗口按 Ctrl+Shift+F，展开「批量替换对白」，预览后勾选要修改的句子。可在同一处查看和撤销最近的批次。 | [操作说明](DESKTOP_GUIDE.md#跨场景批量替换对白) |
+| 改稿后核对多个结局与分支 | 在作品编辑器按 Ctrl+Shift+K，打开「作品检查」。试走到结局或选择点后保存命名用例，后续只需重跑。 | [操作说明](DESKTOP_GUIDE.md#保存和复跑路线用例) |
+| 查找一句台词、角色名或命令 | 在作品编辑器按 Ctrl+Shift+F。结果可打开工作台中的场景源码，选中匹配行对应的节点并准备修改。 | [操作说明](DESKTOP_GUIDE.md#在作品中查找剧本) · [验收记录](evidence/STORY_SEARCH.md) |
 | 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |
 | 在编辑时预览当前作品 | 从源码仓库用 `npm.cmd run desktop:start` 启动开发版 Studio，打开作品后按 F6，在独立预览窗口游玩。此入口读取已经构建的编辑器。 | 《雾线以北》的开发预览走到第二章旧邮站。[桌面指南](DESKTOP_GUIDE.md) · [预览记录](evidence/ROUND35_MISTLINE.md) |
 | 脱离 Studio 玩《雾线以北》 | 保留整个 `.local/exports/雾线以北 完整版 20261203-125452-7df552/`，双击其中的 `WebGAL.exe`。 | 独立播放器走完两个固定选项结局、读回第三章普通槽，并核对三段配乐的解码和播放进度。四种固定选项组合另有路线检查。[独立玩家记录](evidence/ROUND35_MISTLINE.md) |
@@ -22,11 +20,9 @@
 
 ## 下一次接手
 
-后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。图形自由表达分支继续由另一工作树推进，整合时以双方的 Terre 源码及各自登记的补丁为准。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
+后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。本分支包含两边已登记的 Terre 补丁。后续整合应保留相同补丁内容及顺序。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
 
-第 38 轮的素材测试作品在 `.scratch/round38-author-workflow/asset-studio-aiYKY3/author/games/tide-717c1374/`。Studio 内导出两次在复制 `d3dcompiler_47.dll` 时收到 Windows 的 `EPERM`。可用同一封存作品复查此问题。本轮已通过 `game:export` 导出并实际游玩的目录是 `.local/exports/素材替换联合验收 20261203-144445-c66713/`。测试结束时已释放本轮四个端口。[素材与导出记录](evidence/ROUND38_CONFIG_AND_MEDIA.md)
-
-本轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
+第 38 轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
 
 ```powershell
 git status --short --branch
