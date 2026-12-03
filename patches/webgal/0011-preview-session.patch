@@ -1,0 +1,36 @@
+diff --git a/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts b/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
+index c371671..a5aeae4 100644
+--- a/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
++++ b/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
+@@ -43,6 +43,7 @@ import type { IStageState } from '@/Core/Modules/stage/stageInterface';
+ import { applyStageEffectToTarget } from '@/Core/controller/stage/pixi/syncPixiStageState';
+ import { mergeSetEffectPreviewTransform } from './previewSetEffectTransform';
+ import { requestEmbeddedLaunchId } from './runtime/embeddedPreviewBootstrap';
++import { withRuntimePreviewSession } from './runtime/previewSessionUrl';
+ import {
+   createPreviewSyncTransport,
+   PreviewSyncTransport,
+@@ -94,7 +95,7 @@ export const startPreviewSyncRuntime = () => {
+   const port = window.location.port;
+   const defaultPort = port && port !== '80' && port !== '443' ? `:${port}` : '';
+   const wsProtocol = protocol === 'https:' ? 'wss' : 'ws';
+-  const wsUrl = `${wsProtocol}://${loc}${defaultPort}/api/webgalsync`;
++  const wsUrl = withRuntimePreviewSession(`${wsProtocol}://${loc}${defaultPort}/api/webgalsync`, window.location.search);
+ 
+   let disposed = false;
+   let registered = false;
+diff --git a/packages/webgal/src/Core/util/syncWithEditor/runtime/previewSessionUrl.ts b/packages/webgal/src/Core/util/syncWithEditor/runtime/previewSessionUrl.ts
+new file mode 100644
+index 0000000..c63d798
+--- /dev/null
++++ b/packages/webgal/src/Core/util/syncWithEditor/runtime/previewSessionUrl.ts
+@@ -0,0 +1,9 @@
++/** Scope a player connection to its owning Studio editor without changing V1 messages. */
++export function withRuntimePreviewSession(address: string, search: string): string {
++  const url = new URL(address);
++  const values = new URLSearchParams(search).getAll('makenovelPreviewSession');
++  // Keep malformed/duplicate IDs in the request: the host must reject them,
++  // rather than silently connecting this window to the unscoped legacy host.
++  for (const value of values) url.searchParams.append('makenovelPreviewSession', value);
++  return url.href;
++}

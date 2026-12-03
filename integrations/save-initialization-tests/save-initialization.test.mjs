@@ -59,7 +59,7 @@ async function fixture({ sealed = true, entries } = {}) {
     ctx.events.push(['set-done', key, ctx.enabled]); return value;
   };
   globalThis.__saveInitializationTest = ctx;
-  globalThis.window = { renderPromiseResolve() { ctx.events.push(['render']); ctx.rendered = true; } };
+  globalThis.window = { location: { href: 'http://127.0.0.1:3011/games/fixture/' }, renderPromiseResolve() { ctx.events.push(['render']); ctx.rendered = true; } };
   const { infoFetcher } = await import(`${pathToFileURL(path.join(process.env.SAVE_INITIALIZATION_TEST_BUNDLE, 'initialize.mjs'))}?${++imports}`);
   return { ctx, infoFetcher, original: structuredClone(ctx.db), finish: async () => { await delay(140); } };
 }
@@ -72,6 +72,30 @@ function assertNoNativeStartup(ctx) {
   assert.ok(ctx.events.every(e => e[0] !== 'initKey' && e[0] !== 'flowchart'));
   assert.ok(ctx.events.filter(e => e[0] === 'get-start' || e[0] === 'set-start').every(e => !e[1].startsWith('makenovel-v1:') && !e[1].startsWith('makenovel-unverified-v1:')));
 }
+
+test('marked template initialization skips player storage and removes the click-to-start cover before rendering', async () => {
+  const { ctx, infoFetcher, original, finish } = await fixture();
+  const id = '00000000-0000-4000-8000-000000000001';
+  window.location.href = `http://127.0.0.1:3011/template-preview/template/?makenovelTemplatePreview=1&makenovelPreviewSession=${id}`;
+  ctx.config.find(item => item.command === 'Game_key').args = [''];
+  const cover = { style: {} };
+  globalThis.document = { querySelector: selector => selector === '.html-body__title-enter' ? cover : null };
+  await infoFetcher('./game/config.txt'); await finish();
+  assert.equal(ctx.WebGAL.gameKey, `makenovel-template-preview:${id}`);
+  assert.equal(ctx.status.templatePreview, true); assert.equal(ctx.status.scope, undefined);
+  assert.equal(ctx.enabled, false); assert.equal(ctx.rendered, true); assert.deepEqual(ctx.errors, []);
+  assert.equal(cover.style.display, 'none'); assert.deepEqual(ctx.db, original);
+  assert.ok(ctx.events.every(e => !['compatibility', 'keys', 'get-start', 'set-start', 'initKey', 'flowchart'].includes(e[0])));
+});
+
+test('template query marker on an ordinary game still verifies and backs up player data', async () => {
+  const { ctx, infoFetcher, original, finish } = await fixture();
+  window.location.href += '?makenovelTemplatePreview=1&makenovelPreviewSession=00000000-0000-4000-8000-000000000001';
+  await infoFetcher('./game/config.txt'); await finish();
+  assert.equal(ctx.WebGAL.gameKey, verified); assert.equal(ctx.enabled, true);
+  assert.ok(ctx.events.some(e => e[0] === 'compatibility')); assert.ok(ctx.events.some(e => e[0] === 'keys'));
+  assert.ok(ctx.events.every(e => e[0] !== 'template-preview')); assertOriginalUntouched(ctx, original);
+});
 
 test('real infoFetcher waits for real backup readback before any user/slot/flowchart initialization', async () => {
   const { ctx, infoFetcher, original, finish } = await fixture();

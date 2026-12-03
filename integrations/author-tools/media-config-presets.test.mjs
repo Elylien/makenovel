@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { loadNative } from './load-native.mjs';
+import { createClient, listAssetCatalog, listAssetReferences, importAsset, readConfig, updateConfig, getPresets, createPresetOperations,
+  createProposal, reviewProposal, validateProposal, computeProposalHash, getSchema } from './author-tools.mjs';
+const hash = value => createHash('sha256').update(value).digest('hex');
+const workspaceId = '1'.repeat(64), gameName = 'fixture';
+const original = '\uFEFF; original\r\nGame_name:旧名; comment\r\nGame_key:keep-me;\r\nUnknown: untouched;\r\n';
+const scene = 'say:hello; @makenovel-node first\r\nend; @makenovel-node ending\r\n';
+function fixture(override) {
+  const requests = []; let text = original;
+  const client = createClient({ origin: 'http://127.0.0.1:38383', fetchImpl: async (url, init) => {
+    const route = new URL(url).pathname.split('/').at(-1), body = init.body && JSON.parse(init.body);
+    requests.push({ route, body });
+    let result = override?.(route, body);
+    if (!result) {
+      if (route === 'authorConfig') result = { gameName, path: 'game/config.txt', text, revision: hash(text), workspaceId };
+      else if (route === 'updateAuthorConfig') {
+        const native = await loadNative(), proposed = native.patchAuthorConfig(text, body.changes), baseRevision = hash(text);
+        if (body.mode === 'commit') text = proposed.text;
+        result = { gameName, path: 'game/config.txt', ...proposed, workspaceId, mode: body.mode, baseRevision,
+          committed: body.mode === 'commit', proposedRevision: hash(proposed.text), ...(body.mode === 'commit' ? { revision: hash(text) } : {}) };
+      } else if (route === 'importAuthorAsset') {
+        const bytes = Buffer.from(body.contentBase64, 'base64');
+        result = { created: true, gameName, path: body.path, revision: hash(bytes), size: bytes.length, workspaceId, requiresReseal: true };
+      } else if (route === 'authorAssets') {
+        const assets = [{ category: 'background', name: 'harbor.png', path: 'game/background/港口/harbor.png', size: 16, revision: hash('asset') }];
+        result = { gameName, workspaceId, assets, unavailableCategories: [], revision: hash(JSON.stringify(assets)), coverage: 'recursive-ordinary-files-with-byte-revisions' };
+      } else if (route === 'textSnapshot') result = { text: scene, revision: hash(scene), workspaceId };
+      else throw new Error('Unexpected route ' + route);
+    }
+    return new Response(JSON.stringify(result), { status: 200 });
+  } });
+  return { client, requests, get text() { return text; } };
+}
+test('recursive catalog verifies exact revisions and nested category paths', async () => {
+  const f = fixture(), catalog = await listAssetCatalog(f.client, { gameName, category: 'background' });
+  assert.equal(catalog.assets[0].path, 'game/background/港口/harbor.png');
+  assert.equal(f.requests.length, 1);
+  await assert.rejects(listAssetCatalog(fixture(() => ({ assets: [] })).client, { gameName }), { code: 'INVALID_SERVER_RESPONSE' });
+});
+test('asset reference client preserves source locations and rejects unusable reports', async () => {
+  const row = { category: 'vocal', expression: '港口/问候.ogg', path: 'game/vocal/港口/问候.ogg', status: 'missing',
+    scenePath: 'game/scene/一章/码头.txt', line: 3, command: 'say', raw: '林:欢迎回来 -港口/问候.ogg;', sceneRevision: hash(scene) };
+  const report = { schemaVersion: 1, gameName, workspaceId, scenesScanned: 2, references: [row] };
+  const f = fixture(() => report);
+  assert.deepEqual(await listAssetReferences(f.client, { gameName }), report);
+  assert.deepEqual(f.requests, [{ route: 'authorAssetReferences', body: { gameName } }]);
+  for (const invalid of [{ line: 0 }, { scenePath: 'game/scene/../outside.txt' }, { sceneRevision: '' },
+    { path: 'game/figure/wrong.png' }, { status: 'missing', path: null }, { status: 'dynamic' }]) {
+    const bad = fixture(() => ({ ...report, references: [{ ...row, ...invalid }] }));
+    await assert.rejects(listAssetReferences(bad.client, { gameName }), { code: 'INVALID_SERVER_RESPONSE' });
+  }
+});
+test('import transmits explicit absent revision and rejects malformed content/workspaces before network', async () => {
+  const f = fixture(), contentBase64 = Buffer.from('binary fixture').toString('base64');
+  const result = await importAsset(f.client, { gameName, path: 'game/background/new.png', contentBase64, expectedWorkspaceId: workspaceId });
+  assert.equal(result.created, true); assert.equal(f.requests[0].body.expectedRevision, null);
+  for (const change of [{ expectedWorkspaceId: undefined }, { expectedRevision: '0'.repeat(64) }, { contentBase64: 'broken==' }, { path: 'game/background/../bad.png' }]) {
+    await assert.rejects(importAsset(f.client, { gameName, path: 'game/background/new.png', contentBase64, expectedWorkspaceId: workspaceId, ...change }));
+  }
+  assert.equal(f.requests.length, 1);
+  await assert.rejects(importAsset(fixture(() => ({ created: true })).client, { gameName, path: 'game/background/new.png', contentBase64, expectedWorkspaceId: workspaceId }), { code: 'INVALID_SERVER_RESPONSE' });
+});
+test('config preview and commit preserve native bytes and validate every returned field', async () => {
+  const f = fixture(), config = await readConfig(f.client, { gameName });
+  assert.equal(config.fields.Game_key, 'keep-me'); assert.equal(config.text, original);
+  const input = { gameName, expectedWorkspaceId: workspaceId, expectedRevision: config.revision, changes: { Game_name: '新的海港', Game_Logo: [] } };
+  const preview = await updateConfig(f.client, { ...input, mode: 'preview' });
+  assert.equal(preview.committed, false); assert.equal(f.text, original);
+  const committed = await updateConfig(f.client, { ...input, mode: 'commit' });
+  assert.equal(committed.committed, true); assert.equal(f.text, preview.text);
+  assert.ok(f.text.includes('Game_key:keep-me;\r\nUnknown: untouched;'));
+  await assert.rejects(updateConfig(f.client, { ...input, mode: 'commit' }), { code: 'REVISION_CONFLICT' });
+});
+test('config callers cannot change identity, inject options or accept a false commit acknowledgement', async () => {
+  const input = { gameName, expectedWorkspaceId: workspaceId, expectedRevision: hash(original), changes: { Game_name: 'new' }, mode: 'commit' };
+  const f = fixture();
+  for (const changes of [{ Game_key: 'other' }, { Unknown: 'new' }, { Game_name: 'x -key=y' }, JSON.parse('{"__proto__":"x"}')]) await assert.rejects(updateConfig(f.client, { ...input, changes }));
+  assert.ok(f.requests.every(x => x.route === 'authorConfig'));
+  const bad = fixture(route => route === 'updateAuthorConfig' ? { committed: true } : undefined);
+  await assert.rejects(updateConfig(bad.client, input), { code: 'INVALID_SERVER_RESPONSE' });
+});
+test('shared config parser rejects duplicate fields and retains unknown fields named like object prototypes', async () => {
+  const native = await loadNative();
+  const value = original + 'constructor:custom;\r\n';
+  assert.ok(native.inspectAuthorConfig(value).unknownFields.includes('constructor'));
+  assert.throws(() => native.patchAuthorConfig(value + 'Game_name:duplicate;\r\n', { Game_name: 'replace' }), { code: 'AMBIGUOUS_CONFIG' });
+  assert.throws(() => native.patchAuthorConfig(value, { Game_name: 'emoji\ud800' }));
+  assert.equal(native.patchAuthorConfig(value, { Description: '介绍' }).text, value + 'Description:介绍;\r\n');
+});
+test('preset discovery and builder use the shared graphical descriptors and bounded parameters', async () => {
+  const native = await loadNative(), catalog = await getPresets();
+  assert.deepEqual(catalog.presets, native.listPerformancePresets()); assert.equal(catalog.presets.length, 11);
+  const built = await createPresetOperations({ preset: { presetId: 'motion-jump', target: 'fig-left' }, beforeNodeId: 'ending' });
+  assert.match(built.statement, / -relative=true/); assert.equal(built.operations[0].type, 'insertPreset'); assert.equal(built.committed, false);
+  for (const preset of [{ presetId: 'motion-jump', target: 'stage-main' }, { presetId: 'motion-jump', target: 'fig-left', amplitude: 99999 }, { presetId: 'unknown' }, { presetId: 'motion-jump', target: 'fig-left', frames: [] }]) await assert.rejects(createPresetOperations({ preset }), { code: 'INVALID_PRESET_INPUT' });
+});
+test('preset proposals are replayed and assigned identities while arbitrary motion source remains refused', async () => {
+  const f = fixture(), preset = { presetId: 'motion-sway', target: 'fig-center', next: false };
+  const { operations, statement } = await createPresetOperations({ preset, beforeNodeId: 'ending' });
+  const proposal = await createProposal(f.client, { gameName, operations });
+  assert.equal(proposal.operations[0].type, 'insertPreset'); assert.match(proposal.operations[0].newNodeId, /^mn-/);
+  assert.ok(proposal.proposedText.includes(statement));
+  assert.equal((await reviewProposal(proposal)).proposalHash, proposal.proposalHash);
+  assert.equal((await validateProposal(f.client, proposal)).valid, true);
+  await assert.rejects(createProposal(f.client, { gameName, operations: [{ type: 'insertBefore', beforeNodeId: 'ending', statement }] }), { code: 'UNSUPPORTED_STATEMENT' });
+  const tampered = structuredClone(proposal); tampered.operations[0].preset.amplitude = 45; tampered.proposalHash = computeProposalHash(tampered);
+  await assert.rejects(reviewProposal(tampered), { code: 'PROPOSAL_CONTENT_MISMATCH' });
+});
+test('nested preset resources use the guarded recursive catalog without treating existing folders as files', async () => {
+  const f = fixture(), { operations } = await createPresetOperations({ preset: { presetId: 'background-fade', resource: '港口/harbor.png' } });
+  const proposal = await createProposal(f.client, { gameName, operations });
+  assert.deepEqual(proposal.resources, [{ category: 'background', path: '港口/harbor.png' }]);
+  assert.equal((await validateProposal(f.client, proposal)).valid, true);
+  assert.ok(f.requests.some(x => x.route === 'authorAssets'));
+  assert.equal(getSchema('operations').items.oneOf[3].properties.type.const, 'insertPreset');
+});

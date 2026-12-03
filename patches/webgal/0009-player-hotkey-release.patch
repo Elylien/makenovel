@@ -1,0 +1,15 @@
+diff --git a/packages/webgal/src/hooks/useHotkey.tsx b/packages/webgal/src/hooks/useHotkey.tsx
+index e47e6cf..c871460 100644
+--- a/packages/webgal/src/hooks/useHotkey.tsx
++++ b/packages/webgal/src/hooks/useHotkey.tsx
+@@ -354,7 +354,9 @@ export function useSpaceAndEnter() {
+     }
+   }, []);
+   const handleKeyup = useCallback((e) => {
+-    if (isSpaceOrEnter(e) && isGameActive()) {
++    // Advancing may show the title or an overlay before keyup. Always release
++    // this key's repeat lock so the first press after returning is not swallowed.
++    if (isSpaceOrEnter(e)) {
+       lockRef.current = false;
+     }
+   }, []);

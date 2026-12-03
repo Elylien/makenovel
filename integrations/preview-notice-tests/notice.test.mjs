@@ -173,3 +173,29 @@ test('unmounting removes the listener and subsequent updates cannot write stale 
   h.store.publish({ error: 'late error' });
   assert.equal(h.hooks.writes, writes);
 });
+
+test('restore notice survives options unmount and waits until transaction completes before restart', () => {
+  const h = harness({ restartRequired: true, importInProgress: true });
+  let badge = find(h.render(), node => node.props['aria-label'] === '玩家备份恢复状态');
+  assert.match(text(badge), /正在恢复/);
+  assert.equal(find(badge, node => node.type === 'button').props.disabled, true);
+  h.store.publish({ importInProgress: false, importCompleted: true });
+  badge = find(h.render(), node => node.props['aria-label'] === '玩家备份恢复状态');
+  assert.match(text(badge), /备份已恢复/);
+  assert.equal(find(badge, node => node.type === 'button').props.disabled, false);
+  assert.equal(find(badge, node => text(node) === '知道了'), undefined);
+  h.store.publish({ importCompleted: false, error: 'rollback' });
+  assert.match(text(h.render()), /恢复已停止/);
+  h.hooks.unmount();
+});
+
+test('restore notice input does not advance the game', () => {
+  const h = harness({ restartRequired: true, importInProgress: false });
+  const badge = find(h.render(), node => node.props['aria-label'] === '玩家备份恢复状态');
+  for (const name of ['onPointerDown', 'onClick', 'onDoubleClick']) {
+    let stopped = false;
+    badge.props[name]({ stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true);
+  }
+  h.hooks.unmount();
+});

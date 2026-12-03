@@ -1,0 +1,357 @@
+diff --git a/packages/webgal/src/Core/Modules/animationFunctions.ts b/packages/webgal/src/Core/Modules/animationFunctions.ts
+index e46dd5b..84e5507 100644
+--- a/packages/webgal/src/Core/Modules/animationFunctions.ts
++++ b/packages/webgal/src/Core/Modules/animationFunctions.ts
+@@ -10,6 +10,7 @@ import { pickBy } from 'lodash';
+ import { DEFAULT_BG_OUT_DURATION, DEFAULT_FIG_OUT_DURATION } from '../constants';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+ import { AnimationFrame } from '@/Core/Modules/animations';
++import { parseInlineTransition, resolveInlineTransitionFrame } from './animationPresetFrames';
+ 
+ // eslint-disable-next-line max-params
+ export function getAnimationObject(
+@@ -45,7 +46,11 @@ export function getAnimationTimeline(
+   writeDefault: boolean,
+   writeFullEffect = true,
+ ): AnimationFrame[] | null {
+-  const effect = WebGAL.animationManager.getAnimations().find((ani) => ani.name === animationName);
++  const inlineFrames = parseInlineTransition(animationName);
++  const effect = inlineFrames ? { name: animationName, effects: inlineFrames }
++    : WebGAL.animationManager.getAnimations().find((ani) => ani.name === animationName);
++  // Inline transitions never reset unrelated scale, rotation, colour or layout.
++  if (inlineFrames) writeFullEffect = false;
+   if (effect) {
+     const unionKeys = new Set<string>();
+     const unionScaleKeys = new Set<string>();
+@@ -74,7 +79,7 @@ export function getAnimationTimeline(
+         newEffect = cloneDeep({ ...originalTransform, duration: 0, ease: '' });
+       }
+ 
+-      PixiStage.assignTransform(newEffect, effect, false);
++      PixiStage.assignTransform(newEffect, inlineFrames ? resolveInlineTransitionFrame(effect, sourceTransform) : effect, false);
+       newEffect.duration = effect.duration;
+       newEffect.ease = effect.ease;
+       return newEffect;
+@@ -86,7 +91,9 @@ export function getAnimationTimeline(
+ }
+ 
+ export function getAnimateDuration(animationName: string) {
+-  const effect = WebGAL.animationManager.getAnimations().find((ani) => ani.name === animationName);
++  const inlineFrames = parseInlineTransition(animationName);
++  const effect = inlineFrames ? { name: animationName, effects: inlineFrames }
++    : WebGAL.animationManager.getAnimations().find((ani) => ani.name === animationName);
+   if (effect) {
+     let duration = 0;
+     effect.effects.forEach((e) => {
+@@ -121,14 +128,29 @@ export function getExitAnimation(
+   const animationName = animationSettings?.exitAnimationName;
+   if (animationName) {
+     logger.debug('取代默认退出动画', target);
+-    animation = getAnimationObject(
+-      animationName,
+-      realTarget ?? target,
+-      getAnimateDuration(animationName),
+-      false,
+-      !(animationSettings?.exitAnimationIgnoreDefault ?? false),
+-    );
+     duration = getAnimateDuration(animationName);
++    const inlineFrames = parseInlineTransition(animationName);
++    if (inlineFrames) {
++      // Exiting objects have already left calculation state (which may now hold
++      // the replacement image). Read only this retiring visual object's values;
++      // never flash its current alpha back to 1 or reset its rendered layout.
++      const container = WebGAL.gameplay.pixiStage?.getStageObjByKey(realTarget ?? target)?.pixiContainer;
++      const finiteOr = (value: number | undefined, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
++      const exitBase = {
++        alpha: finiteOr(container?.alphaFilterVal, 1),
++        position: { x: finiteOr(container?.x, 0), y: finiteOr(container?.y, 0) },
++        blur: finiteOr(container?.blur, 0),
++      };
++      animation = generateTimelineObj(inlineFrames.map(frame => resolveInlineTransitionFrame(frame, exitBase)), realTarget ?? target, duration);
++    } else {
++      animation = getAnimationObject(
++        animationName,
++        realTarget ?? target,
++        duration,
++        false,
++        !(animationSettings?.exitAnimationIgnoreDefault ?? false),
++      );
++    }
+   }
+   if (animationSettings) {
+     // 退出动画拿完后，删了这个设定
+diff --git a/packages/webgal/src/Core/Modules/animationPresetFrames.ts b/packages/webgal/src/Core/Modules/animationPresetFrames.ts
+new file mode 100644
+index 0000000..b91b0ce
+--- /dev/null
++++ b/packages/webgal/src/Core/Modules/animationPresetFrames.ts
+@@ -0,0 +1,47 @@
++import type { AnimationFrame } from './animations';
++import type { ITransform } from './stage/stageInterface';
++
++const plain = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
++  && Object.getPrototypeOf(value) === Object.prototype;
++const bounded = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
++const easing = new Set(['', 'linear', 'easeIn', 'easeOut', 'easeInOut']);
++/** A bounded inline transition is distinct from a legacy animation resource name. */
++export function parseInlineTransition(raw: string): AnimationFrame[] | null {
++  if (!raw.startsWith('[') || raw.length > 16384) return null;
++  try {
++    const frames: unknown = JSON.parse(raw);
++    if (!Array.isArray(frames) || frames.length < 2 || frames.length > 32) return null;
++    let total = 0;
++    for (const frame of frames) {
++      if (!plain(frame) || Object.keys(frame).some(key => !['duration', 'ease', 'position', 'alpha', 'blur'].includes(key))
++          || !bounded(frame.duration, 0, 10000) || !Number.isInteger(frame.duration)
++          || (frame.ease !== undefined && (typeof frame.ease !== 'string' || !easing.has(frame.ease)))) return null;
++      total += frame.duration;
++      if (total > 10000 || (frame.alpha !== undefined && !bounded(frame.alpha, 0, 1)) || (frame.blur !== undefined && !bounded(frame.blur, 0, 64))) return null;
++      if (frame.position !== undefined && (!plain(frame.position) || Object.keys(frame.position).some(key => !['x', 'y'].includes(key))
++          || Object.values(frame.position).some(value => !bounded(value, -4096, 4096)))) return null;
++    }
++    if (frames[0].duration !== 0) return null;
++    return frames as AnimationFrame[];
++  } catch { return null; }
++}
++/** Position offsets are resolved once against the calculation state, never the transient rendered position. */
++export function relativePositionFrames(frames: unknown, transform?: ITransform): AnimationFrame[] | null {
++  if (!Array.isArray(frames) || frames.length < 2 || frames.length > 32) return null;
++  let total = 0;
++  return frames.every(frame => plain(frame) && Object.keys(frame).every(key => ['duration', 'ease', 'position'].includes(key))
++    && bounded(frame.duration, 0, 10000) && Number.isInteger(frame.duration) && (total += frame.duration) <= 10000
++    && (frame.ease === undefined || (typeof frame.ease === 'string' && easing.has(frame.ease)))
++    && plain(frame.position) && Object.keys(frame.position).every(key => ['x', 'y'].includes(key))
++    && Object.values(frame.position).every(value => bounded(value, -4096, 4096))) && frames[0].duration === 0
++    ? frames.map(frame => ({ ...frame, position: Object.fromEntries(Object.entries(frame.position).map(([key, value]) =>
++      [key, (transform?.position?.[key as 'x' | 'y'] ?? 0) + (value as number)])) })) as AnimationFrame[] : null;
++}
++/** Inline transition positions and blur are offsets; alpha is a multiplier. Unmentioned layout is untouched. */
++export function resolveInlineTransitionFrame(frame: AnimationFrame, transform: ITransform): AnimationFrame {
++  return { ...frame,
++    ...(frame.position ? { position: Object.fromEntries(Object.entries(frame.position).map(([key, value]) => [key, (transform.position?.[key as 'x' | 'y'] ?? 0) + value])) } : {}),
++    ...(frame.alpha !== undefined ? { alpha: frame.alpha * (transform.alpha ?? 1) } : {}),
++    ...(frame.blur !== undefined ? { blur: frame.blur + (transform.blur ?? 0) } : {}),
++  };
++}
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index fcfde90..9060cef 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -9,7 +9,7 @@ export type SaveCompatibility = {
+   manifestHash: string;
+ };
+ type Manifest = SaveCompatibility & { files: { path: string; size: number; sha256: string }[] };
+-type Status = { preview: boolean; ready: boolean; message: string; error: string; scope?: SaveBackupScope; restartRequired?: boolean; importCompleted?: boolean; importInProgress?: boolean };
++type Status = { preview: boolean; ready: boolean; message: string; error: string; templatePreview?: boolean; scope?: SaveBackupScope; restartRequired?: boolean; importCompleted?: boolean; importInProgress?: boolean };
+ const HASH = /^[a-f0-9]{64}$/;
+ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+ let pinned: Manifest | undefined;
+@@ -30,6 +30,7 @@ const listeners = new Set<() => void>();
+ export const getSaveStatus = () => status;
+ /** Explain the page-scoped preview gate without changing save compatibility. */
+ export function getSaveUnavailableMessage(fallback: string): string {
++  if (status.templatePreview) return '当前为模板样例，不读取或写入玩家数据。请打开实际作品测试玩家存档。';
+   return previewLatched
+     ? '当前为作者预览，存档和读档已隔离。测试玩家存档请刷新游戏，从标题正常开始后再操作；不要先执行跳句或实时预览。'
+     : fallback;
+@@ -88,7 +89,16 @@ export function markPreviewSession(): void {
+   pinned = undefined;
+   verifiedConfigText = undefined;
+   bootstrapTexts.clear();
+-  publish({ preview: true, ready: false, error: '', message: '作者预览模式，不读取或写入玩家进度。测试存档请刷新游戏后从标题正常开始。' });
++  publish({ preview: true, ready: false, error: '', message: status.templatePreview
++    ? '模板样例预览，不读取或写入玩家数据。'
++    : '作者预览模式，不读取或写入玩家进度。测试存档请刷新游戏后从标题正常开始。' });
++}
++/** Only the explicitly marked template route calls this; no player identity is synthesized. */
++export function initializeTemplatePreviewSession(sessionId: string): string {
++  initializationGeneration += 1;
++  markPreviewSession();
++  publish({ templatePreview: true, scope: undefined, message: '模板样例预览，不读取或写入玩家数据。' });
++  return `makenovel-template-preview:${sessionId}`;
+ }
+ const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+ const exact = (v: unknown, keys: string[]) =>
+diff --git a/packages/webgal/src/Core/gameScripts/changeBg/index.ts b/packages/webgal/src/Core/gameScripts/changeBg/index.ts
+index e859b0d..a9af85b 100644
+--- a/packages/webgal/src/Core/gameScripts/changeBg/index.ts
++++ b/packages/webgal/src/Core/gameScripts/changeBg/index.ts
+@@ -1,3 +1,4 @@
++import { parseInlineTransition } from '@/Core/Modules/animationPresetFrames';
+ import { ISentence } from '@/Core/controller/scene/sceneInterface';
+ import { IPerform } from '@/Core/Modules/perform/performInterface';
+ // import {getRandomPerformName} from '../../../util/getRandomPerformName';
+@@ -123,6 +124,11 @@ export const changeBg = (sentence: ISentence): IPerform => {
+     ? stageStateManager.getCalculationStageState().animationSettings.find((setting) => setting.target === 'bg-main')
+     : undefined;
+   const enterAnimationName = enterAnimationSetting?.enterAnimationName;
++  // Inline transitions inherit the configured transform before applying offsets.
++  if (enterAnimationName && parseInlineTransition(enterAnimationName) && transformString) {
++    const configuredTransform = parseTransformFrame(transformString);
++    if (configuredTransform) stageStateManager.updateEffect({ target: 'bg-main', transform: configuredTransform });
++  }
+   const enterAnimationTimeline = enterAnimationName
+     ? applyAnimationEndState(
+         enterAnimationName,
+diff --git a/packages/webgal/src/Core/gameScripts/changeFigure.ts b/packages/webgal/src/Core/gameScripts/changeFigure.ts
+index 41bb0c8..119b82e 100644
+--- a/packages/webgal/src/Core/gameScripts/changeFigure.ts
++++ b/packages/webgal/src/Core/gameScripts/changeFigure.ts
+@@ -1,3 +1,4 @@
++import { parseInlineTransition } from '@/Core/Modules/animationPresetFrames';
+ import { ISentence } from '@/Core/controller/scene/sceneInterface';
+ import { IPerform } from '@/Core/Modules/perform/performInterface';
+ import cloneDeep from 'lodash/cloneDeep';
+@@ -241,6 +242,11 @@ export function changeFigure(sentence: ISentence): IPerform {
+     ? stageStateManager.getCalculationStageState().animationSettings.find((setting) => setting.target === key)
+     : undefined;
+   const enterAnimationName = enterAnimationSetting?.enterAnimationName;
++  // Inline transitions inherit the configured transform before applying offsets.
++  if (enterAnimationName && parseInlineTransition(enterAnimationName) && transformString) {
++    const configuredTransform = parseTransformFrame(transformString);
++    if (configuredTransform) stageStateManager.updateEffect({ target: key, transform: configuredTransform });
++  }
+   const enterAnimationTimeline = enterAnimationName
+     ? applyAnimationEndState(
+         enterAnimationName,
+diff --git a/packages/webgal/src/Core/gameScripts/setTempAnimation.ts b/packages/webgal/src/Core/gameScripts/setTempAnimation.ts
+index a69b802..53c00ae 100644
+--- a/packages/webgal/src/Core/gameScripts/setTempAnimation.ts
++++ b/packages/webgal/src/Core/gameScripts/setTempAnimation.ts
+@@ -8,6 +8,8 @@ import { applyAnimationEndState, getAnimateDuration } from '@/Core/Modules/anima
+ import { WebGAL } from '@/Core/WebGAL';
+ import { v4 as uuid } from 'uuid';
+ import { generateTimelineObj } from '@/Core/controller/stage/pixi/animations/timeline';
++import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
++import { relativePositionFrames } from '@/Core/Modules/animationPresetFrames';
+ 
+ /**
+  * 设置临时动画
+@@ -22,13 +24,19 @@ export const setTempAnimation = (sentence: ISentence): IPerform => {
+   } catch (e) {
+     animationObj = [];
+   }
++  const target = getStringArgByKey(sentence, 'target') ?? '0';
++  if (getBooleanArgByKey(sentence, 'relative') === true) {
++    const transform = stageStateManager.getCalculationStageState().effects.find(effect => effect.target === target)?.transform;
++    animationObj = relativePositionFrames(animationObj, transform) ?? [];
++  }
+   const newAnimation: IUserAnimation = { name: animationName, effects: animationObj };
+   WebGAL.animationManager.addAnimation(newAnimation);
+   const animationDuration = getAnimateDuration(animationName);
+-  const target = getStringArgByKey(sentence, 'target') ?? '0';
+   const keep = getBooleanArgByKey(sentence, 'keep') ?? false;
+   const parallel = getBooleanArgByKey(sentence, 'parallel') ?? false;
+-  const { writeDefault, writeFullEffect } = resolveTransformArgs(sentence, parallel);
++  const { writeDefault, writeFullEffect } = getBooleanArgByKey(sentence, 'relative') === true
++    ? { writeDefault: false, writeFullEffect: false }
++    : resolveTransformArgs(sentence, parallel);
+ 
+   const key = `${target}-${animationName}-${animationDuration}`;
+   const performInitName = `animation-${target}`;
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts b/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
+index c4e9735..20eabdc 100644
+--- a/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
++++ b/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
+@@ -16,9 +16,11 @@ import {
+   getSaveStatus,
+   reportSaveError,
+   setSaveStorageEnabled,
++  initializeTemplatePreviewSession,
+ } from '@/Core/controller/storage/makenovelCompatibility';
+ import { preserveBeforeInitialization } from '@/Core/controller/storage/saveBackup';
+ import { initializePlayerStorageSession } from '@/Core/controller/storage/playerStorageSession';
++import { getTemplatePreviewSessionId } from './templatePreviewMode';
+ 
+ /**
+  * 获取游戏信息
+@@ -32,11 +34,14 @@ export const infoFetcher = (url: string): Promise<IGameVar> => {
+     logger.info('获取到游戏信息', gameConfig);
+     // 先把 key 找到并设置了
+     const keyItem = gameConfig.find((e) => e.command === 'Game_key');
+-    WebGAL.gameKey = await initializeSaveCompatibility(url, (keyItem?.args?.[0] as string) ?? '');
++    const templateSessionId = getTemplatePreviewSessionId(window.location.href);
++    WebGAL.gameKey = templateSessionId
++      ? initializeTemplatePreviewSession(templateSessionId)
++      : await initializeSaveCompatibility(url, (keyItem?.args?.[0] as string) ?? '');
+     const verifiedConfig = getVerifiedConfigText();
+     if (verifiedConfig !== undefined) gameConfig = WebgalParser.parseConfig(verifiedConfig);
+     let storageReady = false;
+-    try {
++    if (!templateSessionId) try {
+       await initializePlayerStorageSession(WebGAL.gameKey);
+       await preserveBeforeInitialization(localforage, getSaveStatus().scope!);
+       setSaveStorageEnabled(true);
+@@ -97,6 +102,10 @@ export const infoFetcher = (url: string): Promise<IGameVar> => {
+ 
+     dispatch(setUserData({ key: 'gameConfigInit', value: gameConfigInit }));
+     if (storageReady) await WebGAL.flowchartManager.init(WebGAL.gameKey, gameConfigInit.Enable_flowchart === true);
++    if (templateSessionId) {
++      const entry = document.querySelector('.html-body__title-enter') as HTMLElement | null;
++      if (entry) entry.style.display = 'none';
++    }
+     // @ts-expect-error renderPromiseResolve is a global variable
+     window.renderPromiseResolve();
+     setStorage();
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts b/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts
+new file mode 100644
+index 0000000..bcc5c0f
+--- /dev/null
++++ b/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts
+@@ -0,0 +1,13 @@
++/** Author-only route and explicit session marker; ordinary games/file exports never match. */
++export function getTemplatePreviewSessionId(href: string): string | undefined {
++  try {
++    const url = new URL(href);
++    if (!['http:', 'https:'].includes(url.protocol) || !/^\/template-preview\/[^/]+\/$/.test(url.pathname)) return;
++    const template = decodeURIComponent(url.pathname.split('/')[2]);
++    if (!template || /[\\/\u0000-\u001f\u007f]/u.test(template) || template === '.' || template === '..') return;
++    const mode = url.searchParams.getAll('makenovelTemplatePreview');
++    const session = url.searchParams.getAll('makenovelPreviewSession');
++    if (mode.length !== 1 || mode[0] !== '1' || session.length !== 1 || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(session[0])) return;
++    return session[0].toLowerCase();
++  } catch { return; }
++}
+diff --git a/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts b/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
+index a5aeae4..6f663d4 100644
+--- a/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
++++ b/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
+@@ -366,12 +366,9 @@ export const startPreviewSyncRuntime = () => {
+       isEnterGame: true,
+       showPanicOverlay: false,
+     });
+-    // 暂留旧版等待：resetStage 不清除进行中的场景写入锁，立即推进可能被 preForward 拦截。
+-    // 100ms 不保证解锁；替换前需处理旧加载结果失效和解锁后的推进，避免覆盖新预览。
+-    const epoch = WebGAL.sceneManager.getSessionEpoch();
+-    setTimeout(() => {
+-      if (WebGAL.sceneManager.isSessionCurrent(epoch)) continueSentence();
+-    }, 100);
++    // resetStage/resetScene invalidates old async writes and releases their scene lock.
++    // Advance the replacement now; a timer could run after a newer component selection.
++    continueSentence();
+   };
+ 
+   const handleSetFontOptimization = (payload: SetFontOptimizationPayload) => {
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index 5d82bd9..cc6449f 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -36,8 +36,8 @@ export function SaveDataNotice() {
+           onClick={(event) => event.stopPropagation()}
+           onDoubleClick={(event) => event.stopPropagation()}
+         >
+-          <strong>作者预览 · 存读档已隔离</strong>
+-          <span>测试存档请刷新游戏后，从标题正常开始。</span>
++          <strong>{status.templatePreview ? '模板样例 · 不使用玩家数据' : '作者预览 · 存读档已隔离'}</strong>
++          <span>{status.templatePreview ? '选择组件可直接查看样式；玩家功能请在实际作品中测试。' : '测试存档请刷新游戏后，从标题正常开始。'}</span>
+         </aside>
+       ) : null}
+       {status.restartRequired ? (
+@@ -99,6 +99,7 @@ export function SaveDataTools() {
+       if (fileInput.current) fileInput.current.value = '';
+     }
+   }
++  if (status.templatePreview) return <section className="makenovel-save-tools" aria-label="模板样例数据状态"><h3>模板样例预览</h3><p>{status.message} 玩家备份操作请在实际作品中进行。</p></section>;
+   return (
+     <section className="makenovel-save-tools" aria-label="玩家数据与版本">
+       <h3>玩家数据与版本</h3>

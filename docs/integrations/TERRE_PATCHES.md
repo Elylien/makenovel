@@ -1,5 +1,36 @@
 # Terre 补丁重放
 
+更新于 2026-12-03，MakeNovel `0.0.31`。Terre 的 26 份顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份补丁提供已保存剧本的跨场景素材引用服务与真实文件系统回归。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md) 说明工作台和 CLI 的验证范围。补丁文件及 SHA-256 见[清单](../../patches/terre/manifest.json)。WebGAL 的补丁顺序与 SHA-256 见独立的[运行时清单](../../patches/webgal/manifest.json)，变更说明见[运行时补丁](RUNTIME_PATCHES.md)。
+
+## 第三十一轮模板、作者素材配置与共享预设
+
+| 项目 | 当前值与证据 |
+| --- | --- |
+| 新增第 22 补丁 | `0022-template-authoring-presets.patch`，111,872 字节；SHA-256 `2ae38a4881e35ad4410abe0655c8a7e8df6f631b4e4494a8941e90a3cdfbbae2` |
+| 新增第 23 补丁 | `0023-bounded-large-asset-assertion.patch`，1,211 字节；SHA-256 `990c492fe5158b59ac055d582c8cac2a87633c0a2e76bca0d22510e739f68d5c` |
+| 最终清单 SHA-256 | `603f0e8ec3c348292d95372ab95817781dd01f6778ae8c13298f4eea2ffdfdaa` |
+| 开发树与独立重放树 | `cd91ff113b7a9e1330aa55ef080cd0d7e68a1b44` |
+| 最终独立重放 | [J 批 / 最终 JSON](../evidence/local/round31/terre-independent-replay-final.json)，23 份顺序应用、开发树一致、逆序恢复与真实 index 保持，18 项通过 |
+
+第 22 补丁归集模板专用会话/就绪重放、GUI/AI 共用预设构造器、素材目录与只新增导入、配置版本事务及 GUI 待保存副本。11 个内置预设共用参数检查，图形应用仍为一次可撤销草稿修改；素材与配置接口保留明确 workspace/revision、原始源码和受限操作边界。桌面 ZIP、CLI 命令接线及根仓测试保持在根仓，不混入 vendor 补丁。
+
+第 23 补丁只将大 Buffer 测试的深比较改为有界字节比较，解决 16 MiB 断言在默认堆下的测试开销，无新增产品行为。早期失败日志保留，修订后的后端 196 项及其余入口以[902 唯一汇总](../evidence/local/round31/automated-test-summary.json)记账；类型检查、构建和两条链的独立重放不加到该数。
+
+修订 [editor 构建](../evidence/local/round31/editor-build-v2.log)、[Studio 构建](../evidence/local/round31/desktop-build-v2.log)与[包基线](../evidence/local/round31/studio-integrity-baseline-v2.json)对应 `20261106-204032-414761` 的 422 个编辑器输入和 264 个产物。v2 原生已完成冷模板首次样例/主动重载、立绘预设应用/撤销/重做/保存、合法配置冲突副本关/重开及明确载入磁盘；[源码回读](../evidence/local/round31/native-preset-readback/summary.json)和[配置回读](../evidence/local/round31/native-config-conflict/summary.json)各自确认保存结果。F6 短篇与 GUI 封存 37 文件/导出已完成，游戏基线为 81 文件/319,445,684 字节/117 ASAR 项；GUI ZIP 经[独立解压审计](../evidence/local/round31/zip-unpack-audit-v2.json) 11 项通过，82 文件 SHA/大小吻合。Studio/3011 关闭后，解压 EXE 已实际完成 8 句/end，正常关闭后[相关进程/监听为空](../evidence/local/round31/final-native.json)。[最终审计](../evidence/local/round31/native-final-audit/final-summary.json)确认 Studio 6/6、游戏与 40 个作者源项 2/2、ZIP/解压/交付副本保持；目录副本为原游戏 81 文件，启动说明只进入 ZIP，解压为 82 文件。错误要求目录副本也含说明的助手断言已修正并通过针对性复核，原失败保留。[最终旧资料保全](../evidence/local/round31/preservation-after.json)确认 6,356 项保持及私有输入未跟踪。该包中已展开的名称输入框在载入磁盘配置后仍显示旧值，第 24 份 Terre 补丁修复了此问题。[配置输入回归](../evidence/ROUND32_CONFIG_INPUT.md)
+
+## 第三十轮多作品创作工作区（历史首版与修订来源）
+
+`0021-multiwork-authoring-workspace.patch`包含19路径：前端桌面导航/预览参数、URL编码及样式，后端分组host、受控创建作品/场景和同目录创建API测试源码。桌面窗口注册、工作台/CLI/主题以及根仓会话测试不入vendor补丁。
+
+| 来源 | 补丁字节/SHA256 | 完整重放树与验证 |
+| --- | --- | --- |
+| 首版，首个0.0.30正式包采用 | 56,274；`48b575f75f17750a47f59fa78d4577ac0f922c1bcb6cdadb1a66b39173b6e7ef` | `6c73a090240e4ee4cdda01196a3a9c80a3ca0266`；[独立重放18项](../evidence/local/round30/terre-independent-replay.json)通过 |
+| 第三十轮修订版，仅新增库空scope处理差异 | 56,504；`a18454bf920222ec84f338606db24ed5b69074c6bcb9b337ca226b5e09c130f7` | `b8e9cfaae40798130fd20ae18a9090931acff9a6`；[v2独立重放18项](../evidence/local/round30/terre-independent-replay-v2.json)通过 |
+
+v2[归集收据](../evidence/local/round30/terre-incremental-patch-v2.json)记录前20补丁不变、真实index保持、旧v1补丁与manifest另存；这不是追加第22份，也不重写旧轮次补丁。两次重放均用独立对象库和临时index，核验应用/幂等/Check/反向/完整树一致及真实index字节保持。
+
+首包的runtime→editor→Studio受控构建和完整基线通过，已实际完成双作品保存/预览/关闭；这些只对应首版来源。v2修复库明确无scope时不附加空参数，编辑器UUID与非法参数拒绝保持，预览入口10/10；修订desktop142及全轮665/665已归档，修订editor/Studio构建及36,310文件/36,469来源基线通过；双工作台恢复/主题同步已有原生证据，模板重选后样例联动、GUI导出/独立两路线和Studio运行后核验已通过；首次模板无响应/空身份提示仍待改善，游戏终检2项、作者15项与5,681旧资料保全通过，详见本轮报告。backend162排除单列创建17，desktop子集不重复累计。历史链与操作说明如下。
+
 `scripts/Apply-Patches.ps1` 在原版提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da` 上应用根仓库审查过的补丁。submodule 仍锁定上游提交，根仓库保存补丁与清单。测试兼容适配单独位于 `integrations/terre-tests/`，不需要修改上游测试配置。
 
 清单位置为 `patches/terre/manifest.json`，格式：
@@ -14,6 +45,67 @@
 ```
 
 补丁文件按清单顺序应用；清单与实际补丁需由维护者一起审查和提交。工具不会自动生成或接受缺失清单，不会静默更新 hash。
+
+## 第二十九轮保存版预览（历史）
+
+追加 `0020-saved-scene-preview.patch`，26,882 字节、13 个文件，SHA256 `1887eb8fc14b2e6cddd3bf63d4beae7a377bf0ea9ceb3f787da274f26d25300c`。前十九补丁字节保持。图形与源码编辑共用保存预览逻辑：按钮及 Ctrl+Shift+Enter 先完成保存，再发出当前句预览；可选的保存后自动预览只响应本次本地保存成功，不把未保存草稿、冲突、组合输入或外部刷新当作同步请求。
+
+[独立重放记录](../evidence/local/round29/terre-independent-replay.json)确认 20 份顺序应用后的树为 `871067aed1487d3a266fb5b0666d816bb2bd666b`，与开发树相同，逆序恢复原版，实际 index 字节保持。相关保存预览自动测试 15/15；本轮全部八个代码入口共 443/443，前端类型检查、runtime→editor→Studio 构建通过。最终 0.0.29 程序内已验证保存并预览、普通保存后的自动预览、CLI 修改接力及未保存草稿冲突保护；这些原生结果单列于轮次报告。
+
+## 第二十六轮条件与跨场景分支（历史）
+
+`0.0.26` 从十八补丁完整树 `48cdc7fe8310b02539735436424fd9be2c59b85d` 追加 `0019-conditional-scene-branch-wizard.patch`。最终补丁包含六个前端源码/样式文件：`GraphicalEditor/components/BranchWizard.tsx`、`branchWizard.module.scss`，`SceneDocument/branchAuthoring.ts`、`branchSceneCatalog.ts`，以及 `GraphicalEditor/SentenceEditor/Choose.tsx`、`sentenceEditor.module.scss`；另含 `locales/en.po`、`ja.po`、`ko.po`、`zhCn.po`，共 **10 文件**。前十八份补丁和锁定上游提交保持。
+
+| 项目 | 第二十六轮值 |
+| --- | --- |
+| 当前补丁数量 | 19 |
+| 新增补丁 | `0019-conditional-scene-branch-wizard.patch`，50,524 字节 |
+| 新增补丁 SHA256 | `61bb304bb5566a8fb60b48adda7fc0a08f237d8bc3591e931e758b0f74065753` |
+| 补丁清单 SHA256 | `08a75e816f30f9ebe4b8e1b64dbbffe0073edb181e21c3f85135d4a20a6c2b90` |
+| 开发树与独立重放树 | `d94fbfec3a9b6d7cb24ccbf626c143950ec6df51` |
+| 独立重放 | 19 份顺序应用通过，树相同、逆序恢复干净 base，两个真实 index 字节保持 |
+
+[最终独立重放 JSON](../evidence/local/round26/WebGAL_Terre-patch-replay.json)对应含四份 PO 的完整补丁；补全本地化之前的先行收据不再代表最终来源。向导新增六种数字比较、条件隐藏/禁用、无条件兜底以及本场景汇合/调用后返回/切换场景；安全相对目标来自当前作品递归目录，应用前重新核验存在性。新目录请求不会覆盖较新结果，过期文档、取消或卸载后的响应不能应用。所有路线带失败后汇合保护，保留原生执行器与一次草稿事务。
+
+旧选择编辑器将条件前缀与可见名称分离，改名和改目标保持前缀原文；多个箭头的高级选项只读。根仓正式分支入口 106/106，六个唯一入口共 320/320，前端 tsc 无诊断；实际组件回调和运行时边界测试不替代中文输入法或新 Windows 包验收。构建、封存、导出和原生结果在[第二十六轮记录](../evidence/ROUND26_CONDITIONAL_BRANCH.md)单独更新。新增测试、目录夹具和证据不混入 vendor 补丁。
+
+## 第二十四轮多句分支向导（历史）
+
+`0.0.24` 从第十七补丁完整树 `a6fccc5292824a0beb6f64712e5cd7edccf49902` 追加 `0018-multiline-branch-wizard.patch`。前十七份字节和锁定上游提交保持，只修改三个前端文件：`BranchWizard.tsx`、`branchWizard.module.scss`、`branchAuthoring.ts`。
+
+| 项目 | 第二十四轮值 |
+| --- | --- |
+| 当前补丁数量 | 18 |
+| 新增补丁 | `0018-multiline-branch-wizard.patch`，27,821 字节 |
+| 新增补丁 SHA256 | `e75b8051b47b1c2ed7a6cd2e7965187cad66eeba6c8e39ff987ae7747bbc5c7b` |
+| 补丁清单 SHA256 | `a5daeb231346e951779720d3106a2844a31cbf65b5bfe49853ffe176cdc06340` |
+| 开发树与独立重放树 | `48cdc7fe8310b02539735436424fd9be2c59b85d` |
+| 独立重放 | 18 份顺序应用通过，树相同、逆序恢复干净 base，两个真实 index 字节保持 |
+
+[独立重放 JSON](../evidence/local/round24/WebGAL_Terre-patch-replay.json)登记树与 index 结果；[构建日志](../evidence/local/round24/build-desktop.log)记录当前 18/18 反向检查通过。补丁支持每路线 1–8 句、汇合 0–8 句的独立说话人和对白，稳定本地表单 ID、增删排序后的焦点/选区恢复，以及组合输入期间的结构保护。保留旧单句输入接口，应用仍为一次草稿事务，不自动保存；原注释、BOM、换行及已有节点身份保持。
+
+嵌套复用已有原生语句前插入入口，本轮用真实 parser/executor 验证内层汇合后继续所属外层和原剧情，未迁移执行架构，也未新增条件分支编辑。分支 55/55（原 34 + 新增 21），前端 tsc 通过；全轮十个唯一自动入口合计 383/383。实际 Studio 已通过本次 `ni` 候选 Ctrl+S 保护、上移后继续输入原句、四路线 2/1/1/1 句和 2 句汇合、一次撤销/重做、内层两选项插入、保存重开与封存 13 项；源码核验确认 26 节点和外层原文/身份保持。F6 独立窗口已显示四选择，GUI 导出对应 91 项 ASAR；跨包 profile 拒绝及旧档副本兼容已另行实测；独立 EXE 五条内容路径已实际走至所属对白、内层返回、两句汇合和标题，正常退出后三包文件保持；推进混合空格与点击，不扩大为全键盘通过。续玩发现的结束后首键问题由 runtime 第九补丁修复，第二十五轮新包Space/Return首键已原生复验，有限强退恢复和文件保持另记。详见[第二十四轮记录](../evidence/ROUND24_MULTILINE_AND_PLAYER.md)。
+
+独立播放器单实例入口和模板适配位于根仓 `integrations/player-shell/`，由根仓 CLI 导出及桌面制包接入，不包含在本 vendor 补丁中；旧缓存、上游 main/preload 和玩家数据位置保持。Studio 制包的 36,291 个内容文件与 36,293 条来源映射是两种计数，不能写成同一文件总数。
+
+## 第二十三轮图形选择分支（历史）
+
+`0.0.23` 从第十六补丁完整树 `b7265592850826e800325f3009ecaba160d991d6` 追加 `0017-graphical-branch-wizard.patch`，前十六份补丁原字节保持，锁定上游仍为 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。
+
+| 项目 | 第二十三轮值 |
+| --- | --- |
+| 当前补丁数量 | 17 |
+| 新增补丁 | `0017-graphical-branch-wizard.patch`，29,954 字节 |
+| 新增补丁 SHA256 | `6d4dbc68b4bb9c41de6adab3441657da93175e65c62d2a9ac774467567832904` |
+| 补丁清单 SHA256 | `73ccd24adff5056c00b6f41be5eef6545af71e4057025b75f53c86c3c6ba4487` |
+| 开发树与独立重放树 | `a6fccc5292824a0beb6f64712e5cd7edccf49902` |
+| 独立重放 | 17 份顺序应用通过，树完全一致，逆序回到 base，源码与独立 checkout 的真实 index 字节不变 |
+
+[最终重放 JSON](../evidence/local/round23/WebGAL_Terre-patch-replay.json)登记本次结果。首次检查的顺序/逆序已通过，但 Git 可选 stat-cache 刷新改变了 index 字节；禁用该刷新后重跑全部检查通过，不能把首次 index 断言直接记作产品故障或最终通过。
+
+补丁新增原生图形编辑器中的选择分支向导，使用 `choose/label/jumpLabel` 创建 2–4 路对白和汇合，检查名称碰撞、源文档版本、组合输入、重复操作及卸载后的过时回调。应用复用场景文档的一次历史事务，保留原注释、BOM、换行和已有身份；高级条件和跨场景结构没有据此获得完整编辑支持。根仓测试夹具与证据不混入 vendor 补丁。
+
+分支 34/34 代码测试包括生产执行器逐一执行两选项和四选项的六条路线；整个 Round23 的 19 个唯一代码入口为 691/691，原生存储 40 次单独记录。当前 0.0.23 Studio 已实际通过真实候选与组合期禁存、取消不写盘、完整分支一次撤销/重做、保存关闭重开、菜单封存 13 项和 F6 路线一。程序内导出收据确认 89 项 ASAR；独立 EXE 在 Studio 关闭后走通两路、汇合并各自回标题，包内 81 文件游玩前后完全不变。构建、源码树、真实界面和目录包核验各自留证，完整 G1/G2、四路窗口及复杂分支不因此默认通过。详细范围见[第二十三轮](../evidence/ROUND23_BRANCH_AND_RESTORE.md)。
 
 ## 使用
 
@@ -235,3 +327,52 @@ pwsh -NoLogo -NoProfile -File integrations/patch-tests/Test-RuntimePatchReplay.p
 ```
 
 后续增量以上述十二补丁完整树为基准。重放期间停止修改vendor、补丁和manifest；不得通过重写前十一份补丁或重置vendor掩盖差异。
+
+## 第二十轮桌面创作与受控导出补丁
+
+`0.0.20`从十二补丁完整树`1881fb345e93da773e7381be80f89201fabfdd16`追加`0013-desktop-authoring-and-export.patch`。13个文件包括用户目录日志与失败处理、后台就绪IPC/退出钩子、桌面Windows导出快照/封存/ASAR验证、对应后端回归、导出错误/产物位置提示及四种语言消息目录。独立桌面壳与打包工具位于根仓`desktop/`和`scripts/`，不混入vendor补丁。
+
+| 来源 | 本轮值 |
+| --- | --- |
+| 0013大小 / SHA256 | 36285 bytes / `d78efe8c555db47d22a02820c0c32766187cd3fd1767ef7badbed5dd9dc8ee0a` |
+| 十三补丁完整tree | `33b1e52230cf6620a933af39205b4d0bbafaf5dd` |
+| 独立逆向恢复base tree | `327095a0c7fb4a76bd90aaf86e8005bbc67129eb` |
+| manifest SHA256 | `8d9a4c2916a04a50f3e565afb8308ec0938a02b867fb7f904108a90470a0b6eb` |
+
+本轮独立无alternates clone重放18/18通过，顺序应用/重复幂等/完整树一致/逆序恢复及两个真实index原字节保持均已检查。报告`docs/evidence/local/round20/terre-independent-replay.json`。编辑器16套/152项通过；不把该计数或重放结果当作套件GUI通过。
+
+```powershell
+pwsh -NoLogo -NoProfile -File integrations/patch-tests/Test-RuntimePatchReplay.ps1 -Target WebGAL_Terre -ExpectedPatchCount 13 -EvidencePath docs/evidence/local/round20/terre-independent-replay.json
+```
+
+最终套件的iframe同源重定向修复及独立单例工具窗口改动位于根仓`desktop/`，各增加6项与4项回归；桌面32/32通过。这些桌面层改动不改变上表0013补丁摘要或十三补丁完整树。实际窗口操作仍按对应候选单独留证。
+
+新增环境参数：`WEBGAL_LOG_ROOT`指向可写日志目录；`WEBGAL_DESKTOP_MODE=1`开启桌面导出与就绪消息；`WEBGAL_MANIFEST_CLI`指定随包封存校验CLI。原非桌面导出路径保持原接口。桌面封存必须明确执行，导出不自动写作者清单，错误返回`DESKTOP_EXPORT_FAILED`和中文处理指引。用户确认后的GUI重导出已完成文件与收据核验；该续验未修改产品代码、补丁或上述树，E盘81文件一致副本的独立EXE启动、普通/快档、收藏与正常重启已另行实测；GUI与文件核验均不重复计入代码测试数。完整范围见[第二十轮证据](../evidence/2026-10-29-round20.md)。
+
+## 第二十一轮导出目录反馈补丁
+
+0.0.21保留前十三份字节，追加`0014-export-directory-open-feedback.patch`，从十三补丁tree`33b1e52230cf6620a933af39205b4d0bbafaf5dd`导出增量。八个文件修复`_open`的Promise传播、启动/模板悬空调用和目录控制器await；桌面导出已成功但目录打开失败时，响应附加`directoryOpenWarning`，成功提示展示该说明，磁盘收据保持不变。
+
+| 项目 | 当前值 |
+| --- | --- |
+| 补丁大小 / SHA256 | 15921 bytes / `8030b372db0b914f7eb62d5f8f75a1e50a0becf2dbe0dbeb1b148497039438f8` |
+| 十四补丁完整tree | `da89331c1120323b19cc254502d62f9804a3fd81` |
+| 独立重放 | 18/18；独立/开发树一致、逆向恢复base，双真实index字节保持 |
+| 后端 / 类型检查 | 18套162/162（含10新增）；前端tsc通过 |
+
+原始记录位于`docs/evidence/local/round21/terre-patch-export.json`与`terre-independent-replay.json`。默认open完成只表示启动请求被接受，不确认外部Explorer显示结果；测试替身错误不冒充MSIX原生界面验收。根仓桌面交付菜单不混入该vendor补丁。完整分层结果见[第二十一轮证据](../evidence/2026-10-30-round21.md)。
+
+## 第二十二轮进程崩溃与Windows锁恢复补丁（历史）
+
+0.0.22保留前十四份补丁字节，追加0015场景写锁恢复和0016 Windows claim I/O有界重试。场景事务以独立PID＋UUID声明和choosing/ticket顺序仲裁；只回收可证明退出的owner，避免固定名删除竞态。完整未知记录、旧无owner空锁、活PID或可能复用的PID仍保守拒绝，原文读取不被旧锁阻止。
+
+| 补丁 | SHA256 |
+| --- | --- |
+| `0015-crash-safe-scene-write-locks.patch` | `74b363ab6437b454d324e625fbbcdfc11b338686ab29470adbc5f8082d987b78` |
+| `0016-windows-claim-io-retry.patch` | `1f72bae2f724c42acbe393fa8ec219daa99231b6d44888a6893b4bd36525d710` |
+
+0016只对确认已死的独立claim读取/删除，以及自身claim释放的Windows短暂EPERM/EACCES/EBUSY做有界重试；不放宽权限，不删除活跃他人记录。永久写后释放失败仍明确返回`committed:true`，源文件已提交且下一进程可回收旧owner。
+
+真实文件/独立进程故障15组、既有事务/快照/写入校验兼容回归44项通过，源文件fsync＋原子rename与revision拒绝保持。16/16补丁反向检查与独立干净树重放通过，开发树和重放树均为`b7265592850826e800325f3009ecaba160d991d6`，逆序回到base且两个真实index保持；清单SHA256为`BEC9B1F54A44A89FD670DB065DC1AA721B75A73B766241D1742B1138AC474912`。最终0.0.22 Studio包对应关系及原生故障复验已登记，详见[第二十二轮证据](../evidence/ROUND22_NATIVE_RECOVERY.md)。
+
+桌面退出和作品库锁修复位于根仓`desktop/`，不混入Terre补丁。作品库完整JSON通过硬链接独占发布；不支持该能力的文件系统明确拒绝启动，旧未知标记保留。第二十二轮的运行时仍为7份原有补丁，当轮没有改变播放器源码；第二十三轮已追加第8份，见运行时当前登记。

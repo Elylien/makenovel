@@ -23,6 +23,7 @@ const mocks = {
   '@/utils/eventBus': 'export const eventBus={};',
   '@/store/useEditorStore': 'export default {};',
   '../SceneDocument/useSceneDocument': 'export const useSceneDocument=()=>{};',
+  '../SceneDocument/useSavedScenePreview': 'export const useSavedScenePreview=()=>()=>Promise.resolve(false);',
   '../SceneDocument/DocumentBar': 'export const DocumentBar=()=>null;',
 };
 await build({

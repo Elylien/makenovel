@@ -1,0 +1,405 @@
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+index 8ba88ae..30210e8 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+@@ -1,6 +1,6 @@
+ import { useLayoutEffect, useRef, useState } from 'react';
+ import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from '@fluentui/react-components';
+-import { commitBranchSession, type BranchInput, type BranchOptionInput, type BranchSession } from '../../SceneDocument/branchAuthoring';
++import { commitBranchSession, MAX_BRANCH_DIALOGUES, type BranchDialogueInput, type BranchInput, type BranchSession } from '../../SceneDocument/branchAuthoring';
+ import type { SceneDocument } from '../../SceneDocument/sceneDocument';
+ import { holdScenePreview } from '../../SceneDocument/sceneDocumentRegistry';
+ import styles from './branchWizard.module.scss';
+@@ -12,13 +12,19 @@ interface BranchWizardProps {
+   onClose: () => void;
+ }
+ 
+-const blankOption = (): BranchOptionInput => ({ text: '', speaker: '', dialogue: '' });
++interface FormDialogue extends BranchDialogueInput { id: string }
++interface FormOption { id: string; text: string; dialogues: FormDialogue[] }
++interface FormInput { options: FormOption[]; mergeDialogues: FormDialogue[] }
++interface LineFocus { id: string; field: 'speaker' | 'dialogue'; start: number | null; end: number | null }
+ 
+ /** Local form fields become one shared-draft edit only after explicit application. */
+ export function BranchWizard({ initialSession, document, targetPath, onClose }: BranchWizardProps) {
+   const [session, setSession] = useState(initialSession);
+   const sessionRef = useRef(session);
+-  const [input, setInput] = useState<BranchInput>({ options: [blankOption(), blankOption()], mergeSpeaker: '', mergeDialogue: '' });
++  const nextId = useRef(0);
++  const blankLine = (): FormDialogue => ({ id: `branch-line-${nextId.current++}`, speaker: '', dialogue: '' });
++  const blankOption = (): FormOption => ({ id: `branch-option-${nextId.current++}`, text: '', dialogues: [blankLine()] });
++  const [input, setInput] = useState<FormInput>(() => ({ options: [blankOption(), blankOption()], mergeDialogues: [] }));
+   const inputRef = useRef(input);
+   const [message, setMessage] = useState('');
+   const [isComposing, setIsComposing] = useState(false);
+@@ -26,6 +32,24 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+   const closed = useRef(false);
+   const applying = useRef(false);
+   const releasePreview = useRef<() => void>(() => {});
++  const surface = useRef<HTMLDivElement>(null);
++  const lastLineFocus = useRef<LineFocus | null>(null);
++  const pendingFocus = useRef<LineFocus | null>(null);
++  const focusMergeAdd = useRef(false);
++
++  useLayoutEffect(() => {
++    if (focusMergeAdd.current) {
++      focusMergeAdd.current = false;
++      if (!closed.current && !composing.current) surface.current?.querySelector<HTMLButtonElement>('[data-branch-add="merge"]')?.focus();
++    }
++    const next = pendingFocus.current;
++    pendingFocus.current = null;
++    if (!next || closed.current || composing.current) return;
++    const field = surface.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-branch-line="${next.id}"][data-branch-field="${next.field}"]`);
++    if (!field) return;
++    field.focus();
++    if (next.start !== null && next.end !== null) field.setSelectionRange(next.start, next.end);
++  }, [input]);
+ 
+   useLayoutEffect(() => {
+     closed.current = false;
+@@ -34,14 +58,72 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     return () => { closed.current = true; release(); };
+   }, [targetPath]);
+ 
+-  const update = (next: BranchInput) => {
++  const update = (next: FormInput) => {
+     if (closed.current) return;
+     inputRef.current = next;
+     setInput(next);
+     setMessage('');
+   };
+-  const updateOption = (index: number, field: keyof BranchOptionInput, value: string) => {
+-    update({ ...inputRef.current, options: inputRef.current.options.map((option, i) => i === index ? { ...option, [field]: value } : option) });
++  const updateOptionText = (id: string, value: string) => {
++    update({ ...inputRef.current, options: inputRef.current.options.map(option => option.id === id ? { ...option, text: value } : option) });
++  };
++  const getLines = (optionId: string | null) => optionId === null ? inputRef.current.mergeDialogues
++    : inputRef.current.options.find(option => option.id === optionId)?.dialogues;
++  const updateLines = (optionId: string | null, dialogues: FormDialogue[]) => {
++    if (optionId === null) update({ ...inputRef.current, mergeDialogues: dialogues });
++    else update({ ...inputRef.current, options: inputRef.current.options.map(option => option.id === optionId ? { ...option, dialogues } : option) });
++  };
++  const updateLine = (optionId: string | null, lineId: string, field: 'speaker' | 'dialogue', value: string) => {
++    const lines = getLines(optionId);
++    if (lines) updateLines(optionId, lines.map(line => line.id === lineId ? { ...line, [field]: value } : line));
++  };
++  const canChangeStructure = () => {
++    if (closed.current) return false;
++    if (composing.current || document.getSnapshot().isComposing) {
++      setMessage('请先完成或取消中文候选输入，再增删或移动对白。'); return false;
++    }
++    return true;
++  };
++  const focusAfter = (id: string, field: 'speaker' | 'dialogue' = 'dialogue') => {
++    pendingFocus.current = lastLineFocus.current?.id === id ? { ...lastLineFocus.current }
++      : { id, field, start: null, end: null };
++  };
++  const addLine = (optionId: string | null) => {
++    if (!canChangeStructure()) return;
++    const lines = getLines(optionId);
++    if (!lines || lines.length >= MAX_BRANCH_DIALOGUES) return;
++    const line = blankLine();
++    focusAfter(line.id, 'speaker'); updateLines(optionId, [...lines, line]);
++  };
++  const removeLine = (optionId: string | null, id: string) => {
++    if (!canChangeStructure()) return;
++    const lines = getLines(optionId);
++    if (!lines || lines.length <= (optionId === null ? 0 : 1)) return;
++    const index = lines.findIndex(line => line.id === id);
++    if (index < 0) return;
++    const next = lines.filter(line => line.id !== id);
++    const adjacent = next[Math.min(index, next.length - 1)];
++    if (adjacent) focusAfter(adjacent.id);
++    else { pendingFocus.current = null; focusMergeAdd.current = true; }
++    updateLines(optionId, next);
++  };
++  const moveLine = (optionId: string | null, id: string, direction: -1 | 1) => {
++    if (!canChangeStructure()) return;
++    const lines = getLines(optionId);
++    if (!lines) return;
++    const index = lines.findIndex(line => line.id === id);
++    const destination = index + direction;
++    if (index < 0 || destination < 0 || destination >= lines.length) return;
++    const next = [...lines];
++    [next[index], next[destination]] = [next[destination], next[index]];
++    focusAfter(id); updateLines(optionId, next);
++  };
++  const rememberLineFocus = (field: HTMLInputElement | HTMLTextAreaElement) => {
++    const id = field.dataset.branchLine;
++    const kind = field.dataset.branchField;
++    if (id && (kind === 'speaker' || kind === 'dialogue')) {
++      lastLineFocus.current = { id, field: kind, start: field.selectionStart, end: field.selectionEnd };
++    }
+   };
+   const close = () => {
+     closed.current = true;
+@@ -70,9 +152,15 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+         setMessage('场景正在读取、保存或存在冲突。向导内容已保留，请处理后重试。'); return;
+       }
+       try {
+-        const result = commitBranchSession(current.text, current.historyVersion, sessionRef.current, inputRef.current);
++        const form = inputRef.current;
++        const payload: BranchInput = {
++          options: form.options.map(option => ({ text: option.text, dialogues: option.dialogues.map(({ speaker, dialogue }) => ({ speaker, dialogue })) })),
++          mergeDialogues: form.mergeDialogues.map(({ speaker, dialogue }) => ({ speaker, dialogue })),
++        };
++        const result = commitBranchSession(current.text, current.historyVersion, sessionRef.current, payload);
+         document.edit(result.source, { resyncControls: true });
+-        document.reportMessage(`已创建 ${inputRef.current.options.length} 个选择分支及汇合，整批进入草稿，可一次撤销。保存后再预览。`);
++        const dialogueCount = form.options.reduce((total, option) => total + option.dialogues.length, form.mergeDialogues.length);
++        document.reportMessage(`已创建 ${form.options.length} 个选择分支及汇合，共 ${dialogueCount} 句对白，整批进入草稿，可一次撤销。保存后再预览。`);
+         close();
+       } catch (error) {
+         setMessage(error instanceof Error ? error.message : '无法创建分支，原草稿未更改。');
+@@ -80,6 +168,37 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     }));
+   };
+ 
++  const dialogueList = (lines: FormDialogue[], optionId: string | null, title: string) => <div className={styles.dialogueList}>
++    {lines.map((line, index) => {
++      const prefix = `${title}第 ${index + 1} 句`;
++      // Keep the established first-line field labels usable by accessibility clients.
++      const fieldPrefix = index === 0 ? title.trim() : prefix;
++      return <div className={styles.dialogueCard} key={line.id} data-branch-dialogue-id={line.id}>
++        <div className={styles.lineHeader}><span>第 {index + 1} 句</span><div className={styles.lineActions}>
++          <Button size="small" aria-label={`${prefix}上移`} disabled={isComposing || index === 0} onClick={() => moveLine(optionId, line.id, -1)}>上移</Button>
++          <Button size="small" aria-label={`${prefix}下移`} disabled={isComposing || index === lines.length - 1} onClick={() => moveLine(optionId, line.id, 1)}>下移</Button>
++          <Button size="small" aria-label={`${prefix}移除`} disabled={isComposing || (optionId !== null && lines.length <= 1)} onClick={() => removeLine(optionId, line.id)}>移除</Button>
++        </div></div>
++        <label className={styles.field}><span>说话人 <small>留空为旁白</small></span>
++          <input aria-label={`${fieldPrefix}${optionId === null ? '' : ' '}说话人`} data-branch-line={line.id} data-branch-field="speaker"
++            maxLength={80} value={line.speaker} placeholder="例如：林"
++            onFocus={event => rememberLineFocus(event.currentTarget)} onSelect={event => rememberLineFocus(event.currentTarget)}
++            onChange={event => updateLine(optionId, line.id, 'speaker', event.target.value)} />
++        </label>
++        <label className={styles.field}><span>对白</span>
++          <textarea aria-label={`${fieldPrefix}${optionId === null ? '' : ' '}对白`} data-branch-line={line.id} data-branch-field="dialogue"
++            rows={2} maxLength={2000} value={line.dialogue} placeholder="填写一句对白；需要下一句时点击增加对白"
++            onFocus={event => rememberLineFocus(event.currentTarget)} onSelect={event => rememberLineFocus(event.currentTarget)}
++            onChange={event => updateLine(optionId, line.id, 'dialogue', event.target.value)} />
++        </label>
++      </div>;
++    })}
++    <div className={styles.lineFooter}>
++      <Button size="small" data-branch-add={optionId === null ? 'merge' : optionId} aria-label={`${title.trim()}增加对白`} disabled={isComposing || lines.length >= MAX_BRANCH_DIALOGUES} onClick={() => addLine(optionId)}>增加对白</Button>
++      <span className={styles.hint}>{lines.length}/{MAX_BRANCH_DIALOGUES} 句{optionId === null ? '，可不填写' : '，至少保留一句'}</span>
++    </div>
++  </div>;
++
+   return <Dialog open onOpenChange={(event, data) => {
+     if (data.open) return;
+     if (data.type === 'backdropClick' || composing.current
+@@ -88,7 +207,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     }
+     cancel();
+   }}>
+-    <DialogSurface className={styles.surface} data-makenovel-branch-wizard="true"
++    <DialogSurface ref={surface} className={styles.surface} data-makenovel-branch-wizard="true"
+       onCompositionStartCapture={() => { composing.current = true; setIsComposing(true); }}
+       onCompositionEndCapture={() => { queueMicrotask(() => { composing.current = false; if (!closed.current) setIsComposing(false); }); }}
+       onKeyDownCapture={event => {
+@@ -101,7 +220,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+       }}>
+       <DialogBody className={styles.body}>
+         <DialogTitle>创建选择分支</DialogTitle>
+-        <p className={styles.intro}>填写玩家看到的选项和各自的对白。每条路线结束后自动汇合，再继续原剧情。</p>
++        <p className={styles.intro}>填写玩家看到的选项和各自的对白。每条路线支持多句对白，按列表顺序播放，结束后自动汇合。</p>
+         <DialogContent className={styles.content}>
+           <label className={styles.field}>
+             <span>插入位置</span>
+@@ -116,50 +235,34 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+           {!session.emptyScene && session.beforeLine === null && <p className={styles.notice}>已选择场景末尾。如果原剧情先结束或跳走，新分支可能不会出现；可改为某句之前。</p>}
+           {session.emptyScene && <p className={styles.hint}>空场景会在汇合后结束游戏。添加完成后，可在图形编辑器继续扩写每条路线。</p>}
+           <div className={styles.options}>
+-            {input.options.map((option, index) => <fieldset className={styles.option} key={index}>
++            {input.options.map((option, index) => <fieldset className={styles.option} key={option.id}>
+               <legend>选项 {index + 1}</legend>
+               <label className={styles.field}>
+                 <span>选项文字</span>
+                 <input aria-label={`选项 ${index + 1} 文字`} maxLength={100} value={option.text} placeholder={index === 0 ? '例如：去窗边看看' : '例如：留在桌旁'}
+-                  onChange={event => updateOption(index, 'text', event.target.value)} />
+-              </label>
+-              <label className={styles.field}>
+-                <span>说话人 <small>留空为旁白</small></span>
+-                <input aria-label={`选项 ${index + 1} 说话人`} maxLength={80} value={option.speaker} placeholder="例如：林"
+-                  onChange={event => updateOption(index, 'speaker', event.target.value)} />
+-              </label>
+-              <label className={styles.field}>
+-                <span>选择后的对白</span>
+-                <textarea aria-label={`选项 ${index + 1} 对白`} rows={3} maxLength={2000} value={option.dialogue} placeholder="写下玩家选择这条路线后看到的一句对白"
+-                  onChange={event => updateOption(index, 'dialogue', event.target.value)} />
++                  onChange={event => updateOptionText(option.id, event.target.value)} />
+               </label>
++              {dialogueList(option.dialogues, option.id, `选项 ${index + 1} `)}
+             </fieldset>)}
+           </div>
+           <div className={styles.countActions}>
+             <Button size="small" disabled={input.options.length >= 4 || isComposing} onClick={() => {
+-              if (!composing.current && inputRef.current.options.length < 4) update({ ...inputRef.current, options: [...inputRef.current.options, blankOption()] });
++              if (canChangeStructure() && inputRef.current.options.length < 4) update({ ...inputRef.current, options: [...inputRef.current.options, blankOption()] });
+             }}>增加选项</Button>
+             <Button size="small" disabled={input.options.length <= 2 || isComposing} onClick={() => {
+-              if (!composing.current && inputRef.current.options.length > 2) update({ ...inputRef.current, options: inputRef.current.options.slice(0, -1) });
++              if (canChangeStructure() && inputRef.current.options.length > 2) update({ ...inputRef.current, options: inputRef.current.options.slice(0, -1) });
+             }}>移除最后一个选项</Button>
+             <span className={styles.hint}>支持 2–4 个选项</span>
+           </div>
+           <fieldset className={styles.merge}>
+             <legend>路线汇合</legend>
+-            <p className={styles.hint}>所有选项都会来到这里。下面的对白可留空，直接继续原剧情。</p>
+-            <div className={styles.mergeFields}>
+-              <label className={styles.field}><span>说话人</span>
+-                <input aria-label="汇合说话人" maxLength={80} value={input.mergeSpeaker} placeholder="留空为旁白"
+-                  onChange={event => update({ ...inputRef.current, mergeSpeaker: event.target.value })} /></label>
+-              <label className={styles.field}><span>汇合后的对白</span>
+-                <textarea aria-label="汇合对白" rows={2} maxLength={2000} value={input.mergeDialogue} placeholder="例如：我们继续读完这封信。"
+-                  onChange={event => update({ ...inputRef.current, mergeDialogue: event.target.value })} /></label>
+-            </div>
++            <p className={styles.hint}>所有选项都会来到这里。可添加最多 8 句共同对白，也可不添加，直接继续原剧情。</p>
++            {dialogueList(input.mergeDialogues, null, '汇合')}
+           </fieldset>
+           <div className={styles.flow} aria-label="分支结构预览">
+             <span>玩家选择</span><span aria-hidden="true">→</span>
+-            <div>{input.options.map((option, index) => <span key={index}>{option.text.trim() || `选项 ${index + 1}`} → 对应对白</span>)}</div>
+-            <span aria-hidden="true">→</span><span>汇合{session.emptyScene ? '并结束游戏' : '后继续原剧情'}</span>
++            <div>{input.options.map((option, index) => <span key={option.id}>{option.text.trim() || `选项 ${index + 1}`} → {option.dialogues.length} 句对白</span>)}</div>
++            <span aria-hidden="true">→</span><span>汇合{input.mergeDialogues.length ? `（${input.mergeDialogues.length} 句）` : ''}{session.emptyScene ? '并结束游戏' : '后继续原剧情'}</span>
+           </div>
+           {message && <p className={styles.error} role="alert">{message}</p>}
+         </DialogContent>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+index 3ef922a..9c54c29 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+@@ -3,7 +3,7 @@
+ .body.body > :not(.content) { flex-shrink: 0; min-width: 0; }
+ .intro { margin: 6px 0 12px; color: var(--text-sub); }
+ .content.content { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0; padding: 2px 4px 4px 0; }
+-.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
++.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
+ .option, .merge { min-width: 0; margin: 0; padding: 12px; border: var(--border-md); border-radius: 8px; }
+ .option legend, .merge legend { padding: 0 6px; font-weight: 600; }
+ .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+@@ -15,13 +15,20 @@
+ .countActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+ .hint { margin: 5px 0; font-size: 12px; color: var(--text-sub); }
+ .notice { border-left: 3px solid #a06b00; padding: 8px 12px; margin: 8px 0; background: var(--bg-card); }
+-.mergeFields { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 3fr); gap: 12px; margin-top: 8px; }
++.dialogueList { display: flex; flex-direction: column; gap: 10px; }
++.dialogueCard { min-width: 0; padding: 10px; border: var(--border-md); border-radius: 6px; background: var(--bg-card); }
++.dialogueCard .field:last-child { margin-bottom: 0; }
++.lineHeader, .lineFooter { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
++.lineHeader { margin-bottom: 8px; font-size: 12px; font-weight: 600; }
++.lineActions { display: flex; flex-wrap: wrap; gap: 4px; }
++.lineActions button { min-width: 0; }
++.lineFooter .hint { margin: 0; }
+ .flow { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px; margin-top: 12px; background: var(--bg-card); border: var(--border-md); border-radius: 8px; font-size: 12px; }
+ .flow div { display: flex; flex-direction: column; gap: 5px; min-width: 0; max-width: 50%; }
+ .flow div span { overflow-wrap: anywhere; }
+ .error { color: #b1372e; background: #fff1ee; border-radius: 4px; padding: 8px 10px; margin: 12px 0 0; }
+ @media (max-width: 620px) {
+-  .options, .mergeFields { grid-template-columns: 1fr; }
++  .options { grid-template-columns: 1fr; }
+   .flow { gap: 6px; padding: 8px; }
+   .surface.surface { width: calc(100vw - 24px); padding: 14px; }
+   .body.body { max-height: calc(100dvh - 62px); }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+index 2e4d636..2097012 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+@@ -2,8 +2,27 @@ import { commandType } from 'webgal-parser/src/interface/sceneInterface';
+ import { analyzeScene, inspectSceneIdentity, insertSceneStatement } from './sceneContract';
+ import { freshNodeId, nativeRanges } from './graphicalSourceEdits';
+ 
+-export interface BranchOptionInput { text: string; speaker: string; dialogue: string }
+-export interface BranchInput { options: BranchOptionInput[]; mergeSpeaker: string; mergeDialogue: string }
++export interface BranchDialogueInput { speaker: string; dialogue: string }
++export interface BranchOptionInput {
++  text: string;
++  /** The single-line fields remain accepted by existing callers. */
++  speaker?: string;
++  dialogue?: string;
++  dialogues?: BranchDialogueInput[];
++}
++export interface BranchInput {
++  options: BranchOptionInput[];
++  mergeSpeaker?: string;
++  mergeDialogue?: string;
++  mergeDialogues?: BranchDialogueInput[];
++}
++export interface NormalizedBranchInput extends BranchInput {
++  options: (BranchOptionInput & { speaker: string; dialogue: string; dialogues: BranchDialogueInput[] })[];
++  mergeSpeaker: string;
++  mergeDialogue: string;
++  mergeDialogues: BranchDialogueInput[];
++}
++export const MAX_BRANCH_DIALOGUES = 8;
+ export interface BranchInsertionPoint { line: number | null; title: string }
+ export interface BranchSession {
+   source: string;
+@@ -43,7 +62,20 @@ function dialogueStatement(text: string, speaker: string): string {
+   return statement;
+ }
+ 
+-export function validateBranchInput(input: BranchInput): BranchInput {
++function dialogueLines(value: unknown, title: string, minimum: number): BranchDialogueInput[] {
++  if (!Array.isArray(value) || value.length < minimum || value.length > MAX_BRANCH_DIALOGUES) {
++    throw new Error(`${title}需有 ${minimum} 到 ${MAX_BRANCH_DIALOGUES} 句对白。`);
++  }
++  return value.map((line, index) => {
++    if (!line || typeof line !== 'object') throw new Error(`${title}的第 ${index + 1} 句内容无效。`);
++    const speaker = textField(line.speaker, `${title}第 ${index + 1} 句的说话人`, 80, true);
++    const dialogue = textField(line.dialogue, `${title}第 ${index + 1} 句的对白`, 2000);
++    dialogueStatement(dialogue, speaker);
++    return { speaker, dialogue };
++  });
++}
++
++export function validateBranchInput(input: BranchInput): NormalizedBranchInput {
+   if (!input || !Array.isArray(input.options) || input.options.length < 2 || input.options.length > 4) {
+     throw new Error('请选择 2 到 4 个分支选项。');
+   }
+@@ -53,17 +85,21 @@ export function validateBranchInput(input: BranchInput): BranchInput {
+     if (/[:|;\\]/.test(text) || text.includes(' -') || /[<>]/.test(text)) {
+       throw new Error(`选项 ${index + 1} 不能含英文冒号、竖线、分号、反斜杠、尖括号或脚本参数；可改用中文标点。`);
+     }
+-    const speaker = textField(option.speaker, `选项 ${index + 1} 的说话人`, 80, true);
+-    const dialogue = textField(option.dialogue, `选项 ${index + 1} 的对白`, 2000);
+-    dialogueStatement(dialogue, speaker);
+-    return { text, speaker, dialogue };
++    const dialogues = dialogueLines(option.dialogues === undefined
++      ? [{ speaker: option.speaker, dialogue: option.dialogue }] : option.dialogues, `选项 ${index + 1}`, 1);
++    return { text, speaker: dialogues[0].speaker, dialogue: dialogues[0].dialogue, dialogues };
+   });
+   if (new Set(options.map(option => option.text)).size !== options.length) throw new Error('选项文字不能重复，请让每个选择易于区分。');
+-  const mergeSpeaker = textField(input.mergeSpeaker, '汇合后的说话人', 80, true);
+-  const mergeDialogue = textField(input.mergeDialogue, '汇合后的对白', 2000, true);
+-  if (mergeSpeaker && !mergeDialogue) throw new Error('填写汇合后的说话人时，也需要填写对应对白。');
+-  if (mergeDialogue) dialogueStatement(mergeDialogue, mergeSpeaker);
+-  return { options, mergeSpeaker, mergeDialogue };
++  let mergeDialogues: BranchDialogueInput[];
++  if (input.mergeDialogues !== undefined) {
++    mergeDialogues = dialogueLines(input.mergeDialogues, '汇合', 0);
++  } else {
++    const mergeSpeaker = textField(input.mergeSpeaker ?? '', '汇合后的说话人', 80, true);
++    const mergeDialogue = textField(input.mergeDialogue ?? '', '汇合后的对白', 2000, true);
++    if (mergeSpeaker && !mergeDialogue) throw new Error('填写汇合后的说话人时，也需要填写对应对白。');
++    mergeDialogues = mergeDialogue ? dialogueLines([{ speaker: mergeSpeaker, dialogue: mergeDialogue }], '汇合', 0) : [];
++  }
++  return { options, mergeSpeaker: mergeDialogues[0]?.speaker ?? '', mergeDialogue: mergeDialogues[0]?.dialogue ?? '', mergeDialogues };
+ }
+ 
+ /** Snapshot-bound wizard; unrelated source is never normalized or registered. */
+@@ -109,10 +145,10 @@ export function commitBranchSession(
+   const mergeLabel = `${prefix}_merge`;
+   const statements = [`choose:${normalized.options.map((option, index) => `${option.text}:${labels[index]}`).join('|')};`];
+   normalized.options.forEach((option, index) => {
+-    statements.push(`label:${labels[index]};`, dialogueStatement(option.dialogue, option.speaker), `jumpLabel:${mergeLabel};`);
++    statements.push(`label:${labels[index]};`, ...option.dialogues.map(line => dialogueStatement(line.dialogue, line.speaker)), `jumpLabel:${mergeLabel};`);
+   });
+   statements.push(`label:${mergeLabel};`);
+-  if (normalized.mergeDialogue) statements.push(dialogueStatement(normalized.mergeDialogue, normalized.mergeSpeaker));
++  statements.push(...normalized.mergeDialogues.map(line => dialogueStatement(line.dialogue, line.speaker)));
+   if (session.emptyScene) statements.push('end;');
+ 
+   let source = currentSource;

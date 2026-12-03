@@ -25,7 +25,7 @@ const mocks = {
   'Core/util/logger': 'export const logger={debug(){},info(){},warn(){},error(){}};',
   'Core/util/constants': 'export const SCREEN_CONSTANTS={width:1920,height:1080};',
   'Core/controller/gamePlay/nextSentence': ctx + 'export const continueSentence=()=>{h.next++};export const hasDeferredStoryContinue=()=>h.deferredStory;',
-  'Core/controller/storage/makenovelCompatibility': ctx + 'export const captureSaveCompatibility=()=>h.enabled?h.metadata:undefined;export const getSaveUnavailableMessage=m=>m;export const isSaveStorageEnabled=()=>h.enabled;export const getSaveStorageEpoch=()=>h.storageEpoch;export const validateForSave=()=>h.validate();export const reportSaveError=e=>h.errors.push(String(e));',
+  'Core/controller/storage/makenovelCompatibility': ctx + 'export const captureSaveCompatibility=()=>h.enabled?h.metadata:undefined;export const getSaveUnavailableMessage=m=>m;export const isSaveStorageEnabled=()=>h.enabled;export const setSaveStorageEnabled=v=>{h.enabled=v;h.storageEpoch++;};export const getSaveStorageEpoch=()=>h.storageEpoch;export const validateForSave=()=>h.validate();export const reportSaveError=e=>h.errors.push(String(e));',
   'Core/controller/storage/savesController': ctx + 'export const writeSaveSlot=async(i,s)=>h.playerWrites.push([i,s]);export const writeFastSave=async(s)=>h.playerWrites.push(["fast",s]);export const getFastSaveFromStorage=async()=>null;',
   'Core/controller/storage/loadGame': 'export const loadGameFromStageData=async()=>true;',
   'store/store': ctx + 'export const webgalStore={getState:()=>({GUI:{showTitle:false}})};',

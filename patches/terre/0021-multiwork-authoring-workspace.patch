@@ -1,0 +1,1157 @@
+diff --git a/packages/origine2/src/config/themes/theme.css b/packages/origine2/src/config/themes/theme.css
+index 08491cd..b9ddd94 100644
+--- a/packages/origine2/src/config/themes/theme.css
++++ b/packages/origine2/src/config/themes/theme.css
+@@ -70,6 +70,14 @@
+     --shadow-primary-sm: 0 0.5px 1px var(--primary-10pct);
+     --shadow-primary-md: 0 1px 2px var(--primary-10pct);
+     --shadow-primary-lg: 0 2px 4px var(--primary-10pct);
++    /* Studio surfaces follow the existing editor palette and user theme. */
++    --mn-radius: 10px;
++    --mn-border: var(--bg-divider);
++    --mn-muted: var(--text-sub);
++    --mn-surface: var(--bg-card);
++    --mn-surface-soft: var(--primary-5pct);
++    --mn-focus: var(--primary);
++    --mn-shadow: 0 3px 14px var(--black-5pct);
+ }
+ 
+ :root.dark {
+@@ -130,4 +138,4 @@
+ 
+ :root.dark ::-webkit-scrollbar-corner {
+     background: var(--bg-scrollbar);
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index c012d07..b39bb10 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -34,6 +34,7 @@ import {
+ } from '@fluentui/react-icons';
+ import { localStorageRename } from '@/utils/localStorageRename';
+ import { routes } from '@/router';
++import { openDesktopPage } from '@/utils/desktopBridge';
+ import { t } from '@lingui/macro';
+ import { GameInfoDto } from '@/api/Api';
+ import useEditorStore from '@/store/useEditorStore';
+@@ -80,7 +81,7 @@ export default function GameElement(props: IGameElementProps) {
+   };
+ 
+   const previewInNewTab = () => {
+-    window.open(`/games/${props.gameInfo.dir}`, '_blank');
++    window.open(`/games/${encodeURIComponent(props.gameInfo.dir)}`, '_blank');
+   };
+ 
+   const renameThisGame = async (gameName: string, newGameName: string) => {
+@@ -111,7 +112,7 @@ export default function GameElement(props: IGameElementProps) {
+     <>
+       <div onClick={props.onClick} className={className} id={props.gameInfo.dir}>
+         <img
+-          src={`/games/${props.gameInfo.dir}/game/${sourceBase}/${props.gameInfo.cover}`}
++          src={`/games/${encodeURIComponent(props.gameInfo.dir)}/game/${sourceBase}/${props.gameInfo.cover}`}
+           alt={props.gameInfo.name}
+           className={styles.gameElement_cover}
+         />
+@@ -121,7 +122,8 @@ export default function GameElement(props: IGameElementProps) {
+         <div className={styles.gameElement_sub}>
+           <span className={styles.gameElement_dir}>{props.gameInfo.dir}</span>
+           <div className={styles.gameElement_action} onClick={(event) => event.stopPropagation()}>
+-            <Button appearance="primary" as="a" href={`${routes.game.url}/${props.gameInfo.dir}`}>
++            <Button appearance="primary" as="a" href={`${routes.game.url}/${encodeURIComponent(props.gameInfo.dir)}`}
++              onClick={event => { if (openDesktopPage('game', props.gameInfo.dir)) event.preventDefault(); }}>
+               <span style={{ textWrap: 'nowrap' }}>{t`编辑游戏`}</span>
+             </Button>
+             <Menu>
+@@ -134,7 +136,7 @@ export default function GameElement(props: IGameElementProps) {
+                     icon={<FolderOpenIcon />}
+                     onClick={() => openInFileExplorer()}
+                   >{t`在文件管理器中打开`}</MenuItem>
+-                  <MenuItem icon={<OpenIcon />} onClick={() => previewInNewTab()}>{t`在新标签页中预览`}</MenuItem>
++                  <MenuItem icon={<OpenIcon />} onClick={() => previewInNewTab()}>{t`独立窗口预览`}</MenuItem>
+                   <MenuItem
+                     icon={<RenameIcon />}
+                     onClick={() => isShowRenameDialog.set(true)}
+diff --git a/packages/origine2/src/pages/dashboard/GamePreview.tsx b/packages/origine2/src/pages/dashboard/GamePreview.tsx
+index dad43cb..4f891d0 100644
+--- a/packages/origine2/src/pages/dashboard/GamePreview.tsx
++++ b/packages/origine2/src/pages/dashboard/GamePreview.tsx
+@@ -18,6 +18,6 @@ export default function GamePreview(props: IGamePreviewProps) {
+       <span className={styles.preview_title_text}>{props.gameInfo.name}</span>
+     </div>
+     {/* eslint-disable-next-line react/iframe-missing-sandbox */}
+-    <iframe id="gamePreviewIframe" frameBorder="0" className={styles.previewWindow} src={`/games/${props.currentGame}`} />
++    <iframe id="gamePreviewIframe" frameBorder="0" className={styles.previewWindow} src={`/games/${encodeURIComponent(props.currentGame)}`} />
+   </div>;
+ }
+diff --git a/packages/origine2/src/pages/dashboard/dashboard.module.scss b/packages/origine2/src/pages/dashboard/dashboard.module.scss
+index 0f9bed6..2e0ff33 100644
+--- a/packages/origine2/src/pages/dashboard/dashboard.module.scss
++++ b/packages/origine2/src/pages/dashboard/dashboard.module.scss
+@@ -22,13 +22,15 @@
+   background: var(--bg-card);
+   border-top: var(--border-md);
+   border-left: var(--border-md);
+-  border-radius: var(--radius-md) 0 0 0;
++  border-radius: var(--mn-radius) 0 0 0;
++  min-width: 0;
+ }
+ 
+ .topBar {
+-  padding: 4px 0 0 22px;
+-  font-family: Georgia, serif;
+-  font-size: 150%;
++  padding: 10px 16px 10px 24px;
++  font-family: inherit;
++  font-size: 20px;
++  font-weight: 600;
+   color: var(--primary);
+   display: flex;
+   justify-content: space-between;
+@@ -36,14 +38,15 @@
+ }
+ 
+ .tabListContainer {
+-  padding: 1rem 20px 0 20px;
+-  min-width: 200px;
++  padding: 20px 14px 0 14px;
++  min-width: 176px;
+ }
+ 
+ .tabItem {
+   padding: 8px 16px !important;
+   margin-bottom: 4px;
+   min-width: 120px;
++  border-radius: var(--mn-radius);
+ 
+   &:hover {
+     background-color: var(--bg-button-hover) !important;
+@@ -59,5 +62,11 @@
+     color: var(--primary) !important;
+   }
+ 
+-  background-color: var(--bg-button-hover) !important;
++  background-color: var(--mn-surface-soft) !important;
++}
++
++@media (max-width: 1050px) {
++  .tabListContainer { min-width: 142px; padding: 16px 8px 0; }
++  .tabItem { min-width: 110px; padding: 8px 12px !important; }
++  .topBar { padding-left: 18px; }
+ }
+diff --git a/packages/origine2/src/pages/dashboard/gameElement.module.scss b/packages/origine2/src/pages/dashboard/gameElement.module.scss
+index 787901e..6d6b23a 100644
+--- a/packages/origine2/src/pages/dashboard/gameElement.module.scss
++++ b/packages/origine2/src/pages/dashboard/gameElement.module.scss
+@@ -1,12 +1,15 @@
+ .gameElement_main {
+   font-size: 105%;
+-  border-radius: var(--radius-md);
++  border-radius: var(--mn-radius);
+   cursor: pointer;
+   text-align: left;
+   border: var(--border-md);
+-  transition: all 0.33s;
++  transition: background-color .15s, border-color .15s, box-shadow .15s;
+   display: flex;
+   flex-direction: column;
++  background: var(--mn-surface);
++  min-width: 0;
++  box-shadow: var(--mn-shadow);
+ }
+ 
+ .gameElement_main:hover {
+@@ -19,12 +22,13 @@
+ }
+ 
+ .gameElement_checked {
+-  outline: 3px solid var(--primary);
++  outline: 2px solid var(--primary);
++  outline-offset: 2px;
+ }
+ 
+ .gameElement_cover {
+   height: auto;
+-  border-radius: var(--radius-md) var(--radius-md) 0 0;
++  border-radius: var(--mn-radius) var(--mn-radius) 0 0;
+   object-fit: cover;
+   aspect-ratio: 16 / 9;
+ }
+@@ -32,31 +36,37 @@
+ .gameElement_title {
+   display: flex;
+   flex-direction: column;
+-  padding: 0.25rem 0.5rem;
+-  font-weight: 500;
++  padding: 12px 14px 8px;
++  font-weight: 600;
++  line-height: 1.6;
++  overflow-wrap: anywhere;
+ }
+ 
+ .gameElement_sub {
+   display: flex;
+   justify-content: space-between;
+   align-items: center;
+-  padding: 0 0.5rem 0.5rem 0.5rem;
++  padding: 0 14px 12px;
+   gap: 0.5rem;
+ }
+ 
+ .gameElement_dir {
+-  font-size: medium;
+-  font-weight: 300;
+-  font-style: italic;
++  font-size: 13px;
++  font-weight: 400;
++  color: var(--mn-muted);
+   overflow: hidden;
+   white-space: nowrap;
+   text-overflow: ellipsis;
+ }
+ 
++@media (prefers-reduced-motion: reduce) {
++  .gameElement_main { transition: none; }
++}
++
+ .gameElement_action {
+   display: flex;
+   flex-direction: row;
+   align-items: center;
+   flex-wrap: nowrap;
+   gap: 0.5rem;
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/pages/dashboard/sidebar.module.scss b/packages/origine2/src/pages/dashboard/sidebar.module.scss
+index 2560de4..11e5109 100644
+--- a/packages/origine2/src/pages/dashboard/sidebar.module.scss
++++ b/packages/origine2/src/pages/dashboard/sidebar.module.scss
+@@ -1,10 +1,11 @@
+ .sidebar_main{
+   width: 30%;
+-  min-width: 20rem;
++  min-width: 18rem;
+   height: 100%;
+   overflow-y: hidden;
+   display: flex;
+   flex-direction: column;
++  border-right: 1px solid var(--mn-border);
+ }
+ 
+ .sidebar_main_fullwidth {
+@@ -14,14 +15,14 @@
+ .sidebar_top{
+   display: flex;
+   flex-direction: column;
+-  padding: 1rem;
+-  gap: 0.5rem;
++  padding: 20px 18px 16px;
++  gap: 12px;
+ }
+ 
+ .sidebar_top_title{
+-  font-size: 165%;
+-  font-weight: 500;
+-  color: var(--primary);
++  font-size: 22px;
++  font-weight: 600;
++  color: var(--text);
+   display: block;
+   width: 100%;
+   padding: 0.5rem 0.5rem 0.5rem 0.25rem;
+@@ -30,12 +31,14 @@
+   display: flex;
+   flex-direction: row;
+   gap: 0.5rem;
++  flex-wrap: wrap;
+ }
+ 
+ .game_list{
+   display: grid;
+-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr) );
+-  grid-gap: 0.5rem;
+-  padding: 0 1rem 1rem 1rem;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
++  grid-gap: 14px;
++  padding: 4px 18px 20px;
+   overflow-y: auto;
++  scrollbar-gutter: stable;
+ }
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+index 8f6adb5..a95b01e 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
++++ b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+@@ -11,6 +11,7 @@ import { ArrowClockwiseFilled, ArrowClockwiseRegular, LiveFilled, LiveOffFilled,
+ import { EditorPreviewClient } from "@/utils/editorPreviewClient";
+ import { createPreviewBootstrapProvide, isPreviewBootstrapRequest } from "@/utils/editorPreviewBootstrap";
+ import { createId } from '@/utils/createId';
++import { withPreviewSession } from '@/utils/desktopBridge';
+ 
+ let startX = 0;
+ let prevXvalue = 0;
+@@ -251,7 +252,7 @@ export default function EditorSideBar() {
+               appearance="subtle"
+               icon={<OpenIcon />}
+               title={t`独立窗口预览`}
+-              onClick={() => window.open(`/games/${gameDir}`, "_blank")}
++              onClick={() => window.open(withPreviewSession(`/games/${encodeURIComponent(gameDir)}`), "_blank")}
+             />
+             <Button
+               appearance="subtle"
+@@ -279,7 +280,7 @@ export default function EditorSideBar() {
+             id="gamePreviewIframe"
+             frameBorder="0"
+             className={styles.previewWindow}
+-            src={`/games/${gameDir}`}
++            src={withPreviewSession(`/games/${encodeURIComponent(gameDir)}`)}
+           />}
+         </div>
+ 
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+index bf4ea3b..4e64a90 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
++++ b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+@@ -1,29 +1,31 @@
+ .bar {
+   flex: 0 0 auto;
+-  padding: 8px 12px;
+-  border-bottom: 1px solid var(--border-color, #b9c9dc);
++  padding: 11px 14px;
++  border-bottom: 1px solid var(--mn-border);
+   background: var(--bg-card, #f2f6fa);
+   color: var(--text, #25374c);
+-  font-size: 12px;
++  font-size: 13px;
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px 16px;
+   align-items: center;
+   justify-content: space-between;
+-  span { margin-left: 10px; }
+-  &[data-status='conflict'], &[data-status='error'] { border-bottom: 2px solid #d48a19; }
+-  button { cursor: pointer; border: 1px solid #9cabc0; border-radius: 4px; background: var(--bg-card, white); color: inherit; padding: 4px 8px; }
++  span { margin-left: 10px; line-height: 1.75; color: var(--mn-muted); }
++  &[data-status='dirty'], &[data-status='saving'] { border-bottom-color: var(--primary); }
++  &[data-status='conflict'], &[data-status='error'] { border-bottom: 2px solid var(--warning); }
++  button { cursor: pointer; border: 1px solid var(--mn-border); border-radius: 7px; background: var(--bg-card, white); color: inherit; padding: 6px 10px; min-height: 32px; }
++  button:hover:enabled { background: var(--bg-button-hover); border-color: var(--primary); }
+   button:disabled { opacity: .5; cursor: default; }
+-  button:focus-visible { outline: 2px solid #1971c2; outline-offset: 2px; }
++  button:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
+ }
+ .actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+-.bar .previewAction { border-color: #386e95; font-weight: 600; }
++.bar .previewAction { border-color: var(--primary); background: var(--mn-surface-soft); color: var(--primary); font-weight: 600; }
+ .bar > div[role='status'] { min-width: 0; overflow-wrap: anywhere; }
+-.diagnostics { width: 100%; max-height: 140px; overflow: auto; line-height: 1.6; summary { cursor: pointer; } ul { margin: 4px 0; padding-left: 20px; } [data-severity='error'] { color: #ac2d27; } }
++.diagnostics { width: 100%; max-height: 140px; overflow: auto; line-height: 1.6; summary { cursor: pointer; } ul { margin: 4px 0; padding-left: 20px; } [data-severity='error'] { color: var(--danger); } }
+ .recovery { width: 100%; max-height: 240px; overflow: auto; line-height: 1.5;
+   summary { cursor: pointer; }
+   p { margin: 6px 0; }
+   ul { padding-left: 20px; margin: 6px 0; }
+-  li { margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid #b9c9dc; }
++  li { margin: 8px 0; padding-bottom: 8px; border-bottom: 1px solid var(--mn-border); }
+   pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 90px; overflow: auto; margin: 4px 0; }
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx
+index 444cede..8d6087a 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx
+@@ -20,6 +20,7 @@ import useEditorStore from "@/store/useEditorStore";
+ import { useGameEditorContext } from "@/store/useGameEditorStore";
+ import { t } from "@lingui/macro";
+ import { Tooltip } from "@fluentui/react-components";
++import { withPreviewSession } from '@/utils/desktopBridge';
+ 
+ const PanelLeftIcon = bundleIcon(PanelLeft24Filled, PanelLeft24Regular);
+ const PanelLeftContractIcon = bundleIcon(PanelLeftContract24Filled, PanelLeftContract24Regular);
+@@ -55,7 +56,7 @@ export function ViewTab() {
+       />
+       <IconWithTextItem
+         onClick={() => {
+-          window.open(`/games/${currentEditGame}`, "_blank");
++          window.open(withPreviewSession(`/games/${encodeURIComponent(currentEditGame)}`), "_blank");
+         }}
+         icon={<OpenIcon className={s.iconColor}/>}
+         text={t`独立窗口预览`}
+diff --git a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+index 0724172..3d2def8 100644
+--- a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+@@ -2,7 +2,13 @@
+   display: flex;
+   flex-flow: column;
+   // border-bottom: var(--border-md);
+-  padding: 0 4px 0 4px;
++  padding: 3px 8px 0;
++  background: var(--mn-surface);
++  border-bottom: 1px solid var(--mn-border);
++  box-shadow: var(--shadow-sm);
++
++  > [role='toolbar'] { gap: 3px; flex-wrap: wrap; }
++  button:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
+ }
+ 
+ .topbar_tags {
+@@ -42,15 +48,20 @@
+   font-size: 14px;
+   font-style: normal;
+   font-weight: 600;
+-  line-height: normal;
+-  margin: 0 auto 0 0;
++  line-height: 1.6;
++  margin: 2px 12px;
+   overflow: hidden;
+   text-overflow: ellipsis;
+-  //padding: 4px 8px;
+-  //border-radius: 4px;
++  padding: 5px 12px;
++  border-radius: 7px;
++  border: 1px solid var(--mn-border);
+   flex:1;
+   text-align: center;
+-  //background: var(--primary-5pct);
++  background: var(--mn-surface-soft);
++  color: var(--primary);
++  min-width: 100px;
++  max-width: 420px;
++  white-space: nowrap;
+ }
+ 
+ .topbar_btn_special {
+diff --git a/packages/origine2/src/pages/editor/editor.module.scss b/packages/origine2/src/pages/editor/editor.module.scss
+index b5ca554..d7a4664 100644
+--- a/packages/origine2/src/pages/editor/editor.module.scss
++++ b/packages/origine2/src/pages/editor/editor.module.scss
+@@ -4,10 +4,14 @@
+   display: flex;
+   flex-flow: column;
+   overflow: hidden;
++  background: var(--bg-root);
+ }
+ 
+ .container {
+   flex: 1;
+   display: flex;
+   overflow: auto;
+-}
+\ No newline at end of file
++  padding: 8px;
++  gap: 8px;
++  min-height: 0;
++}
+diff --git a/packages/origine2/src/router/index.tsx b/packages/origine2/src/router/index.tsx
+index 488b713..04d3632 100644
+--- a/packages/origine2/src/router/index.tsx
++++ b/packages/origine2/src/router/index.tsx
+@@ -5,6 +5,7 @@ import GameEditorProvider from '@/pages/editor/GameEditorProvider';
+ import Editor from '@/pages/editor/Editor';
+ import TemplateEditorProvider from '@/pages/templateEditor/TemplateEditorProvider';
+ import TemplateEditor from '@/pages/templateEditor/TemplateEditor';
++import { openDesktopPage } from '@/utils/desktopBridge';
+ 
+ export type IPage = 'dashboard' | 'game' | 'template';
+ 
+@@ -36,6 +37,7 @@ export function RouterPage({ page }: { page: IPage }): ReactElement {
+ }
+ 
+ export const goTo = (page: IPage, subPage?: string) => {
++  if (openDesktopPage(page, subPage)) return;
+   window.location.hash = `${routes[page].url}${subPage ? `/${subPage}` : ''}`;
+ };
+ 
+diff --git a/packages/origine2/src/utils/desktopBridge.ts b/packages/origine2/src/utils/desktopBridge.ts
+new file mode 100644
+index 0000000..273bb84
+--- /dev/null
++++ b/packages/origine2/src/utils/desktopBridge.ts
+@@ -0,0 +1,40 @@
++export const PREVIEW_SESSION_PARAMETER = 'makenovelPreviewSession';
++
++interface DesktopBridge {
++  kind?: 'library' | 'editor';
++  gameName?: string;
++  previewSessionId?: string;
++  openProject?: (gameName: string) => Promise<unknown>;
++  openLibrary?: () => Promise<unknown>;
++}
++
++export function getDesktopBridge(): DesktopBridge | undefined {
++  return (window as Window & { makenovelDesktop?: DesktopBridge }).makenovelDesktop;
++}
++
++/** This identifier routes previews; it is not an authentication credential. */
++export function withPreviewSession(url: string): string {
++  const bridge = getDesktopBridge();
++  const params = new URLSearchParams(window.location.search);
++  // The library (including its template editor) explicitly has no scope.
++  // Empty/malformed scopes from an editor or URL still reach host validation.
++  const sessions = bridge?.kind === 'library' && bridge.previewSessionId === ''
++    ? [] : bridge?.previewSessionId === undefined
++      ? params.getAll(PREVIEW_SESSION_PARAMETER) : [bridge.previewSessionId];
++  if (!sessions.length) return url;
++  const result = new URL(url, window.location.href);
++  // Preserve invalid input so the host rejects it instead of joining legacy previews.
++  result.searchParams.delete(PREVIEW_SESSION_PARAMETER);
++  for (const session of sessions) result.searchParams.append(PREVIEW_SESSION_PARAMETER, session);
++  return result.href;
++}
++
++export function openDesktopPage(page: string, gameName?: string): boolean {
++  const bridge = getDesktopBridge();
++  let request: Promise<unknown> | undefined;
++  if (page === 'game' && gameName && bridge?.openProject) request = bridge.openProject(gameName);
++  else if (page === 'dashboard' && bridge?.kind === 'editor' && bridge.openLibrary) request = bridge.openLibrary();
++  if (!request) return false;
++  void request.catch(error => window.alert(error instanceof Error ? error.message : String(error)));
++  return true;
++}
+diff --git a/packages/origine2/src/utils/editorPreviewClient.ts b/packages/origine2/src/utils/editorPreviewClient.ts
+index f5d2543..6f080af 100644
+--- a/packages/origine2/src/utils/editorPreviewClient.ts
++++ b/packages/origine2/src/utils/editorPreviewClient.ts
+@@ -4,6 +4,7 @@ import type { IDebugVariable } from '@/types/editor';
+ import { createId } from '@/utils/createId';
+ import { eventBus } from '@/utils/eventBus';
+ import { getWsUrl } from '@/utils/getWsUrl';
++import { withPreviewSession } from '@/utils/desktopBridge';
+ import { logger } from '@/utils/logger';
+ import { createEditorPreviewTransport, type EditorPreviewTransport } from '@/utils/editorPreviewTransport';
+ import { EditorPreviewRequestOwner } from '@/utils/editorPreviewRequestOwner';
+@@ -247,7 +248,7 @@ function ensureEditorPreviewClientStarted() {
+   }
+ 
+   editorPreviewTransport = createEditorPreviewTransport({
+-    url: wsUrl,
++    url: withPreviewSession(wsUrl),
+     subprotocol: EDITOR_PREVIEW_PROTOCOL_V1_SUBPROTOCOL,
+     onMessage: handleIncomingMessage,
+     onClose: resetRuntimeLifecycleState,
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 6eafa17..ac98230 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -57,6 +57,20 @@ export class ManageGameController {
+     private readonly logger: ConsoleLogger,
+   ) {}
+ 
++  @Get('authorWorkspace')
++  @ApiOperation({ summary: 'Read the author workspace identity for guarded creation' })
++  authorWorkspace() { return this.webgalFs.getAuthorWorkspace(); }
++
++  @Post('createAuthorProject')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Atomically create a new native project without replacing an existing target' })
++  createAuthorProject(@Body() request: unknown) { return this.webgalFs.createAuthorProject(request); }
++
++  @Post('createAuthorScene')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Create a validated absent native scene with an explicit workspace identity' })
++  createAuthorScene(@Body() request: unknown) { return this.webgalFs.createAuthorScene(request); }
++
+   @Post('textSnapshot')
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Read an existing game text file with its byte revision' })
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts
+new file mode 100644
+index 0000000..9171dba
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts
+@@ -0,0 +1,202 @@
++import { ConsoleLogger, INestApplication } from '@nestjs/common';
++import { Test } from '@nestjs/testing';
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++import { execFile } from 'child_process';
++import { promisify } from 'util';
++import request = require('supertest');
++import { ManageGameController } from '../manage-game/manage-game.controller';
++import { ManageGameService } from '../manage-game/manage-game.service';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from './webgal-fs.service';
++
++describe('Guarded author creation HTTP API (real filesystem)', () => {
++  let root: string, games: string, template: string, workspaceId: string;
++  let app: INestApplication, gameRoot: jest.SpyInstance, installRoot: jest.SpyInstance;
++  const gameName = '中文新作品';
++  const initial = '\uFEFF; 保留注释\r\nsay:你好 -speaker=林; @makenovel-node opening\r\nend; @makenovel-node end\r\n';
++  beforeEach(async () => {
++    root = await fs.mkdtemp(join(tmpdir(), 'makenovel-author-creation-'));
++    games = join(root, 'games'); template = join(root, 'template');
++    await fs.mkdir(games); await fs.mkdir(join(template, 'scene'), { recursive: true });
++    await fs.mkdir(join(template, 'template', 'assets'), { recursive: true });
++    await fs.writeFile(join(template, 'config.txt'), 'Game_name:模板;\r\nGame_key:;\r\nTitle_img:;\r\n');
++    await fs.writeFile(join(template, 'scene', 'start.txt'), initial);
++    await fs.writeFile(join(template, 'template', 'assets', '.gitkeep'), '');
++    gameRoot = jest.spyOn(UserDataService, 'getGameRoot').mockImplementation(name => name ? join(games, name) : games);
++    installRoot = jest.spyOn(UserDataService, 'getInstallPath').mockReturnValue(template);
++    const module = await Test.createTestingModule({ controllers: [ManageGameController],
++      providers: [ConsoleLogger, WebgalFsService, ManageGameService] }).compile();
++    app = module.createNestApplication(); await app.init();
++    workspaceId = (await request(app.getHttpServer()).get('/api/manageGame/authorWorkspace').expect(200)).body.workspaceId;
++  });
++  afterEach(async () => {
++    await app?.close(); gameRoot?.mockRestore(); installRoot?.mockRestore();
++    await fs.rm(root, { recursive: true, force: true });
++  });
++  const post = (app: INestApplication, kind: string, data: object) => request(app.getHttpServer()).post('/api/manageGame/' + kind).send(data);
++  const create = () => post(app, 'createAuthorProject', { gameName, title: '新的故事：海边', expectedWorkspaceId: workspaceId });
++  const scene = (extra = {}) => post(app, 'createAuthorScene', { gameName, path: 'game/scene/章节一/重逢.txt', text: initial, expectedWorkspaceId: workspaceId, expectedRevision: null, ...extra });
++  const seedProject = async () => { await fs.mkdir(join(games, gameName, 'game', 'scene'), { recursive: true }); };
++
++  it('returns the same workspace identity as native saved-source snapshots', async () => {
++    await seedProject(); await fs.writeFile(join(games, gameName, 'game', 'scene', 'start.txt'), initial);
++    const snapshot = await post(app, 'textSnapshot', { gameName, path: 'game/scene/start.txt' }).expect(200);
++    expect(workspaceId).toMatch(/^[a-f0-9]{64}$/);
++    expect(snapshot.body.workspaceId).toBe(workspaceId);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('publishes a complete native default project and reads its exact source through the existing API', async () => {
++    const created = await create().expect(200);
++    expect(created.body).toMatchObject({ created: true, gameName, title: '新的故事：海边', workspaceId, files: 3 });
++    expect(created.body.gameKey).toMatch(/^makenovel-[a-f0-9-]{36}$/);
++    expect(await fs.readFile(join(games, gameName, 'game', 'config.txt'), 'utf8')).toBe(`Game_name:新的故事：海边;\r\nGame_key:${created.body.gameKey};\r\nTitle_img:;\r\n`);
++    const snapshot = await post(app, 'textSnapshot', { gameName, path: 'game/scene/start.txt' }).expect(200);
++    expect(snapshot.body.text).toBe(initial);
++    expect(snapshot.body.revision).toBe(created.body.starter.revision);
++    expect(await fs.readdir(games)).toEqual([gameName]);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('refuses an existing empty directory and preserves its contents', async () => {
++    await fs.mkdir(join(games, gameName));
++    await create().expect(409).expect(({ body }) => expect(body.code).toBe('TARGET_EXISTS'));
++    expect(await fs.readdir(join(games, gameName))).toEqual([]);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('concurrent project creators publish once without mixing or replacing', async () => {
++    const results = await Promise.all([create(), create()]);
++    expect(results.map(x => x.status).sort()).toEqual([200, 409]);
++    expect(['TARGET_EXISTS', 'WRITE_LOCKED']).toContain(results.find(x => x.status === 409).body.code);
++    expect(await fs.readFile(join(games, gameName, 'game', 'scene', 'start.txt'), 'utf8')).toBe(initial);
++    expect(await fs.readdir(games)).toEqual([gameName]);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('a directory appearing at publication is never replaced, even when empty', async () => {
++    const rename = fs.rename;
++    const intercepted = jest.spyOn(fs, 'rename').mockImplementationOnce(async (from, to) => {
++      expect((await fs.readdir(games, { withFileTypes: true })).filter(entry => entry.isDirectory())).toEqual([]);
++      await fs.mkdir(String(to));
++      return rename(from, to);
++    });
++    try {
++      const response = await create();
++      expect(response.status).toBeGreaterThanOrEqual(400);
++      expect(response.body.created).toBe(false);
++      expect(await fs.readdir(join(games, gameName))).toEqual([]);
++      expect(await fs.readdir(games)).toEqual([gameName]);
++    } finally { intercepted.mockRestore(); }
++  });
++
++  it('refuses wrong or omitted workspace identity before creating a project or scene', async () => {
++    for (const kind of ['createAuthorProject', 'createAuthorScene']) {
++      const data = { gameName, title: '故事', path: 'game/scene/new.txt', text: initial, expectedRevision: null };
++      await post(app, kind, data).expect(400);
++      await post(app, kind, { ...data, expectedWorkspaceId: '0'.repeat(64) }).expect(409);
++    }
++    expect(await fs.readdir(games)).toEqual([]);
++  });
++
++  it('rejects native title injection and unsafe directory names without writes', async () => {
++    for (const bad of ['../escape', '%2e%2e', 'CON', '.hidden', 'bad\\name', 'ending.']) {
++      await post(app, 'createAuthorProject', { gameName: bad, title: '故事', expectedWorkspaceId: workspaceId }).expect(400);
++    }
++    for (const title of ['标题;Title_bgm:evil;', '标题\n新行', '', '\ud800']) {
++      await post(app, 'createAuthorProject', { gameName, title, expectedWorkspaceId: workspaceId }).expect(400);
++    }
++    expect(await fs.readdir(games)).toEqual([]);
++  });
++
++  it('creates nested Chinese native source preserving BOM CRLF identities and bytes', async () => {
++    await seedProject(); const result = await scene().expect(200);
++    expect(result.body).toMatchObject({ created: true, gameName, workspaceId, text: initial });
++    const snapshot = await post(app, 'textSnapshot', { gameName, path: 'game/scene/章节一/重逢.txt' }).expect(200);
++    expect(snapshot.body.text).toBe(initial); expect(snapshot.body.revision).toBe(result.body.revision);
++    expect(await fs.readFile(join(games, gameName, 'game', 'scene', '章节一', '重逢.txt'))).toEqual(Buffer.from(initial));
++    expect(await fs.readdir(join(games, gameName, 'game', 'scene', '章节一'))).toEqual(['重逢.txt']);
++  });
++
++  it('refuses duplicate scene creation and preserves the first exact source', async () => {
++    await seedProject(); await scene().expect(200);
++    const refused = await scene({ text: 'say:不能覆盖;\r\n' }).expect(409);
++    expect(refused.body).toMatchObject({ code: 'TARGET_EXISTS', created: false });
++    expect(await fs.readFile(join(games, gameName, 'game', 'scene', '章节一', '重逢.txt'), 'utf8')).toBe(initial);
++  });
++
++  it('concurrent scene creation has one winner and never replaces it', async () => {
++    await seedProject(); const results = await Promise.all([scene(), scene()]);
++    expect(results.map(x => x.status).sort()).toEqual([200, 409]);
++    expect(await fs.readFile(join(games, gameName, 'game', 'scene', '章节一', '重逢.txt'), 'utf8')).toBe(initial);
++  });
++
++  it('a scene appearing at atomic publication is preserved exactly', async () => {
++    await seedProject();
++    const link = fs.link;
++    const intercepted = jest.spyOn(fs, 'link').mockImplementationOnce(async (from, to) => {
++      await fs.writeFile(String(to), 'external text', { flag: 'wx' });
++      return link(from, to);
++    });
++    try {
++      await scene().expect(409).expect(({ body }) => expect(body).toMatchObject({ code: 'TARGET_EXISTS', created: false }));
++      expect(await fs.readFile(join(games, gameName, 'game', 'scene', '章节一', '重逢.txt'), 'utf8')).toBe('external text');
++    } finally { intercepted.mockRestore(); }
++  });
++
++  it('rejects traversal and non-absent expectations before modifying the tree', async () => {
++    await seedProject();
++    for (const path of ['game/scene/../config.txt', 'game/scene/%2e%2e/new.txt', 'game/scene/CON.txt', 'game/scene/new.TXT', 'game/config.txt']) await scene({ path }).expect(400);
++    await scene({ expectedRevision: '0'.repeat(64) }).expect(400);
++    expect(await fs.readdir(join(games, gameName, 'game', 'scene'))).toEqual([]);
++  });
++
++  it('refuses invalid and unreviewed source before making parent directories', async () => {
++    await seedProject();
++    for (const text of ['choose:;', 'futureCommand:unknown;', 'say:bad\0;', '\ud800']) await scene({ text }).expect(422);
++    expect(await fs.readdir(join(games, gameName, 'game', 'scene'))).toEqual([]);
++  });
++
++  it('refuses linked target parents without touching the linked directory', async () => {
++    await seedProject(); const outside = join(root, 'outside'); await fs.mkdir(outside);
++    await fs.symlink(outside, join(games, gameName, 'game', 'scene', '章节一'), 'junction');
++    await scene().expect(403).expect(({ body }) => expect(body.code).toBe('UNSAFE_PATH'));
++    expect(await fs.readdir(outside)).toEqual([]);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('refuses a linked template subtree and never publishes the project', async () => {
++    const outside = join(root, 'outside'); await fs.mkdir(outside);
++    await fs.symlink(outside, join(template, 'linked'), 'junction');
++    await create().expect(403).expect(({ body }) => expect(body.code).toBe('UNSAFE_TEMPLATE'));
++    expect(await fs.readdir(games)).toEqual([]);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('refuses malformed default template and removes only its private stage', async () => {
++    await fs.writeFile(join(template, 'config.txt'), 'Game_name:first;\nGame_name:second;');
++    await create().expect(422);
++    expect(await fs.readdir(games)).toEqual([]);
++    expect(await fs.readFile(join(template, 'config.txt'), 'utf8')).toBe('Game_name:first;\nGame_name:second;');
++    await fs.writeFile(join(template, 'config.txt'), 'Game_name:模板;\r\nGame_key:;\r\n');
++    await fs.writeFile(join(template, 'makenovel-manifest.json'), '{"projectId":"old-project"}');
++    await create().expect(422).expect(({ body }) => expect(body.code).toBe('INVALID_TEMPLATE'));
++    expect(await fs.readdir(games)).toEqual([]);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('real CLI creates two projects and a scene through one listening service with independent game keys', async () => {
++    await app.listen(0, '127.0.0.1');
++    const origin = await app.getUrl();
++    const cliPath = join(process.cwd(), '../../../../integrations/author-tools/cli.mjs');
++    const call = async (...args: string[]) => {
++      const { stdout, stderr } = await promisify(execFile)(process.execPath, [cliPath, ...args, '--origin', origin], { windowsHide: true, timeout: 30000 });
++      expect(stderr).toBe(''); return JSON.parse(stdout);
++    };
++    const identity = await call('workspace'); expect(identity.workspaceId).toBe(workspaceId);
++    const a = await call('create-project', '--workspace', workspaceId, '--game', '甲作品', '--title', '海边来信');
++    const b = await call('create-project', '--workspace', workspaceId, '--game', '乙作品', '--title', '山城日记');
++    expect(a.created && b.created).toBe(true); expect(a.gameKey).not.toBe(b.gameKey);
++    const file = join(root, 'new-scene.txt'); await fs.writeFile(file, initial);
++    const created = await call('create-scene', '--workspace', workspaceId, '--game', '甲作品', '--path', 'game/scene/中文目录/新场景.txt', '--file', file);
++    expect(created.created).toBe(true);
++    const read = await call('source', '--game', '甲作品', '--path', 'game/scene/中文目录/新场景.txt');
++    expect(read.text).toBe(initial); expect(read.revision).toBe(created.revision);
++    expect(await fs.readdir(games)).toEqual(['乙作品', '甲作品']);
++  }, 60000);
++});
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-creation.ts b/packages/terre2/src/Modules/webgal-fs/author-creation.ts
+new file mode 100644
+index 0000000..dd8e075
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/author-creation.ts
+@@ -0,0 +1,251 @@
++import { HttpException } from '@nestjs/common';
++import { createHash, randomUUID } from 'crypto';
++import * as fs from 'fs/promises';
++import { basename, dirname, join, relative, resolve, sep } from 'path';
++import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/scene-analysis';
++
++const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
++const failure = (status: number, code: string, message: string, details = {}) =>
++  new HttpException({ code, message, ...details }, status);
++const samePath = (a: string, b: string) => process.platform === 'win32'
++  ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
++
++function segment(value: unknown): value is string {
++  return typeof value === 'string' && value.length > 0 && value.length <= 255
++    && !/[<>:"/\\|?*%\u0000-\u001f\u007f]/.test(value) && !/[. ]$/.test(value)
++    && value !== '.' && value !== '..' && !value.startsWith('.')
++    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(value);
++}
++
++function sourceBytes(text: unknown): Buffer {
++  if (typeof text !== 'string' || text.includes('\0') || Buffer.byteLength(text, 'utf8') > 2 * 1024 * 1024
++      || Buffer.from(text, 'utf8').toString('utf8') !== text) {
++    throw failure(422, 'INVALID_SOURCE', 'Scene source must be lossless UTF-8 text within 2 MiB.');
++  }
++  const analysis = analyzeScene(text);
++  if (!analysis.valid) throw failure(422, 'SCENE_VALIDATION_FAILED', 'Invalid core scene syntax; nothing was created.', { diagnostics: analysis.diagnostics });
++  if (hasUnreviewedAdvancedChanges(analyzeScene(''), analysis)) {
++    throw failure(422, 'ADVANCED_CODE_REQUIRES_REVIEW', 'New ambiguous or unknown commands require review in the editor.');
++  }
++  return Buffer.from(text, 'utf8');
++}
++
++/** Creation only. Existing source continues through TextFileTransactions. */
++export class AuthorCreation {
++  constructor(private readonly getGamesRoot: () => string, private readonly getTemplateRoot: () => string) {}
++
++  private async directory(path: string) {
++    const entry = await fs.lstat(path);
++    if (!entry.isDirectory() || entry.isSymbolicLink() || !samePath(await fs.realpath(path), path)) {
++      throw failure(403, 'UNSAFE_PATH', 'Author paths must be ordinary directories without symbolic links.');
++    }
++  }
++
++  private async context(expected?: string) {
++    const root = resolve(this.getGamesRoot());
++    await this.directory(root);
++    const canonical = await fs.realpath(root);
++    const workspaceId = hash(process.platform === 'win32' ? canonical.toLowerCase() : canonical);
++    if (expected !== undefined && (!/^[a-f0-9]{64}$/.test(expected) || expected !== workspaceId)) {
++      throw failure(409, 'WORKSPACE_CHANGED', 'Choose the current author workspace before creating anything.');
++    }
++    const check = async () => {
++      if (!samePath(this.getGamesRoot(), root)) throw failure(409, 'WORKSPACE_CHANGED', 'The active workspace changed.');
++      await this.directory(root);
++      if (!samePath(await fs.realpath(root), canonical)) throw failure(409, 'WORKSPACE_CHANGED', 'The author workspace location changed.');
++    };
++    await check();
++    return { root, workspaceId, check };
++  }
++
++  async workspace() {
++    const { workspaceId } = await this.context();
++    return { schemaVersion: 1, workspaceId, creation: { project: process.platform === 'win32', scene: true },
++      policy: 'creation-only-no-overwrite', projectTemplate: 'installed-WebGAL-game-template' };
++  }
++
++  private requireWorkspace(value: unknown): asserts value is string {
++    if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) {
++      throw failure(400, 'INVALID_REQUEST', 'An observed SHA256 expectedWorkspaceId is required.');
++    }
++  }
++
++  private async lock(root: string, key: string) {
++    const path = join(root, `.makenovel-create-${hash(key.toLowerCase())}.lock`);
++    let handle: fs.FileHandle;
++    try { handle = await fs.open(path, 'wx'); }
++    catch (error) {
++      if (error.code === 'EEXIST') throw failure(409, 'WRITE_LOCKED', 'Another creation or an interrupted creation owns this name; inspect before retry.');
++      throw error;
++    }
++    const token = randomUUID();
++    try { await handle.writeFile(token); }
++    catch (error) {
++      await handle.close();
++      throw failure(500, 'CREATION_FAILED', 'Could not record the creation lock. Inspect the lock before retry.', { created: false, cause: error.code ?? 'IO_ERROR' });
++    }
++    return async () => {
++      await handle.close();
++      const stat = await fs.lstat(path);
++      if (!stat.isFile() || stat.isSymbolicLink() || await fs.readFile(path, 'utf8') !== token) {
++        throw failure(409, 'LOCK_CHANGED', 'Creation finished but its lock changed; inspect the saved target before retry.');
++      }
++      await fs.unlink(path);
++    };
++  }
++
++  private async absent(path: string) {
++    try { await fs.lstat(path); }
++    catch (error) { if (error.code === 'ENOENT') return; throw error; }
++    throw failure(409, 'TARGET_EXISTS', 'The requested target already exists and was not overwritten.');
++  }
++
++  private wrap(error: any, created: boolean) {
++    if (error instanceof HttpException) {
++      const value = error.getResponse();
++      return failure(error.getStatus(), typeof value === 'object' && 'code' in value ? String(value.code) : 'CREATION_FAILED',
++        error.message, { ...(typeof value === 'object' ? value : {}), created, retry: 'Inspect workspace and target before retry; creation never overwrites.' });
++    }
++    return failure(error.code === 'EEXIST' || error.code === 'ENOTEMPTY' ? 409 : 500,
++      error.code === 'EEXIST' || error.code === 'ENOTEMPTY' ? 'TARGET_EXISTS' : 'CREATION_FAILED',
++      'Creation could not finish. Inspect the target before retry.', { created, cause: error.code ?? 'IO_ERROR' });
++  }
++
++  async createScene(request: any) {
++    this.requireWorkspace(request?.expectedWorkspaceId);
++    const { gameName, path, text } = request;
++    if (!segment(gameName) || typeof path !== 'string' || path.length > 1024 || !path.startsWith('game/scene/')
++        || !path.endsWith('.txt') || !path.split('/').every(segment) || request.expectedRevision !== null) {
++      throw failure(400, 'INVALID_PATH', 'Use a plain game/scene/*.txt path and expectedRevision:null for an absent file.');
++    }
++    const bytes = sourceBytes(text);
++    const context = await this.context(request.expectedWorkspaceId);
++    const game = join(context.root, gameName);
++    await this.directory(game);
++    await this.directory(join(game, 'game'));
++    await this.directory(join(game, 'game', 'scene'));
++    const target = join(game, path);
++    const release = await this.lock(context.root, `${gameName}/${path}`);
++    let temporary: string | undefined;
++    let created = false;
++    try {
++      await context.check();
++      let current = game;
++      for (const part of path.split('/').slice(0, -1)) {
++        current = join(current, part);
++        try { await fs.mkdir(current); } catch (error) { if (error.code !== 'EEXIST') throw error; }
++        await this.directory(current);
++      }
++      await this.absent(target);
++      temporary = join(dirname(target), `.makenovel-create-${randomUUID()}.tmp`);
++      const handle = await fs.open(temporary, 'wx');
++      try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
++      await context.check();
++      // Recheck every parent after I/O; hard-link publication is atomic and
++      // refuses an existing destination on Windows and POSIX. No overwrite fallback.
++      current = game;
++      await this.directory(current);
++      for (const part of path.split('/').slice(0, -1)) { current = join(current, part); await this.directory(current); }
++      await fs.link(temporary, target);
++      created = true;
++      return { schemaVersion: 1, created: true, gameName, path, text, revision: hash(bytes), workspaceId: context.workspaceId };
++    } catch (error) { throw this.wrap(error, created); }
++    finally {
++      try { if (temporary) await fs.unlink(temporary); }
++      catch (error) { throw this.wrap(error, created); }
++      finally { try { await release(); } catch (error) { throw this.wrap(error, created); } }
++    }
++  }
++
++  async createProject(request: any) {
++    this.requireWorkspace(request?.expectedWorkspaceId);
++    const { gameName, title } = request;
++    if (!segment(gameName) || typeof title !== 'string' || !title.trim() || title.length > 128
++        || /[;\r\n\u0000-\u001f\u007f]/.test(title) || Buffer.from(title).toString('utf8') !== title) {
++      throw failure(400, 'INVALID_REQUEST', 'Use a safe new directory name and a single-line native title without semicolons.');
++    }
++    // Node exposes no portable RENAME_NOREPLACE for directories. The supported
++    // Windows rename refuses any existing directory, including an empty one.
++    if (process.platform !== 'win32') throw failure(501, 'PLATFORM_UNSUPPORTED', 'Atomic project creation currently requires Windows.');
++    const context = await this.context(request.expectedWorkspaceId);
++    const target = join(context.root, gameName);
++    // Outside games/: a prepared stage must never appear as a transient work in
++    // the existing GUI catalog, which lists any directory with game/config.txt.
++    const stagingRoot = dirname(context.root);
++    await this.directory(stagingRoot);
++    const template = resolve(this.getTemplateRoot());
++    await this.directory(template);
++    const release = await this.lock(context.root, gameName);
++    let stage: string | undefined;
++    let created = false;
++    try {
++      await this.absent(target);
++      stage = await fs.mkdtemp(join(stagingRoot, '.makenovel-project-'));
++      const content = join(stage, 'game');
++      await fs.mkdir(content);
++      let files = 0, totalBytes = 0;
++      const copy = async (from: string, to: string, depth: number) => {
++        if (depth > 24) throw failure(413, 'TEMPLATE_TOO_LARGE', 'Template directory depth is too large.');
++        await this.directory(from);
++        for (const entry of await fs.readdir(from, { withFileTypes: true })) {
++          if (entry.name !== '.gitkeep' && !segment(entry.name)) throw failure(403, 'UNSAFE_TEMPLATE', 'Template contains an unsafe file name.');
++          const source = join(from, entry.name), destination = join(to, entry.name);
++          const before = await fs.lstat(source);
++          if (before.isSymbolicLink()) throw failure(403, 'UNSAFE_TEMPLATE', 'Template symbolic links are refused.');
++          if (before.isDirectory()) { await fs.mkdir(destination); await copy(source, destination, depth + 1); }
++          else if (before.isFile()) {
++            if (++files > 10000 || (totalBytes += before.size) > 256 * 1024 * 1024) throw failure(413, 'TEMPLATE_TOO_LARGE', 'Installed template exceeds the creation limit.');
++            if (!samePath(await fs.realpath(source), source)) throw failure(403, 'UNSAFE_TEMPLATE', 'Template path changed.');
++            const bytes = await fs.readFile(source);
++            const after = await fs.lstat(source);
++            if (after.isSymbolicLink() || before.size !== bytes.length || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs) {
++              throw failure(409, 'TEMPLATE_CHANGED', 'Template changed while being copied.');
++            }
++            await fs.writeFile(destination, bytes, { flag: 'wx' });
++          } else throw failure(403, 'UNSAFE_TEMPLATE', 'Only ordinary template files and directories are supported.');
++        }
++      };
++      await copy(template, content, 0);
++      const configPath = join(content, 'config.txt');
++      const configBytes = await fs.readFile(configPath);
++      const original = configBytes.toString('utf8');
++      if (!Buffer.from(original, 'utf8').equals(configBytes)) throw failure(422, 'INVALID_TEMPLATE', 'Default config must contain lossless UTF-8.');
++      if ((original.match(/(^|[\r\n])Game_name:[^;]*;/g) ?? []).length !== 1) throw failure(422, 'INVALID_TEMPLATE', 'Default template must contain one Game_name field.');
++      const gameKey = `makenovel-${randomUUID()}`;
++      if ((original.match(/(^|[\r\n])Game_key:[^;]*;/g) ?? []).length !== 1) throw failure(422, 'INVALID_TEMPLATE', 'Default template must contain one Game_key field.');
++      const inheritedSeal = await fs.lstat(join(content, 'makenovel-manifest.json')).catch(error => {
++        if (error.code === 'ENOENT') return null;
++        throw error;
++      });
++      if (inheritedSeal) throw failure(422, 'INVALID_TEMPLATE', 'A new project must not inherit a sealed project identity.');
++      const config = original.replace(/(^|[\r\n])Game_name:[^;]*;/, (_match, prefix) => `${prefix}Game_name:${title};`)
++        .replace(/(^|[\r\n])Game_key:[^;]*;/, (_match, prefix) => `${prefix}Game_key:${gameKey};`);
++      await fs.writeFile(configPath, config, 'utf8');
++      const starter = await fs.readFile(join(content, 'scene', 'start.txt'));
++      if (!Buffer.from(starter.toString('utf8'), 'utf8').equals(starter)) throw failure(422, 'INVALID_TEMPLATE', 'Default scene must contain lossless UTF-8 source.');
++      await context.check();
++      await this.directory(stagingRoot);
++      await this.directory(template);
++      await this.directory(stage);
++      await this.absent(target);
++      await fs.rename(stage, target);
++      stage = undefined;
++      created = true;
++      return { schemaVersion: 1, created: true, gameName, title, gameKey, workspaceId: context.workspaceId,
++        template: 'installed-WebGAL-game-template', files, starter: { path: 'game/scene/start.txt', revision: hash(starter) } };
++    } catch (error) { throw this.wrap(error, created); }
++    finally {
++      try {
++        // The random hidden stage was created by this call, stays under the
++        // verified author-library directory, and is never a user-selected deletion target.
++        if (stage) {
++          await context.check(); await this.directory(stage);
++          await this.directory(stagingRoot);
++          if (relative(stagingRoot, stage).includes(sep) || !basename(stage).startsWith('.makenovel-project-')) throw failure(403, 'UNSAFE_PATH', 'Temporary project location changed.');
++          await fs.rm(stage, { recursive: true, force: false });
++        }
++      } catch (error) { throw this.wrap(error, created); }
++      finally { try { await release(); } catch (error) { throw this.wrap(error, created); } }
++    }
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index 2272586..dcb5f7a 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -11,6 +11,7 @@ import trash from 'trash';
+ import { TextFileTransactions } from './text-file-transaction';
+ import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/scene-analysis';
+ import { createHash } from 'crypto';
++import { AuthorCreation } from './author-creation';
+ 
+ const pExecFile = promisify(execFile);
+ const pGzip = promisify(gzip);
+@@ -40,6 +41,15 @@ interface FileList {
+ export class WebgalFsService {
+   constructor(private readonly logger: ConsoleLogger) {}
+ 
++  private authorCreation() {
++    return new AuthorCreation(() => UserDataService.getGameRoot(),
++      () => UserDataService.getInstallPath('assets/templates/WebGAL_Template/game'));
++  }
++
++  getAuthorWorkspace() { return this.authorCreation().workspace(); }
++  createAuthorProject(request: unknown) { return this.authorCreation().createProject(request); }
++  createAuthorScene(request: unknown) { return this.authorCreation().createScene(request); }
++
+   private async textContext(expectedWorkspaceId?: string) {
+     const selectedRoot = resolve(UserDataService.getGameRoot());
+     const root = await fs.realpath(selectedRoot);
+diff --git a/packages/terre2/src/Modules/websocket/websocketGateway.ts b/packages/terre2/src/Modules/websocket/websocketGateway.ts
+index 96a8892..94e2eb0 100644
+--- a/packages/terre2/src/Modules/websocket/websocketGateway.ts
++++ b/packages/terre2/src/Modules/websocket/websocketGateway.ts
+@@ -24,50 +24,89 @@ export function selectEditorPreviewSubprotocol(
+     selectEditorPreviewSubprotocol(protocols),
+ })
+ export class WebGalWebSocketGateway {
+-  private readonly editorPreviewHost: EditorPreviewHost;
++  // A host contains activeGame, query ownership and preview registration state.
++  // Give every desktop editor its own host, including its legacy adapter.
++  private readonly groups = new Map<string, {
++    host: EditorPreviewHost;
++    legacy: LegacyEditorPreviewAdapter;
++    sockets: Set<WebSocket>;
++  }>();
++  private readonly memberships = new Map<WebSocket, string>();
+ 
+-  private readonly legacyAdapter: LegacyEditorPreviewAdapter;
+-
+-  public constructor() {
+-    this.legacyAdapter = new LegacyEditorPreviewAdapter({
++  private createGroup() {
++    const legacy = new LegacyEditorPreviewAdapter({
+       forwardHostEventToV1Editors: (envelope) => {
+-        this.editorPreviewHost.forwardHostEventToEditors(envelope);
++        host.forwardHostEventToEditors(envelope);
+       },
+     });
+-    this.editorPreviewHost = new EditorPreviewHost({
++    const host = new EditorPreviewHost({
+       forwardPreviewCommandToLegacy: (envelope) => {
+-        this.legacyAdapter.forwardPreviewCommand(envelope);
++        legacy.forwardPreviewCommand(envelope);
+       },
+     });
++    return { host, legacy, sockets: new Set<WebSocket>() };
+   }
+ 
+   public handleConnection(client: WebSocket, request: IncomingMessage) {
+-    const connectionKind = this.editorPreviewHost.acceptConnection(
++    let key: string;
++    try {
++      const values = new URL(request.url || '/api/webgalsync', 'http://localhost').searchParams.getAll('makenovelPreviewSession');
++      if (values.length > 1 || (values.length === 1 && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(values[0]))) {
++        client.close(1008, 'Invalid preview session.');
++        return;
++      }
++      key = values.length ? values[0].toLowerCase() : '';
++    } catch {
++      client.close(1008, 'Invalid preview session.');
++      return;
++    }
++    // Bound idle hostile connections without evicting another open author window.
++    if (!this.groups.has(key) && this.groups.size >= 256) {
++      client.close(1013, 'Preview session capacity reached.');
++      return;
++    }
++    const group = this.groups.get(key) || this.createGroup();
++    const connectionKind = group.host.acceptConnection(
+       client,
+       request,
+     );
+     if (connectionKind === 'legacy') {
+-      this.legacyAdapter.addConnection(client);
++      if (key) {
++        client.close(1002, 'Scoped previews require the V1 protocol.');
++        return;
++      }
++      group.legacy.addConnection(client);
+     }
+ 
+     if (connectionKind === 'rejected') {
+       return;
+     }
+ 
++    this.groups.set(key, group);
++    group.sockets.add(client);
++    this.memberships.set(client, key);
++
+     client.on('message', (rawData: RawData) => {
+       const rawMessage = this.normalizeRawMessage(rawData);
+       if (connectionKind === 'legacy') {
+-        this.legacyAdapter.handleMessage(client, rawMessage);
++        group.legacy.handleMessage(client, rawMessage);
+         return;
+       }
+ 
+-      this.editorPreviewHost.handleMessage(client, rawMessage);
++      group.host.handleMessage(client, rawMessage);
+     });
+   }
+ 
+   public handleDisconnect(client: WebSocket) {
+-    this.editorPreviewHost.removeConnection(client);
+-    this.legacyAdapter.removeConnection(client);
++    const key = this.memberships.get(client);
++    if (key === undefined) return;
++    const group = this.groups.get(key);
++    if (!group) return;
++    group.host.removeConnection(client);
++    group.legacy.removeConnection(client);
++    group.sockets.delete(client);
++    this.memberships.delete(client);
++    if (!group.sockets.size) this.groups.delete(key);
+   }
+ 
+   private normalizeRawMessage(rawData: RawData): string {

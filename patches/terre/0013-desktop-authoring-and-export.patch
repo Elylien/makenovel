@@ -1,0 +1,714 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 4db3836e2cb881ab68240fc49fc9311a1c3be7b9..3b5d732a784d9c28a55efd3c41cf52b4dc8ee55c 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -902,6 +902,9 @@ msgstr "Export Success!"
+ msgid "导出模板"
+ msgstr "Export template"
+ 
++msgid "导出目录"
++msgstr ""
++
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "Apply the current template to selected games"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 7337774533c854b58179b2493f217b83a07bdf2d..f4c4859da8af70cbf1289e4218e3d01d3c28a0ee 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -902,6 +902,9 @@ msgstr "導出成功です!"
+ msgid "导出模板"
+ msgstr "テンプレートをエクスポート"
+ 
++msgid "导出目录"
++msgstr ""
++
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "選択したゲームに現在のテンプレートを適用する"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 7f25a8cf45838166887ce97c3fc12c02770078fc..663fc0f6bc231b7d723b7c9507a0179384e89a58 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -902,6 +902,9 @@ msgstr "내보내기 성공!"
+ msgid "导出模板"
+ msgstr "템플릿 내보내기"
+ 
++msgid "导出目录"
++msgstr ""
++
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "현재 템플릿을 선택한 게임에 적용"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index d265582e0532e0872c05838847936352a42129b7..b659565723e904f568430ffc6b2ec86a9fe58ccd 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -902,6 +902,9 @@ msgstr "导出成功！"
+ msgid "导出模板"
+ msgstr "导出模板"
+ 
++msgid "导出目录"
++msgstr "导出目录"
++
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "将当前模板应用到选定的游戏"
+ 
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index 91d00ea10ba54bea1031109cee39ef57d181329b..8f3f13a697fee2ee21da9ae1bafcd5ae83078fab 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -68,7 +68,7 @@ export function ExportTab() {
+         <ToastTitle action={<Link onClick={() => dismissAllToasts()}>{t`关闭`}</Link>}>{t`提示`}</ToastTitle>
+         <ToastBody subtitle={`${t`耗时`}：${Date.now() - timeCurrent.current} ms`}>
+           <div>{intent === 'success' ? t`导出成功！` : t`导出失败！`}</div>
+-          {intent === 'success' && extra}
++          {extra}
+         </ToastBody>
+       </Toast>,
+       { intent },
+@@ -95,8 +95,17 @@ export function ExportTab() {
+                 startExport();
+                 api
+                   .manageGameControllerEjectGameAsExe(gameDir)
+-                  .then(() => notify('success', exeShowcaseHint))
+-                  .catch(() => notify('error'));
++                  .then((response) => {
++                    const result = response.data as unknown as { outputDirectory?: unknown };
++                    notify('success', <>
++                      {typeof result?.outputDirectory === 'string' && <div>{t`导出目录`}：{result.outputDirectory}</div>}
++                      {exeShowcaseHint}
++                    </>);
++                  })
++                  .catch((error: unknown) => {
++                    const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
++                    notify('error', typeof message === 'string' ? <div>{message}</div> : undefined);
++                  });
+               }}
+               icon={<DesktopIcon aria-label="Export Exe" className={s.iconColor} />}
+               text={t`导出为可执行文件`}
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac4b8583e8833795bae4582a86f52fb52caded8d
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+@@ -0,0 +1,171 @@
++import * as fs from 'fs/promises';
++import * as os from 'os';
++import { dirname, join } from 'path';
++import * as asar from '@electron/asar';
++import { assertDesktopGameName, desktopFileHashes, exportDesktopGame, SEAL_GUIDANCE, verifyDesktopSeal } from './desktop-export';
++
++describe('desktop Windows export', () => {
++  let root: string;
++  let sourceRoot: string;
++  let sharedTemplateRoot: string;
++  let shellRoot: string;
++  let exportRoot: string;
++  const seal = { projectId: 'fixture-project', manifestHash: 'a'.repeat(64) };
++  const write = async (filename: string, text: string | Buffer) => {
++    await fs.mkdir(dirname(filename), { recursive: true });
++    await fs.writeFile(filename, text);
++  };
++  const pack = async (directory: string, archive: string) => {
++    await asar.createPackageWithOptions(directory, archive, { unpackDir: join('node_modules', 'steamworks.js', 'dist') });
++    await fs.rm(directory, { recursive: true });
++  };
++  const options = () => ({
++    gameName: '中文 作品', sourceRoot, sharedTemplateRoot, shellRoot, exportRoot,
++    config: { Game_name: '新作品', Description: '说明 $&' },
++    pack, verifySeal: async () => seal,
++  });
++
++  beforeEach(async () => {
++    root = await fs.mkdtemp(join(os.tmpdir(), 'makenovel-desktop-export-'));
++    sourceRoot = join(root, '作者 作品');
++    sharedTemplateRoot = join(root, 'template');
++    shellRoot = join(root, 'shell');
++    exportRoot = join(root, 'exports');
++    await fs.mkdir(exportRoot);
++    await write(join(sourceRoot, 'game/config.txt'), 'Game_name:新作品;Game_key:fixture;');
++    await write(join(sourceRoot, 'game/scene/start.txt'), '\ufeff;中文保留\r\nsay:你好;\r\n');
++    await write(join(sourceRoot, 'game/makenovel-manifest.json'), '{"fixture":true}');
++    await write(join(sharedTemplateRoot, 'index.html'), '<html>engine</html>');
++    await write(join(sharedTemplateRoot, 'manifest.json'), '{"name":"WebGAL","description":"WebGAL DEMO"}');
++    await write(join(sharedTemplateRoot, 'assets/main.js'), 'engine();');
++    await write(join(sharedTemplateRoot, 'webgal-serviceworker.js'), 'worker();');
++    await write(join(sharedTemplateRoot, 'game/scene/template.txt'), 'must not export template game');
++    await write(join(shellRoot, 'WebGAL.exe'), Buffer.from([0x4d, 0x5a, 1]));
++    await write(join(shellRoot, 'resources/app/main.js'), 'main();');
++    await write(join(shellRoot, 'resources/app/preload.js'), 'preload();');
++    await write(join(shellRoot, 'resources/app/package.json'), '{"name":"fixture"}');
++    await write(join(shellRoot, 'resources/app/public/icon.png'), 'icon');
++    await write(join(shellRoot, 'resources/app/node_modules/steamworks.js/dist/win64/steamworks.node'), 'binding');
++    await write(join(shellRoot, 'resources/app/node_modules/steamworks.js/dist/win64/steam_api64.dll'), 'library');
++  });
++
++  afterEach(async () => {
++    if (!root?.startsWith(join(os.tmpdir(), 'makenovel-desktop-export-'))) throw new Error('Unsafe fixture cleanup');
++    await fs.rm(root, { recursive: true, force: true });
++  });
++
++  it('exports exact game bytes and native manifest transform without changing the author project', async () => {
++    const before = await desktopFileHashes(sourceRoot);
++    const result = await exportDesktopGame(options());
++    expect(result).toMatchObject({ status: 'success', ...seal });
++    expect(await desktopFileHashes(sourceRoot)).toEqual(before);
++    const archive = join(result.outputDirectory, 'resources/app.asar');
++    expect(asar.extractFile(archive, join('public', 'game', 'scene', 'start.txt'))).toEqual(await fs.readFile(join(sourceRoot, 'game/scene/start.txt')));
++    expect(asar.extractFile(archive, 'public/manifest.json').toString()).toBe('{"name":"新作品","description":"说明 新作品 DEMO"}');
++    expect(asar.listPackage(archive, { isPack: false }).join('\n')).not.toContain('webgal-serviceworker');
++    expect(asar.listPackage(archive, { isPack: false }).join('\n')).not.toContain('template.txt');
++    expect(JSON.parse(await fs.readFile(join(result.outputDirectory, 'makenovel-export.json'), 'utf8'))).toMatchObject(result);
++  });
++
++  it('uses a distinct output on every export and preserves previous files', async () => {
++    const first = await exportDesktopGame(options());
++    await write(join(first.outputDirectory, 'keep.txt'), 'old export');
++    const second = await exportDesktopGame(options());
++    expect(second.outputDirectory).not.toBe(first.outputDirectory);
++    expect(await fs.readFile(join(first.outputDirectory, 'keep.txt'), 'utf8')).toBe('old export');
++  });
++
++  it('preserves the configured window icon without allowing icon folders to replace executables', async () => {
++    await write(join(sourceRoot, 'icons/electron/icon.ico'), 'custom icon');
++    await write(join(sourceRoot, 'icons/electron/WebGAL.exe'), 'must never replace shell');
++    const result = await exportDesktopGame(options());
++    expect(await fs.readFile(join(result.outputDirectory, 'icon.ico'), 'utf8')).toBe('custom icon');
++    expect(await fs.readFile(result.executable)).toEqual(await fs.readFile(join(shellRoot, 'WebGAL.exe')));
++  });
++
++  it('refuses missing seals before creating an output directory', async () => {
++    await fs.unlink(join(sourceRoot, 'game/makenovel-manifest.json'));
++    await expect(exportDesktopGame(options())).rejects.toThrow(SEAL_GUIDANCE);
++    expect(await fs.readdir(exportRoot)).toEqual([]);
++  });
++
++  it('honors the independent seal verifier refusal', async () => {
++    await expect(exportDesktopGame({ ...options(), verifySeal: async () => { throw new Error('UNSEALED_CHANGES'); } })).rejects.toThrow('UNSEALED_CHANGES');
++    expect(await fs.readdir(exportRoot)).toEqual([]);
++  });
++
++  it('rejects missing player runtime before creating an output directory', async () => {
++    await fs.unlink(join(shellRoot, 'WebGAL.exe'));
++    await expect(exportDesktopGame(options())).rejects.toThrow('WebGAL.exe');
++    expect(await fs.readdir(exportRoot)).toEqual([]);
++  });
++
++  it('detects corrupted game content in the final archive', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await write(join(directory, 'public/game/scene/start.txt'), 'changed');
++      await pack(directory, archive);
++    } })).rejects.toThrow('最终 ASAR');
++  });
++
++  it('detects added files in the final archive', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await write(join(directory, 'public/extra.txt'), 'unexpected');
++      await pack(directory, archive);
++    } })).rejects.toThrow('最终 ASAR');
++  });
++
++  it('detects author source changes during packaging without reporting success', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await pack(directory, archive);
++      await write(join(sourceRoot, 'game/scene/start.txt'), 'new author revision');
++    } })).rejects.toThrow('作者作品');
++    expect(await fs.readFile(join(sourceRoot, 'game/scene/start.txt'), 'utf8')).toBe('new author revision');
++  });
++
++  it('detects template changes during packaging', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await pack(directory, archive);
++      await write(join(sharedTemplateRoot, 'assets/main.js'), 'other engine');
++    } })).rejects.toThrow('共享播放器模板');
++  });
++
++  it('rejects packed native dependencies even if their bytes match', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await asar.createPackage(directory, archive);
++      await fs.rm(directory, { recursive: true });
++    } })).rejects.toThrow('原生播放器依赖未解包');
++  });
++
++  it('checks the final executable and shell files', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await pack(directory, archive);
++      await write(join(dirname(dirname(archive)), 'WebGAL.exe'), 'corrupt');
++    } })).rejects.toThrow('最终播放器外壳');
++  });
++
++  it('uses a self-contained engine instead of the shared template', async () => {
++    await write(join(sourceRoot, 'index.html'), 'own engine');
++    await write(join(sourceRoot, 'manifest.json'), '{"name":"WebGAL"}');
++    const result = await exportDesktopGame(options());
++    expect(asar.extractFile(join(result.outputDirectory, 'resources/app.asar'), 'public/index.html').toString()).toBe('own engine');
++  });
++
++  it('rejects linked source directories', async () => {
++    await fs.symlink(sharedTemplateRoot, join(sourceRoot, 'linked'), 'junction');
++    await expect(exportDesktopGame(options())).rejects.toThrow('链接');
++  });
++
++  it.each(['../other', 'a/b', 'a\\b', '.', 'NUL', 'tail.', 'trail ', ''])('rejects unsafe game name %p', (name) => {
++    expect(() => assertDesktopGameName(name)).toThrow();
++  });
++
++  it('uses the real CLI protocol and rejects an unsuccessful receipt', async () => {
++    const cli = join(root, 'verify-fixture.cjs');
++    await write(cli, `console.log(JSON.stringify({verified:true,projectId:'p',manifestHash:'${'b'.repeat(64)}'}));`);
++    await expect(verifyDesktopSeal(sourceRoot, cli)).resolves.toEqual({ projectId: 'p', manifestHash: 'b'.repeat(64) });
++    await write(cli, 'console.log(JSON.stringify({verified:false}));');
++    await expect(verifyDesktopSeal(sourceRoot, cli)).rejects.toThrow(SEAL_GUIDANCE);
++    await write(cli, "console.error('UNSEALED_CHANGES');process.exitCode=1;");
++    await expect(verifyDesktopSeal(sourceRoot, cli)).rejects.toThrow('UNSEALED_CHANGES');
++  });
++});
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..17980e4e3807f889b2e3a3ea6321aa2f9ff01741
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -0,0 +1,191 @@
++import * as fs from 'fs/promises';
++import * as path from 'path';
++import { createHash, randomUUID } from 'crypto';
++import { execFile } from 'child_process';
++import { promisify } from 'util';
++import * as asar from '@electron/asar';
++
++type Hashes = Record<string, string>;
++export const SEAL_GUIDANCE = '请先保存场景，再在创作工具菜单封存当前作品版本。';
++const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
++const isGame = (name: string) => name.startsWith('game/');
++const has = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
++
++function safeSegment(name: string) {
++  return !!name && name !== '.' && name !== '..'
++    && !/[<>:"/\\|?*\u0000-\u001f\u007f]/u.test(name)
++    && !/[. ]$/u.test(name)
++    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(name);
++}
++
++export function assertDesktopGameName(name: string) {
++  if (typeof name !== 'string' || !safeSegment(name))
++    throw new Error('作品目录名称无效，无法导出。');
++}
++
++async function plainDirectory(directory: string) {
++  let current = path.resolve(directory);
++  while (true) {
++    const entry = await fs.lstat(current);
++    if (entry.isSymbolicLink() || !entry.isDirectory())
++      throw new Error(`不支持链接目录：${current}`);
++    const parent = path.dirname(current);
++    if (parent === current) return;
++    current = parent;
++  }
++}
++
++/** Snapshot exact files, rejecting links and Windows path ambiguity. */
++export async function desktopFileHashes(root: string): Promise<Hashes> {
++  await plainDirectory(root);
++  const result: Hashes = {};
++  const folded = new Set<string>();
++  async function walk(relative: string) {
++    for (const entry of await fs.readdir(path.join(root, relative), { withFileTypes: true })) {
++      if (!safeSegment(entry.name)) throw new Error(`文件名无法安全导出：${entry.name}`);
++      const name = relative ? `${relative}/${entry.name}` : entry.name;
++      if (folded.has(name.toLowerCase())) throw new Error(`大小写文件名冲突：${name}`);
++      folded.add(name.toLowerCase());
++      if (entry.isSymbolicLink()) throw new Error(`不支持链接文件：${name}`);
++      if (entry.isDirectory()) await walk(name);
++      else if (entry.isFile()) result[name] = hash(await fs.readFile(path.join(root, name)));
++      else throw new Error(`不支持的文件类型：${name}`);
++    }
++  }
++  await walk('');
++  return result;
++}
++
++export function assertDesktopHashes(actual: Hashes, expected: Hashes, label: string) {
++  const names = Object.keys(expected).sort();
++  if (JSON.stringify(Object.keys(actual).sort()) !== JSON.stringify(names))
++    throw new Error(`${label}的文件集合发生变化。`);
++  for (const name of names) {
++    if (actual[name] !== expected[name]) throw new Error(`${label}的文件内容发生变化：${name}`);
++  }
++}
++
++export async function verifyDesktopSeal(sourceRoot: string, cli = process.env.WEBGAL_MANIFEST_CLI) {
++  if (!cli || !path.isAbsolute(cli)) throw new Error(`未配置桌面封存校验工具。${SEAL_GUIDANCE}`);
++  try {
++    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'verify', '--game', sourceRoot], {
++      windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024,
++    });
++    const result = JSON.parse(stdout);
++    if (result.verified !== true || !/^[a-f0-9]{64}$/.test(result.manifestHash))
++      throw new Error('封存工具未返回有效的校验结果。');
++    return { projectId: result.projectId as string, manifestHash: result.manifestHash as string };
++  } catch (error) {
++    throw new Error(`当前作品尚未封存或封存已过期。${SEAL_GUIDANCE} ${String(error.stderr || error.message).trim()}`);
++  }
++}
++
++export interface DesktopExportReceipt {
++  status: 'success';
++  outputDirectory: string;
++  executable: string;
++  projectId: string;
++  manifestHash: string;
++  archiveSha256: string;
++  verifiedArchiveFiles: number;
++}
++
++interface DesktopExportOptions {
++  gameName: string;
++  sourceRoot: string;
++  sharedTemplateRoot: string;
++  shellRoot: string;
++  exportRoot: string;
++  config: { Game_name: string; Description: string };
++  pack: (appDirectory: string, archivePath: string) => Promise<void>;
++  verifySeal?: typeof verifyDesktopSeal;
++}
++
++/** Uses the native manifest substitutions and ASAR packer, with no source writes. */
++export async function exportDesktopGame(options: DesktopExportOptions): Promise<DesktopExportReceipt> {
++  const { sourceRoot, sharedTemplateRoot, shellRoot, exportRoot, config } = options;
++  assertDesktopGameName(options.gameName);
++  const source = await desktopFileHashes(sourceRoot);
++  if (!has(source, 'game/config.txt') || !has(source, 'game/makenovel-manifest.json'))
++    throw new Error(`作品缺少配置或封存清单。${SEAL_GUIDANCE}`);
++  const seal = await (options.verifySeal ?? verifyDesktopSeal)(sourceRoot);
++  const engineRoot = has(source, 'index.html') ? sourceRoot : sharedTemplateRoot;
++  const engineSnapshot = engineRoot === sourceRoot ? source : await desktopFileHashes(engineRoot);
++  const engine = Object.fromEntries(Object.entries(engineSnapshot).filter(([name]) => !isGame(name)));
++  if (!has(engine, 'index.html') || !has(engine, 'manifest.json')) throw new Error('播放器模板缺少入口或 manifest.json。');
++  if (typeof config.Game_name !== 'string' || typeof config.Description !== 'string')
++    throw new Error('作品名称或说明无效。');
++  const manifestText = await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8');
++  if (hash(manifestText) !== engine['manifest.json']) throw new Error('播放器模板在读取时发生变化。');
++  const shell = await desktopFileHashes(shellRoot);
++  const appPrefix = 'resources/app/';
++  for (const required of ['WebGAL.exe', `${appPrefix}main.js`, `${appPrefix}preload.js`, `${appPrefix}package.json`]) {
++    if (!has(shell, required)) throw new Error(`Windows 播放器模板缺少 ${required}。`);
++  }
++  if (has(shell, 'resources/app.asar')) throw new Error('Windows 播放器模板应包含展开的 app，不能混用旧 ASAR。');
++  const shellApp = Object.fromEntries(Object.entries(shell).filter(([name]) => name.startsWith(appPrefix))
++    .map(([name, value]) => [name.slice(appPrefix.length), value]));
++  const publicHashes = Object.fromEntries(Object.entries(shellApp).filter(([name]) => name.startsWith('public/'))
++    .map(([name, value]) => [name.slice(7), value]));
++  Object.assign(publicHashes, engine);
++  for (const name of Object.keys(publicHashes)) if (isGame(name)) delete publicHashes[name];
++  delete publicHashes['webgal-serviceworker.js'];
++  publicHashes['manifest.json'] = hash(manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name));
++  for (const [name, value] of Object.entries(source)) if (isGame(name)) publicHashes[name] = value;
++  const expected = Object.fromEntries(Object.entries(shellApp).filter(([name]) => !name.startsWith('public/')));
++  for (const [name, value] of Object.entries(publicHashes)) expected[`public/${name}`] = value;
++
++  // The parent is user data; a fresh, exclusively-created directory preserves every old export.
++  await plainDirectory(exportRoot);
++  const suffix = new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID().slice(0, 8);
++  const outputDirectory = path.join(exportRoot, `${options.gameName}-${suffix}`);
++  await fs.mkdir(outputDirectory);
++  try {
++    await fs.cp(shellRoot, outputDirectory, { recursive: true, force: false, errorOnExist: true });
++    // The upstream player reads this icon at window creation. Copy only the
++    // declared icon file; arbitrary files must not replace the verified shell.
++    const customIcon = source['icons/electron/icon.ico'];
++    if (customIcon) await fs.copyFile(path.join(sourceRoot, 'icons/electron/icon.ico'), path.join(outputDirectory, 'icon.ico'));
++    const appDirectory = path.join(outputDirectory, 'resources/app');
++    const publicDirectory = path.join(appDirectory, 'public');
++    await fs.cp(engineRoot, publicDirectory, { recursive: true });
++    await fs.writeFile(path.join(publicDirectory, 'manifest.json'), manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name), 'utf8');
++    await fs.rm(path.join(publicDirectory, 'webgal-serviceworker.js'), { force: true });
++    await fs.rm(path.join(publicDirectory, 'game'), { recursive: true, force: true });
++    await fs.cp(path.join(sourceRoot, 'game'), path.join(publicDirectory, 'game'), { recursive: true });
++    assertDesktopHashes(await desktopFileHashes(appDirectory), expected, '导出暂存内容');
++    const archivePath = path.join(outputDirectory, 'resources/app.asar');
++    await options.pack(appDirectory, archivePath);
++    const archived: Hashes = {};
++    const unpacked: Hashes = {};
++    for (const listed of asar.listPackage(archivePath, { isPack: false })) {
++      const name = listed.replace(/\\/g, '/').replace(/^\/+/, '');
++      const stat = asar.statFile(archivePath, path.normalize(name), false);
++      if ('link' in stat) throw new Error(`ASAR 中不允许链接：${name}`);
++      if ('files' in stat) continue;
++      if (has(archived, name)) throw new Error(`ASAR 重复文件：${name}`);
++      archived[name] = hash(asar.extractFile(archivePath, path.normalize(name)));
++      if (stat.unpacked) unpacked[`resources/app.asar.unpacked/${name}`] = archived[name];
++      if (name.startsWith('node_modules/steamworks.js/dist/') && !stat.unpacked)
++        throw new Error(`原生播放器依赖未解包：${name}`);
++    }
++    assertDesktopHashes(archived, expected, '最终 ASAR');
++    const finalShell = await desktopFileHashes(outputDirectory);
++    const originalShellFiles = Object.fromEntries(Object.entries(shell).filter(([name]) => !name.startsWith(appPrefix)));
++    if (customIcon) originalShellFiles['icon.ico'] = customIcon;
++    const archiveSha256 = hash(await fs.readFile(archivePath));
++    assertDesktopHashes(finalShell, { ...originalShellFiles, ...unpacked, 'resources/app.asar': archiveSha256 }, '最终播放器外壳');
++    assertDesktopHashes(await desktopFileHashes(sourceRoot), source, '作者作品');
++    if (engineRoot !== sourceRoot) assertDesktopHashes(await desktopFileHashes(engineRoot), engineSnapshot, '共享播放器模板');
++    assertDesktopHashes(await desktopFileHashes(shellRoot), shell, 'Windows 播放器模板');
++    const receipt: DesktopExportReceipt = {
++      status: 'success', outputDirectory, executable: path.join(outputDirectory, 'WebGAL.exe'),
++      ...seal, archiveSha256, verifiedArchiveFiles: Object.keys(archived).length,
++    };
++    await fs.writeFile(path.join(outputDirectory, 'makenovel-export.json'), JSON.stringify({ schemaVersion: 1, ...receipt }, null, 2) + '\n', { flag: 'wx' });
++    return receipt;
++  } catch (error) {
++    // Keep the incomplete new directory for diagnosis; never reuse it or remove another export.
++    throw new Error(`Windows 导出未通过校验，未报告成功。诊断目录：${outputDirectory}。${error.message}`);
++  }
++}
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index d84ebcd640ea7614a64106401ec407c1289b233b..52868cb458c958b66316685e3824d4bcb2720371 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -201,6 +201,7 @@ export class ManageGameController {
+       'electron-windows',
+     );
+     result && this.logger.log(`${gameName} export as exe`);
++    if (process.env.WEBGAL_DESKTOP_MODE === '1') return result;
+   }
+ 
+   @Get('ejectGameAsAndroid/:gameName')
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index 52273b3cda5c3704ac90c3b47835c6f1eb22005b..dd64be8f88c81e8f8fd509620e11a51aa74db403 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -1,4 +1,4 @@
+-import { ConsoleLogger, Injectable } from '@nestjs/common';
++import { BadRequestException, ConsoleLogger, Injectable } from '@nestjs/common';
+ import { _open } from '../../util/open';
+ import { IFileInfo, WebgalFsService } from '../webgal-fs/webgal-fs.service';
+ import * as process from 'process';
+@@ -14,6 +14,8 @@ import { TemplateConfigDto } from '../manage-template/manage-template.dto';
+ import { promisify } from 'util';
+ import { execFile } from 'child_process';
+ import { join } from 'path';
++import { assertDesktopGameName, DesktopExportReceipt, exportDesktopGame } from './desktop-export';
++import { UserDataService } from '../user-data/user-data.service';
+ 
+ @Injectable()
+ export class ManageGameService {
+@@ -325,7 +327,26 @@ export class ManageGameService {
+   async exportGame(
+     gameName: string,
+     ejectPlatform: 'web' | 'electron-windows' | 'android',
+-  ): Promise<boolean> {
++  ): Promise<boolean | DesktopExportReceipt> {
++    if (process.env.WEBGAL_DESKTOP_MODE === '1' && ejectPlatform === 'electron-windows') {
++      if (process.platform !== 'win32') throw new BadRequestException('桌面导出目前仅支持 Windows。');
++      try {
++        assertDesktopGameName(gameName);
++        const receipt = await exportDesktopGame({
++          gameName, sourceRoot: UserDataService.getGameRoot(gameName),
++          sharedTemplateRoot: UserDataService.getEngineTemplateRoot(),
++          shellRoot: UserDataService.getInstallPath('assets/templates/WebGAL_Electron_Template'),
++          exportRoot: UserDataService.getExportRoot(), config: await this.getGameConfig(gameName),
++          pack: (directory, archive) => this.packElectronAppAsar(directory, archive),
++        });
++        try { await _open(receipt.outputDirectory); }
++        catch (error) { this.logger.warn(`导出成功，但无法打开目录：${error.message}`); }
++        return receipt;
++      } catch (error) {
++        this.logger.error('Desktop export failed:', error);
++        throw new BadRequestException({ code: 'DESKTOP_EXPORT_FAILED', message: error.message });
++      }
++    }
+     try {
+       // 检查是否使用了衍生版本
+       const gameRootDir = `/public/games/${gameName}/`;
+diff --git a/packages/terre2/src/log-file.spec.ts b/packages/terre2/src/log-file.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4fd2cfde4d3d6248057861690d3208d59e26d776
+--- /dev/null
++++ b/packages/terre2/src/log-file.spec.ts
+@@ -0,0 +1,54 @@
++import * as fs from 'fs/promises';
++import * as os from 'os';
++import { join } from 'path';
++import { once } from 'events';
++import { createLogFileSink, resolveLogDirectory } from './log-file';
++
++describe('user-writable backend logs', () => {
++  let root: string;
++  beforeEach(async () => { root = await fs.mkdtemp(join(os.tmpdir(), 'makenovel-log-')); });
++  afterEach(async () => {
++    if (!root?.startsWith(join(os.tmpdir(), 'makenovel-log-'))) throw new Error('Unsafe fixture cleanup');
++    await fs.rm(root, { recursive: true, force: true });
++  });
++
++  it('selects the explicit desktop log root and preserves the legacy default', () => {
++    expect(resolveLogDirectory({ WEBGAL_LOG_ROOT: root }, 'C:\\readonly')).toBe(root);
++    expect(resolveLogDirectory({}, root)).toBe(join(root, 'logs'));
++  });
++
++  it('creates user log directories and persists text', async () => {
++    const report = jest.fn();
++    const sink = createLogFileSink(join(root, 'user', 'logs'), report);
++    sink.end('正常日志\n');
++    await once(sink, 'close');
++    expect(await fs.readFile(join(root, 'user/logs/log.txt'), 'utf8')).toBe('正常日志\n');
++    expect(report).not.toHaveBeenCalled();
++  });
++
++  it('rotates before opening the new stream', async () => {
++    await fs.writeFile(join(root, 'log.txt'), Buffer.alloc(1024 * 1024 + 1, 1));
++    const sink = createLogFileSink(root, jest.fn());
++    sink.end('new');
++    await once(sink, 'close');
++    expect((await fs.stat(join(root, 'log.old.txt'))).size).toBe(1024 * 1024 + 1);
++    expect(await fs.readFile(join(root, 'log.txt'), 'utf8')).toBe('new');
++  });
++
++  it('reports synchronous filesystem failures without throwing', async () => {
++    await fs.writeFile(join(root, 'blocked'), 'file');
++    const report = jest.fn();
++    expect(createLogFileSink(join(root, 'blocked/logs'), report)).toBeNull();
++    expect(report).toHaveBeenCalledTimes(1);
++  });
++
++  it('handles asynchronous stream failures without an unhandled error', async () => {
++    await fs.mkdir(join(root, 'log.txt'));
++    const report = jest.fn();
++    const sink = createLogFileSink(root, report);
++    sink.end('cannot write into a directory');
++    await new Promise<void>((resolve) => sink.on('close', resolve));
++    expect(sink.destroyed).toBe(true);
++    expect(report).toHaveBeenCalledTimes(1);
++  });
++});
+diff --git a/packages/terre2/src/log-file.ts b/packages/terre2/src/log-file.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..03151aa65fcec0c8152edd9699bc1a22cb6a56a8
+--- /dev/null
++++ b/packages/terre2/src/log-file.ts
+@@ -0,0 +1,31 @@
++import * as fs from 'fs';
++import * as path from 'path';
++
++export function resolveLogDirectory(environment = process.env, cwd = process.cwd()) {
++  return environment.WEBGAL_LOG_ROOT
++    ? path.resolve(environment.WEBGAL_LOG_ROOT)
++    : path.join(cwd, 'logs');
++}
++
++/** Logging must never turn an unavailable installation directory into a crash. */
++export function createLogFileSink(directory: string, report: (message: string) => void) {
++  const filename = path.join(directory, 'log.txt');
++  let reported = false;
++  const fail = (error: Error) => {
++    if (reported) return;
++    reported = true;
++    report(`File logging unavailable: ${error.message}\n`);
++  };
++  try {
++    fs.mkdirSync(directory, { recursive: true });
++    if (fs.existsSync(filename) && fs.statSync(filename).size > 1024 * 1024) {
++      fs.renameSync(filename, path.join(directory, 'log.old.txt'));
++    }
++    const stream = fs.createWriteStream(filename, { flags: 'a' });
++    stream.on('error', fail);
++    return stream;
++  } catch (error) {
++    fail(error);
++    return null;
++  }
++}
+diff --git a/packages/terre2/src/logger.ts b/packages/terre2/src/logger.ts
+index 189cfa55ce8efad02aa53db6666c81d7d5de11e5..4cb73c7697e1f2e0dafb2629031150e18300a781 100644
+--- a/packages/terre2/src/logger.ts
++++ b/packages/terre2/src/logger.ts
+@@ -1,53 +1,25 @@
+-import * as fs from 'fs';
+-import * as path from 'path';
+-
+-const logsDir = path.join(process.cwd(), 'logs');
+-const logFile = path.join(logsDir, 'log.txt');
+-const logFileMaxSize = 1024 * 1024;
+-
+-// 确保日志目录存在
+-if (!fs.existsSync(logsDir)) {
+-  try {
+-    fs.mkdirSync(logsDir);
+-  } catch (error) {
+-    console.error('Error creating logs directory:', error);
+-  }
+-}
+-
+-const checkLogFileSize = (filePath: string, maxSize: number) => {
+-  fs.stat(filePath, (err, stats) => {
+-    if (!err && stats.size > maxSize) {
+-      const oldLogFile = filePath.replace('log.txt', 'log.old.txt');
+-      fs.rename(filePath, oldLogFile, (renameErr) => {
+-        if (renameErr) {
+-          console.error('Error renaming log file:', renameErr);
+-        }
+-      });
+-    }
+-  });
+-};
++import { createLogFileSink, resolveLogDirectory } from './log-file';
+ 
+ // 替换特殊字符
+-const cleanLog = (log: string) => log.replace(/(\x1B\[[0-9;]*m)/g, '');
+-
+-// 在启动时检查日志文件大小
+-checkLogFileSize(logFile, logFileMaxSize);
+-
+-const logStream = fs.createWriteStream(logFile, { flags: 'a' });
++const cleanLog = (log: unknown) => String(log).replace(/(\x1B\[[0-9;]*m)/g, '');
+ 
+ const originalStdoutWrite = process.stdout.write;
+ const originalStderrWrite = process.stderr.write;
++const logStream = createLogFileSink(resolveLogDirectory(), (message) => {
++  originalStderrWrite.call(process.stderr, message);
++});
+ 
+ process.stdout.write = function (...args: any[]) {
+   try {
+-    logStream.write(`${new Date().toISOString()} [LOG]: ${cleanLog(args[0])}`);
++    if (logStream && !logStream.destroyed)
++      logStream.write(`${new Date().toISOString()} [LOG]: ${cleanLog(args[0])}`);
+   } catch (_) {}
+   return originalStdoutWrite.apply(process.stdout, args);
+ };
+ 
+ process.stderr.write = function (...args: any[]) {
+   try {
+-    logStream.write(
++    if (logStream && !logStream.destroyed) logStream.write(
+       `${new Date().toISOString()} [ERROR]: ${cleanLog(args[0])}`,
+     );
+   } catch (_) {}
+diff --git a/packages/terre2/src/main.ts b/packages/terre2/src/main.ts
+index 34851e1a6c57be03cdb74cc1f88f7cc29656a84c..137263a443cc6a5d396e33196ff9faf251f311db 100644
+--- a/packages/terre2/src/main.ts
++++ b/packages/terre2/src/main.ts
+@@ -140,6 +140,7 @@ async function bootstrap() {
+   await UserDataService.initialize();
+ 
+   const app = await NestFactory.create(AppModule);
++  app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
+ 
+   app.use((request, response, next) => {
+     const pathname = request.path.toLowerCase();
+@@ -185,10 +186,16 @@ async function bootstrap() {
+ 
+ bootstrap().then(() => {
+   console.log(`WebGAL Terre ${version_number} starting at ${process.cwd()}`);
++  if (env.WEBGAL_DESKTOP_MODE === '1' && process.send) {
++    process.send({ type: 'makenovel-backend-ready', origin: editorOrigin });
++  }
+   if (
+     (process?.env?.NODE_ENV ?? '') !== 'development' &&
+     env.WEBGAL_OPEN_BROWSER !== '0' &&
+     !global['isElectron']
+   )
+     _open(editorOrigin);
++}).catch((error) => {
++  console.error('WebGAL Terre startup failed:', error);
++  process.exit(1);
+ });

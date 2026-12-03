@@ -25,7 +25,7 @@ const mocks = {
     'export const SCRIPT_CONFIG=[{scriptString:"say",scriptType:0,scriptFunction(){}}]; export const ADD_NEXT_ARG_LIST=[]; export const scriptRegistry={0:SCRIPT_CONFIG[0],11:{scriptFunction(){}}}; export const sceneParser=(rawScene,sceneName,sceneUrl)=>({sceneName,sceneUrl,sentenceList:rawScene.split("\\n").map(content=>({content})),assetsList:[],subSceneList:[]}); export const WebgalParser={parse:sceneParser};',
   "Core/controller/storage/makenovelCompatibility.ts":
     ctx +
-    "export const captureSaveCompatibility=()=>h.storageEnabled?h.metadata:undefined; export const isSaveStorageEnabled=()=>h.storageEnabled; export const getSaveStatus=()=>({scope:{legacyGameKey:h.legacyGameKey}}); export const getSaveUnavailableMessage=message=>message; export const getSaveStorageEpoch=()=>h.storageEpoch; export const validateForSave=()=>h.validateSave(); export const assertCompatibleSnapshot=s=>h.validateLoad(s); export const reportSaveError=e=>h.errors.push(String(e)); export const waitForRuntimeReady=()=>h.waitRuntimeReady(); export const markPreviewSession=()=>{h.previewMarks++;h.storageEnabled=false;h.storageEpoch++;};",
+    "export const captureSaveCompatibility=()=>h.storageEnabled?h.metadata:undefined; export const isSaveStorageEnabled=()=>h.storageEnabled; export const setSaveStorageEnabled=v=>{h.storageEnabled=v;h.storageEpoch++;}; export const getSaveStatus=()=>({scope:{legacyGameKey:h.legacyGameKey}}); export const getSaveUnavailableMessage=message=>message; export const getSaveStorageEpoch=()=>h.storageEpoch; export const validateForSave=()=>h.validateSave(); export const assertCompatibleSnapshot=s=>h.validateLoad(s); export const reportSaveError=e=>h.errors.push(String(e)); export const waitForRuntimeReady=()=>h.waitRuntimeReady(); export const markPreviewSession=()=>{h.previewMarks++;h.storageEnabled=false;h.storageEpoch++;};",
   "Core/controller/scene/sceneFetcher.ts":
     ctx + "export const sceneFetcher=url=>h.fetchScene(url);",
   "Core/controller/storage/savesController.ts":
@@ -127,7 +127,7 @@ await build({
 });
 const result = spawnSync(
   process.execPath,
-  ["--test", fileURLToPath(new URL("./restore.test.mjs", import.meta.url))],
+  ["--test", ...["restore", "story-restore"].map(name => fileURLToPath(new URL(`./${name}.test.mjs`, import.meta.url)))],
   {
     stdio: "inherit",
     env: { ...process.env, RESTORE_TEST_BUNDLE: path.join(out, "runtime.mjs") },

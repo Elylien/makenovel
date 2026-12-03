@@ -48,6 +48,62 @@
     {
       "file": "0012-author-input-and-bom-analysis.patch",
       "sha256": "1e72d5297fd7594b97d4463730ab2d165169f26764a395b418c9a68e36f9aa28"
+    },
+    {
+      "file": "0013-desktop-authoring-and-export.patch",
+      "sha256": "d78efe8c555db47d22a02820c0c32766187cd3fd1767ef7badbed5dd9dc8ee0a"
+    },
+    {
+      "file": "0014-export-directory-open-feedback.patch",
+      "sha256": "8030b372db0b914f7eb62d5f8f75a1e50a0becf2dbe0dbeb1b148497039438f8"
+    },
+    {
+      "file": "0015-crash-safe-scene-write-locks.patch",
+      "sha256": "74b363ab6437b454d324e625fbbcdfc11b338686ab29470adbc5f8082d987b78"
+    },
+    {
+      "file": "0016-windows-claim-io-retry.patch",
+      "sha256": "1f72bae2f724c42acbe393fa8ec219daa99231b6d44888a6893b4bd36525d710"
+    },
+    {
+      "file": "0017-graphical-branch-wizard.patch",
+      "sha256": "6d4dbc68b4bb9c41de6adab3441657da93175e65c62d2a9ac774467567832904"
+    },
+    {
+      "file": "0018-multiline-branch-wizard.patch",
+      "sha256": "e75b8051b47b1c2ed7a6cd2e7965187cad66eeba6c8e39ff987ae7747bbc5c7b"
+    },
+    {
+      "file": "0019-conditional-scene-branch-wizard.patch",
+      "sha256": "61bb304bb5566a8fb60b48adda7fc0a08f237d8bc3591e931e758b0f74065753"
+    },
+    {
+      "file": "0020-saved-scene-preview.patch",
+      "sha256": "1887eb8fc14b2e6cddd3bf63d4beae7a377bf0ea9ceb3f787da274f26d25300c"
+    },
+    {
+      "file": "0021-multiwork-authoring-workspace.patch",
+      "sha256": "a18454bf920222ec84f338606db24ed5b69074c6bcb9b337ca226b5e09c130f7"
+    },
+    {
+      "file": "0022-template-authoring-presets.patch",
+      "sha256": "2ae38a4881e35ad4410abe0655c8a7e8df6f631b4e4494a8941e90a3cdfbbae2"
+    },
+    {
+      "file": "0023-bounded-large-asset-assertion.patch",
+      "sha256": "990c492fe5158b59ac055d582c8cac2a87633c0a2e76bca0d22510e739f68d5c"
+    },
+    {
+      "file": "0024-config-field-draft-sync.patch",
+      "sha256": "72c6adc684788c5ad6c6b936d727cccc75a988206f01cc39afdff419e48a320d"
+    },
+    {
+      "file": "0025-responsive-performance-preset-picker.patch",
+      "sha256": "f75661ba26e4df977df88907f84f89c2ebfbc4d17a29ed550ad059e1481ff953"
+    },
+    {
+      "file": "0026-scene-asset-references.patch",
+      "sha256": "f3898d30aa824f5a5d2ce4f56737a1d407e5934940b7f89de6593f9051293898"
     }
   ]
 }

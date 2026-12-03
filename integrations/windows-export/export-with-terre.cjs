@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { sha256, fileHashes, prepareExportExpectations, verifyFinalArchive, assertExportSourcesUnchanged } = require('./export-integrity.cjs');
+const { applyPlayerShellAdapter } = require('../player-shell/prepare-shell.cjs');
 
 async function main() {
   const [repoArg, sourceArg, shellArg, workArg, outputArg] = process.argv.slice(2);
@@ -33,6 +34,7 @@ async function main() {
   await fs.mkdir(templateRoot, { recursive: true });
   const backendRequire = createRequire(path.join(backendRoot, 'package.json'));
   await fs.cp(shellRoot, path.join(templateRoot, 'WebGAL_Electron_Template'), { recursive: true });
+  await applyPlayerShellAdapter(path.join(templateRoot, 'WebGAL_Electron_Template/resources/app'), expectation.playerShellAdapter);
   await fs.cp(path.join(backendRoot, 'assets', 'templates', 'WebGAL_Template'), path.join(templateRoot, 'WebGAL_Template'), { recursive: true });
   await fs.mkdir(path.join(profileRoot, 'games'), { recursive: true });
   await fs.cp(sourceRoot, path.join(profileRoot, 'games', gameName), { recursive: true });
@@ -66,12 +68,13 @@ async function main() {
   await fs.access(path.join(outputRoot, 'resources', 'app.asar.unpacked', 'node_modules', 'steamworks.js', 'dist', 'win64', 'steamworksjs.win32-x64-msvc.node'));
   await assertExportSourcesUnchanged(expectation);
   const report = {
-    schemaVersion: 2, createdAt: new Date().toISOString(),
+    schemaVersion: 3, createdAt: new Date().toISOString(),
     method: 'pinned ManageGameService.exportGame(electron-windows)',
     sourceRoot, outputRoot, sourceFiles: Object.keys(sourceHashes).length,
     verifiedGameFiles: Object.keys(exportedGame).length,
     sourceUnchanged: true, gameBytesMatch: true, serviceWorkerRemoved: true,
-    originalWrapperPreserved: true,
+    upstreamMainPreserved: true, upstreamPreloadPreserved: true,
+    playerShellAdapter: expectation.playerShellAdapter.receipt,
     integrity,
     exeSha256: sha256(await fs.readFile(path.join(outputRoot, 'WebGAL.exe'))),
     asarSha256: sha256(await fs.readFile(path.join(outputRoot, 'resources', 'app.asar'))),

@@ -1,0 +1,1500 @@
+diff --git a/packages/webgal/src/Core/Modules/flowchart.ts b/packages/webgal/src/Core/Modules/flowchart.ts
+index c7b399f..aa33ed1 100644
+--- a/packages/webgal/src/Core/Modules/flowchart.ts
++++ b/packages/webgal/src/Core/Modules/flowchart.ts
+@@ -11,6 +11,7 @@ import { SceneManager } from '@/Core/Modules/scene';
+ import { ISaveData } from '@/store/userDataInterface';
+ import axios from 'axios';
+ import localforage from 'localforage';
++import { setPlayerStorage, removePlayerStorage } from '@/Core/controller/storage/playerStorageSession';
+ 
+ export interface IFlowchartNodeData extends Record<string, unknown> {
+   label: string;
+@@ -86,6 +87,10 @@ export class FlowchartManager {
+     );
+   }
+ 
++  private assertStorageScope(scope: { gameKey: string; version: number; storageEpoch: number }) {
++    if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属存储会话已改变，没有继续写入。');
++  }
++
+   public constructor(private readonly sceneManager: SceneManager) {}
+ 
+   public async init(gameKey: string, enabled: boolean) {
+@@ -232,10 +237,10 @@ export class FlowchartManager {
+       await this.persistTask.catch(() => {});
+       if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属作品已切换，没有继续清理。');
+       for (const key of this.unlocked) {
+-        await localforage.removeItem(`${scope.gameKey}-flowchart-${key}`);
++        await removePlayerStorage(`${scope.gameKey}-flowchart-${key}`, () => this.assertStorageScope(scope));
+         if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属作品已切换，没有继续清理。');
+       }
+-      await localforage.removeItem(`${scope.gameKey}-flowchart`);
++      await removePlayerStorage(`${scope.gameKey}-flowchart`, () => this.assertStorageScope(scope));
+       if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属作品已切换，没有公布清理结果。');
+       this.unlocked.clear();
+       this.snapshots.clear();
+@@ -285,12 +290,12 @@ export class FlowchartManager {
+       if (targets.length === 0) return;
+       const nextUnlocked = new Set(this.unlocked);
+       for (const { flowchart, node } of targets) {
+-        await localforage.setItem(`${scope.gameKey}-flowchart-${this.nodeKey(flowchart.id, node.id)}`, snapshot);
++        await setPlayerStorage(`${scope.gameKey}-flowchart-${this.nodeKey(flowchart.id, node.id)}`, snapshot, () => this.assertStorageScope(scope));
+         if (!isCurrent()) return;
+         nextUnlocked.add(this.nodeKey(flowchart.id, node.id));
+       }
+       const changed = nextUnlocked.size !== this.unlocked.size;
+-      if (changed) await localforage.setItem(`${scope.gameKey}-flowchart`, [...nextUnlocked]);
++      if (changed) await setPlayerStorage(`${scope.gameKey}-flowchart`, [...nextUnlocked], () => this.assertStorageScope(scope));
+       if (!isCurrent()) return;
+       // Publish only after all writes have succeeded; orphan snapshots remain exportable on failure.
+       this.unlocked = nextUnlocked;
+diff --git a/packages/webgal/src/Core/controller/storage/loadGame.ts b/packages/webgal/src/Core/controller/storage/loadGame.ts
+index 0832901..1d9fbd0 100644
+--- a/packages/webgal/src/Core/controller/storage/loadGame.ts
++++ b/packages/webgal/src/Core/controller/storage/loadGame.ts
+@@ -1,8 +1,6 @@
++import { preflightSnapshotScenes } from './saveSnapshotPreflight';
+ import { ISaveData } from '@/store/userDataInterface';
+ import { logger } from '../../util/logger';
+-import { ADD_NEXT_ARG_LIST, SCRIPT_CONFIG, scriptRegistry } from '../../parser/sceneParser';
+-import SceneParser from 'webgal-parser';
+-import { assetSetter } from '@/Core/util/gameAssetsAccess/assetSetter';
+ import { webgalStore } from '@/store/store';
+ import { setVisibility } from '@/store/GUIReducer';
+ import { restorePerform } from './jumpFromBacklog';
+@@ -13,28 +11,6 @@ import { setEbg } from '@/Core/gameScripts/changeBg/setEbg';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+ import { assertCompatibleSnapshot, reportSaveError } from './makenovelCompatibility';
+-import { commandType } from '@/Core/controller/scene/sceneInterface';
+-
+-// Only native commands which produce a persistent perform belong in this list.
+-// Control flow, variable writes, unlocks and Steam calls must never be replayed as performs.
+-const restorableCommands = new Set([
+-  commandType.say,
+-  commandType.changeBg,
+-  commandType.changeFigure,
+-  commandType.changeFigureDiff,
+-  commandType.video,
+-  commandType.pixi,
+-  commandType.intro,
+-  commandType.choose,
+-  commandType.setComplexAnimation,
+-  commandType.setAnimation,
+-  commandType.playEffect,
+-  commandType.setTempAnimation,
+-  commandType.setTransform,
+-  commandType.getUserInput,
+-  commandType.wait,
+-  commandType.showVars,
+-]);
+ 
+ export const loadGame = (index: number) => loadGameFromStageData(webgalStore.getState().saveData.saveData[index]);
+ 
+@@ -53,47 +29,7 @@ export async function loadGameFromStageData(
+     const loadFile = cloneDeep(stageData);
+     const { rawScene, sceneSources } = await assertCompatibleSnapshot(loadFile);
+     if (!manager.isSessionCurrent(epoch)) return false;
+-    // Construct lazily: the native registry imports game scripts which also import storage.
+-    // Asset collection stays enabled, but preflight cannot enqueue preloads or mutate global state.
+-    const restoreParser = new SceneParser(() => {}, assetSetter, ADD_NEXT_ARG_LIST, SCRIPT_CONFIG);
+-    const parsedScenes = new Map<string, ReturnType<typeof restoreParser.parse>>();
+-    const getParsed = (url: string, name: string) => {
+-      const cached = parsedScenes.get(url);
+-      if (cached) return cached;
+-      const source = url === loadFile.sceneData.sceneUrl ? rawScene : sceneSources.get(url);
+-      if (source === undefined) throw new Error('存档引用的场景没有完成版本预检。');
+-      const parsed = restoreParser.parse(source, name, url);
+-      parsedScenes.set(url, parsed);
+-      return parsed;
+-    };
+-    const saveScenes = [loadFile.sceneData, ...loadFile.backlog.map((entry) => entry.saveScene)];
+-    for (const savedScene of saveScenes) {
+-      const scene = getParsed(savedScene.sceneUrl, savedScene.sceneName);
+-      if (
+-        !Number.isSafeInteger(savedScene.currentSentenceId) ||
+-        savedScene.currentSentenceId < 0 ||
+-        savedScene.currentSentenceId > scene.sentenceList.length
+-      ) {
+-        throw new Error('存档语句位置超出了场景范围。');
+-      }
+-      for (const frame of savedScene.sceneStack) {
+-        const parent = getParsed(frame.sceneUrl, frame.sceneName);
+-        if (
+-          !Number.isSafeInteger(frame.continueLine) ||
+-          frame.continueLine < 0 ||
+-          frame.continueLine >= parent.sentenceList.length
+-        ) {
+-          throw new Error('存档父调用位置超出了场景范围。');
+-        }
+-      }
+-    }
+-    const parsedScene = getParsed(loadFile.sceneData.sceneUrl, loadFile.sceneData.sceneName);
+-    for (const stage of [loadFile.nowStageState, ...loadFile.backlog.map((entry) => entry.currentStageState)]) {
+-      for (const perform of stage.PerformList) {
+-        if (!restorableCommands.has(perform.script.command) || !scriptRegistry[perform.script.command]?.scriptFunction)
+-          throw new Error('存档包含未登记的演出，无法恢复。');
+-      }
+-    }
++    const parsedScene = preflightSnapshotScenes(loadFile, rawScene, sceneSources);
+     // No await after this point. All asynchronous failures above preserve the active game.
+     const previousScene = cloneDeep(manager.sceneData);
+     const previousStage = cloneDeep(stageStateManager.getCalculationStageState());
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index d85dfce..fcfde90 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -9,7 +9,7 @@ export type SaveCompatibility = {
+   manifestHash: string;
+ };
+ type Manifest = SaveCompatibility & { files: { path: string; size: number; sha256: string }[] };
+-type Status = { preview: boolean; ready: boolean; message: string; error: string; scope?: SaveBackupScope };
++type Status = { preview: boolean; ready: boolean; message: string; error: string; scope?: SaveBackupScope; restartRequired?: boolean; importCompleted?: boolean; importInProgress?: boolean };
+ const HASH = /^[a-f0-9]{64}$/;
+ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+ let pinned: Manifest | undefined;
+@@ -17,6 +17,7 @@ let rootURL = '';
+ let storageEnabled = false;
+ let storageEpoch = 0;
+ let previewLatched = false;
++let importLatched = false;
+ let verifiedConfigText: string | undefined;
+ let bootstrapTexts = new Map<string, string>();
+ let initializationGeneration = 0;
+@@ -41,7 +42,10 @@ export const subscribeSaveStatus = (listener: () => void) => {
+ };
+ function publish(next: Partial<Status>) {
+   status = { ...status, ...next };
+-  listeners.forEach((listener) => listener());
++  listeners.forEach((listener) => {
++    // UI subscribers cannot turn an acknowledged database commit into a failure.
++    try { listener(); } catch { /* Rendering errors belong to the subscriber. */ }
++  });
+ }
+ export function reportSaveError(error: unknown) {
+   publish({ error: error instanceof Error ? error.message : '存档操作失败，请保留当前进度并导出备份。' });
+@@ -51,10 +55,22 @@ export function clearSaveError() {
+ }
+ export function setSaveStorageEnabled(value: boolean) {
+   storageEpoch += 1;
+-  storageEnabled = value && !previewLatched;
++  storageEnabled = value && !previewLatched && !importLatched;
+ }
+ export const getSaveStorageEpoch = () => storageEpoch;
+-export const isSaveStorageEnabled = () => storageEnabled && !previewLatched;
++export const isSaveStorageEnabled = () => storageEnabled && !previewLatched && !importLatched;
++export const isSaveImportRestartRequired = () => importLatched;
++/** Irreversible for this page: its cached settings, slots and flowchart predate the import. */
++export function beginSaveImport(): void {
++  if (importLatched) throw new Error('此页面已开始过备份恢复，请重新打开游戏后再操作。');
++  importLatched = true;
++  setSaveStorageEnabled(false);
++  publish({ restartRequired: true, importCompleted: false, importInProgress: true, error: '', message: '正在恢复玩家备份，完成后请重新启动游戏。' });
++}
++export function finishSaveImport(completed: boolean): void {
++  publish({ restartRequired: true, importCompleted: completed, importInProgress: false,
++    message: completed ? '玩家备份已恢复。请重新启动游戏后读取恢复的数据。' : '本次恢复未完成。玩家写入已暂停，请重新启动游戏后再操作。' });
++}
+ export const getVerifiedConfigText = (): string | undefined => verifiedConfigText;
+ /** Canonical game-relative path; only animation JSON and template JSON/SCSS are retained. */
+ export const getVerifiedBootstrapText = (path: string): string | undefined => bootstrapTexts.get(path);
+@@ -518,11 +534,21 @@ function assertStage(stage: unknown) {
+     );
+   }
+ }
++type SnapshotPreflight = { meta: SaveCompatibility; scenes: Map<string, Uint8Array>; epoch: number };
++/** Validate the sealed files once for a batch; each item still checks the live page epoch. */
++export async function createSnapshotPreflightValidator(): Promise<(snapshot: unknown) => ReturnType<typeof assertCompatibleSnapshot>> {
++  const epoch = storageEpoch;
++  const checked = await validateCurrent();
++  const context = { ...checked, epoch };
++  return snapshot => assertCompatibleSnapshot(snapshot, context);
++}
+ export async function assertCompatibleSnapshot(
+-  snapshot: unknown,
++  snapshot: unknown, checked?: SnapshotPreflight,
+ ): Promise<{ rawScene: string; sceneSources: Map<string, string> }> {
+   const meta = captureSaveCompatibility();
+   if (!meta) throw new Error(getSaveUnavailableMessage('当前作品不能读取存档。'));
++  if (checked && (checked.epoch !== storageEpoch || checked.meta.projectId !== meta.projectId || checked.meta.manifestHash !== meta.manifestHash))
++    throw new Error('存档预检所属会话已改变，请重新选择备份。');
+   assertSafeData(snapshot);
+   if (!object(snapshot) || !Array.isArray(snapshot.backlog)) throw new Error('存档数据不完整。');
+   assertMetadata(snapshot.makenovel, meta);
+@@ -564,7 +590,7 @@ export async function assertCompatibleSnapshot(
+     assertStage(item.currentStageState);
+     assertScene(item.saveScene);
+   }
+-  const { scenes } = await validateCurrent();
++  const { scenes } = checked ?? await validateCurrent();
+   const sceneSources = new Map<string, string>();
+   for (const reference of references) {
+     const bytes = scenes.get(reference.path);
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+index 0c94384..0d5782f 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+@@ -6,6 +6,7 @@ import type { IBacklogItem } from '@/Core/Modules/backlog';
+ import { commandType } from '@/Core/controller/scene/sceneInterface';
+ import { ADD_NEXT_ARG_LIST, SCRIPT_CONFIG } from '@/Core/parser/sceneParser';
+ import { assetSetter } from '@/Core/util/gameAssetsAccess/assetSetter';
++import { setPlayerStorage } from './playerStorageSession';
+ import {
+   assertCompatibleSnapshot, captureSaveCompatibility, getSaveStorageEpoch,
+   getSaveUnavailableMessage, isSaveStorageEnabled, reportSaveError, sha256,
+@@ -172,6 +173,10 @@ function validateEnvelope(value: unknown, context: Context): FavoriteEntry[] {
+   if (JSON.stringify(value).length > MAX_CHARS) return invalid();
+   return cloneDeep(value.entries as FavoriteEntry[]);
+ }
++/** Pure backup preflight; it neither writes favorites nor executes a scene. */
++export function validateFavoritesForImport(value: unknown, namespace: string, meta: SaveCompatibility): void {
++  validateEnvelope(value, { namespace, meta, epoch: getSaveStorageEpoch() });
++}
+ async function read(context: Context): Promise<FavoriteEntry[]> {
+   assertContext(context);
+   const value = await localforage.getItem(`${context.namespace}-favorites`);
+@@ -185,7 +190,7 @@ async function write(context: Context, entries: FavoriteEntry[]) {
+   if (typeof navigator === 'undefined' || !navigator.locks) {
+     throw new Error('当前运行环境不支持安全的跨窗口收藏写入；收藏保持只读，原数据没有修改。');
+   }
+-  await localforage.setItem(`${context.namespace}-favorites`, envelope);
++  await setPlayerStorage(`${context.namespace}-favorites`, envelope, () => assertContext(context));
+   // An already-started storage write cannot be rolled back after a preview/session change.
+   // Never announce success or inject its old context into the new UI session.
+   assertContext(context);
+diff --git a/packages/webgal/src/Core/controller/storage/playerStorageSession.ts b/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
+new file mode 100644
+index 0000000..a9d0b7e
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
+@@ -0,0 +1,143 @@
++import localforage from 'localforage';
++import { isSaveStorageEnabled, setSaveStorageEnabled, reportSaveError } from './makenovelCompatibility';
++
++type Lease = { namespace: string; release: () => void; completed: Promise<unknown> };
++let lease: Lease | undefined;
++let generation = 0;
++const pendingWrites = new Set<Promise<unknown>>();
++const lockName = (namespace: string) => `makenovel-player-storage:${namespace}`;
++
++/** All current-runtime writers finish before an import releases this page's shared lease. */
++function write<T>(operation: () => Promise<T>, assertCurrent: () => void): Promise<T> {
++  assertCurrent();
++  const task = Promise.resolve().then(() => {
++    assertCurrent();
++    return operation();
++  });
++  pendingWrites.add(task);
++  void task.finally(() => pendingWrites.delete(task)).catch(() => {});
++  return task;
++}
++export function setPlayerStorage<T>(key: string, value: T, assertCurrent: () => void): Promise<T> {
++  return write(() => localforage.setItem(key, value), assertCurrent);
++}
++export function removePlayerStorage(key: string, assertCurrent: () => void): Promise<void> {
++  return write(() => localforage.removeItem(key), assertCurrent);
++}
++export async function settlePlayerStorageWrites(): Promise<void> {
++  await Promise.allSettled([...pendingWrites]);
++}
++async function drainBeforeRelease(): Promise<void> {
++  let timeout: ReturnType<typeof setTimeout> | undefined;
++  try {
++    await Promise.race([
++      settlePlayerStorageWrites(),
++      new Promise<never>((_, reject) => {
++        timeout = setTimeout(
++          () => reject(new Error('等待玩家数据写入结束超时，未释放窗口锁；请重新打开游戏。')),
++          10000,
++        );
++      }),
++    ]);
++  } finally {
++    clearTimeout(timeout);
++  }
++}
++
++/** A participating page holds a shared lease before its first initialization write. */
++export async function initializePlayerStorageSession(namespace: string): Promise<void> {
++  const currentGeneration = ++generation;
++  if (lease) {
++    const previous = lease;
++    setSaveStorageEnabled(false);
++    await drainBeforeRelease();
++    if (lease === previous) lease = undefined;
++    previous.release();
++    await previous.completed;
++  }
++  if (currentGeneration !== generation) throw new Error('玩家存储初始化已被替换，请重新打开游戏。');
++  if (typeof navigator === 'undefined' || !navigator.locks) return; // Normal play remains supported.
++  let granted: () => void;
++  let failed: (error: unknown) => void;
++  const acquired = new Promise<void>((resolve, reject) => {
++    granted = resolve;
++    failed = reject;
++  });
++  let release: () => void;
++  const held = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  let expired = false;
++  const timeout = setTimeout(() => {
++    expired = true;
++    release();
++    failed(new Error('玩家数据窗口锁响应超时，请重新打开游戏。'));
++  }, 5000);
++  const completed = navigator.locks.request(
++    lockName(namespace),
++    { mode: 'shared', ifAvailable: true },
++    async (lock) => {
++      if (!lock) throw new Error('另一个窗口正在恢复本作品数据，请等待恢复结束后重新打开游戏。');
++      if (expired || currentGeneration !== generation) throw new Error('玩家存储初始化已被替换，请重新打开游戏。');
++      lease = { namespace, release, completed };
++      granted();
++      await held;
++    },
++  );
++  void completed.catch((error) => failed(error));
++  try {
++    await acquired;
++  } finally {
++    clearTimeout(timeout);
++  }
++}
++
++export function hasPlayerStorageSession(namespace: string): boolean {
++  return lease?.namespace === namespace;
++}
++
++/** Never queue behind another live player; its in-memory state would be stale after restoration. */
++export async function withExclusivePlayerImport<T>(namespace: string, operation: () => Promise<T>): Promise<T> {
++  if (isSaveStorageEnabled()) throw new Error('恢复前尚未暂停玩家写入。');
++  if (typeof navigator === 'undefined' || !navigator.locks || lease?.namespace !== namespace) {
++    throw new Error('当前环境不支持安全的备份恢复，请使用支持 IndexedDB 与窗口锁的新版独立播放器。');
++  }
++  await drainBeforeRelease();
++  const previous = lease;
++  lease = undefined;
++  previous.release();
++  await previous.completed;
++  return new Promise<T>((resolve, reject) => {
++    let expired = false;
++    const timeout = setTimeout(() => {
++      expired = true;
++      reject(new Error('恢复窗口锁响应超时，没有修改存档；请重新打开游戏。'));
++    }, 5000);
++    void navigator.locks
++      .request(lockName(namespace), { mode: 'exclusive', ifAvailable: true }, async (lock) => {
++        clearTimeout(timeout);
++        if (expired) throw new Error('恢复请求已超时。');
++        if (!lock) throw new Error('请先关闭此作品的其他游戏窗口，再重新打开游戏进行恢复；本次没有修改存档。');
++        return operation();
++      })
++      .then(resolve, reject)
++      .finally(() => clearTimeout(timeout));
++  });
++}
++
++if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
++  window.addEventListener('pagehide', () => {
++    generation += 1;
++    setSaveStorageEnabled(false);
++    const previous = lease;
++    // BFCache may keep this document alive. Already-issued writes retain the
++    // shared lease until they settle; a destroyed document releases Web Locks.
++    void settlePlayerStorageWrites().then(() => {
++      if (lease === previous) lease = undefined;
++      previous?.release();
++    });
++  });
++  window.addEventListener('pageshow', (event) => {
++    if (event.persisted) reportSaveError(new Error('此页面曾被挂起，玩家数据已暂停写入，请重新打开游戏。'));
++  });
++}
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackup.ts b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+index c314676..52c067e 100644
+--- a/packages/webgal/src/Core/controller/storage/saveBackup.ts
++++ b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+@@ -1,6 +1,6 @@
+ /**
+  * Lossless, scoped copies of the persisted player data. This module never removes
+- * or updates a player key and deliberately has no restore-to-active-store API.
++ * or updates a player key. Controlled restoration is implemented separately.
+  */
+ export interface SaveBackupStorage {
+   keys(): Promise<string[]>;
+@@ -234,6 +234,43 @@ async function encode(value: unknown, ancestors = new Set<object>(), depth = 0):
+   return { type: 'object', entries };
+ }
+ 
++/** Decode only the data shapes used by current player records. Other archived types stay exportable. */
++export function decodePlayerBackupValue(value: BackupValue, budget = { remainingElements: 1000000 }): unknown {
++  validateValue(value);
++  const decode = (entry: BackupValue): unknown => {
++    // Sparse array lengths are tiny on disk but can expand catastrophically in
++    // validators. The caller shares this budget across the entire selected revision.
++    budget.remainingElements -= entry.type === 'array' ? entry.length : entry.type === 'object' ? entry.entries.length : 1;
++    if (budget.remainingElements < 0) throw new Error('当前版本玩家数据展开后超过恢复上限。');
++    switch (entry.type) {
++      case 'null': return null;
++      case 'undefined': return undefined;
++      case 'boolean': return entry.value;
++      case 'string': return entry.value;
++      case 'number': {
++        const number = Number(entry.value);
++        if (!Number.isFinite(number)) throw new Error('当前版本的玩家记录含有非有限数值，不能导入。');
++        return number;
++      }
++      case 'array': {
++        const array = new Array(entry.length);
++        for (const [index, item] of entry.entries) array[index] = decode(item);
++        return array;
++      }
++      case 'object': {
++        const result: Record<string, unknown> = {};
++        for (const [key, item] of entry.entries) {
++          if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('当前版本记录包含不安全的对象键，不能导入。');
++          Object.defineProperty(result, key, { value: decode(item), enumerable: true, configurable: true, writable: true });
++        }
++        return result;
++      }
++      default: throw new Error('此记录类型只能保留和导出，本版不支持写回当前玩家数据。');
++    }
++  };
++  return decode(value);
++}
++
+ function recordObject(value: unknown): value is Record<string, unknown> {
+   return value !== null && typeof value === 'object' && !Array.isArray(value);
+ }
+diff --git a/packages/webgal/src/Core/controller/storage/saveImport.ts b/packages/webgal/src/Core/controller/storage/saveImport.ts
+new file mode 100644
+index 0000000..8c023ca
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/saveImport.ts
+@@ -0,0 +1,367 @@
++import localforage from 'localforage';
++import { WebGAL } from '@/Core/WebGAL';
++import type { ISaveData } from '@/store/userDataInterface';
++import {
++  beginSaveImport,
++  captureSaveCompatibility,
++  createSnapshotPreflightValidator,
++  finishSaveImport,
++  getSaveStatus,
++  getSaveStorageEpoch,
++  isSaveImportRestartRequired,
++  isSaveStorageEnabled,
++  validateForSave,
++  type SaveCompatibility,
++} from './makenovelCompatibility';
++import { captureSaveBackup, decodePlayerBackupValue, verifySaveBackup, type SaveBackupScope } from './saveBackup';
++import { hasPlayerStorageSession, withExclusivePlayerImport } from './playerStorageSession';
++import { validateFavoritesForImport } from './makenovelFavorites';
++import { preflightSnapshotScenes } from './saveSnapshotPreflight';
++import {
++  belongsToImportNamespace,
++  commitImportRecords,
++  importRecordFingerprint,
++  isSupportedImportKey,
++  readImportRecords,
++  type ImportRecord,
++} from './saveImportTransaction';
++
++export interface SaveImportPlan {
++  readonly id: string;
++  readonly createdAt: string;
++  readonly projectId: string;
++  readonly manifestHash: string;
++  readonly recordCount: number;
++  readonly saveSlotCount: number;
++  readonly ignoredRecordCount: number;
++  readonly replacedRecordCount: number;
++  readonly removedRecordCount: number;
++}
++export interface SaveImportResult {
++  readonly recordCount: number;
++  readonly beforeBackupKey: string;
++  readonly restartRequired: true;
++}
++type Prepared = {
++  namespace: string;
++  epoch: number;
++  meta: SaveCompatibility;
++  scope: SaveBackupScope;
++  expected: ImportRecord[];
++  replacement: ImportRecord[];
++};
++const plans = new WeakMap<SaveImportPlan, Prepared>();
++let completed: SaveImportResult | undefined;
++export const getCompletedSaveImport = (): SaveImportResult | undefined => completed;
++export { isSaveImportRestartRequired };
++
++function context() {
++  const meta = captureSaveCompatibility();
++  const scope = getSaveStatus().scope;
++  const namespace = WebGAL.gameKey;
++  if (
++    !meta ||
++    !scope ||
++    scope.projectId !== meta.projectId ||
++    namespace !== `makenovel-v1:${meta.projectId}:${meta.manifestHash}`
++  )
++    throw new Error('当前作品版本尚未通过核对，或当前是作者预览，不能导入玩家备份。');
++  if (!hasPlayerStorageSession(namespace) || typeof navigator === 'undefined' || !navigator.locks)
++    throw new Error('当前环境不支持安全的备份恢复，请使用支持 IndexedDB 与窗口锁的新版独立播放器。');
++  return { namespace, meta, scope: { ...scope }, epoch: getSaveStorageEpoch() };
++}
++function assertContext(value: Prepared | ReturnType<typeof context>) {
++  const current = captureSaveCompatibility();
++  if (
++    !isSaveStorageEnabled() ||
++    getSaveStorageEpoch() !== value.epoch ||
++    WebGAL.gameKey !== value.namespace ||
++    current?.projectId !== value.meta.projectId ||
++    current.manifestHash !== value.meta.manifestHash
++  )
++    throw new Error('备份预检所属作品或玩家会话已改变，请重新选择备份。');
++}
++
++/** Public localForage configuration identifies the existing database; private driver handles are not used. */
++async function openDatabase(): Promise<{ database: IDBDatabase; storeName: string }> {
++  await localforage.ready();
++  if (localforage.driver() !== localforage.INDEXEDDB || typeof indexedDB === 'undefined')
++    throw new Error('此运行环境没有可用的 IndexedDB 原子事务，不能导入备份；现有游戏仍可正常使用。');
++  const name = localforage.config('name');
++  const storeName = localforage.config('storeName');
++  if (typeof name !== 'string' || !name || typeof storeName !== 'string' || !storeName)
++    throw new Error('无法识别当前玩家数据库，没有修改数据。');
++  return new Promise((resolve, reject) => {
++    const request = indexedDB.open(name);
++    let settled = false;
++    const rejectOnce = (error: unknown) => {
++      if (!settled) {
++        settled = true;
++        clearTimeout(timer);
++        reject(error);
++      }
++    };
++    const timer = setTimeout(() => rejectOnce(new Error('打开玩家数据库超时，请关闭其他游戏窗口后重试。')), 5000);
++    request.onupgradeneeded = () => {
++      request.transaction?.abort();
++      rejectOnce(new Error('玩家数据库尚未初始化，没有创建或修改数据库。'));
++    };
++    request.onerror = () => rejectOnce(request.error ?? new Error('无法打开玩家数据库。'));
++    request.onblocked = () => rejectOnce(new Error('玩家数据库正由其他版本占用，请关闭其他窗口后重试。'));
++    request.onsuccess = () => {
++      const database = request.result;
++      if (settled) {
++        database.close();
++        return;
++      }
++      if (!database.objectStoreNames.contains(storeName)) {
++        database.close();
++        rejectOnce(new Error('玩家存储表不存在，没有修改数据。'));
++        return;
++      }
++      settled = true;
++      clearTimeout(timer);
++      database.onversionchange = () => database.close();
++      resolve({ database, storeName });
++    };
++  });
++}
++
++function object(value: unknown): value is Record<string, unknown> {
++  return (
++    value !== null &&
++    typeof value === 'object' &&
++    !Array.isArray(value) &&
++    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
++  );
++}
++function demand(condition: unknown, message: string): asserts condition {
++  if (!condition) throw new Error(message);
++}
++function finite(value: unknown): value is number {
++  return typeof value === 'number' && Number.isFinite(value);
++}
++function scalar(value: unknown) {
++  return typeof value === 'string' || typeof value === 'boolean' || finite(value);
++}
++function gameVars(value: unknown) {
++  return (
++    object(value) &&
++    Object.values(value).every((item) => scalar(item) || (Array.isArray(item) && Array.from(item).every(scalar)))
++  );
++}
++function validateUserData(value: unknown) {
++  demand(object(value), '备份中的玩家设置不是有效记录。');
++  demand(
++    Array.isArray(value.scriptManagedGlobalVar) &&
++      Array.from(value.scriptManagedGlobalVar).every((key) => typeof key === 'string') &&
++      gameVars(value.globalGameVar) &&
++      gameVars(value.gameConfigInit) &&
++      object(value.readHistory) &&
++      Object.values(value.readHistory).every((item) => typeof item === 'string'),
++    '备份中的全局变量或已读记录无效。',
++  );
++  const options = value.optionData;
++  demand(object(options), '备份缺少有效的玩家选项。');
++  for (const key of [
++    'volumeMain',
++    'textSpeed',
++    'autoSpeed',
++    'vocalVolume',
++    'bgmVolume',
++    'seVolume',
++    'uiSeVolume',
++    'textboxOpacity',
++  ]) {
++    const option = options[key];
++    demand(finite(option) && option >= 0 && option <= 100, `备份选项 ${key} 超出有效范围。`);
++  }
++  demand(
++    [0, 1, 2].includes(options.textSize as number) &&
++      [0, 1].includes(options.voiceInterruption as number) &&
++      [0, 1].includes(options.fullScreen as number) &&
++      typeof options.skipAll === 'boolean' &&
++      Number.isInteger(options.slPage) &&
++      (options.slPage as number) >= 1 &&
++      (options.slPage as number) <= 20 &&
++      Number.isSafeInteger(options.textboxFont) &&
++      (options.textboxFont as number) >= 0 &&
++      Number.isInteger(options.language) &&
++      (options.language as number) >= 0 &&
++      (options.language as number) <= 7,
++    '备份中的语言、字体或存档页选项无效。',
++  );
++  demand(object(value.appreciationData), '备份缺少鉴赏数据。');
++  for (const kind of ['cg', 'bgm']) {
++    const entries = value.appreciationData[kind];
++    demand(
++      Array.isArray(entries) &&
++        Array.from(entries).every(
++          (entry) =>
++            object(entry) &&
++            ['name', 'url', 'series'].every((key) => typeof entry[key] === 'string') &&
++            (entry.order === undefined || finite(entry.order)),
++        ),
++      '备份中的鉴赏记录无效。',
++    );
++  }
++}
++
++async function validateRecords(records: ImportRecord[], namespace: string, meta: SaveCompatibility) {
++  demand(
++    records.length > 0 && records.some((row) => row.key === namespace),
++    '备份没有当前作品版本的完整记录，不能跨版本或按旧位置迁移。',
++  );
++  const validateSnapshot = await createSnapshotPreflightValidator();
++  const byKey = new Map(records.map((row) => [row.key, row.value]));
++  let saveSlotCount = 0;
++  for (const row of records) {
++    demand(isSupportedImportKey(row.key, namespace), '当前版本含有未知记录类型，不能导入。');
++    importRecordFingerprint(row.value);
++    if (row.key === namespace) {
++      validateUserData(row.value);
++      continue;
++    }
++    if (row.key === `${namespace}-favorites`) {
++      validateFavoritesForImport(row.value, namespace, meta);
++      continue;
++    }
++    if (row.key === `${namespace}-flowchart`) {
++      demand(
++        Array.isArray(row.value) &&
++          Array.from(row.value).every(
++            (key) =>
++              typeof key === 'string' &&
++              key.length > 0 &&
++              byKey.has(`${namespace}-flowchart-${key}`) &&
++              byKey.get(`${namespace}-flowchart-${key}`) !== null,
++          ) &&
++          new Set(row.value).size === row.value.length,
++        '流程图解锁记录缺少对应快照或包含重复项。',
++      );
++      continue;
++    }
++    if (row.value === null) {
++      demand(row.key.startsWith(`${namespace}-saves`), '流程图快照为空，不能导入。');
++      continue;
++    }
++    demand(object(row.value), '存档记录结构无效。');
++    const slot = row.key.startsWith(`${namespace}-saves`);
++    const expectedIndex =
++      row.key === `${namespace}-saves-fast` || !slot ? -1 : Number(row.key.slice(`${namespace}-saves`.length));
++    demand(
++      row.value.index === expectedIndex &&
++        typeof row.value.saveTime === 'string' &&
++        typeof row.value.previewImage === 'string',
++      '存档位置、时间或缩略图格式无效。',
++    );
++    demand(
++      row.value.previewImage === '' ||
++        /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]*={0,2}$/.test(row.value.previewImage),
++      '备份中的存档缩略图不是受支持的内嵌图片。',
++    );
++    const checked = await validateSnapshot(row.value);
++    preflightSnapshotScenes(row.value as unknown as ISaveData, checked.rawScene, checked.sceneSources);
++    if (slot) saveSlotCount += 1;
++  }
++  return saveSlotCount;
++}
++
++/** Read-only preparation. The returned frozen summary is an opaque, page-local single-use plan. */
++export async function prepareSaveImport(input: unknown): Promise<SaveImportPlan> {
++  const current = context();
++  const { database, storeName } = await openDatabase();
++  try {
++    // Detach JSON data before the first asynchronous validation; caller mutation cannot change the plan.
++    const archive = await verifySaveBackup(JSON.parse(JSON.stringify(input)), current.scope);
++    const decodeBudget = { remainingElements: 1000000 };
++    const replacement = archive.payload.records
++      .filter((row) => belongsToImportNamespace(row.key, current.namespace))
++      .map((row) => ({ key: row.key, value: decodePlayerBackupValue(row.value, decodeBudget) }))
++      .sort((a, b) => a.key.localeCompare(b.key));
++    const saveSlotCount = await validateRecords(replacement, current.namespace, current.meta);
++    assertContext(current);
++    const expected = await readImportRecords(database, storeName, current.namespace);
++    for (const row of expected) {
++      demand(
++        isSupportedImportKey(row.key, current.namespace),
++        '本地当前版本存在未知记录，已保留，不能自动替换；请先导出完整备份。',
++      );
++      importRecordFingerprint(row.value);
++    }
++    assertContext(current);
++    const newKeys = new Set(replacement.map((row) => row.key));
++    const plan: SaveImportPlan = Object.freeze({
++      id: crypto.randomUUID(),
++      createdAt: archive.payload.createdAt,
++      projectId: current.meta.projectId,
++      manifestHash: current.meta.manifestHash,
++      recordCount: replacement.length,
++      saveSlotCount,
++      ignoredRecordCount: archive.payload.records.length - replacement.length,
++      replacedRecordCount: expected.filter((row) => newKeys.has(row.key)).length,
++      removedRecordCount: expected.filter((row) => !newKeys.has(row.key)).length,
++    });
++    plans.set(plan, { ...current, expected, replacement });
++    return plan;
++  } finally {
++    database.close();
++  }
++}
++
++/** Confirmed restoration. No active gameplay state is loaded; a reload is required after every attempt. */
++export async function commitSaveImport(plan: SaveImportPlan): Promise<SaveImportResult> {
++  const prepared = plans.get(plan);
++  if (!prepared) throw new Error('恢复计划已过期或不属于此页面，请重新选择备份。');
++  plans.delete(plan);
++  assertContext(prepared);
++  // Re-check the sealed game immediately before freezing, without executing any scene.
++  const live = await validateForSave();
++  assertContext(prepared);
++  if (live.projectId !== prepared.meta.projectId || live.manifestHash !== prepared.meta.manifestHash)
++    throw new Error('作品版本已改变，没有恢复。');
++  beginSaveImport();
++  try {
++    const result = await withExclusivePlayerImport(prepared.namespace, async () => {
++      const { database, storeName } = await openDatabase();
++      try {
++        const before = new Map(prepared.expected.map((row) => [row.key, row.value]));
++        const archive = await captureSaveBackup(
++          {
++            keys: async () => [...before.keys()],
++            getItem: async <T>(key: string) => (before.get(key) ?? null) as T | null,
++            setItem: async () => {
++              throw new Error('只读恢复快照不能写入。');
++            },
++          },
++          prepared.scope,
++          'before-initialization',
++        );
++        await verifySaveBackup(archive, prepared.scope, true);
++        const beforeBackupKey = `makenovel-backup-v1:${prepared.meta.projectId}:${crypto.randomUUID()}`;
++        await commitImportRecords(
++          database,
++          storeName,
++          prepared.namespace,
++          prepared.expected,
++          prepared.replacement,
++          beforeBackupKey,
++          archive,
++        );
++        return Object.freeze({
++          recordCount: prepared.replacement.length,
++          beforeBackupKey,
++          restartRequired: true as const,
++        });
++      } finally {
++        database.close();
++      }
++    });
++    completed = result;
++    finishSaveImport(true);
++    return result;
++  } catch (error) {
++    finishSaveImport(false);
++    throw error;
++  }
++}
+diff --git a/packages/webgal/src/Core/controller/storage/saveImportTransaction.ts b/packages/webgal/src/Core/controller/storage/saveImportTransaction.ts
+new file mode 100644
+index 0000000..b6d6317
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/saveImportTransaction.ts
+@@ -0,0 +1,151 @@
++import type { SaveBackupArchive } from './saveBackup';
++
++export type ImportRecord = { key: string; value: unknown };
++export const belongsToImportNamespace = (key: string, namespace: string) =>
++  key === namespace || key.startsWith(`${namespace}-`);
++export function isSupportedImportKey(key: string, namespace: string): boolean {
++  if (
++    key === namespace ||
++    key === `${namespace}-saves-fast` ||
++    key === `${namespace}-favorites` ||
++    key === `${namespace}-flowchart`
++  )
++    return true;
++  if (!key.startsWith(`${namespace}-`)) return false;
++  const suffix = key.slice(namespace.length);
++  if (/^-flowchart-.+$/su.test(suffix)) return true;
++  return /^-saves(?:0|[1-9]\d*)$/.test(suffix) && Number(suffix.slice(6)) <= 200;
++}
++
++/** A lossless synchronous comparison domain for native player records, not arbitrary backup values. */
++export function importRecordFingerprint(value: unknown, ancestors = new Set<object>(), depth = 0): string {
++  if (depth > 100) throw new Error('当前版本数据嵌套过深，未执行恢复；请先导出完整备份。');
++  if (value === null) return 'null';
++  if (value === undefined) return 'undefined';
++  if (typeof value === 'string') return `s:${JSON.stringify(value)}`;
++  if (typeof value === 'boolean') return `b:${value}`;
++  if (typeof value === 'number' && Number.isFinite(value)) return `n:${Object.is(value, -0) ? '-0' : value}`;
++  if (
++    typeof value !== 'object' ||
++    ancestors.has(value) ||
++    (!Array.isArray(value) &&
++      Object.getPrototypeOf(value) !== Object.prototype &&
++      Object.getPrototypeOf(value) !== null)
++  ) {
++    throw new Error('当前版本含有不支持的玩家数据类型，未执行恢复；原数据仍可导出备份。');
++  }
++  const next = new Set(ancestors).add(value);
++  const entries: string[] = [];
++  for (const key of Reflect.ownKeys(value).sort((a, b) => String(a).localeCompare(String(b)))) {
++    if (typeof key !== 'string') throw new Error('玩家数据含有不支持的符号键。');
++    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
++    if (!Object.hasOwn(descriptor, 'value')) throw new Error('玩家数据不能含有访问器。');
++    entries.push(`${JSON.stringify(key)}:${importRecordFingerprint(descriptor.value, next, depth + 1)}`);
++  }
++  return `${Array.isArray(value) ? 'a' : 'o'}:{${entries.join(',')}}`;
++}
++
++export function readImportRecords(
++  database: IDBDatabase,
++  storeName: string,
++  namespace: string,
++): Promise<ImportRecord[]> {
++  return new Promise((resolve, reject) => {
++    const transaction = database.transaction(storeName, 'readonly');
++    const values: ImportRecord[] = [];
++    let failure: unknown;
++    const request = transaction.objectStore(storeName).openCursor();
++    request.onsuccess = () => {
++      const cursor = request.result;
++      if (!cursor) return;
++      if (typeof cursor.key === 'string' && belongsToImportNamespace(cursor.key, namespace)) {
++        values.push({ key: cursor.key, value: cursor.value });
++        if (values.length > 10000) {
++          failure = new Error('当前版本记录超过恢复上限。');
++          transaction.abort();
++          return;
++        }
++      }
++      cursor.continue();
++    };
++    transaction.oncomplete = () => resolve(values.sort((a, b) => a.key.localeCompare(b.key)));
++    transaction.onerror = () => {
++      failure ??= transaction.error;
++    };
++    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('读取玩家数据事务被中止。'));
++  });
++}
++
++/** A single native IDB transaction contains the undo archive and the entire replacement. */
++export function commitImportRecords(
++  database: IDBDatabase,
++  storeName: string,
++  namespace: string,
++  expected: ImportRecord[],
++  replacement: ImportRecord[],
++  backupKey: string,
++  backup: SaveBackupArchive,
++): Promise<void> {
++  if (!/^makenovel-v1:[a-f0-9-]{36}:[a-f0-9]{64}$/.test(namespace)) throw new Error('恢复目标版本无效。');
++  for (const records of [expected, replacement]) {
++    if (
++      records.length > 10000 ||
++      new Set(records.map((row) => row.key)).size !== records.length ||
++      records.some((row) => !isSupportedImportKey(row.key, namespace))
++    )
++      throw new Error('恢复包含未知、重复或其他作品的记录。');
++    for (const record of records) importRecordFingerprint(record.value);
++  }
++  const projectId = namespace.split(':')[1];
++  if (
++    !backupKey.startsWith(`makenovel-backup-v1:${projectId}:`) ||
++    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(backupKey.slice(`makenovel-backup-v1:${projectId}:`.length))
++  ) {
++    throw new Error('恢复前副本目标无效。');
++  }
++  const expectedValues = new Map(expected.map((row) => [row.key, importRecordFingerprint(row.value)]));
++  return new Promise((resolve, reject) => {
++    const transaction = database.transaction(storeName, 'readwrite', { durability: 'strict' });
++    const store = transaction.objectStore(storeName);
++    const current: ImportRecord[] = [];
++    let failure: unknown;
++    const abort = (error: unknown) => {
++      failure = error;
++      try {
++        transaction.abort();
++      } catch {
++        /* Already aborted. */
++      }
++    };
++    const cursorRequest = store.openCursor();
++    cursorRequest.onsuccess = () => {
++      try {
++        const cursor = cursorRequest.result;
++        if (cursor) {
++          if (typeof cursor.key === 'string' && belongsToImportNamespace(cursor.key, namespace)) {
++            current.push({ key: cursor.key, value: cursor.value });
++            if (
++              !expectedValues.has(cursor.key) ||
++              importRecordFingerprint(cursor.value) !== expectedValues.get(cursor.key)
++            )
++              throw new Error('预检后玩家数据发生变化，没有恢复；请重开游戏后重新选择备份。');
++          }
++          cursor.continue();
++          return;
++        }
++        if (current.length !== expected.length) throw new Error('预检后玩家数据记录集合改变，没有恢复。');
++        // add() never overwrites a pre-existing recovery archive, even on a UUID collision.
++        store.add(backup, backupKey);
++        for (const row of current) store.delete(row.key);
++        for (const row of replacement) store.put(row.value, row.key);
++      } catch (error) {
++        abort(error);
++      }
++    };
++    transaction.onerror = () => {
++      failure ??= transaction.error;
++    };
++    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('恢复事务中止，原存档保持不变。'));
++    transaction.oncomplete = () => resolve();
++  });
++}
+diff --git a/packages/webgal/src/Core/controller/storage/saveSnapshotPreflight.ts b/packages/webgal/src/Core/controller/storage/saveSnapshotPreflight.ts
+new file mode 100644
+index 0000000..6aa411c
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/saveSnapshotPreflight.ts
+@@ -0,0 +1,72 @@
++import type { ISaveData } from '@/store/userDataInterface';
++import { ADD_NEXT_ARG_LIST, SCRIPT_CONFIG, scriptRegistry } from '../../parser/sceneParser';
++import SceneParser from 'webgal-parser';
++import { assetSetter } from '@/Core/util/gameAssetsAccess/assetSetter';
++import { commandType } from '@/Core/controller/scene/sceneInterface';
++
++// Only native commands which produce a persistent perform belong in this list.
++// Control flow, variable writes, unlocks and Steam calls must never be replayed as performs.
++const restorableCommands = new Set([
++  commandType.say,
++  commandType.changeBg,
++  commandType.changeFigure,
++  commandType.changeFigureDiff,
++  commandType.video,
++  commandType.pixi,
++  commandType.intro,
++  commandType.choose,
++  commandType.setComplexAnimation,
++  commandType.setAnimation,
++  commandType.playEffect,
++  commandType.setTempAnimation,
++  commandType.setTransform,
++  commandType.getUserInput,
++  commandType.wait,
++  commandType.showVars,
++]);
++
++/** Pure parsing and pointer/perform validation. Does not mutate the running game. */
++export function preflightSnapshotScenes(loadFile: ISaveData, rawScene: string, sceneSources: Map<string, string>) {
++  // Construct lazily: the native registry imports game scripts which also import storage.
++  // Asset collection stays enabled, but preflight cannot enqueue preloads or mutate global state.
++  const restoreParser = new SceneParser(() => {}, assetSetter, ADD_NEXT_ARG_LIST, SCRIPT_CONFIG);
++  const parsedScenes = new Map<string, ReturnType<typeof restoreParser.parse>>();
++  const getParsed = (url: string, name: string) => {
++    const cached = parsedScenes.get(url);
++    if (cached) return cached;
++    const source = url === loadFile.sceneData.sceneUrl ? rawScene : sceneSources.get(url);
++    if (source === undefined) throw new Error('存档引用的场景没有完成版本预检。');
++    const parsed = restoreParser.parse(source, name, url);
++    parsedScenes.set(url, parsed);
++    return parsed;
++  };
++  const saveScenes = [loadFile.sceneData, ...loadFile.backlog.map((entry) => entry.saveScene)];
++  for (const savedScene of saveScenes) {
++    const scene = getParsed(savedScene.sceneUrl, savedScene.sceneName);
++    if (
++      !Number.isSafeInteger(savedScene.currentSentenceId) ||
++      savedScene.currentSentenceId < 0 ||
++      savedScene.currentSentenceId > scene.sentenceList.length
++    ) {
++      throw new Error('存档语句位置超出了场景范围。');
++    }
++    for (const frame of savedScene.sceneStack) {
++      const parent = getParsed(frame.sceneUrl, frame.sceneName);
++      if (
++        !Number.isSafeInteger(frame.continueLine) ||
++        frame.continueLine < 0 ||
++        frame.continueLine >= parent.sentenceList.length
++      ) {
++        throw new Error('存档父调用位置超出了场景范围。');
++      }
++    }
++  }
++  const parsedScene = getParsed(loadFile.sceneData.sceneUrl, loadFile.sceneData.sceneName);
++  for (const stage of [loadFile.nowStageState, ...loadFile.backlog.map((entry) => entry.currentStageState)]) {
++    for (const perform of stage.PerformList) {
++      if (!restorableCommands.has(perform.script.command) || !scriptRegistry[perform.script.command]?.scriptFunction)
++        throw new Error('存档包含未登记的演出，无法恢复。');
++    }
++  }
++  return parsedScene;
++}
+diff --git a/packages/webgal/src/Core/controller/storage/savesController.ts b/packages/webgal/src/Core/controller/storage/savesController.ts
+index 2be83b7..1484b16 100644
+--- a/packages/webgal/src/Core/controller/storage/savesController.ts
++++ b/packages/webgal/src/Core/controller/storage/savesController.ts
+@@ -5,6 +5,7 @@ import { saveActions } from '@/store/savesReducer';
+ import { ISaveData } from '@/store/userDataInterface';
+ import cloneDeep from 'lodash/cloneDeep';
+ import { isSaveStorageEnabled, getSaveStorageEpoch, reportSaveError } from './makenovelCompatibility';
++import { setPlayerStorage } from './playerStorageSession';
+ 
+ const writes = new Map<string, Promise<void>>();
+ const reads = new Map<string, number>();
+@@ -47,7 +48,7 @@ function enqueue(context: StorageContext, key: string, value: ISaveData | null,
+     .catch(() => {})
+     .then(async () => {
+       assertContext(context);
+-      await localforage.setItem(key, value);
++      await setPlayerStorage(key, value, () => assertContext(context));
+       assertContext(context);
+       commit();
+     });
+diff --git a/packages/webgal/src/Core/controller/storage/storageController.ts b/packages/webgal/src/Core/controller/storage/storageController.ts
+index 3219f8e..7404acf 100644
+--- a/packages/webgal/src/Core/controller/storage/storageController.ts
++++ b/packages/webgal/src/Core/controller/storage/storageController.ts
+@@ -6,6 +6,7 @@ import { initState, resetUserData } from '@/store/userDataReducer';
+ import cloneDeep from 'lodash/cloneDeep';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { isSaveStorageEnabled, getSaveStorageEpoch, reportSaveError } from './makenovelCompatibility';
++import { setPlayerStorage } from './playerStorageSession';
+ 
+ const writes = new Map<string, Promise<void>>();
+ const versions = new Map<string, number>();
+@@ -45,7 +46,7 @@ function enqueueUserData(context: StorageContext, value: IUserData, commit?: ()
+     .catch(() => {})
+     .then(async () => {
+       assertContext(context);
+-      await localforage.setItem(key, value);
++      await setPlayerStorage(key, value, () => assertContext(context));
+       assertContext(context);
+       if (versions.get(key) === version) commit?.();
+       logger.info('写入本地存储');
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts b/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
+index a10a793..c4e9735 100644
+--- a/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
++++ b/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
+@@ -18,6 +18,7 @@ import {
+   setSaveStorageEnabled,
+ } from '@/Core/controller/storage/makenovelCompatibility';
+ import { preserveBeforeInitialization } from '@/Core/controller/storage/saveBackup';
++import { initializePlayerStorageSession } from '@/Core/controller/storage/playerStorageSession';
+ 
+ /**
+  * 获取游戏信息
+@@ -36,6 +37,7 @@ export const infoFetcher = (url: string): Promise<IGameVar> => {
+     if (verifiedConfig !== undefined) gameConfig = WebgalParser.parseConfig(verifiedConfig);
+     let storageReady = false;
+     try {
++      await initializePlayerStorageSession(WebGAL.gameKey);
+       await preserveBeforeInitialization(localforage, getSaveStatus().scope!);
+       setSaveStorageEnabled(true);
+       initKey();
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index 4dd3c39..5d82bd9 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -8,6 +8,8 @@ import {
+   subscribeSaveStatus,
+ } from '@/Core/controller/storage/makenovelCompatibility';
+ import './saveDataTools.scss';
++import { downloadBackup } from './downloadBackup';
++import { SaveImportPanel } from './SaveImportPanel';
+ 
+ function useSaveStatus() {
+   const [status, setStatus] = useState(getSaveStatus);
+@@ -22,7 +24,7 @@ function useSaveStatus() {
+ 
+ export function SaveDataNotice() {
+   const status = useSaveStatus();
+-  if (!status.error && !status.preview) return null;
++  if (!status.error && !status.preview && !status.restartRequired) return null;
+   return (
+     <>
+       {status.preview ? (
+@@ -38,7 +40,15 @@ export function SaveDataNotice() {
+           <span>测试存档请刷新游戏后，从标题正常开始。</span>
+         </aside>
+       ) : null}
+-      {status.error ? (
++      {status.restartRequired ? (
++        <aside className="makenovel-save-notice" role="status" aria-label="玩家备份恢复状态"
++          onPointerDown={(event) => event.stopPropagation()}
++          onClick={(event) => event.stopPropagation()}
++          onDoubleClick={(event) => event.stopPropagation()}>
++          <span>{status.importInProgress ? '正在恢复备份，请等待完成。' : status.importCompleted ? '备份已恢复，重新启动后生效。当前页面已暂停存档写入。' : '恢复已停止，请重新启动后检查数据。当前页面已暂停存档写入。'}</span>
++          <button type="button" disabled={status.importInProgress} onClick={() => window.location.reload()}>重新启动游戏</button>
++        </aside>
++      ) : status.error ? (
+         <aside className="makenovel-save-notice" role="alert" onClick={(event) => event.stopPropagation()}>
+           <span>{status.error}</span>
+           <button type="button" onClick={clearSaveError}>
+@@ -53,22 +63,16 @@ export function SaveDataNotice() {
+ export function SaveDataTools() {
+   const status = useSaveStatus();
+   const [busy, setBusy] = useState(false);
++  const [importBusy, setImportBusy] = useState(false);
+   const [result, setResult] = useState('');
+   const fileInput = useRef<HTMLInputElement>(null);
+   async function exportBackup() {
+-    if (busy || !status.scope) return;
++    if (busy || importBusy || !status.scope) return;
+     setBusy(true);
+     setResult('正在完整读取本作品的玩家数据…');
+     try {
+       const backup = await captureSaveBackup(localforage, status.scope);
+-      const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }));
+-      const anchor = document.createElement('a');
+-      anchor.href = url;
+-      anchor.download = `makenovel-player-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+-      document.body.append(anchor);
+-      anchor.click();
+-      anchor.remove();
+-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
++      downloadBackup(backup);
+       setResult(
+         `备份已生成：${backup.payload.records.length} 项当前数据、${backup.payload.preserved.length} 份保留副本。请保管下载文件。`,
+       );
+@@ -80,7 +84,7 @@ export function SaveDataTools() {
+     }
+   }
+   async function verifyFile(file: File | undefined) {
+-    if (!file || !status.scope || busy) return;
++    if (!file || !status.scope || busy || importBusy) return;
+     setBusy(true);
+     setResult('正在核对备份…');
+     try {
+@@ -103,14 +107,14 @@ export function SaveDataTools() {
+       <div>
+         <button
+           type="button"
+-          disabled={busy || !status.scope}
++          disabled={busy || importBusy || !status.scope}
+           onClick={() => {
+             void exportBackup();
+           }}
+         >
+           导出完整备份
+         </button>
+-        <button type="button" disabled={busy || !status.scope} onClick={() => fileInput.current?.click()}>
++        <button type="button" disabled={busy || importBusy || !status.scope} onClick={() => fileInput.current?.click()}>
+           校验备份文件
+         </button>
+         <input
+@@ -124,6 +128,7 @@ export function SaveDataTools() {
+         />
+       </div>
+       <p role="status">{result}</p>
++      <SaveImportPanel status={status} disabled={busy} onBusyChange={setImportBusy} />
+     </section>
+   );
+ }
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+new file mode 100644
+index 0000000..ecb58b5
+--- /dev/null
++++ b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+@@ -0,0 +1,185 @@
++import { useEffect, useRef, useState } from 'react';
++import localforage from 'localforage';
++import { getSaveStatus } from '@/Core/controller/storage/makenovelCompatibility';
++import { verifySaveBackup } from '@/Core/controller/storage/saveBackup';
++import { commitSaveImport, getCompletedSaveImport, isSaveImportRestartRequired, prepareSaveImport } from '@/Core/controller/storage/saveImport';
++import { downloadBackup } from './downloadBackup';
++
++type Plan = Awaited<ReturnType<typeof prepareSaveImport>>;
++type Receipt = Awaited<ReturnType<typeof commitSaveImport>>;
++type Phase = 'idle' | 'preparing' | 'review' | 'committing' | 'done' | 'error';
++
++export function SaveImportPanel({
++  status,
++  disabled,
++  onBusyChange,
++}: {
++  status: ReturnType<typeof getSaveStatus>;
++  disabled: boolean;
++  onBusyChange: (value: boolean) => void;
++}) {
++  const fileInput = useRef<HTMLInputElement>(null);
++  const dialog = useRef<HTMLDialogElement>(null);
++  const running = useRef(false);
++  const mounted = useRef(true);
++  const [phase, setPhase] = useState<Phase>('idle');
++  const [plan, setPlan] = useState<Plan>();
++  const [receipt, setReceipt] = useState<Receipt>();
++  const [fileName, setFileName] = useState('');
++  const [message, setMessage] = useState('');
++  const [downloading, setDownloading] = useState(false);
++  const busy = phase === 'preparing' || phase === 'committing';
++  const restartRequired = isSaveImportRestartRequired();
++  const showDialog = phase === 'review' || phase === 'committing' || phase === 'done' || (phase === 'error' && restartRequired);
++
++  useEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  useEffect(() => {
++    if (!status.restartRequired) return;
++    const completed = getCompletedSaveImport();
++    if (completed) {
++      setReceipt(completed);
++      setPlan(undefined);
++      setPhase('done');
++      setMessage(`已恢复 ${completed.recordCount} 项数据。重新启动游戏后生效。`);
++    } else if (status.importInProgress) {
++      setPhase('committing');
++      setMessage('正在保留恢复前副本并写入备份，请等待完成…');
++    } else if (phase !== 'error') {
++      setPhase('error');
++      setMessage('恢复已停止。请重新启动游戏后检查玩家数据。');
++    }
++  }, [status.restartRequired, status.importInProgress, status.importCompleted, phase]);
++  useEffect(() => {
++    const element = dialog.current;
++    if (!element) return;
++    if (showDialog && !element.open) element.showModal();
++    if (!showDialog && element.open) element.close();
++  }, [showDialog]);
++
++  function begin() {
++    if (running.current || disabled) return false;
++    running.current = true;
++    onBusyChange(true);
++    return true;
++  }
++  function finish() {
++    running.current = false;
++    if (mounted.current) onBusyChange(false);
++  }
++  function cancel() {
++    if (running.current || restartRequired) return;
++    setPlan(undefined);
++    setPhase('idle');
++    setMessage('已取消恢复，玩家数据未更改。');
++  }
++  async function chooseFile(file: File | undefined) {
++    if (!file || !begin()) return;
++    setPlan(undefined);
++    setReceipt(undefined);
++    setPhase('preparing');
++    setFileName(file.name);
++    setMessage('正在检查备份、作品版本和可恢复记录…');
++    try {
++      if (file.size > 256 * 1024 * 1024) throw new Error('备份文件过大，请选择不超过 256 MiB 的备份。');
++      const prepared = await prepareSaveImport(JSON.parse(await file.text()));
++      if (!mounted.current) return;
++      setPlan(prepared);
++      setPhase('review');
++      setMessage('预检通过。确认恢复前，请查看本次替换范围。');
++    } catch (error) {
++      if (!mounted.current) return;
++      setPhase('error');
++      setMessage(error instanceof Error ? error.message : '备份预检未通过，玩家数据未更改。');
++    } finally {
++      if (fileInput.current) fileInput.current.value = '';
++      finish();
++    }
++  }
++  async function confirm() {
++    if (phase !== 'review' || !plan || !begin()) return;
++    setPhase('committing');
++    setMessage('正在保留恢复前副本并写入备份，请等待完成…');
++    try {
++      const result = await commitSaveImport(plan);
++      if (!mounted.current) return;
++      setReceipt(result);
++      setPlan(undefined);
++      setPhase('done');
++      setMessage(`已恢复 ${result.recordCount} 项数据。重新启动游戏后生效。`);
++    } catch (error) {
++      if (!mounted.current) return;
++      setPlan(undefined);
++      setPhase('error');
++      setMessage(error instanceof Error ? error.message : '恢复未完成，请重新启动后检查数据。');
++    } finally {
++      finish();
++    }
++  }
++  async function downloadBefore() {
++    if (!receipt || !status.scope || downloading) return;
++    setDownloading(true);
++    try {
++      const archive = await verifySaveBackup(await localforage.getItem(receipt.beforeBackupKey), status.scope);
++      downloadBackup(archive, 'makenovel-before-restore');
++      if (mounted.current) setMessage('恢复前备份已生成下载文件。需要撤销本次恢复时，可重新导入这份备份。');
++    } catch (error) {
++      if (mounted.current) setMessage(error instanceof Error ? error.message : '无法导出恢复前副本，请保留本机数据并重试。');
++    } finally {
++      if (mounted.current) setDownloading(false);
++    }
++  }
++
++  return (
++    <div className="makenovel-save-import">
++      <button
++        type="button"
++        disabled={disabled || busy || restartRequired || status.preview || !status.ready}
++        onClick={() => fileInput.current?.click()}
++      >
++        从备份恢复此版本
++      </button>
++      <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void chooseFile(event.target.files?.[0])} />
++      <p className="makenovel-save-import-help">仅恢复当前作品的相同版本。恢复前数据会自动保留为本机备份。</p>
++      {!showDialog && message ? <p role={phase === 'error' ? 'alert' : 'status'}>{message}</p> : null}
++      <dialog
++        ref={dialog}
++        className="makenovel-save-import-dialog"
++        aria-labelledby="makenovel-save-import-title"
++        onCancel={(event) => { event.preventDefault(); cancel(); }}
++        onKeyDown={(event) => event.stopPropagation()}
++        onKeyUp={(event) => event.stopPropagation()}
++        onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
++        onPointerDown={(event) => event.stopPropagation()}
++        onClick={(event) => event.stopPropagation()}
++      >
++        <h3 id="makenovel-save-import-title">{phase === 'done' ? '备份恢复完成' : phase === 'error' ? '恢复已停止' : '确认恢复当前版本'}</h3>
++        {plan && phase === 'review' ? (
++          <>
++            <p className="makenovel-save-import-file">{fileName}</p>
++            <dl>
++              <div><dt>本次恢复</dt><dd>{plan.recordCount} 项记录，含 {plan.saveSlotCount} 个存档</dd></div>
++              <div><dt>当前版本原有记录</dt><dd>{plan.replacedRecordCount} 项将替换为备份中的状态</dd></div>
++              {plan.removedRecordCount ? <div><dt>备份中未包含</dt><dd>{plan.removedRecordCount} 项当前记录将仅保留在恢复前副本中</dd></div> : null}
++              {plan.ignoredRecordCount ? <div><dt>其他版本记录</dt><dd>{plan.ignoredRecordCount} 项不导入，原备份文件保留</dd></div> : null}
++            </dl>
++            <p>恢复包含存档和玩家设置。当前未保存的游玩进度不会带入；完成后需要重新启动游戏。</p>
++            <p>本机其他作品与版本的数据保持不变，恢复前副本可导出并再次导入。</p>
++          </>
++        ) : null}
++        <p role={phase === 'error' ? 'alert' : 'status'} aria-live="polite">{message}</p>
++        <div className="makenovel-save-import-actions">
++          {phase === 'review' ? <>
++            <button type="button" onClick={cancel}>取消</button>
++            <button type="button" className="makenovel-save-import-primary" onClick={() => void confirm()}>保留副本并恢复</button>
++          </> : null}
++          {phase === 'committing' ? <button type="button" disabled>正在恢复…</button> : null}
++          {receipt ? <button type="button" disabled={downloading} onClick={() => void downloadBefore()}>下载恢复前备份</button> : null}
++          {(phase === 'done' || (phase === 'error' && restartRequired)) ? <button type="button" disabled={downloading} className="makenovel-save-import-primary" onClick={() => window.location.reload()}>重新启动游戏</button> : null}
++        </div>
++      </dialog>
++    </div>
++  );
++}
+diff --git a/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts b/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts
+new file mode 100644
+index 0000000..d972d50
+--- /dev/null
++++ b/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts
+@@ -0,0 +1,13 @@
++import type { SaveBackupArchive } from '@/Core/controller/storage/saveBackup';
++
++/** Download an already verified archive without changing its records. */
++export function downloadBackup(archive: SaveBackupArchive, prefix = 'makenovel-player-backup') {
++  const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], { type: 'application/json' }));
++  const anchor = document.createElement('a');
++  anchor.href = url;
++  anchor.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
++  document.body.append(anchor);
++  anchor.click();
++  anchor.remove();
++  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
++}
+diff --git a/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss b/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss
+index 826aa3b..240db0c 100644
+--- a/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss
++++ b/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss
+@@ -19,6 +19,7 @@
+   }
+ }
+ .makenovel-save-tools button,
++.makenovel-save-import-dialog button,
+ .makenovel-save-notice button {
+   font: inherit;
+   border: 1px solid #416e5d;
+@@ -36,6 +37,38 @@
+     outline-offset: 3px;
+   }
+ }
++.makenovel-save-import {
++  margin-top: 14px;
++  padding-top: 10px;
++  border-top: 1px solid #55877644;
++  .makenovel-save-import-help { font-size: 20px; }
++}
++.makenovel-save-import-dialog {
++  box-sizing: border-box;
++  width: min(900px, 82vw);
++  max-height: 82vh;
++  overflow: auto;
++  border: 1px solid #416e5d;
++  border-radius: 16px;
++  padding: 30px 36px;
++  color: #244d43;
++  background: #f8fcfa;
++  box-shadow: 0 20px 80px #142d4355;
++  font: inherit;
++  font-size: 23px;
++  line-height: 1.55;
++  &::backdrop { background: #142d4377; }
++  h3 { margin: 0 0 18px; font-size: 29px; }
++  p { margin: 12px 0; }
++  .makenovel-save-import-file { overflow-wrap: anywhere; font-size: 20px; }
++  dl { padding: 16px 20px; border-radius: 8px; background: #e9f2ec; }
++  dl > div { display: flex; gap: 20px; margin: 8px 0; }
++  dt { flex: 0 0 210px; font-weight: 600; }
++  dd { margin: 0; }
++  .makenovel-save-import-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 24px; }
++  button { margin: 0; }
++  .makenovel-save-import-primary { background: #315e4e; color: #fff; }
++}
+ .makenovel-preview-status {
+   position: absolute;
+   z-index: 100000;

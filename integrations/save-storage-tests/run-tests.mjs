@@ -32,6 +32,7 @@ const stubs = {
   '@/Core/Modules/animationFunctions': 'export const applyAnimationEndState = () => null; export const getAnimateDuration = () => 0;',
   '../parseTransformFrame': 'export const parseTransformFrame = () => null;',
   './makenovelCompatibility': `export const isSaveStorageEnabled = () => globalThis.__saveStorageTest.enabled;
+    export const setSaveStorageEnabled = value => { globalThis.__saveStorageTest.enabled = value; globalThis.__saveStorageTest.epoch++; };
     export const getSaveStorageEpoch = () => globalThis.__saveStorageTest.epoch;
     export const reportSaveError = error => { globalThis.__saveStorageTest.errors.push(error.message); };`,
 };

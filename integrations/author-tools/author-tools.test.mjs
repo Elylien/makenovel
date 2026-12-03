@@ -90,12 +90,14 @@ function fixture(options = {}) {
   return state;
 }
 
-test('capabilities declare available operations and keep route execution out of scope', async () => {
+test('capabilities distinguish guarded author edits from bounded headless route execution', async () => {
   const capabilities = await getCapabilities();
   const serialized = JSON.stringify(capabilities);
   assert.match(serialized, /patchDialogue/);
   assert.match(serialized, /insertBefore/);
   assert.match(serialized, /registerIds/);
+  assert.ok(capabilities.readOperations.includes('runStory'));
+  assert.ok(capabilities.unsupported.includes('full presentation execution'));
   assert.ok(!serialized.includes('apiKey'));
 });
 
@@ -469,6 +471,27 @@ test('insertion rejects multi-statement, imported ID and unsupported route opera
     assert.equal(f.text, source);
     assert.equal(f.saves.length, 0);
   }
+});
+
+test('playEffect proposal validation requires the native vocal file even if a same-name se file exists', async () => {
+  const f = fixture();
+  const proposal = await createProposal(f.client, target([{ type: 'insertBefore', beforeNodeId: 'first', statement: 'playEffect:bell.wav;' }]));
+  assert.deepEqual(proposal.resources, [{ category: 'vocal', path: 'bell.wav' }]);
+  const missing = await validateProposal(f.client, proposal);
+  assert.equal(missing.valid, false);
+  assert.deepEqual(missing.resourceChecks, [{ category: 'vocal', path: 'bell.wav', exists: false }]);
+  f.assets.vocal.push('bell.wav');
+  assert.equal((await validateProposal(f.client, proposal)).valid, true);
+  const stop = await createProposal(f.client, target([{ type: 'insertBefore', beforeNodeId: 'first', statement: 'playEffect:none -id=bell;' }]));
+  assert.deepEqual(stop.resources, []);
+
+  // Model an artifact from the previous tool, including its original valid digest.
+  const previous = clone(proposal);
+  previous.resources[0].category = 'se';
+  rehash(previous);
+  await assert.rejects(commitProposal(f.client, previous, { expectedProposalHash: previous.proposalHash }),
+    { code: 'PROPOSAL_CONTENT_MISMATCH', details: { field: 'resources' } });
+  assert.equal(f.saves.length, 0);
 });
 
 test('missing referenced asset is structured validation failure and prevents commit', async () => {

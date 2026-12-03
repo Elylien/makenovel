@@ -1,0 +1,156 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+index ca58f23..301d42f 100644
+--- a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
++++ b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+@@ -122,9 +122,8 @@ export class TextFileTransactions {
+                 });
+             }
+           } finally {
+-            await lock.close();
+             try {
+-              await fs.unlink(lockPath);
++              await lock.release();
+             } catch (error) {
+               throw this.fileError(error, committed);
+             }
+@@ -257,23 +256,128 @@ export class TextFileTransactions {
+     }
+   }
+ 
+-  private async acquireLock(path: string): Promise<fs.FileHandle> {
++  private async acquireLock(path: string): Promise<{ release(): Promise<void> }> {
+     const deadline = Date.now() + this.lockWaitMs;
+-    while (true) {
++    const owner = randomUUID();
++    const filename = `claim-v1-${process.pid}-${owner}.json`;
++    const claimPath = join(path, filename);
++    let registered = false;
++    const pause = async () => {
++      if (Date.now() >= deadline) {
++        throw this.failure(409, 'WRITE_LOCKED',
++          'Another editor owns the write lock. Unknown or legacy locks require inspection before removal.');
++      }
++      await new Promise((done) => setTimeout(done, 25));
++    };
++    const release = async () => {
++      if (registered) {
++        await fs.unlink(claimPath).catch((error: NodeJS.ErrnoException) => {
++          if (error.code !== 'ENOENT') throw error;
++        });
++        registered = false;
++      }
++      // Never recursively remove this directory: another writer may have joined.
++      await fs.rmdir(path).catch((error: NodeJS.ErrnoException) => {
++        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error;
++      });
++    };
++    try {
++      while (!registered) {
++        try {
++          await fs.mkdir(path);
++        } catch (error) {
++          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
++        }
++        let stat;
++        try { stat = await fs.lstat(path); }
++        catch (error) {
++          if ((error as NodeJS.ErrnoException).code === 'ENOENT') { await pause(); continue; }
++          throw error;
++        }
++        // Old versions used an empty file without an owner. Never guess that it
++        // is stale, and never follow a user-created link for lock bookkeeping.
++        if (!stat.isDirectory() || stat.isSymbolicLink()) { await pause(); continue; }
++        try {
++          const handle = await fs.open(claimPath, 'wx');
++          registered = true;
++          try {
++            await handle.writeFile(JSON.stringify({ version: 1, pid: process.pid, owner, ticket: 0 }));
++            await handle.sync();
++          } finally { await handle.close(); }
++        } catch (error) {
++          // An empty lock directory may be removed by its departing last owner.
++          if (!registered && (error as NodeJS.ErrnoException).code === 'ENOENT') { await pause(); continue; }
++          throw error;
++        }
++      }
++      // Lamport's bakery protocol: publish a choosing claim BEFORE inspecting
++      // other tickets. Concurrent first writers break equal tickets by filename.
++      // A partial live claim is still choosing; readers must wait for it.
++      const claims = await this.readLockClaims(path);
++      const ticket = Math.max(0, ...claims.map((claim) => claim.ticket)) + 1;
++      if (!Number.isSafeInteger(ticket)) throw this.failure(409, 'WRITE_LOCKED', 'Invalid write-lock ticket.');
++      const handle = await fs.open(claimPath, 'w');
+       try {
+-        return await fs.open(path, 'wx');
+-      } catch (error) {
+-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+-        if (Date.now() >= deadline) {
+-          throw this.failure(
+-            409,
+-            'WRITE_LOCKED',
+-            'Another editor owns the write lock. A lock left by an interrupted process must be inspected before removal.',
+-          );
++        await handle.writeFile(JSON.stringify({ version: 1, pid: process.pid, owner, ticket }));
++        await handle.sync();
++      } finally { await handle.close(); }
++      while (true) {
++        const waiting = await this.readLockClaims(path);
++        if (!waiting.some((claim) => claim.filename === filename)) {
++          throw this.failure(409, 'WRITE_LOCKED', 'The current write-lock claim disappeared.');
++        }
++        if (!waiting.some((claim) => claim.filename !== filename &&
++          (claim.ticket === 0 || claim.ticket < ticket || (claim.ticket === ticket && claim.filename < filename)))) {
++          return { release };
+         }
+-        await new Promise((done) => setTimeout(done, 25));
++        await pause();
++      }
++    } catch (error) {
++      if (registered) await release();
++      throw error;
++    }
++  }
++
++  private async readLockClaims(path: string): Promise<Array<{ filename: string; ticket: number }>> {
++    const claims: Array<{ filename: string; ticket: number }> = [];
++    for (const filename of await fs.readdir(path)) {
++      const match = /^claim-v1-([1-9]\d*)-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.json$/.exec(filename);
++      const pid = match ? Number(match[1]) : 0;
++      if (!match || !Number.isSafeInteger(pid)) {
++        throw this.failure(409, 'WRITE_LOCKED', 'An unknown write-lock record requires inspection.');
++      }
++      const claimPath = join(path, filename);
++      let raw: string;
++      try {
++        const stat = await fs.lstat(claimPath);
++        if (!stat.isFile() || stat.isSymbolicLink()) throw this.failure(409, 'WRITE_LOCKED', 'Invalid write-lock record.');
++        raw = await fs.readFile(claimPath, 'utf8');
++      } catch (error) {
++        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
++        throw error;
++      }
++      let value: { version: number; pid: number; owner: string; ticket: number } | undefined;
++      try { value = JSON.parse(raw); }
++      catch { /* A live or crashed owner can leave an incomplete publication. */ }
++      if (value !== undefined && (value?.version !== 1 || value.pid !== pid || value.owner !== match[2] ||
++        !Number.isSafeInteger(value.ticket) || value.ticket < 0)) {
++        throw this.failure(409, 'WRITE_LOCKED', 'An unknown write-lock record requires inspection.');
++      }
++      let alive = true;
++      try { process.kill(pid, 0); }
++      catch (error) { alive = (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
++      if (!alive) {
++        // Only this immutable PID+UUID path is removed. A concurrent reclaimer
++        // cannot delete a later writer's claim (no fixed-name unlink/ABA race).
++        // A reused or inaccessible live PID is deliberately never reclaimed.
++        await fs.unlink(claimPath).catch((error: NodeJS.ErrnoException) => {
++          if (error.code !== 'ENOENT') throw error;
++        });
++        continue;
+       }
++      claims.push({ filename, ticket: value?.ticket ?? 0 });
+     }
++    return claims;
+   }
+ 
+   private async serial<T>(

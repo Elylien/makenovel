@@ -1,13 +1,9 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { AuthorToolError, createClient, getCapabilities, getCommands, listProjects, listAssets, readScene, diagnoseScene, createProposal, reviewProposal, validateProposal, commitProposal } from './author-tools.mjs';
+import { AuthorToolError, createClient, getCapabilities, getDiscovery, getSchema, getCliHelp, checkConnection, getCommands, getPresets, createPresetOperations, getWorkspace, createProject, createScene, listProjects, listAssets, listAssetCatalog, listAssetReferences, importAsset, readConfig, updateConfig, listScenes, inspectStory, runStory, readScene, diagnoseScene, createProposal, reviewProposal, validateProposal, commitProposal } from './author-tools.mjs';
+import { COMMANDS } from './interface-contract.mjs';
 
-const ALLOWED = {
-  capabilities: [], commands: [], projects: ['origin'], assets: ['origin', 'game', 'category'], source: ['origin', 'game', 'path'],
-  diagnose: ['file'], propose: ['origin', 'game', 'path', 'operations', 'out'], review: ['proposal'],
-  validate: ['origin', 'proposal'], commit: ['origin', 'proposal', 'review-hash'],
-};
+const ALLOWED = Object.fromEntries(Object.entries(COMMANDS).map(([key, value]) => [key, Object.keys(value.options)]));
 const fail = (code, message) => { throw new AuthorToolError(code, message); };
-const usage = { commands: ALLOWED, example: 'node integrations/author-tools/cli.mjs source --game my-game --path game/scene/start.txt', note: 'Local tools only. No models, secrets, execution, automatic sealing, or direct scene filesystem writes.' };
 async function localFile(filename, json = true) {
   if (!filename) fail('INVALID_ARGUMENT', 'A local input file is required.');
   const entry = await stat(filename);
@@ -20,9 +16,23 @@ async function localFile(filename, json = true) {
   if (!json) return text;
   try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch { fail('INVALID_JSON', 'Input must contain valid JSON.'); }
 }
+async function localAsset(filename) {
+  if (!filename) fail('INVALID_ARGUMENT', 'A local media file is required.');
+  const entry = await stat(filename);
+  if (!entry.isFile() || entry.size < 1 || entry.size > 16 * 1024 * 1024) fail('FILE_TOO_LARGE', 'Import a nonempty regular media file within 16 MiB.');
+  const bytes = await readFile(filename);
+  if (!bytes.length || bytes.length > 16 * 1024 * 1024) fail('FILE_TOO_LARGE', 'Asset changed size or exceeds 16 MiB.');
+  return bytes.toString('base64');
+}
 try {
   const [command, ...args] = process.argv.slice(2);
-  if (!command || command === '--help' || command === 'help') { console.log(JSON.stringify(usage, null, 2)); }
+  if (!command || command === '--help' || command === 'help') {
+    if (args.length > (command === 'help' ? 1 : 0)) fail('INVALID_ARGUMENT', 'Use help or help <command>.');
+    console.log(JSON.stringify(getCliHelp(command === 'help' ? args[0] : undefined), null, 2));
+  }
+  else if (Object.hasOwn(ALLOWED, command) && args.length === 1 && args[0] === '--help') {
+    console.log(JSON.stringify(getCliHelp(command), null, 2));
+  }
   else {
     if (!Object.hasOwn(ALLOWED, command)) fail('INVALID_ARGUMENT', 'Unknown command. Use --help.');
     const options = {};
@@ -31,13 +41,34 @@ try {
       if (!args[i]?.startsWith('--') || !ALLOWED[command].includes(key) || Object.hasOwn(options, key) || !args[i + 1] || args[i + 1].startsWith('--')) fail('INVALID_ARGUMENT', 'Unknown, duplicate or incomplete command option.');
       options[key] = args[i + 1];
     }
-    const client = ['projects', 'assets', 'source', 'propose', 'validate', 'commit'].includes(command) ? createClient({ origin: options.origin }) : null;
+    // Keep existing validation/error codes in the command implementations.
+    // Help describes required/default fields without replacing those contracts.
+    const client = Object.hasOwn(COMMANDS[command].options, 'origin') ? createClient({ origin: options.origin, ...(command === 'create-project' ? { timeoutMs: 60000 } : {}) }) : null;
     const selected = { gameName: options.game, ...(options.path ? { path: options.path } : {}) };
     let result;
     if (command === 'capabilities') result = getCapabilities();
+    else if (command === 'discover') result = getDiscovery();
+    else if (command === 'schema') result = getSchema(options.name);
+    else if (command === 'doctor') result = await checkConnection(client, { gameName: options.game, path: options.path });
     else if (command === 'commands') result = await getCommands();
+    else if (command === 'presets') result = await getPresets();
+    else if (command === 'preset-operations') {
+      result = await createPresetOperations({ preset: await localFile(options.input), beforeNodeId: options.before ?? null });
+      if (options.out) { await writeFile(options.out, JSON.stringify(result.operations, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' }); result.operationsFile = options.out; }
+    }
     else if (command === 'projects') result = await listProjects(client);
+    else if (command === 'workspace') result = await getWorkspace(client);
+    else if (command === 'create-project') result = await createProject(client, { gameName: options.game, title: options.title, expectedWorkspaceId: options.workspace });
+    else if (command === 'create-scene') result = await createScene(client, { ...selected, text: await localFile(options.file, false), expectedWorkspaceId: options.workspace });
     else if (command === 'assets') result = await listAssets(client, { gameName: options.game, category: options.category });
+    else if (command === 'asset-catalog') result = await listAssetCatalog(client, { gameName: options.game, category: options.category });
+    else if (command === 'asset-references') result = await listAssetReferences(client, { gameName: options.game });
+    else if (command === 'import-asset') result = await importAsset(client, { ...selected, contentBase64: await localAsset(options.file), expectedWorkspaceId: options.workspace });
+    else if (command === 'config') result = await readConfig(client, { gameName: options.game });
+    else if (command === 'config-update') result = await updateConfig(client, { gameName: options.game, changes: await localFile(options.changes), expectedRevision: options.revision, expectedWorkspaceId: options.workspace, mode: options.mode });
+    else if (command === 'scenes') result = await listScenes(client, { gameName: options.game });
+    else if (command === 'inspect') result = await inspectStory(client, { gameName: options.game, entryPath: options.entry });
+    else if (command === 'run-story') result = await runStory(client, await localFile(options.plan));
     else if (command === 'source') result = await readScene(client, selected);
     else if (command === 'diagnose') result = await diagnoseScene(await localFile(options.file, false));
     else if (command === 'review') result = await reviewProposal(await localFile(options.proposal));

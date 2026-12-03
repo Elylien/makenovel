@@ -13,6 +13,11 @@ await mkdir(bundleRoot, { recursive: true });
 const compatibility = `
   const ctx = () => globalThis.__saveInitializationTest;
   export const initializeSaveCompatibility = (...args) => ctx().initialize(...args);
+  export const initializeTemplatePreviewSession = id => {
+    ctx().events.push(['template-preview', id]); ctx().enabled = false; ctx().epoch++;
+    ctx().status = { preview: true, templatePreview: true, ready: false, message: '模板样例预览，不读取或写入玩家数据。', error: '' };
+    return 'makenovel-template-preview:' + id;
+  };
   export const getVerifiedConfigText = () => ctx().verifiedConfigText;
   export const getSaveStatus = () => ctx().status;
   export const isSaveStorageEnabled = () => ctx().enabled;

@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light;
+  --canvas: #f4f7fb;
+  --paper: #ffffff;
+  --surface: #edf2f8;
+  --surface-hover: #e7eff9;
+  --text-main: #24364c;
+  --ink: #203c60;
+  --muted: #61728a;
+  --line: #d7e1ed;
+  --line-strong: #b3c5dc;
+  --accent: #235f9e;
+  --accent-button: #235f9e;
+  --accent-hover: #174a81;
+  --accent-soft: #e8f1fc;
+  --focus: #4d8ed3;
+  --on-accent: #ffffff;
+  --header-bg: #203c60;
+  --header-text: #ffffff;
+  --header-muted: #d0dfef;
+  --header-line: #58728f;
+  --success: #26674c;
+  --success-soft: #edf7f1;
+  --success-line: #bfdece;
+  --warning: #805718;
+  --warning-soft: #fff6e5;
+  --warning-line: #e7cd9c;
+  --error: #a43d36;
+  --error-soft: #fff0ed;
+  --error-line: #e8c5be;
+  --shadow: 0 4px 18px #203c6009;
+  --radius: 10px;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  color: var(--text-main);
+  background: var(--canvas);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #171e29;
+  --paper: #202b3a;
+  --surface: #1c2634;
+  --surface-hover: #2a3c53;
+  --text-main: #e2eaf5;
+  --ink: #d7e8ff;
+  --muted: #aebbd0;
+  --line: #36465b;
+  --line-strong: #536b8a;
+  --accent: #94c3ff;
+  --accent-button: #2863a3;
+  --accent-hover: #3375b9;
+  --accent-soft: #293e58;
+  --focus: #99c7ff;
+  --header-bg: #223953;
+  --header-text: #f1f6fd;
+  --header-muted: #c3d5ea;
+  --header-line: #506c8d;
+  --success: #98d6b3;
+  --success-soft: #203c32;
+  --success-line: #3f6654;
+  --warning: #efd092;
+  --warning-soft: #3c3222;
+  --warning-line: #75603b;
+  --error: #ffb4ab;
+  --error-soft: #432b2b;
+  --error-line: #7e4e49;
+  --shadow: 0 4px 18px #00000016;
+}
+
+/* System mode is applied by the small local theme script. This rule also keeps
+   the script-free startup fallback readable on systems using a dark palette. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --canvas: #171e29; --paper: #202b3a; --surface: #1c2634;
+    --text-main: #e2eaf5; --ink: #d7e8ff; --muted: #aebbd0;
+    --line: #36465b; --accent: #94c3ff;
+  }
+}
+
+::selection { background: var(--accent-soft); color: var(--ink); }
+* { scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

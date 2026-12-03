@@ -14,6 +14,8 @@ const mocks = {
   react: `const h=()=>globalThis.__graphHooks;
     export const useRef=x=>h().ref(x), useState=x=>h().state(x), useMemo=(fn,d)=>h().memo(fn,d), useCallback=(fn,d)=>h().memo(()=>fn,d);
     export const useEffect=(fn,d)=>h().effect(fn,d,false), useLayoutEffect=(fn,d)=>h().effect(fn,d,true);
+    let nextId=0;
+    export const useId=()=>{const id=h().ref(null); return id.current??(id.current='preset-'+(++nextId));};
     export const memo=(fn,compare)=>{fn.compare=compare; return fn;};`,
   'react/jsx-runtime': `export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx; export const Fragment='fragment';`,
   '@lingui/macro': `export const t=(text,...args)=>text.reduce((s,v,i)=>s+v+(args[i]??''),'');`,
@@ -37,6 +39,7 @@ const mocks = {
   '../../SceneDocument/sceneDocumentRegistry': `export const holdScenePreview=path=>globalThis.__directorHold(path);`,
   '../SceneDocument/useSceneDocument': `export const useSceneDocument=()=>({document:globalThis.__graphDocument,state:globalThis.__graphDocument.getSnapshot()});`,
   '../SceneDocument/DocumentBar': `export const DocumentBar='document-bar';`,
+  '../SceneDocument/useSavedScenePreview': `export const useSavedScenePreview=()=>()=>globalThis.__graphSavePreview?.()??Promise.resolve(false);`,
   '@/runtime/WG_ORIGINE_RUNTIME': `export const editorLineHolder={getSceneLine:()=>1,recordSceneEditingLine:(...args)=>globalThis.__graphRecordLine?.(...args)};`,
   '../../../utils/editorPreviewClient': `export const EditorPreviewClient={sendSyncScene:(...args)=>globalThis.__graphPreview?.(...args)};`,
   '../../../utils/logger': `export const logger={info:()=>{}};`,

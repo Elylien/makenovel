@@ -1,0 +1,493 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 077965c..e5a85b8 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -380,6 +380,12 @@ msgstr "Save"
+ msgid "保存中..."
+ msgstr "Saving..."
+ 
++msgid "保存后自动预览：关"
++msgstr ""
++
++msgid "保存后自动预览：开"
++msgstr ""
++
+ msgid "保存模板配置失败，请稍后重试"
+ msgstr "Failed to save template configuration, please try again later"
+ 
+@@ -1349,9 +1355,6 @@ msgstr "New file name"
+ msgid "新文件夹名"
+ msgstr "New folder name"
+ 
+-msgid "新标签页预览"
+-msgstr "Preview in new tab"
+-
+ msgid "新的模板"
+ msgstr "New template"
+ 
+@@ -1766,6 +1769,9 @@ msgstr "Effect status"
+ msgid "特殊演出"
+ msgstr "Special performance"
+ 
++msgid "独立窗口预览"
++msgstr ""
++
+ msgid "用户数据"
+ msgstr "User data"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index a509b74..b9842b3 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -380,6 +380,12 @@ msgstr "セーブ"
+ msgid "保存中..."
+ msgstr "保存中..."
+ 
++msgid "保存后自动预览：关"
++msgstr ""
++
++msgid "保存后自动预览：开"
++msgstr ""
++
+ msgid "保存模板配置失败，请稍后重试"
+ msgstr "テンプレート設定の保存に失敗しました。しばらくしてからお試しください。"
+ 
+@@ -1349,9 +1355,6 @@ msgstr "新しいファイル名"
+ msgid "新文件夹名"
+ msgstr "新しいフォルダー名"
+ 
+-msgid "新标签页预览"
+-msgstr "新しいタブでプレビュー"
+-
+ msgid "新的模板"
+ msgstr "新しいテンプレート"
+ 
+@@ -1766,6 +1769,9 @@ msgstr "エフェクト状態"
+ msgid "特殊演出"
+ msgstr "特別演出"
+ 
++msgid "独立窗口预览"
++msgstr ""
++
+ msgid "用户数据"
+ msgstr "ユーザーデータ"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index a2e91a2..b4aac3b 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -380,6 +380,12 @@ msgstr "저장"
+ msgid "保存中..."
+ msgstr "저장 중..."
+ 
++msgid "保存后自动预览：关"
++msgstr ""
++
++msgid "保存后自动预览：开"
++msgstr ""
++
+ msgid "保存模板配置失败，请稍后重试"
+ msgstr "템플릿 구성 저장에 실패했습니다. 잠시후 다시 시도해 주세요"
+ 
+@@ -1349,9 +1355,6 @@ msgstr "새 파일 이름"
+ msgid "新文件夹名"
+ msgstr "새 폴더 이름"
+ 
+-msgid "新标签页预览"
+-msgstr "새 탭 미리보기"
+-
+ msgid "新的模板"
+ msgstr "새로운 템플릿"
+ 
+@@ -1766,6 +1769,9 @@ msgstr "특수 효과 상태"
+ msgid "特殊演出"
+ msgstr "특수 이펙트"
+ 
++msgid "独立窗口预览"
++msgstr ""
++
+ msgid "用户数据"
+ msgstr "사용자 데이터"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index e39177b..5b281f4 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -380,6 +380,12 @@ msgstr "保存"
+ msgid "保存中..."
+ msgstr "保存中..."
+ 
++msgid "保存后自动预览：关"
++msgstr "保存后自动预览：关"
++
++msgid "保存后自动预览：开"
++msgstr "保存后自动预览：开"
++
+ msgid "保存模板配置失败，请稍后重试"
+ msgstr "保存模板配置失败，请稍后重试"
+ 
+@@ -1349,9 +1355,6 @@ msgstr "新文件名"
+ msgid "新文件夹名"
+ msgstr "新文件夹名"
+ 
+-msgid "新标签页预览"
+-msgstr "新标签页预览"
+-
+ msgid "新的模板"
+ msgstr "新的模板"
+ 
+@@ -1766,6 +1769,9 @@ msgstr "特效状态"
+ msgid "特殊演出"
+ msgstr "特殊演出"
+ 
++msgid "独立窗口预览"
++msgstr "独立窗口预览"
++
+ msgid "用户数据"
+ msgstr "用户数据"
+ 
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+index 5abfc80..8f6adb5 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
++++ b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+@@ -250,13 +250,13 @@ export default function EditorSideBar() {
+             <Button
+               appearance="subtle"
+               icon={<OpenIcon />}
+-              title={t`在新标签页中预览`}
++              title={t`独立窗口预览`}
+               onClick={() => window.open(`/games/${gameDir}`, "_blank")}
+             />
+             <Button
+               appearance="subtle"
+               icon={isEnableLivePreview ? <LiveIcon /> : <LiveOffIcon />}
+-              title={isEnableLivePreview ? t`实时预览打开` : t`实时预览关闭`}
++              title={isEnableLivePreview ? "保存后自动预览已开启；未保存草稿不会预览" : "保存后自动预览已关闭，可使用保存并预览当前句"}
+               onClick={() => updateIsEnableLivePreview(!isEnableLivePreview)}
+             />
+           </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 8a028ca..6252f3a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -16,6 +16,7 @@ import { eventBus } from "@/utils/eventBus";
+ import { t } from "@lingui/macro";
+ import { useSceneDocument } from "../SceneDocument/useSceneDocument";
+ import { DocumentBar } from "../SceneDocument/DocumentBar";
++import { useSavedScenePreview } from "../SceneDocument/useSavedScenePreview";
+ import { GlobalTerrePanel } from "./components/TerrePanel";
+ import { getArgByKey } from "./utils/getArgByKey";
+ import { inspectSceneIdentity, duplicateNode, deleteNode, moveNode, insertSceneStatement, type SourceNode, type SceneBlock } from '../SceneDocument/sceneContract';
+@@ -77,6 +78,7 @@ interface SentenceRowContentProps extends SentenceRowProps {
+ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   const { document, state } = useSceneDocument(props.targetPath);
+   const rootRef = useRef<HTMLDivElement | null>(null);
++  const saveAndPreview = useSavedScenePreview(document, props.targetPath, () => editorLineHolder.getSceneLine(props.targetPath) || 1);
+   useLayoutEffect(() => {
+     const root = rootRef.current;
+     return () => {
+@@ -506,27 +508,36 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     onFocusCapture={event => {
+       if (directorSession || branchSession || !(event.target instanceof HTMLElement)) return;
+       const row = event.target.closest<HTMLElement>('[data-source-start-line]');
+-      if (row) branchInsertionFocus.current = { targetPath: props.targetPath, historyVersion: state.historyVersion, line: Number(row.dataset.sourceStartLine) };
++      if (row) {
++        const line = Number(row.dataset.sourceStartLine);
++        branchInsertionFocus.current = { targetPath: props.targetPath, historyVersion: state.historyVersion, line };
++        editorLineHolder.recordSceneEditingLine(props.targetPath, line + 1);
++      }
+     }}
+     onCompositionStartCapture={() => { if (!directorSession && !branchSession) document.setComposing(true); }}
+     onCompositionEndCapture={() => { if (!directorSession && !branchSession) queueMicrotask(() => queueMicrotask(() => document.setComposing(false))); }}
+     onKeyDownCapture={event => {
+     if (directorSession || branchSession) return;
+-    if (!(event.ctrlKey || event.metaKey) || event.altKey || !['z', 'y', 's'].includes(event.key.toLowerCase())) return;
+-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
++    const previewShortcut = event.key === 'Enter' && event.shiftKey;
++    if (!(event.ctrlKey || event.metaKey) || event.altKey || (!['z', 'y', 's'].includes(event.key.toLowerCase()) && !previewShortcut)) return;
++    if (event.nativeEvent.isComposing || event.keyCode === 229 || document.getSnapshot().isComposing) {
++      if (previewShortcut) { event.preventDefault(); event.stopPropagation(); }
++      return;
++    }
+     event.preventDefault();
+     event.stopPropagation();
+     // Commit the focused field's pending debounce before navigating document
+     // history. The controls already flush on blur; no game shortcuts receive it.
+     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) event.target.blur();
+     document.breakHistoryGroup();
++    if (previewShortcut) { queueMicrotask(() => void saveAndPreview()); return; }
+     if (event.key.toLowerCase() === 's') void document.save();
+     else if (event.key.toLowerCase() === 'y' || event.shiftKey) document.redo();
+     else document.undo();
+   }}>
+     {directorSession?.targetPath === props.targetPath && <DirectorPanel key={props.targetPath} initialSession={directorSession.session} document={document} targetPath={props.targetPath} onClose={() => setDirectorSession(null)} onLocate={locateDirectorSource} />}
+     {branchSession?.targetPath === props.targetPath && <BranchWizard key={props.targetPath} initialSession={branchSession.session} document={document} targetPath={props.targetPath} onClose={() => setBranchSession(null)} />}
+-    <DocumentBar document={document} state={state} onRegisterNodes={registerNodes} onLocate={(line) => {
++    <DocumentBar document={document} state={state} onSaveAndPreview={saveAndPreview} onRegisterNodes={registerNodes} onLocate={(line) => {
+       const index = sentences.findIndex(sentence => sentence.startLine <= line - 1 && sentence.endLine >= line - 1);
+       if (index >= 0) rowVirtualizer.scrollToIndex(index, { align: 'center' });
+     }} />
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+index 1b41913..4aa1918 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+@@ -5,7 +5,7 @@ import { pendingScenePaths } from './sceneDocumentRegistry';
+ import { DraftRecovery } from './DraftRecovery';
+ 
+ const labels = { loading: '正在读取', saved: '已保存', dirty: '未保存草稿', saving: '正在保存', conflict: '文件冲突 · 草稿已保留', error: '操作失败 · 草稿已保留' };
+-export function DocumentBar({ document, state, onLocate, onRegisterNodes }: { document: SceneDocument; state: DocumentState; onLocate?: (line: number, column: number) => void; onRegisterNodes?: () => void }) {
++export function DocumentBar({ document, state, onLocate, onRegisterNodes, onSaveAndPreview }: { document: SceneDocument; state: DocumentState; onLocate?: (line: number, column: number) => void; onRegisterNodes?: () => void; onSaveAndPreview?: () => Promise<boolean> }) {
+   const [backedUp, setBackedUp] = useState<string | null>(null);
+   const download = () => {
+     const url = URL.createObjectURL(new Blob([state.text], { type: 'text/plain;charset=utf-8' }));
+@@ -23,6 +23,7 @@ export function DocumentBar({ document, state, onLocate, onRegisterNodes }: { do
+       <button type="button" disabled={state.isComposing || !state.canUndo} onClick={() => document.undo()} title="撤销本场景上一步修改，不自动保存">撤销</button>
+       <button type="button" disabled={state.isComposing || !state.canRedo} onClick={() => document.redo()} title="重做本场景修改，不自动保存">重做</button>
+       <button type="button" disabled={state.isComposing || !state.revision || ['saved', 'loading', 'saving', 'conflict'].includes(state.status)} onClick={() => void document.save()}>保存脚本</button>
++      {onSaveAndPreview && <button type="button" className={styles.previewAction} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)} title="保存成功后预览当前句（Ctrl+Shift+Enter）；未保存草稿不会发送到游戏" onClick={() => void onSaveAndPreview()}>保存并预览当前句</button>}
+       {onRegisterNodes && <button type="button" disabled={state.isComposing || !state.revision || state.status === 'saving' || state.status === 'conflict'} onClick={onRegisterNodes}>登记节点身份</button>}
+       <button type="button" disabled={state.isComposing || state.status === 'loading' || state.status === 'saving'} onClick={() => void document.load()}>检查磁盘版本</button>
+       <button type="button" disabled={state.isComposing || !state.revision} onClick={download}>下载草稿</button>
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+index b0cac76..bf4ea3b 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
++++ b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+@@ -16,7 +16,9 @@
+   button:disabled { opacity: .5; cursor: default; }
+   button:focus-visible { outline: 2px solid #1971c2; outline-offset: 2px; }
+ }
+-.actions { display: flex; flex-wrap: wrap; gap: 6px; }
++.actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
++.bar .previewAction { border-color: #386e95; font-weight: 600; }
++.bar > div[role='status'] { min-width: 0; overflow-wrap: anywhere; }
+ .diagnostics { width: 100%; max-height: 140px; overflow: auto; line-height: 1.6; summary { cursor: pointer; } ul { margin: 4px 0; padding-left: 20px; } [data-severity='error'] { color: #ac2d27; } }
+ .recovery { width: 100%; max-height: 240px; overflow: auto; line-height: 1.5;
+   summary { cursor: pointer; }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/savedPreview.ts b/packages/origine2/src/pages/editor/SceneDocument/savedPreview.ts
+new file mode 100644
+index 0000000..d844264
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/savedPreview.ts
+@@ -0,0 +1,93 @@
++import type { SceneDocument } from './sceneDocument';
++import { nativeRanges } from './graphicalSourceEdits';
++
++export interface SavedPreviewTarget { lineNumber: number; lineCommandString: string }
++
++/** Use the same physical-line convention as the graphical per-sentence preview. */
++export function savedPreviewTarget(text: string, preferredLine: number): SavedPreviewTarget {
++  const lines = text.replace(/^\uFEFF/, '').split('\n');
++  const line = Math.min(lines.length, Math.max(1, Number.isFinite(preferredLine) ? Math.floor(preferredLine) : 1));
++  const sentence = nativeRanges(text).find(item => !item.isLineBreakHolder && item.startLine <= line - 1 && item.endLine >= line - 1);
++  const start = sentence?.startLine ?? line - 1;
++  const end = sentence?.endLine ?? line - 1;
++  return { lineNumber: end + 1, lineCommandString: lines.slice(start, end + 1).join('\n') };
++}
++
++interface SavedPreviewOptions {
++  document: SceneDocument;
++  getLine(): number;
++  isActive(): boolean;
++  isLiveEnabled(): boolean;
++  pendingPaths(): string[];
++  canPreview(): boolean;
++  send(target: SavedPreviewTarget): boolean;
++}
++
++/** Coordinates real acknowledged saves with preview; it never submits draft text to the runtime. */
++export function createSavedPreviewController(options: SavedPreviewOptions) {
++  const { document } = options;
++  let disposed = false;
++  let manual = false;
++  let previous = document.getSnapshot();
++  let lastAutomaticRevision: string | null = null;
++
++  const preview = (text: string, revision: string | null, target: SavedPreviewTarget): boolean => {
++    if (disposed || !options.isActive()) return false;
++    const current = document.getSnapshot();
++    if (current.text !== text || current.revision !== revision || !document.canPreview()) {
++      document.reportMessage('保存后的内容或输入状态已变化，未跳转预览；请完成修改后重试。');
++      return false;
++    }
++    if (!options.canPreview()) {
++      const paths = options.pendingPaths();
++      document.reportMessage(`已保存，预览暂停；请先保存或处理其他草稿及编辑面板${paths.length ? `：${paths.join('、')}` : '。'}`);
++      return false;
++    }
++    if (!options.send(target)) {
++      document.reportMessage('已保存，预览请求未发送。请显示或刷新预览窗口后重试。');
++      return false;
++    }
++    document.reportMessage(`已保存，已发送第 ${target.lineNumber} 行预览请求。`);
++    return true;
++  };
++
++  const unsubscribe = document.subscribe(() => {
++    const current = document.getSnapshot();
++    const before = previous;
++    previous = current;
++    // Initial reads, focus refreshes, undo and re-renders never jump the running game.
++    if (manual || disposed || before.status !== 'saving' || current.status !== 'saved'
++      || current.revision === before.revision || current.revision === lastAutomaticRevision
++      || !options.isActive() || !options.isLiveEnabled()) return;
++    lastAutomaticRevision = current.revision;
++    const target = savedPreviewTarget(current.text, options.getLine());
++    queueMicrotask(() => {
++      if (!manual && options.isLiveEnabled()) preview(current.text, current.revision, target);
++    });
++  });
++
++  return {
++    async saveAndPreview(): Promise<boolean> {
++      if (disposed || manual || !options.isActive()) return false;
++      const initial = document.getSnapshot();
++      if (initial.isComposing || !initial.revision || ['loading', 'saving', 'conflict'].includes(initial.status)) {
++        document.reportMessage('请先完成输入并处理读取、保存或冲突，再保存并预览。');
++        return false;
++      }
++      if (!initial.analysis.previewable) {
++        document.reportMessage('当前脚本有错误或高级代码，预览暂停；请先检查脚本。');
++        return false;
++      }
++      const target = savedPreviewTarget(initial.text, options.getLine());
++      manual = true;
++      try {
++        if (!await document.save()) return false;
++        const saved = document.getSnapshot();
++        // A save acknowledgement must not preview newer, still-unsaved typing.
++        if (saved.text !== initial.text) return false;
++        return preview(initial.text, saved.revision, target);
++      } finally { manual = false; }
++    },
++    dispose() { disposed = true; unsubscribe(); },
++  };
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/useSavedScenePreview.ts b/packages/origine2/src/pages/editor/SceneDocument/useSavedScenePreview.ts
+new file mode 100644
+index 0000000..7355d4c
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/useSavedScenePreview.ts
+@@ -0,0 +1,29 @@
++import { useCallback, useEffect, useRef } from 'react';
++import useEditorStore from '@/store/useEditorStore';
++import { EditorPreviewClient } from '@/utils/editorPreviewClient';
++import type { SceneDocument } from './sceneDocument';
++import { canPreviewDocuments, pendingScenePaths } from './sceneDocumentRegistry';
++import { createSavedPreviewController } from './savedPreview';
++
++export function useSavedScenePreview(document: SceneDocument, scenePath: string, getLine: () => number) {
++  const lineRef = useRef(getLine);
++  lineRef.current = getLine;
++  const scope = useRef({ document, scenePath });
++  scope.current = { document, scenePath };
++  const controller = useRef<ReturnType<typeof createSavedPreviewController> | null>(null);
++  useEffect(() => {
++    const instance = createSavedPreviewController({
++      document,
++      getLine: () => lineRef.current(),
++      isActive: () => scope.current.document === document && scope.current.scenePath === scenePath
++        && useEditorStore.getState().subPage === document.gameName,
++      isLiveEnabled: () => useEditorStore.getState().isEnableLivePreview,
++      pendingPaths: () => pendingScenePaths(document.gameName),
++      canPreview: () => canPreviewDocuments(document.gameName),
++      send: target => EditorPreviewClient.sendSyncScene({ scenePath, ...target, force: true }),
++    });
++    controller.current = instance;
++    return () => { instance.dispose(); if (controller.current === instance) controller.current = null; };
++  }, [document, scenePath]);
++  return useCallback(() => controller.current?.saveAndPreview() ?? Promise.resolve(false), []);
++}
+diff --git a/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx b/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx
+index c66f1ad..fee044f 100644
+--- a/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx
++++ b/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx
+@@ -8,13 +8,14 @@ import { eventBus } from '@/utils/eventBus';
+ import useEditorStore from '@/store/useEditorStore';
+ import { useSceneDocument } from '../SceneDocument/useSceneDocument';
+ import { DocumentBar } from '../SceneDocument/DocumentBar';
++import { useSavedScenePreview } from '../SceneDocument/useSavedScenePreview';
+ import { applySourceEdits } from '../SceneDocument/sourceEdits';
+ import type { SceneDocument } from '../SceneDocument/sceneDocument';
+ 
+ interface ITextEditorProps { targetPath: string; isHide: boolean }
+ 
+ /** Bind the actual Monaco event boundary to the shared document, including its one history. */
+-export function bindSourceEditor(editor: monaco.editor.IStandaloneCodeEditor, api: Monaco, document: SceneDocument) {
++export function bindSourceEditor(editor: monaco.editor.IStandaloneCodeEditor, api: Monaco, document: SceneDocument, onSaveAndPreview?: () => Promise<boolean>) {
+   let disposed = false;
+   let applyingSnapshot = false;
+   let nativeHistoryPending = false;
+@@ -107,15 +108,19 @@ export function bindSourceEditor(editor: monaco.editor.IStandaloneCodeEditor, ap
+     keybindings: [api.KeyMod.CtrlCmd | api.KeyMod.Shift | api.KeyCode.KeyZ, api.KeyMod.CtrlCmd | api.KeyCode.KeyY], run: () => navigate(true) }));
+   disposables.push(editor.addAction({ id: 'makenovel.saveScene', label: '保存场景脚本', keybindings: [api.KeyMod.CtrlCmd | api.KeyCode.KeyS],
+     run: () => { if (!composing) void document.save(); } }));
++  if (onSaveAndPreview) disposables.push(editor.addAction({ id: 'makenovel.saveAndPreview', label: '保存并预览当前句',
++    keybindings: [api.KeyMod.CtrlCmd | api.KeyMod.Shift | api.KeyCode.Enter], run: () => { if (!composing) void onSaveAndPreview(); } }));
+   const keydown = (event: KeyboardEvent) => {
+     const command = (event.ctrlKey || event.metaKey) && !event.altKey ? event.key.toLowerCase() : '';
+     if (composing || event.isComposing) {
+       // Allow candidate selection, but do not let its keys reach preview/game shortcuts.
+       event.stopPropagation();
+-      if (['s', 'z', 'y'].includes(command)) event.preventDefault();
++      if (['s', 'z', 'y'].includes(command) || (command === 'enter' && event.shiftKey)) event.preventDefault();
+       return;
+     }
+-    if (['s', 'z', 'y'].includes(command)) {
++    if (command === 'enter' && event.shiftKey && onSaveAndPreview) {
++      event.preventDefault(); event.stopPropagation(); void onSaveAndPreview();
++    } else if (['s', 'z', 'y'].includes(command)) {
+       event.preventDefault();
+       event.stopPropagation();
+       if (command === 's') void document.save(); else navigate(command === 'y' || event.shiftKey);
+@@ -168,6 +173,7 @@ export default function TextEditor(props: ITextEditorProps) {
+   const { document, state } = useSceneDocument(props.targetPath);
+   const isAutoWarp = useEditorStore.use.isAutoWarp();
+   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
++  const saveAndPreview = useSavedScenePreview(document, props.targetPath, () => editorRef.current?.getPosition()?.lineNumber || 1);
+   const bindingRef = useRef<ReturnType<typeof bindSourceEditor> | null>(null);
+   const applyDiagnostics = useCallback(() => {
+     const model = editorRef.current?.getModel();
+@@ -188,7 +194,7 @@ export default function TextEditor(props: ITextEditorProps) {
+     editor.updateOptions({ unicodeHighlight: { ambiguousCharacters: false }, wordWrap: isAutoWarp ? 'on' : 'off', smoothScrolling: true, quickSuggestions: { other: true, comments: true, strings: true } });
+     const cursor = editor.onDidChangeCursorPosition(event => editorLineHolder.recordSceneEditingPosition(props.targetPath, event.position));
+     editor.onDidDispose(() => cursor.dispose());
+-    bindingRef.current = bindSourceEditor(editor, api, document);
++    bindingRef.current = bindSourceEditor(editor, api, document, saveAndPreview);
+     applyDiagnostics();
+     editor.setPosition(editorLineHolder.getScenePosition(props.targetPath));
+   }
+@@ -209,7 +215,7 @@ export default function TextEditor(props: ITextEditorProps) {
+   useEffect(() => { eventBus.on('editor:sync-current-line', syncCurrentLine); return () => { eventBus.off('editor:sync-current-line', syncCurrentLine); }; }, [syncCurrentLine]);
+ 
+   return <div style={{ display: props.isHide ? 'none' : 'flex', flexDirection: 'column', overflow: 'hidden' }} className={styles.textEditor_main}>
+-    <DocumentBar document={document} state={state} onLocate={(lineNumber, column) => {
++    <DocumentBar document={document} state={state} onSaveAndPreview={saveAndPreview} onLocate={(lineNumber, column) => {
+       editorRef.current?.setPosition({ lineNumber, column });
+       editorRef.current?.revealLineInCenter(lineNumber);
+       editorRef.current?.focus();
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx
+index c350532..c910f23 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx
+@@ -131,7 +131,7 @@ export function SettingsTab() {
+           <IconWithTextItem
+             onClick={() => updateIsEnableLivePreview(!isEnableLivePreview)}
+             icon={isEnableLivePreview ? <LiveIcon /> : <LiveOffIcon />}
+-            text={isEnableLivePreview ? t`实时预览打开` : t`实时预览关闭`}
++            text={isEnableLivePreview ? t`保存后自动预览：开` : t`保存后自动预览：关`}
+           />
+         </TabItem>
+         <TabItem title={t`实验性快速预览`}>
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx
+index 80b9310..444cede 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/ViewConfig/ViewTab.tsx
+@@ -58,7 +58,7 @@ export function ViewTab() {
+           window.open(`/games/${currentEditGame}`, "_blank");
+         }}
+         icon={<OpenIcon className={s.iconColor}/>}
+-        text={t`新标签页预览`}
++        text={t`独立窗口预览`}
+       />
+     </TabItem>
+     <TabItem title={t`字体优化`}>

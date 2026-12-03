@@ -1,0 +1,15 @@
+export { host } from './host';
+export { default as SceneParser, SCRIPT_CONFIG, ADD_NEXT_ARG_LIST } from '../../vendor/WebGAL/packages/parser/build/cjs/index.cjs';
+export { commandType } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/scene/sceneInterface';
+export { SceneManager } from '../../vendor/WebGAL/packages/webgal/src/Core/Modules/scene';
+export { initState } from '../../vendor/WebGAL/packages/webgal/src/Core/Modules/stage/stageStateManager';
+export { scriptExecutor } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/gamePlay/scriptExecutor';
+export { choose } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/choose';
+export { callSceneScript } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/callSceneScript';
+export { changeSceneScript } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/changeSceneScript';
+export { returnScript } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/returnScript';
+export { comment } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/comment';
+export { setVar } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/setVar';
+export { say } from '../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/say';
+export { createNonePerform } from '../../vendor/WebGAL/packages/webgal/src/Core/Modules/perform/performInterface';
+export { assetSetter } from '../../vendor/WebGAL/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter';

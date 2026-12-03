@@ -1,0 +1,13 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 75425b1..f4f0c27 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -142,7 +142,7 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+     const maximum = Buffer.alloc(AUTHOR_ASSET_LIMITS.importBytes); png.copy(maximum);
+     const response = await asset({ path: 'game/background/maximum.png', contentBase64: maximum.toString('base64') }).expect(200);
+     expect(response.body).toMatchObject({ size: AUTHOR_ASSET_LIMITS.importBytes, revision: hash(maximum), created: true });
+-    expect(await fs.readFile(join(game, 'game/background/maximum.png'))).toEqual(maximum);
++    expect((await fs.readFile(join(game, 'game/background/maximum.png'))).equals(maximum)).toBe(true);
+   });
+   it('catalogs recursive bytes deterministically, reports missing categories and ignores hidden entries', async () => {
+     await asset().expect(200); await fs.writeFile(join(game, 'game/background/.hidden'), 'private');
