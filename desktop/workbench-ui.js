@@ -23,6 +23,18 @@ const referenceStatuses = { present: '文件存在', missing: '缺失文件', dy
 const assetManager = createWorkbenchAssets();
 const storySearch = createWorkbenchSearch();
 const routeMap = createWorkbenchRouteMap({ locate: locateMapLine });
+const caseLibrary = createWorkbenchCases({
+  getContext: routeCaseContext,
+  getReport: () => view.routeReport,
+  loadInput(input) {
+    if (!view.scenes.some(scene => scene.path === input.entryPath)) throw new Error('用例的起始场景已移除，请检查作品目录。');
+    applyRouteInput(input);
+    view.routeReport = null;
+    renderRoute();
+    byId('run-story').focus();
+  },
+  runBatch: replayCases,
+});
 let routeChoiceButtons = [];
 const sceneScope = source => JSON.stringify([source.workspaceId, source.gameName, source.path]);
 function draftWarning(error) { byId('draft-warning').hidden = !error; byId('draft-warning').textContent = error?.message || ''; }
@@ -141,6 +153,7 @@ function controls() {
   const blocked = view.busy || view.discarding;
   assetManager.updateControls(blocked);
   storySearch.updateControls(blocked);
+  caseLibrary.controls(blocked);
   byId('game').disabled = !!view.pinnedGame || view.committing || !view.projects.length;
   byId('return-editor').disabled = view.committing || !!view.returningEditor;
   byId('refresh').disabled = view.committing;
@@ -349,6 +362,7 @@ function showSource(source, line, selectLocatedNode = false) {
     view.report = null; renderReport(); byId('check-state').textContent = '场景保存版本已变化，旧检查结果已失效。请重新检查作品。'; byId('check-state').className = 'hint check-note stale';
   }
   view.source = source; byId('edit-empty').hidden = true; byId('edit-content').hidden = false;
+  caseLibrary.refresh();
   const lines = source.text.split(/\r\n|\n|\r/); byId('source-summary').textContent = `${lines.length} 行源码 · ${source.nodes.length} 个节点 · ${source.analysis.valid ? '语法检查通过' : '有问题需要修复'}。这里只展示已保存版本。`;
   renderDiagnostics('diagnostics', source.analysis.diagnostics); byId('nodes').textContent = JSON.stringify(source.nodes, null, 2); byId('node').replaceChildren();
   const names = { say: '对白', return: '场景返回', end: '结束游戏', label: '标签', choose: '选择', callScene: '调用场景', changeScene: '切换场景', jumpLabel: '跳转', changeBg: '背景', changeFigure: '立绘', bgm: '音乐' };
@@ -539,6 +553,7 @@ function readRouteInput() {
   return { gameName: view.gameName, entryPath: byId('route-entry').value, initialVariables: variables('route-variables', '初始变量'), initialGlobals: variables('route-globals', '初始全局变量'), choices: parts.map(Number), maxSteps, seed, presentation: byId('route-skip').checked ? 'record-and-skip' : 'stop' };
 }
 function renderRoute() {
+  caseLibrary.refresh();
   const result = view.routeReport; routeChoiceButtons = []; byId('route-choices').replaceChildren(); byId('route-dialogues').replaceChildren(); byId('route-dialogue-scroll').scrollTop = 0;
   byId('route-result').hidden = !result; byId('route-pending').hidden = !result?.pendingChoice;
   byId('route-state').className = 'route-state';
@@ -565,6 +580,20 @@ function renderRoute() {
 function applyRouteInput(input) {
   byId('route-entry').value = input.entryPath; byId('route-sequence').value = input.choices.join(','); byId('route-variables').value = JSON.stringify(input.initialVariables); byId('route-globals').value = JSON.stringify(input.initialGlobals);
   byId('route-limit').value = String(input.maxSteps); byId('route-seed').value = String(input.seed); byId('route-skip').checked = input.presentation === 'record-and-skip';
+}
+function routeCaseContext() {
+  const source = view.source;
+  return source?.workspaceId && source.gameName === view.gameName
+    ? { workspaceId: source.workspaceId, gameName: source.gameName } : null;
+}
+function replayCases(task) {
+  const context = routeCaseContext();
+  if (!context || view.busy || view.discarding) return;
+  return perform('正在复跑保存的路线用例…', async epoch => {
+    await task(input => request('run-story', { ...input, gameName: context.gameName }, epoch));
+    current(epoch);
+    status('本次复跑已结束，可在路线用例库查看每条路线的结果。');
+  }, { preserveReview: true });
 }
 function runRoute(replayInput) {
   if (!view.gameName || view.busy || view.discarding) return;

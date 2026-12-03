@@ -126,7 +126,7 @@ async function fixture(options = {}) {
     if (action === 'validate') return { valid: true, proposalHash: 'b'.repeat(64), diagnostics: [] };
     if (action === 'commit') return { committed: true };
     if (action === 'export') return { saved: true };
-    if (action === 'run-story') return routeResult(value);
+    if (action === 'run-story') return (options.runStory || routeResult)(value);
     throw new Error(`unexpected IPC action ${action}`);
   };
   const invoke = async (action, value) => {
@@ -145,11 +145,11 @@ async function fixture(options = {}) {
     } finally { if (authorOperation) active--; }
   };
   let openSearch;
-  const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; } }, localStorage: storage }, console });
+  const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; } }, localStorage: storage }, crypto: require('node:crypto').webcrypto, console });
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
   vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
-  for (const name of ['story-route-map.js', 'workbench-route-map.js']) {
+  for (const name of ['story-route-map.js', 'workbench-route-map.js', 'route-cases.js', 'workbench-cases.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, name), 'utf8'), context, { filename: name });
   }
   vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
@@ -712,4 +712,64 @@ test('branch map invalidates the report when the origin of a cross-scene link ch
   assert.equal(f.get('story-route-map').hidden, true);
   assert.match(f.get('check-state').textContent, /重新检查/);
   assert.equal(f.get('panel-edit').hidden, true);
+});
+
+function caseReport(input, ending = '天亮了') {
+  return routeResult(input, { gameName: input.gameName, status: 'completed', reason: 'end', pendingChoice: null,
+    dialogues: [{ path: input.entryPath, line: 1, speaker: '我', text: ending, nodeId: 'final' }],
+    finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {} } });
+}
+async function saveRouteCase(f, name) {
+  await f.get('run-story').click();
+  f.get('case-name').value = name;
+  f.get('case-name').oninput();
+  assert.equal(f.get('case-save').disabled, false);
+  await f.get('case-save').click();
+}
+function caseAction(f, action, index = 0) {
+  const row = f.get('case-list').children[index];
+  return row.children.flatMap(child => child.children).find(node => node.dataset.caseAction === action);
+}
+test('route case survives reopening, loads the executed inputs and adopts a changed ending explicitly', async () => {
+  const storage = storageFixture();
+  const first = await fixture({ storage, runStory: caseReport });
+  first.get('route-seed').value = '42'; first.get('route-globals').value = '{"seen":true}';
+  await saveRouteCase(first, '灯塔结局');
+  const f = await fixture({ storage, runStory: input => caseReport(input, '灯灭了') });
+  await f.propose(); await f.get('validate').click();
+  await caseAction(f, 'load').click();
+  assert.equal(f.get('route-seed').value, '42'); assert.equal(f.get('route-globals').value, '{"seen":true}');
+  await f.get('case-run-all').click();
+  assert.match(f.get('case-progress').textContent, /1 条有差异/);
+  assert.match(f.get('case-list').textContent, /预期.*天亮了.*实际.*灯灭了/);
+  await caseAction(f, 'run').click();
+  assert.match(f.get('case-progress').textContent, /1 条有差异/);
+  await caseAction(f, 'update').click(); await caseAction(f, 'run').click();
+  assert.match(f.get('case-progress').textContent, /1 条符合预期/);
+  assert.equal(f.get('commit').disabled, false); f.assertSerialized();
+});
+test('route case batch continues after a failed request and can stop queued cases', async () => {
+  let failures = 0;
+  const f = await fixture({ runStory(input) {
+    if (failures > 0) { failures--; throw new Error('场景读取失败'); }
+    return caseReport(input);
+  } });
+  await saveRouteCase(f, 'A'); await saveRouteCase(f, 'B');
+  failures = 1; await f.get('case-run-all').click();
+  assert.match(f.get('case-progress').textContent, /1 条符合预期，0 条有差异，1 条失败/);
+  assert.match(f.get('case-list').textContent, /场景读取失败/);
+  const hold = f.defer('run-story'), running = f.get('case-run-all').click(); await hold.entered.promise;
+  const count = f.calls.length;
+  await f.get('case-stop').click(); hold.result.resolve(caseReport(f.calls.at(-1).value)); await running;
+  assert.equal(f.calls.length, count); assert.match(f.get('case-progress').textContent, /1 条未运行/); f.assertSerialized();
+});
+test('route case batch drops a late result when changing works', async () => {
+  const f = await fixture({ runStory: caseReport });
+  await saveRouteCase(f, '私有路线');
+  const hold = f.defer('run-story'), running = f.get('case-run-all').click(); await hold.entered.promise;
+  const queued = f.calls.at(-1).value, changing = f.change('beta'); await settle();
+  hold.result.resolve(caseReport(queued)); await Promise.all([running, changing]);
+  assert.equal(f.get('case-list').children.length, 0); assert.equal(f.get('case-progress').textContent, '');
+  await f.change('alpha'); assert.match(f.get('case-list').textContent, /私有路线/);
+  await caseAction(f, 'remove').click(); assert.equal(f.get('case-list').children.length, 0);
 });
