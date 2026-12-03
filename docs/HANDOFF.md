@@ -4,6 +4,8 @@
 
 ## 按任务选择入口
 
+本工作树 `codex/voice-production` 新增 **创作工具 → 配音交接…**。分支以第 38 轮为基础，带有此前待测的收藏批量管理和玩家键位补丁 0015、0016。配音桌面流程和玩家两项功能已完成局部验证；全量回归及新版 Studio 分发包留待集成。当前工作树位置为 `E:\kaifas\game\makenovel-voice-production`。[配音操作](VOICE_PRODUCTION.md) · [局部验证记录](evidence/VOICE_PRODUCTION.md)
+
 图形自由表达分支的源码和 Windows Studio 目录包位于并行工作树 `E:\kaifas\game\makenovel-ai-branch`（`codex/visual-ai-branch`）。该分支以第 36 轮为基础，已单独验证表单编辑、保存重开和 F6 选路。接续或整合此功能时参阅[该工作树的交接](../../makenovel-ai-branch/docs/HANDOFF.md)。本目录的素材替换与删除有独立的实现和验证状态。
 
 | 要做什么 | 从哪里开始 | 已有记录 |

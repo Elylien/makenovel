@@ -394,6 +394,17 @@ function createMenus() {
       { role: 'cut', label: '剪切' }, { role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' }, { role: 'selectAll', label: '全选' },
     ] },
     { label: '创作工具', submenu: [
+      { label: '配音交接…', click: menuAction(() => {
+        const record = getCurrentGame()?.record;
+        if (!record) throw new Error('请先打开需要配音的作品。');
+        const win = require('./voice-window.cjs').openVoiceWindow({
+          parent: record.window, gameName: record.gameName, origin: config.origin, authorToolsRoot, verifiedAuthorDataRoot,
+        });
+        if (!record.children.has(win)) {
+          windows.attach(record, win);
+          win.once('closed', () => windows.detach(win));
+        }
+      }) },
       { label: '作品检查与创作提案…', accelerator: 'CmdOrCtrl+Shift+K', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record)) },
       { label: '封存当前作品版本…', click: menuAction(sealCurrentWork) },
       { label: '交付当前作品的 Windows 游戏…', click: menuAction(() => deliverCurrentWork()) },
