@@ -12,6 +12,8 @@
 | [作者分支导航](STORY_ROUTE_MAP.md) | 场景来路、去向、条件、未解析引用和标签行定位，局部测试及 Windows 增量预览 |
 | [全作品剧本查找](STORY_SEARCH.md) | 作者 CLI 和 Windows 工作台的跨场景搜索、分页与源码行定位 |
 | [图形自由表达分支](VISUAL_AI_BRANCH.md) | 作者表单、源码往返、Studio F6 预览与补丁验证 |
+| [配音版作品](VOICED_EDITION.md) | 按句选取返录、跨场景绑定、创建独立作品、F6 对白播放核准音频 |
+| [配音交接与玩家补测](VOICE_PRODUCTION.md) | 原生 Studio 发单、改词、试听、交付；独立玩家键位与收藏批量管理的局部补验 |
 | [ROUND38_CONFIG_AND_MEDIA](ROUND38_CONFIG_AND_MEDIA.md) | 配置草稿跨重启恢复、磁盘版本对照与单文件素材变更联合验收 |
 | [ROUND36_ASSET_REFERENCES](ROUND36_ASSET_REFERENCES.md) | Studio 与作者 CLI 跨场景检查素材引用、缺失文件及动态路径 |
 | [ROUND35_MISTLINE](ROUND35_MISTLINE.md) | 原创视觉小说《雾线以北》完整版与独立播放器验收 |

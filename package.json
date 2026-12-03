@@ -86,6 +86,8 @@
     "test:playback-demo": "node --test integrations/playback-demo/playback-demo.test.mjs",
     "test:flowchart-readiness": "node integrations/flowchart-readiness-tests/run-tests.mjs",
     "test:favorites": "node integrations/favorites-tests/run-tests.mjs",
+    "test:voice-production": "node --test desktop/voice-script.test.mjs desktop/voice-delivery.test.mjs",
+    "test:voiced-edition": "node --test desktop/voice-binding.test.mjs desktop/voiced-edition.test.mjs",
     "test:favorites-ui": "node integrations/favorites-ui-tests/run-tests.mjs",
     "demo:integrated-story": "node integrations/integrated-story-demo/generate.mjs",
     "test:integrated-story": "node --test integrations/integrated-story-demo/integrated-story.test.mjs",

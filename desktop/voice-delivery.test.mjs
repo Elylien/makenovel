@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { exportVoiceJob, reviewVoiceJob, exportReviewedVoices, readReviewedRecording } from './voice-delivery.mjs';
+
+function line(id, properties = {}) {
+  return { id, nodeId: id, scene: 'game/scene/序章.txt', line: 3, speaker: '阿林', text: '天快亮了。',
+    voice: '', fingerprint: createHash('sha256').update(id).digest('hex'), stable: true, ...properties };
+}
+const sheet = rows => ({ schemaVersion: 1, gameName: 'tide', workspaceId: 'test-workspace', rows });
+function wav(payload = 'one') {
+  const pcm = Buffer.from(payload);
+  const bytes = Buffer.alloc(44 + pcm.length);
+  bytes.write('RIFF'); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8);
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(16000, 24); bytes.writeUInt32LE(16000, 28); bytes.writeUInt16LE(1, 32);
+  bytes.writeUInt16LE(8, 34); bytes.write('data', 36); bytes.writeUInt32LE(pcm.length, 40); pcm.copy(bytes, 44);
+  return bytes;
+}
+
+async function setup(t, rows) {
+  const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'makenovel-voice-job-'));
+  t.after(() => fs.rm(parent, { recursive: true, force: true }));
+  const current = sheet(rows);
+  const csv = '\uFEFF编号,台词\r\n';
+  const { directory: job, count } = await exportVoiceJob(parent, current, csv);
+  assert.equal(count, rows.length);
+  const recordings = path.join(job, 'recordings');
+  return { parent, job, csv, current, recordings,
+    record: (filename, bytes = wav()) => fs.writeFile(path.join(recordings, filename), bytes) };
+}
+test('exports the reviewed recordings and a node map with existing and suggested targets', async t => {
+  const { parent, job, current, csv, record } = await setup(t, [line('cue1', {voice:'海岸/开场.WAV'}), line('cue2'), line('cue3')]);
+  assert.equal(await fs.readFile(path.join(job, 'script.csv'), 'utf8'), csv);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(job, 'voice-job.json'), 'utf8')), current);
+  await record('cue1.wav'); await record('CUE2.WAV');
+  current.rows[0].line = 17;
+  const reviewed = await reviewVoiceJob(job, current);
+  assert.equal(reviewed.readyCount, 2);
+  assert.equal(reviewed.rows.find(r => r.id === 'cue3').status, 'missing');
+  const delivered = await exportReviewedVoices(parent, job, current, reviewed);
+  assert.equal(delivered.count, 2);
+  assert.deepEqual(await fs.readFile(path.join(delivered.directory, 'game/vocal/海岸/开场.WAV')), wav());
+  assert.deepEqual(await fs.readFile(path.join(delivered.directory, 'game/vocal/cue2.wav')), wav());
+  const manifest = JSON.parse(await fs.readFile(path.join(delivered.directory, 'voice-delivery.json'), 'utf8'));
+  assert.deepEqual(manifest.entries.map(r => [r.nodeId, r.needsVoiceBinding, r.line]), [['cue1',false,17],['cue2',true,3]]);
+  assert.equal(manifest.entries[0].sha256, reviewed.rows.find(r=>r.id === 'cue1').sha256);
+});
+test('foreign works and libraries cannot use a job', async t => {
+  const { job, current } = await setup(t, []);
+  for (const change of [{ gameName:'other' }, { workspaceId:'other' }]) {
+    await assert.rejects(reviewVoiceJob(job, { ...current, ...change }), /其他资料库或作品/);
+  }
+});
+test('audition uses the reviewed bytes and detects replaced or unapproved recordings', async t => {
+  const { job, current, record } = await setup(t, [line('cue'), line('missing')]);
+  await record('cue.wav');
+  const review = await reviewVoiceJob(job, current);
+  const audio = await readReviewedRecording(job, review, 'cue');
+  assert.equal(audio.type, 'audio/wav');
+  assert.deepEqual(audio.bytes, wav());
+  await assert.rejects(readReviewedRecording(job, review, 'missing'), /已核对/);
+  await record('cue.wav', wav('two'));
+  await assert.rejects(readReviewedRecording(job, review, 'cue'), /重新核对/);
+});
+test('classifies missing, changed, removed, unknown, dynamic, duplicate and new lines', async t => {
+  const { job, current, record } = await setup(t, [
+    line('a'),line('b'),line('c'),line('d',{voiceDynamic:true}),line('e',{stable:false}),line('f'),line('g'),line('h',{voice:'h.mp3'}),
+  ]);
+  current.rows = current.rows.filter(r => r.id !== 'b');
+  current.rows.find(r => r.id === 'a').text += '。';
+  current.rows.push(line('new'));
+  await record('a.wav'); await record('f.wav'); await record('f.mp3'); await record('mistake.wav');
+  await record('g.wav', Buffer.from('not audio')); await record('h.wav');
+  const { rows, readyCount } = await reviewVoiceJob(job, current);
+  assert.equal(readyCount, 0);
+  assert.deepEqual(Object.fromEntries(rows.map(r => [r.id, r.status])), {
+    a:'changed', b:'removed', c:'missing', d:'dynamic', e:'unstable', f:'duplicate',
+    g:'invalid', h:'invalid', mistake:'unknown', new:'new',
+  });
+});
+test('shared destinations, target directory collisions and unsafe paths never qualify', async t => {
+  const { job, current, record } = await setup(t, [
+    line('a',{voice:'shared.wav'}),line('b',{voice:'SHARED.wav'}),
+    line('c',{voice:'../escape.wav'}),line('d',{voice:'AUX.wav'}),
+    line('e',{voice:'folder.wav/one.wav'}),line('f',{voice:'folder.wav'}),
+  ]);
+  for (const id of ['a','c','d','e','f']) await record(id + '.wav');
+  const result = await reviewVoiceJob(job, current);
+  assert.equal(result.readyCount, 0);
+  assert.deepEqual(result.rows.map(r=>r.status), ['conflict','missing','invalid','invalid','conflict','conflict']);
+});
+test('rejects stale preview after bytes change and never delivers user-injected paths', async t => {
+  const { parent, job, current, record } = await setup(t, [line('voice')]);
+  await record('voice.wav');
+  const first = await reviewVoiceJob(job, current);
+  await record('voice.wav', wav('two'));
+  await assert.rejects(exportReviewedVoices(parent, job, current, first), /刷新预览/);
+  assert.deepEqual(await fs.readdir(parent), [path.basename(job)]);
+  const second = await reviewVoiceJob(job, current);
+  second.rows[0].target = '../../outside.wav';
+  const delivered = await exportReviewedVoices(parent, job, current, second);
+  assert.deepEqual(await fs.readFile(path.join(delivered.directory, 'game/vocal/voice.wav')), wav('two'));
+  await assert.rejects(fs.access(path.join(parent, 'outside.wav')), {code:'ENOENT'});
+  await assert.rejects(exportReviewedVoices(path.join(job, 'recordings'), job, current, second), /以外/);
+});
+test('rejects linked recordings and redirected recording directories', async t => {
+  const { parent, job, current, recordings } = await setup(t, [line('voice')]);
+  const elsewhere = path.join(parent, 'elsewhere');
+  await fs.mkdir(elsewhere);
+  const elsewhereFile = path.join(elsewhere, 'source.wav');
+  await fs.writeFile(elsewhereFile, wav());
+  await fs.link(elsewhereFile, path.join(recordings, 'voice.wav'));
+  assert.equal((await reviewVoiceJob(job, current)).rows[0].status, 'invalid');
+  await fs.rename(recordings, path.join(job, 'moved'));
+  await fs.symlink(elsewhere, recordings, process.platform === 'win32' ? 'junction' : 'dir');
+  await assert.rejects(reviewVoiceJob(job, current), /链接/);
+});
+test('two issues of the same worksheet use different directories', async t => {
+  const { parent, job, current, csv } = await setup(t, [line('one')]);
+  const next = await exportVoiceJob(parent, current, csv);
+  assert.notEqual(next.directory, job);
+});
