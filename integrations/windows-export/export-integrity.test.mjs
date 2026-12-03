@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import integrity from './export-integrity.cjs';
+import playerShell from '../player-shell/prepare-shell.cjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const requireBackend = createRequire(path.join(root, 'vendor/WebGAL_Terre/packages/terre2/package.json'));
@@ -48,6 +49,9 @@ async function fixture({ selfContained = false, missingManifest = false } = {}) 
     await write(path.join(shellRoot, 'resources/app'), name, bytes);
   }
   await write(shellSourceRoot, 'public/.gitkeep', '');
+  const shellManifest = { name: 'webgal-electron-project', version: '1.0.0', main: 'main.js' };
+  await write(shellSourceRoot, 'package.json', JSON.stringify(shellManifest));
+  await write(path.join(shellRoot, 'resources/app'), 'package.json', JSON.stringify(shellManifest));
   if (!selfContained) {
     const engineFiles = await fileHashes(templateRoot);
     await fs.writeFile(receiptPath, JSON.stringify({ schemaVersion: 1, engineFiles, engineSha256: hashMapSignature(engineFiles) }));
@@ -62,6 +66,8 @@ async function archive(f, { overrides = {}, omit = [], nativeConfig = config, na
   const sourceFiles = await fileHashes(f.sourceRoot);
   const shellFiles = await fileHashes(path.join(f.shellRoot, 'resources/app'));
   for (const relative of Object.keys(shellFiles)) await write(app, relative, await fs.readFile(path.join(f.shellRoot, 'resources/app', relative)));
+  const adapter = await playerShell.preparePlayerShellAdapter({ shellAppRoot: path.join(f.shellRoot, 'resources/app'), shellSourceRoot: f.shellSourceRoot });
+  await playerShell.applyPlayerShellAdapter(app, adapter);
   for (const relative of Object.keys(engineFiles).filter((key) => !key.startsWith('game/'))) {
     if (relative === 'webgal-serviceworker.js' || omit.includes('public/' + relative)) continue;
     await write(app, 'public/' + relative, await fs.readFile(path.join(f.engineRoot, relative)));
@@ -89,6 +95,8 @@ test('current shared receipt, native manifest transformation and exact source by
   assert.equal(Object.keys(result.gameFiles).length, 2);
   assert.equal(result.serviceWorkerAbsent, true);
   assert.equal(result.nativeManifestTransformVerified, true);
+  assert.equal(result.playerShellAdapter.kind, 'makenovel-player-single-instance');
+  assert.equal(JSON.parse(asar.extractFile(asarPath, 'package.json')).main, playerShell.ENTRY);
   await assertExportSourcesUnchanged(expectation);
 });
 
@@ -208,4 +216,22 @@ test('cached or final wrappers must match locked source, not merely their own ca
 test('unreviewed cached shell public files cannot silently enter the package', async () => {
   const f = await fixture(); await write(path.join(f.shellRoot, 'resources/app'), 'public/extra.js', 'extra');
   await assert.rejects(f.prepare(), /Cached wrapper public assets file set differs/);
+});
+
+test('final ASAR must retain the guard, its provenance and its package entry', async () => {
+  const f = await fixture(); const expectation = await f.prepare();
+  for (const [name, bytes] of [
+    [playerShell.ENTRY, 'unreviewed guard'],
+    [playerShell.RECEIPT, '{}'],
+    ['package.json', JSON.stringify({ name: 'webgal-electron-project', version: '1.0.0', main: 'main.js' })],
+  ]) {
+    const asarPath = await archive(f, { name: `changed-${name}`, overrides: { [name]: bytes } });
+    assert.throws(() => verifyFinalArchive({ asar, asarPath, expectation, config }), /Final wrapper differs from locked source/);
+  }
+});
+
+test('cached package name drift cannot silently redirect existing player data', async () => {
+  const f = await fixture();
+  await write(path.join(f.shellRoot, 'resources/app'), 'package.json', JSON.stringify({ name: 'new-profile', version: '1.0.0', main: 'main.js' }));
+  await assert.rejects(f.prepare(), /package.json differs from the locked runtime manifest/);
 });

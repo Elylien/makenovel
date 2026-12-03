@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { loadNative } from './load-native.mjs';
+import { createStoryInspector, STORY_INSPECTION_LIMITS } from './story-inspection.mjs';
+import { createStoryExecutor } from './story-execution.mjs';
+import { STORY_RUN_LIMITS } from '../story-runner/contract.mjs';
+import { DEFAULT_ORIGIN, DESKTOP_ORIGIN, getDiscovery, getSchema, getCliHelp } from './interface-contract.mjs';
+export { getDiscovery, getSchema, getCliHelp };
 
 const HASH = /^[a-f0-9]{64}$/;
 const NODE_ID = /^[A-Za-z][A-Za-z0-9._:-]{0,95}$/;
@@ -8,7 +13,7 @@ const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 const MAX_OPERATIONS = 64;
 const CATEGORIES = ['background', 'figure', 'bgm', 'se', 'vocal', 'scene', 'animation', 'video'];
 const INSERT_COMMANDS = ['say', 'changeBg', 'changeFigure', 'bgm', 'playEffect', 'wait', 'end', 'label', 'jumpLabel', 'setVar'];
-const RESOURCE_COMMANDS = { changeBg: 'background', changeFigure: 'figure', bgm: 'bgm', playEffect: 'se' };
+const RESOURCE_COMMANDS = { changeBg: 'background', changeFigure: 'figure', bgm: 'bgm', playEffect: 'vocal' };
 const clients = new WeakMap();
 export const sha256 = value => createHash('sha256').update(value, 'utf8').digest('hex');
 export class AuthorToolError extends Error {
@@ -73,20 +78,21 @@ function checkedOrigin(origin) {
   }
   return url.origin;
 }
-export function createClient({ origin = 'http://127.0.0.1:3001', fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
+export function createClient({ origin = DEFAULT_ORIGIN, fetchImpl = globalThis.fetch, timeoutMs } = {}) {
   const client = Object.freeze({ origin: checkedOrigin(origin) });
-  if (typeof fetchImpl !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) fail('INVALID_CLIENT', 'Invalid transport or timeout.');
+  if (typeof fetchImpl !== 'function' || (timeoutMs !== undefined && (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000))) fail('INVALID_CLIENT', 'Invalid transport or timeout.');
   clients.set(client, { fetchImpl, timeoutMs });
   return client;
 }
-async function request(client, route, body) {
+async function request(client, route, body, { signal, apiModule = 'manageGame', defaultTimeoutMs = 10000 } = {}) {
   const transport = clients.get(client);
   if (!transport) fail('INVALID_CLIENT', 'Use createClient to select a local editor.');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), transport.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), transport.timeoutMs ?? defaultTimeoutMs);
   try {
-    const response = await transport.fetchImpl(client.origin + '/api/manageGame/' + route, {
-      method: body === undefined ? 'GET' : 'POST', redirect: 'error', signal: controller.signal,
+    if (signal?.aborted) throw signal.reason;
+    const response = await transport.fetchImpl(client.origin + '/api/' + apiModule + '/' + route, {
+      method: body === undefined ? 'GET' : 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
       headers: { Origin: client.origin, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -116,6 +122,7 @@ async function request(client, route, body) {
     }
     return value;
   } catch (error) {
+    if (signal?.aborted && signal.reason instanceof AuthorToolError) throw signal.reason;
     if (error instanceof AuthorToolError) throw error;
     fail('HTTP_REQUEST_FAILED', 'The local editor request failed; a submitted write may require rereading before retry.', { cause: String(error.message ?? error) });
   } finally { clearTimeout(timer); }
@@ -128,20 +135,116 @@ function checkedSnapshot(value) {
 }
 export function getCapabilities() {
   return { schemaVersion: 1, name: 'makenovel-author-tools', transport: 'existing-loopback-terre-api',
-    operations: ['registerIds', 'patchDialogue', 'insertBefore'], insertCommands: [...INSERT_COMMANDS],
-    categories: [...CATEGORIES], limits: { maxOperations: MAX_OPERATIONS, maxSourceBytes: MAX_TEXT_BYTES, assetListing: 'one directory level per native category' },
-    guarantees: ['same native parser and identity edits as GUI', 'expected revision and workspace on commit', 'review digest required', 'no scene execution or automatic sealing'],
-    unsupported: ['model hosting', 'MCP transport', 'new scene creation', 'route simulation', 'multi-file atomic transactions', 'nested asset insertion', 'automatic merge', 'preview or Windows acceptance'],
+    operations: ['registerIds', 'patchDialogue', 'insertBefore', 'insertPreset'], insertCommands: [...INSERT_COMMANDS],
+    categories: [...CATEGORIES], readOperations: ['getCapabilities', 'getDiscovery', 'getSchema', 'getCliHelp', 'getCommands', 'checkConnection', 'listProjects', 'listAssets', 'listAssetReferences', 'listScenes', 'readScene', 'diagnoseScene', 'inspectStory', 'runStory', 'reviewProposal', 'validateProposal'],
+    discovery: { command: 'discover', commandHelp: '<command> --help', schemas: 'schema', doctor: 'doctor --origin <selected-origin>', defaultOrigin: DEFAULT_ORIGIN, desktopExample: DESKTOP_ORIGIN },
+    limits: { maxOperations: MAX_OPERATIONS, maxSourceBytes: MAX_TEXT_BYTES, assetListing: 'one directory level per native category', storyInspection: { ...STORY_INSPECTION_LIMITS }, storyExecution: { ...STORY_RUN_LIMITS } },
+    guarantees: ['same native parser and identity edits as GUI', 'expected revision and workspace on commit', 'review digest required', 'no visual playback or automatic sealing', 'isolated bounded native route execution on rechecked saved snapshots'],
+    creationOperations: ['getWorkspace', 'createProject', 'createScene'],
+    creationLimits: { projectPlatform: 'win32', projectTemplate: 'installed-WebGAL-game-template', sceneMaxBytes: MAX_TEXT_BYTES, overwrite: false, workspaceRequired: true },
+    assetOperations: ['listAssetCatalog', 'listAssetReferences', 'importAsset', 'previewAssetChange', 'commitAssetChange'], configOperations: ['readConfig', 'updateConfig'],
+    assetImport: { maxBytes: 16 * 1024 * 1024, overwrite: false, expectedRevision: null, validation: 'extension-and-basic-signature-not-decoding' },
+    configUpdate: { modes: ['preview', 'commit'], workspaceAndRevisionRequired: true, identityReadOnly: ['Game_key'] },
+    presetOperations: ['getPresets', 'createPresetOperations'], presetInsertion: 'insertPreset only uses the shared graphical preset builder; arbitrary setTempAnimation insertion is not enabled',
+    unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'multi-file source edits', 'asset renaming', 'automatic merge', 'preview or Windows acceptance'],
   };
 }
+export const { listScenes, inspectStory } = createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative });
+export const runStory = createStoryExecutor({ request, checkedSnapshot, target, listScenes, loadNative, AuthorToolError });
 export async function getCommands() {
   const native = await loadNative();
   return { coverage: 'locked-webgal-core', commands: native.nativeCommands.map(item => ({ ...item, insertable: INSERT_COMMANDS.includes(item.name) })), executed: false };
+}
+export async function getPresets() {
+  const native = await loadNative();
+  return { schemaVersion: 1, presets: native.listPerformancePresets(), limits: native.PERFORMANCE_PRESET_LIMITS,
+    operation: 'insertPreset', sharedWith: 'native-graphical-editor', executed: false };
+}
+export async function createPresetOperations({ preset, beforeNodeId = null } = {}) {
+  if (beforeNodeId !== null) checkedNodeId(beforeNodeId);
+  const input = JSON.parse(canonical(preset));
+  const native = await loadNative();
+  const built = native.buildPerformancePreset(input);
+  return { schemaVersion: 1, operations: [{ type: 'insertPreset', beforeNodeId, preset: input }], ...nativeJson(built), committed: false, executed: false,
+    nextStep: 'Pass operations to propose, then review, validate and commit the exact reviewed proposal.' };
 }
 export async function listProjects(client) {
   const values = await request(client, 'gameList');
   if (!Array.isArray(values) || values.length > 10000 || values.some(value => !record(value) || !safeSegment(value.dir) || typeof value.name !== 'string')) fail('INVALID_SERVER_RESPONSE', 'Invalid project catalog.');
   return values.map(({ name, dir }) => ({ name, gameName: dir }));
+}
+export async function getWorkspace(client) {
+  const value = await request(client, 'authorWorkspace');
+  if (!record(value) || value.schemaVersion !== 1 || !HASH.test(value.workspaceId)
+      || !record(value.creation) || typeof value.creation.project !== 'boolean' || value.creation.scene !== true
+      || value.policy !== 'creation-only-no-overwrite') fail('INVALID_SERVER_RESPONSE', 'The service did not return a supported creation workspace.');
+  return { ...value, origin: client.origin, readOnly: true };
+}
+function creationWorkspace(value) {
+  if (typeof value !== 'string' || !HASH.test(value)) fail('INVALID_ARGUMENT', 'An observed workspaceId from workspace or source is required.');
+  return value;
+}
+function creationGame(gameName) {
+  if (!safeRequestSegment(gameName) || gameName.includes('%') || gameName.startsWith('.')) fail('INVALID_PATH', 'Choose a plain new game directory name.');
+  return gameName;
+}
+export async function createProject(client, { gameName, title, expectedWorkspaceId } = {}) {
+  creationGame(gameName); creationWorkspace(expectedWorkspaceId);
+  if (typeof title !== 'string' || !title.trim() || title.length > 128 || /[;\r\n\u0000-\u001f\u007f]/u.test(title)
+      || Buffer.from(title).toString('utf8') !== title) fail('INVALID_ARGUMENT', 'Use a single-line title within 128 UTF-16 units, without semicolons.');
+  const value = await request(client, 'createAuthorProject', { gameName, title, expectedWorkspaceId });
+  if (!record(value) || value.created !== true || value.gameName !== gameName || value.title !== title || value.workspaceId !== expectedWorkspaceId
+      || typeof value.gameKey !== 'string' || !/^makenovel-[a-f0-9-]{36}$/.test(value.gameKey)
+      || value.template !== 'installed-WebGAL-game-template' || !record(value.starter) || value.starter.path !== 'game/scene/start.txt' || !HASH.test(value.starter.revision)) {
+    fail('INVALID_SERVER_RESPONSE', 'Project creation response is ambiguous; inspect projects and source before retrying.');
+  }
+  return value;
+}
+export async function createScene(client, { gameName, path, text, expectedWorkspaceId } = {}) {
+  const selected = target({ gameName, path }); creationGame(gameName); creationWorkspace(expectedWorkspaceId);
+  if (typeof path !== 'string' || path.split('/').some(part => part.startsWith('.') || part.includes('%'))) fail('INVALID_PATH', 'Choose an explicit absent scene path.');
+  checkedText(text);
+  const diagnosed = await diagnoseScene(text);
+  if (!diagnosed.analysis.valid) fail('SCENE_VALIDATION_FAILED', 'Scene source is invalid; nothing was created.', { diagnostics: diagnosed.analysis.diagnostics });
+  if (diagnosed.analysis.hasAdvanced) fail('ADVANCED_CODE_REQUIRES_REVIEW', 'New ambiguous or unknown source must be reviewed in the editor.');
+  const value = await request(client, 'createAuthorScene', { ...selected, text, expectedWorkspaceId, expectedRevision: null });
+  const snapshot = checkedSnapshot(value);
+  if (value.created !== true || value.gameName !== gameName || value.path !== path || snapshot.workspaceId !== expectedWorkspaceId || snapshot.text !== text) {
+    fail('INVALID_SERVER_RESPONSE', 'Scene creation response is ambiguous; reread the target before retrying.');
+  }
+  return { ...selected, ...snapshot, created: true, ...diagnosed };
+}
+/** Author-read-only diagnosis; native status may ensure service directories exist. */
+export async function checkConnection(client, { gameName, path } = {}) {
+  if (!clients.has(client)) fail('INVALID_CLIENT', 'Use createClient to select a local editor.');
+  if (path !== undefined && gameName === undefined) fail('INVALID_ARGUMENT', 'doctor --path requires --game.');
+  const selected = gameName === undefined ? null : target({ gameName, path });
+  const readProfile = async () => {
+    const value = await request(client, 'status', undefined, { apiModule: 'userData' });
+    if (!record(value) || ['configRoot', 'activeUserDataRoot'].some(key => typeof value[key] !== 'string' || !value[key].length || value[key].length > 32768)
+        || typeof value.isPortable !== 'boolean') fail('INVALID_SERVER_RESPONSE', 'The service did not return a supported author profile status.');
+    return { configRoot: value.configRoot, activeUserDataRoot: value.activeUserDataRoot, isPortable: value.isPortable };
+  };
+  try {
+    const profile = await readProfile();
+    const projects = await listProjects(client);
+    const snapshot = selected ? await readScene(client, selected) : null;
+    const after = await readProfile();
+    if (!same(profile, after)) fail('WORKSPACE_CHANGED', 'Author profile changed during diagnosis; select it again before reading source.');
+    return { schemaVersion: 1, connected: true, origin: client.origin, profile, projectCount: projects.length,
+      verified: ['profile-status', 'project-catalog', ...(snapshot ? ['source-revision-and-workspace'] : [])],
+      ...(snapshot ? { source: { ...selected, revision: snapshot.revision, workspaceId: snapshot.workspaceId, valid: snapshot.analysis.valid } } : {}),
+      unverified: ['guarded-write', 'GUI-drafts', 'visual-preview', 'player', 'export'],
+      consistency: 'rechecked-profile-not-atomic', readOnly: true,
+      readOnlyScope: 'No author/config writes or workspace migration; native status may ensure service directories exist.',
+      next: snapshot ? 'Read source again before proposing; unsaved GUI drafts are separate.' : 'Select an observed gameName from projects; optionally rerun doctor with --game to verify a saved source snapshot.' };
+  } catch (error) {
+    if (!(error instanceof AuthorToolError)) throw error;
+    throw new AuthorToolError(error.code, error.message, { ...error.details, origin: client.origin,
+      hints: ['Start or inspect the intended local editor service; do not replay an ambiguous write.',
+        `The compatibility default is ${DEFAULT_ORIGIN}; native Studio normally uses ${DESKTOP_ORIGIN}. Pass --origin explicitly.`,
+        'No alternative origin was contacted. Verify the author profile before making a proposal.'] });
+  }
 }
 export async function listAssets(client, { gameName, category = 'all' } = {}) {
   if (!safeSegment(gameName) || gameName.includes('%') || ![...CATEGORIES, 'all'].includes(category)) fail('INVALID_PATH', 'Choose a plain game name and a supported asset category.');
@@ -166,6 +269,143 @@ export async function listAssets(client, { gameName, category = 'all' } = {}) {
   return { gameName, coverage: 'category-top-level-metadata-only', assets: results,
     unavailableCategories: selectedCategories.filter(item => !directories.has(item)) };
 }
+function validAssetPath(path) {
+  if (typeof path !== 'string' || path.length > 1024) return false;
+  const parts = path.split('/');
+  return parts.length >= 3 && parts[0] === 'game' && CATEGORIES.includes(parts[1])
+    && parts.every(part => safeRequestSegment(part) && !part.startsWith('.') && !part.includes('%'));
+}
+function assetTarget(gameName, path) {
+  creationGame(gameName);
+  if (!validAssetPath(path)) fail('INVALID_PATH', 'Choose a plain game/<category>/<file> path.');
+  return { gameName, path };
+}
+export async function listAssetCatalog(client, { gameName, category = 'all' } = {}) {
+  creationGame(gameName);
+  if (![...CATEGORIES, 'all'].includes(category)) fail('INVALID_ARGUMENT', 'Unknown asset category.');
+  const value = await request(client, 'authorAssets', { gameName, category });
+  if (!record(value) || value.gameName !== gameName || !HASH.test(value.workspaceId) || !HASH.test(value.revision)
+      || !Array.isArray(value.assets) || value.assets.length > 4096 || !Array.isArray(value.unavailableCategories)
+      || value.coverage !== 'recursive-ordinary-files-with-byte-revisions') fail('INVALID_SERVER_RESPONSE', 'Invalid recursive asset catalog.');
+  const seen = new Set();
+  for (const entry of value.assets) {
+    if (!record(entry) || !CATEGORIES.includes(entry.category) || !HASH.test(entry.revision) || !Number.isSafeInteger(entry.size) || entry.size < 0
+        || typeof entry.path !== 'string' || !entry.path.startsWith(`game/${entry.category}/`) || entry.name !== entry.path.split('/').at(-1)
+        || (category !== 'all' && entry.category !== category) || seen.has(entry.path)) fail('INVALID_SERVER_RESPONSE', 'Invalid asset catalog entry.');
+    try { assetTarget(gameName, entry.path); } catch { fail('INVALID_SERVER_RESPONSE', 'The catalog contains an unsafe asset path.'); }
+    seen.add(entry.path);
+  }
+  if (sha256(JSON.stringify(value.assets)) !== value.revision) fail('INVALID_SERVER_RESPONSE', 'Asset catalog revision does not match its entries.');
+  return value;
+}
+export async function listAssetReferences(client, { gameName } = {}) {
+  creationGame(gameName);
+  const report = await request(client, 'authorAssetReferences', { gameName }, { defaultTimeoutMs: 60000 });
+  if (report?.schemaVersion !== 1 || report.gameName !== gameName || typeof report.workspaceId !== 'string' || !HASH.test(report.workspaceId)
+      || !Number.isSafeInteger(report.scenesScanned) || report.scenesScanned < 0 || !Array.isArray(report.references)) {
+    fail('INVALID_SERVER_RESPONSE', 'Invalid asset reference report.');
+  }
+  for (const row of report.references) {
+    if (!record(row) || !CATEGORIES.includes(row.category) || !['present', 'missing', 'dynamic', 'external', 'unresolved'].includes(row.status)
+        || typeof row.expression !== 'string' || typeof row.command !== 'string' || typeof row.raw !== 'string'
+        || !validAssetPath(row.scenePath) || !row.scenePath.startsWith('game/scene/') || !row.scenePath.endsWith('.txt')
+        || !Number.isSafeInteger(row.line) || row.line < 1 || typeof row.sceneRevision !== 'string' || !HASH.test(row.sceneRevision)) {
+      fail('INVALID_SERVER_RESPONSE', 'Invalid asset reference location or status.');
+    }
+    const local = row.status === 'present' || row.status === 'missing';
+    if (local ? !validAssetPath(row.path) || !row.path.startsWith(`game/${row.category}/`) : row.path !== null) {
+      fail('INVALID_SERVER_RESPONSE', 'Invalid asset reference path.');
+    }
+  }
+  return report;
+}
+function decodeMedia(contentBase64) {
+  if (typeof contentBase64 !== 'string' || contentBase64.length > Math.ceil(16 * 1024 * 1024 / 3) * 4
+      || contentBase64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(contentBase64)) fail('INVALID_ARGUMENT', 'Canonical base64 within 16 MiB decoded is required.');
+  const bytes = Buffer.from(contentBase64, 'base64');
+  if (!bytes.length || bytes.length > 16 * 1024 * 1024 || bytes.toString('base64') !== contentBase64) fail('INVALID_ARGUMENT', 'Asset content must be nonempty canonical base64 within 16 MiB.');
+  return bytes;
+}
+export async function importAsset(client, { gameName, path, contentBase64, expectedWorkspaceId, expectedRevision = null } = {}) {
+  assetTarget(gameName, path); creationWorkspace(expectedWorkspaceId);
+  if (expectedRevision !== null) fail('INVALID_ARGUMENT', 'Asset import only creates absent files (expectedRevision:null).');
+  const bytes = decodeMedia(contentBase64);
+  const revision = createHash('sha256').update(bytes).digest('hex');
+  const value = await request(client, 'importAuthorAsset', { gameName, path, contentBase64, expectedWorkspaceId, expectedRevision: null });
+  if (!record(value) || value.created !== true || value.gameName !== gameName || value.path !== path || value.workspaceId !== expectedWorkspaceId
+      || value.revision !== revision || value.size !== bytes.length || value.requiresReseal !== true) fail('INVALID_SERVER_RESPONSE', 'Asset import response is ambiguous; inspect the catalog before retrying.');
+  return value;
+}
+async function changeAsset(client, mode, { gameName, path, operation, expectedWorkspaceId, contentBase64, expectedPlanHash } = {}) {
+  assetTarget(gameName, path);
+  creationWorkspace(expectedWorkspaceId);
+  if (['scene', 'animation'].includes(path.split('/')[1])) fail('INVALID_PATH', 'Choose an existing image, audio or video asset.');
+  if (!['replace', 'delete'].includes(operation)) fail('INVALID_ARGUMENT', 'Choose replace or delete.');
+  const commit = mode === 'commit';
+  if (commit && (typeof expectedPlanHash !== 'string' || !HASH.test(expectedPlanHash))) fail('INVALID_ARGUMENT', 'Commit requires the planHash from the preview.');
+  if (!commit && expectedPlanHash !== undefined) fail('INVALID_ARGUMENT', 'Provide a planHash only when committing.');
+  if (operation === 'delete' && contentBase64 !== undefined) fail('INVALID_ARGUMENT', 'A deletion has no replacement file.');
+  const body = { gameName, path, operation, expectedWorkspaceId, mode };
+  let replacement = null;
+  if (operation === 'replace') {
+    const bytes = decodeMedia(contentBase64);
+    replacement = { size: bytes.length, revision: sha256(bytes) };
+    body.contentBase64 = contentBase64;
+  }
+  if (commit) body.expectedPlanHash = expectedPlanHash;
+  const plan = await request(client, 'authorAssetChange', body, { defaultTimeoutMs: 60000 });
+  if (plan?.schemaVersion !== 1 || plan.gameName !== gameName || plan.workspaceId !== expectedWorkspaceId
+      || plan.path !== path || plan.operation !== operation || typeof plan.planHash !== 'string' || !HASH.test(plan.planHash)
+      || plan.committed !== commit || typeof plan.canCommit !== 'boolean' || typeof plan.requiresReseal !== 'boolean'
+      || (commit && (plan.planHash !== expectedPlanHash || !plan.canCommit || !plan.requiresReseal))
+      || typeof plan.current?.revision !== 'string' || !HASH.test(plan.current.revision) || !Number.isSafeInteger(plan.current.size) || plan.current.size < 0
+      || (replacement ? plan.replacement?.revision !== replacement.revision || plan.replacement?.size !== replacement.size : plan.replacement !== null)
+      || !Array.isArray(plan.blockers) || plan.blockers.some(blocker => typeof blocker !== 'string') || !Array.isArray(plan.impacts)) {
+    fail('INVALID_SERVER_RESPONSE', 'Invalid asset change response. Inspect the target before retrying a commit.');
+  }
+  for (const impact of plan.impacts) {
+    if (!record(impact) || typeof impact.sourcePath !== 'string' || typeof impact.raw !== 'string' || typeof impact.reason !== 'string'
+        || !(impact.line === null || (Number.isSafeInteger(impact.line) && impact.line >= 1))
+        || !['scene', 'config', 'template', 'other'].includes(impact.kind) || !['direct', 'possible'].includes(impact.certainty)) {
+      fail('INVALID_SERVER_RESPONSE', 'Invalid source location in asset change plan.');
+    }
+  }
+  if (plan.canCommit && (plan.blockers.length || (operation === 'delete' && plan.impacts.length))) {
+    fail('INVALID_SERVER_RESPONSE', 'Asset change eligibility conflicts with the returned references or blockers.');
+  }
+  return plan;
+}
+export function previewAssetChange(client, options) {
+  return changeAsset(client, 'preview', options);
+}
+export function commitAssetChange(client, options) {
+  return changeAsset(client, 'commit', options);
+}
+export async function readConfig(client, { gameName } = {}) {
+  creationGame(gameName);
+  const value = await request(client, 'authorConfig', { gameName });
+  const snapshot = checkedSnapshot(value);
+  if (value.gameName !== gameName || value.path !== 'game/config.txt') fail('INVALID_SERVER_RESPONSE', 'The config response selected another target.');
+  const native = await loadNative();
+  return { schemaVersion: 1, gameName, path: 'game/config.txt', ...snapshot, ...nativeJson(native.inspectAuthorConfig(snapshot.text)), readOnly: true };
+}
+export async function updateConfig(client, options = {}) {
+  const { gameName, expectedWorkspaceId, expectedRevision, mode } = options;
+  creationGame(gameName); creationWorkspace(expectedWorkspaceId);
+  if (!HASH.test(expectedRevision ?? '') || !['preview', 'commit'].includes(mode)) fail('INVALID_ARGUMENT', 'An observed revision and explicit preview or commit mode are required.');
+  const changes = JSON.parse(canonical(options.changes));
+  const current = await readConfig(client, { gameName });
+  if (current.workspaceId !== expectedWorkspaceId) fail('WORKSPACE_CHANGED', 'The selected config belongs to another workspace.');
+  if (current.revision !== expectedRevision) fail('REVISION_CONFLICT', 'Config changed; reread before updating.');
+  const native = await loadNative();
+  const proposed = native.patchAuthorConfig(current.text, changes);
+  const value = await request(client, 'updateAuthorConfig', { gameName, changes, expectedWorkspaceId, expectedRevision, mode });
+  if (!record(value) || value.gameName !== gameName || value.path !== 'game/config.txt' || value.mode !== mode
+      || value.workspaceId !== expectedWorkspaceId || value.baseRevision !== expectedRevision || value.text !== proposed.text
+      || value.proposedRevision !== sha256(proposed.text) || value.committed !== (mode === 'commit')
+      || (mode === 'commit' && value.revision !== sha256(proposed.text))) fail('INVALID_SERVER_RESPONSE', 'Config update response is ambiguous; reread the config before retrying.');
+  return value;
+}
 export async function diagnoseScene(text) {
   const native = await loadNative(); checkedText(text);
   return { analysis: nativeJson(native.analyzeScene(text)), nodes: nativeJson(native.inspectSceneIdentity(text, native.parseNative(text)).nodes), executed: false };
@@ -177,13 +417,14 @@ export async function readScene(client, options) {
 }
 function checkedNodeId(value) { if (typeof value !== 'string' || !NODE_ID.test(value) || value.includes('-concat')) fail('INVALID_OPERATION', 'A native stable node ID is required.'); return value; }
 function safeResource(category, value) {
-  if (!safeSegment(value) || value.includes('%') || /[{}]/.test(value)) fail('UNSUPPORTED_STATEMENT', 'Inserted resources must be plain, static files at the category root.', { category, path: value });
+  if (typeof value !== 'string' || value.length > 1024 || !value.split('/').every(part => safeRequestSegment(part) && !part.startsWith('.'))
+      || value.includes('%') || /[{}]/.test(value)) fail('UNSUPPORTED_STATEMENT', 'Inserted resources must be plain, static relative files within their category.', { category, path: value });
   return { category, path: value };
 }
 function resourcesFor(sentence) {
   const resources = [];
   const category = RESOURCE_COMMANDS[sentence.commandRaw];
-  if (category && sentence.content !== 'none') resources.push(safeResource(category, sentence.content));
+  if (category && sentence.content) resources.push(safeResource(category, sentence.content));
   if (sentence.commandRaw === 'say') {
     const voice = sentence.args.find(arg => arg.key === 'vocal');
     if (voice && voice.value !== 'none') resources.push(safeResource('vocal', voice.value));
@@ -218,8 +459,11 @@ async function applyOperations(baseText, operations, normalize) {
       if (!block || block.kind === 'advanced' || !['dialogue', 'command'].includes(block.kind) || block.command !== 'say') fail('UNSUPPORTED_STATEMENT', 'Only a native analyzed dialogue can be changed by this operation.');
       result = native.patchNodeDialogue(text, ranges, { nodeId: op.nodeId, text: op.text, allowImplicitDialogue: block.kind === 'dialogue' });
       normalizedOperation = { ...op };
-    } else if (op?.type === 'insertBefore') {
-      if (!exact(op, normalize ? ['type', 'beforeNodeId', 'statement'] : ['type', 'beforeNodeId', 'statement', 'newNodeId'])) fail('INVALID_OPERATION', 'insertBefore requires a stable anchor (or null) and one statement.');
+    } else if (op?.type === 'insertBefore' || op?.type === 'insertPreset') {
+      const isPreset = op.type === 'insertPreset', contentKey = isPreset ? 'preset' : 'statement';
+      if (!exact(op, normalize ? ['type', 'beforeNodeId', contentKey] : ['type', 'beforeNodeId', contentKey, 'newNodeId'])) fail('INVALID_OPERATION', 'Insertion requires a stable anchor (or null) and exactly one statement or preset.');
+      const presetInput = isPreset ? JSON.parse(canonical(op.preset)) : null;
+      const statement = isPreset ? native.buildPerformancePreset(presetInput).statement : op.statement;
       let beforeStartLine = null;
       if (op.beforeNodeId !== null) {
         checkedNodeId(op.beforeNodeId);
@@ -227,15 +471,16 @@ async function applyOperations(baseText, operations, normalize) {
         if (!anchor) fail('ID_NOT_FOUND', 'The insertion anchor no longer exists.');
         beforeStartLine = anchor.startLine;
       }
-      if (typeof op.statement !== 'string' || /[\r\n]/.test(op.statement) || op.statement.includes('@makenovel-node')) fail('UNSUPPORTED_STATEMENT', 'Insert exactly one native line without an existing identity.');
-      const candidateAnalysis = native.analyzeScene(op.statement);
-      const candidate = native.parseNative(op.statement).filter(sentence => !sentence.isLineBreakHolder && sentence.commandRaw !== 'comment');
-      if (!candidateAnalysis.valid || candidateAnalysis.hasAdvanced || candidate.length !== 1 || !INSERT_COMMANDS.includes(candidate[0].commandRaw)
+      if (typeof statement !== 'string' || /[\r\n]/.test(statement) || statement.includes('@makenovel-node')) fail('UNSUPPORTED_STATEMENT', 'Insert exactly one native line without an existing identity.');
+      const candidateAnalysis = native.analyzeScene(statement);
+      const candidate = native.parseNative(statement).filter(sentence => !sentence.isLineBreakHolder && sentence.commandRaw !== 'comment');
+      if (!candidateAnalysis.valid || candidateAnalysis.hasAdvanced || candidate.length !== 1 || !(INSERT_COMMANDS.includes(candidate[0].commandRaw) || (isPreset && candidate[0].commandRaw === 'setTempAnimation'))
           || candidateAnalysis.blocks.some(block => block.kind !== 'blank' && block.kind !== 'comment' && !block.graphicalEditable)) fail('UNSUPPORTED_STATEMENT', 'This statement is outside the reviewed insertion subset.', { diagnostics: candidateAnalysis.diagnostics });
       resources.push(...resourcesFor(candidate[0]));
       const newNodeId = normalize ? 'mn-' + randomUUID() : checkedNodeId(op.newNodeId);
-      result = native.insertSceneStatement(text, ranges, beforeStartLine, op.statement, () => newNodeId, native.parseNative);
-      normalizedOperation = { type: 'insertBefore', beforeNodeId: op.beforeNodeId, statement: op.statement, newNodeId };
+      result = native.insertSceneStatement(text, ranges, beforeStartLine, statement, () => newNodeId, native.parseNative);
+      normalizedOperation = isPreset ? { type: 'insertPreset', beforeNodeId: op.beforeNodeId, preset: presetInput, newNodeId }
+        : { type: 'insertBefore', beforeNodeId: op.beforeNodeId, statement, newNodeId };
     } else fail('INVALID_OPERATION', 'Unknown author operation.');
     text = checkedText(result.source);
     normalized.push(normalizedOperation); changes.push({ index, type: op.type, changes: result.changes });
@@ -292,8 +537,9 @@ export async function validateProposal(client, value) {
   const resourceChecks = [], diagnostics = [];
   const catalogs = new Map();
   for (const resource of proposal.resources) {
-    if (!catalogs.has(resource.category)) catalogs.set(resource.category, await listAssets(client, { gameName: proposal.gameName, category: resource.category }));
-    const found = catalogs.get(resource.category).assets.some(asset => !asset.isDirectory && asset.name === resource.path);
+    const nested = resource.path.includes('/'), catalogKey = `${resource.category}:${nested ? 'recursive' : 'top'}`;
+    if (!catalogs.has(catalogKey)) catalogs.set(catalogKey, await (nested ? listAssetCatalog : listAssets)(client, { gameName: proposal.gameName, category: resource.category }));
+    const found = catalogs.get(catalogKey).assets.some(asset => !asset.isDirectory && (nested ? asset.path === `game/${resource.category}/${resource.path}` : asset.name === resource.path));
     resourceChecks.push({ ...resource, exists: found });
     if (!found) diagnostics.push({ code: 'RESOURCE_NOT_FOUND', severity: 'error', message: 'An inserted resource is absent from the current native catalog.', ...resource });
   }

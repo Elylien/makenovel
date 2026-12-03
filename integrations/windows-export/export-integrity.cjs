@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { preparePlayerShellAdapter, assertPlayerShellAdapterSourcesUnchanged } = require('../player-shell/prepare-shell.cjs');
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const isGame = (name) => name.startsWith('game/');
@@ -67,18 +68,13 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
   // broaden this exception to other hidden files or a nonempty .gitkeep.
   if (shellPublicHashes['.gitkeep'] === sha256(Buffer.alloc(0))) delete shellPublicHashes['.gitkeep'];
   assertHashes(await fileHashes(path.join(shellRoot, 'resources/app/public')), shellPublicHashes, 'Cached wrapper public assets');
-  const wrapperHashes = {};
-  for (const name of ['main.js', 'preload.js']) {
-    wrapperHashes[name] = sha256(await fs.readFile(path.join(shellSourceRoot, name)));
-    if (sha256(await fs.readFile(path.join(shellRoot, 'resources/app', name))) !== wrapperHashes[name]) {
-      throw new Error(`Cached wrapper differs from locked source: ${name}`);
-    }
-  }
+  const playerShellAdapter = await preparePlayerShellAdapter({ shellAppRoot: path.join(shellRoot, 'resources/app'), shellSourceRoot });
+  const wrapperHashes = playerShellAdapter.expectedHashes;
   return {
     kind: selfContained ? 'self-contained' : 'reviewed-shared',
     sourceRoot, templateRoot, receiptPath, sourceHashes, engineHashes,
     manifestText: await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8'),
-    shellPublicHashes, wrapperHashes,
+    shellPublicHashes, wrapperHashes, playerShellAdapter,
     runtimeReceiptSha256: receiptBytes ? sha256(receiptBytes) : null,
     runtimeEngineSha256: receipt?.engineSha256 ?? null,
   };
@@ -126,11 +122,13 @@ function verifyFinalArchive({ asar, asarPath, expectation, config }) {
     nativeManifestTransformVerified: true,
     serviceWorkerAbsent: !Object.hasOwn(actualPublic, 'webgal-serviceworker.js'),
     exactGameFileSet: true,
+    playerShellAdapter: expectation.playerShellAdapter.receipt,
     gameFiles,
   };
 }
 
 async function assertExportSourcesUnchanged(expectation) {
+  await assertPlayerShellAdapterSourcesUnchanged(expectation.playerShellAdapter);
   assertHashes(await fileHashes(expectation.sourceRoot), expectation.sourceHashes, 'Original author project');
   if (expectation.kind === 'reviewed-shared') {
     if (sha256(await fs.readFile(expectation.receiptPath)) !== expectation.runtimeReceiptSha256) throw new Error('Runtime receipt changed during export');

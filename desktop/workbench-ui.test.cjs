@@ -1,0 +1,578 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+// Execute the shipped renderer unchanged. DOM layout/native dialogs and IPC are
+// host boundaries here; the main-process session and sender checks have their own tests.
+const html = fs.readFileSync(path.join(__dirname, 'workbench.html'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, 'workbench-ui.js'), 'utf8');
+const draftsScript = fs.readFileSync(path.join(__dirname, 'workbench-drafts.js'), 'utf8');
+const assetsScript = fs.readFileSync(path.join(__dirname, 'workbench-assets.js'), 'utf8');
+const draftKey = require('./workbench-drafts.js').key;
+function storageFixture() { const data = new Map(); return { get length() { return data.size; }, key: index => [...data.keys()][index] ?? null, getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key), data }; }
+const persistedDrafts = storage => [...storage.data].filter(([name]) => name.startsWith(require('./workbench-drafts.js').prefix)).flatMap(([, raw]) => JSON.parse(raw).entries);
+const clone = value => value === undefined ? undefined : structuredClone(value);
+const tick = () => new Promise(resolve => setImmediate(resolve));
+async function settle() { await tick(); await tick(); }
+function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; }
+
+function documentFixture() {
+  const nodes = new Map();
+  const document = { activeElement: null };
+  class Element {
+    constructor(tagName = 'div') {
+      this.tagName = tagName.toUpperCase(); this.children = []; this.dataset = {}; this.attributes = {};
+      this.value = ''; this._text = ''; this.className = ''; this.disabled = false; this.hidden = false; this.open = false;
+    }
+    set textContent(value) { this._text = String(value); this.children = []; }
+    get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
+    append(...items) { this.children.push(...items); }
+    replaceChildren(...items) { this._text = ''; this.children = [...items]; }
+    setAttribute(name, value) { this.attributes[name] = String(value); }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    focus() { document.activeElement = this; }
+    scrollIntoView(options) { this.scrollOptions = options; }
+    click() { if (!this.disabled) return this.onclick?.({ target: this }); }
+  }
+  for (const match of html.matchAll(/<([\w-]+)\b([^>]*\bid="([^"]+)"[^>]*)>/g)) {
+    assert.ok(!nodes.has(match[3]), 'HTML IDs must be unique');
+    const node = new Element(match[1]); node.id = match[3]; node.hidden = /\bhidden\b/.test(match[2]);
+    node.disabled = /\bdisabled\b/.test(match[2]); nodes.set(node.id, node);
+  }
+  const walk = (node, visit) => { visit(node); node.children.forEach(child => walk(child, visit)); };
+  document.getElementById = id => { assert.ok(nodes.has(id), `renderer requested missing HTML control ${id}`); return nodes.get(id); };
+  document.createElement = tag => new Element(tag);
+  document.createTextNode = text => { const node = new Element('#text'); node.textContent = text; return node; };
+  document.querySelectorAll = selector => {
+    assert.equal(selector, '[data-scene-path]', 'extend the DOM boundary explicitly for a new selector');
+    const found = new Set(); for (const node of nodes.values()) walk(node, child => { if (child.dataset.scenePath) found.add(child); });
+    return [...found];
+  };
+  document.getElementById('issue-filter').value = 'all';
+  return document;
+}
+
+const firstPath = 'game/scene/start.txt';
+const nestedPath = 'game/scene/章节/回忆.txt';
+const otherPath = 'game/scene/另章/结尾.txt';
+const scene = path => ({ path, relativePath: path.replace('game/scene/', ''), name: path.split('/').at(-1) });
+const catalogs = { alpha: [scene(firstPath), scene(nestedPath)], beta: [scene(firstPath), scene(otherPath)] };
+function source(gameName, path) {
+  const text = `say:${gameName} / ${path};\nlabel:done;\nsay:第三行;`;
+  const nodes = [{ nodeId: `${gameName}:one`, commandRaw: 'say', startLine: 0 }, { nodeId: `${gameName}:last`, commandRaw: 'say', startLine: 2 }];
+  return { gameName, path, text, workspaceId: 'f'.repeat(64), revision: 'a'.repeat(64), nodes,
+    analysis: { valid: true, diagnostics: [], blocks: nodes.map(node => ({ startLine: node.startLine + 1, kind: 'dialogue', graphicalEditable: true, raw: text.split('\n')[node.startLine] })) } };
+}
+function review(gameName = 'alpha', path = firstPath) {
+  return { gameName, path, proposalHash: 'b'.repeat(64), baseRevision: 'a'.repeat(64), proposedRevision: 'c'.repeat(64),
+    diff: { firstLine: 1, removed: ['say:原文;'], added: ['say:新文;'] }, analysis: { valid: true, diagnostics: [] }, resources: [], changes: [] };
+}
+function report(gameName = 'alpha') {
+  const selected = catalogs[gameName];
+  return { gameName, executed: false, summary: { sceneCount: selected.length, dialogueCount: 4, routeCount: 2, errorCount: 1, warningCount: 1 },
+    scenes: selected.map(item => ({ ...item, revision: 'a'.repeat(64), dialogueCount: 2, choiceCount: 1, lineCount: 3 })),
+    diagnostics: [{ path: selected[1].path, line: 3, severity: 'error', message: '找不到标签：下一页。' },
+      { path: firstPath, line: 1, severity: 'warning', message: '条件未求值。' }], routes: [] };
+}
+
+function referenceReport(gameName) {
+  const shared = { scenePath: firstPath, line: 1, sceneRevision: 'a'.repeat(64), command: 'changeBg',
+    status: 'present', category: 'background', path: 'game/background/码头.png', expression: '码头.png', raw: 'changeBg:码头.png;' };
+  return { gameName, workspaceId: 'f'.repeat(64), scenesScanned: 2, references: [
+    shared, { ...shared, scenePath: nestedPath },
+    { ...shared, scenePath: nestedPath, line: 3, command: 'say', status: 'missing', category: 'vocal',
+      path: 'game/vocal/远行.ogg', expression: '远行.ogg', raw: '林:该走了。 -远行.ogg;' },
+    { ...shared, line: 2, path: null, status: 'dynamic', expression: '{weather}.png', raw: 'changeBg:{weather}.png;' },
+  ] };
+}
+
+function routeResult(input, overrides = {}) {
+  return { schemaVersion: 1, status: 'choice-required', reason: 'choice-required', executed: true, coverage: 'headless-native-control-flow', input,
+    summary: { steps: 2, dialogues: 1, choicesUsed: input.choices.length, omissions: 0, sourceScenes: 1, maxDepth: 0 },
+    dialogues: [{ step: 1, path: input.entryPath, line: 1, nodeId: 'one', text: '你终于来了。', speaker: '林' }],
+    pendingChoice: { path: input.entryPath, line: 2, sequenceIndex: input.choices.length + 1, options: [{ index: 1, text: '同行', enabled: true }, { index: 2, text: '回忆', enabled: false }] },
+    choices: [], trace: [], omissions: [], finalState: {}, sources: [], workspaceId: 'f'.repeat(64), ...overrides };
+}
+async function fixture(options = {}) {
+  const document = documentFixture(), calls = [], holds = [], imports = [];
+  const storage = options.storage || storageFixture();
+  let active = 0, maximumActive = 0, busyRejections = 0;
+  const normal = (action, value) => {
+    if (action === 'discard') return { discarded: true };
+    if (action === 'init') return options.init || { currentGame: 'alpha' };
+    if (action === 'return-editor') return { focused: true };
+    if (action === 'projects') return [{ gameName: 'alpha', name: '甲作品' }, { gameName: 'beta', name: '乙作品' }];
+    if (action === 'scenes') return { gameName: value.gameName, scenes: catalogs[value.gameName] || [] };
+    if (action === 'source') return (options.source || source)(value.gameName, value.path);
+    if (action === 'inspect') return report(value.gameName);
+    if (action === 'asset-references') return referenceReport(value.gameName);
+    if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [
+      { path: 'game/background/未被引用.png', size: 120, revision: 'c'.repeat(64) }] };
+    if (action === 'asset-cancel') return { cancelled: true };
+    if (action === 'propose') return review(value.gameName, value.path);
+    if (action === 'import') return imports.shift() ?? null;
+    if (action === 'validate') return { valid: true, proposalHash: 'b'.repeat(64), diagnostics: [] };
+    if (action === 'commit') return { committed: true };
+    if (action === 'export') return { saved: true };
+    if (action === 'run-story') return routeResult(value);
+    throw new Error(`unexpected IPC action ${action}`);
+  };
+  const invoke = async (action, value) => {
+    calls.push({ action, value: clone(value) });
+    const authorOperation = action !== 'discard' && action !== 'return-editor';
+    if (authorOperation) {
+      if (active) { busyRejections++; return { ok: false, error: { code: 'WORKBENCH_BUSY', message: '宿主正忙。' } }; }
+      active++; maximumActive = Math.max(maximumActive, active);
+    }
+    try {
+      const index = holds.findIndex(hold => hold.action === action && hold.matches(value));
+      let result;
+      if (index >= 0) { const hold = holds.splice(index, 1)[0]; hold.entered.resolve(); result = await hold.result.promise; }
+      else result = normal(action, value);
+      return { ok: true, result: clone(result) };
+    } finally { if (authorOperation) active--; }
+  };
+  const context = vm.createContext({ document, window: { authorWorkbench: { invoke }, localStorage: storage }, console });
+  vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
+  vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
+  vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
+  await settle();
+  const get = id => document.getElementById(id);
+  const f = {
+    document, calls, imports, get, normal, storage,
+    defer(action, matches = () => true) { const hold = { action, matches, result: deferred(), entered: deferred() }; holds.push(hold); return hold; },
+    sceneButtons() { return get('scene-list').children.map(li => li.children[0]); },
+    async change(gameName) { get('game').value = gameName; const pending = get('game').onchange(); await settle(); return pending; },
+    async propose() { get('text').value = '修改后的对白'; get('text').oninput(); const pending = get('patch').click(); await settle(); return pending; },
+    assertSerialized() { assert.equal(maximumActive, 1); assert.equal(busyRejections, 0); },
+  };
+  if (!options.empty) assert.match(get('source').textContent, /alpha/); f.assertSerialized(); return f;
+}
+
+test('a workbench bound to one editor only lists that project and rejects a forged selection change', async () => {
+  const f = await fixture({ init: { currentGame: 'alpha', pinnedGame: 'alpha' } });
+  assert.equal(f.get('game').disabled, true);
+  assert.deepEqual(f.get('game').children.map(node => node.value), ['alpha']);
+  assert.match(f.get('project-note').textContent, /所属作品窗口绑定/);
+  const before = f.calls.length;
+  await f.change('beta');
+  assert.equal(f.calls.length, before);
+  assert.equal(f.get('game').value, 'alpha');
+  assert.match(f.get('source').textContent, /alpha/);
+});
+
+test('a bound workbench refuses an imported proposal for another project without replacing its source', async () => {
+  const f = await fixture({ init: { currentGame: 'alpha', pinnedGame: 'alpha' } });
+  f.imports.push(review('beta', firstPath));
+  await f.get('import').click();
+  assert.match(f.get('status').textContent, /属于另一个作品/);
+  assert.equal(f.get('review-content').hidden, true);
+  assert.match(f.get('source').textContent, /alpha/);
+  assert.equal(f.calls.filter(call => call.action === 'source' && call.value.gameName === 'beta').length, 0);
+  assert.equal(f.calls.at(-1).action, 'discard');
+});
+
+test('a missing pinned project does not silently fall back to another project in the library', async () => {
+  const f = await fixture({ init: { currentGame: 'missing', pinnedGame: 'missing' }, empty: true });
+  assert.equal(f.get('game').disabled, true);
+  assert.equal(f.get('game').children.length, 0);
+  assert.match(f.get('status').textContent, /所属作品已不在/);
+  assert.equal(f.calls.filter(call => call.action === 'source' || call.action === 'scenes').length, 0);
+});
+
+test('renderer loads recursive catalog, searches paths and moves keyboard focus between tabs and scenes', async () => {
+  const f = await fixture();
+  assert.equal(f.get('scene-count').textContent, '2 个');
+  f.get('scene-search').value = '章节'; f.get('scene-search').oninput();
+  assert.equal(f.sceneButtons().length, 1); assert.equal(f.sceneButtons()[0].dataset.scenePath, nestedPath);
+  await f.sceneButtons()[0].click(); assert.match(f.get('source').textContent, /章节\/回忆/);
+  assert.equal(f.get('panel-edit').hidden, false); assert.equal(f.get('panel-check').hidden, true);
+  let prevented = false;
+  f.get('tab-edit').onkeydown({ key: 'ArrowRight', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true); assert.equal(f.document.activeElement, f.get('tab-review'));
+  assert.equal(f.get('panel-review').hidden, false); assert.equal(f.get('tab-review').getAttribute('aria-selected'), 'true');
+  f.get('scene-search').value = ''; f.get('scene-search').oninput();
+  f.sceneButtons()[0].onkeydown({ key: 'ArrowDown', preventDefault() {} });
+  assert.equal(f.document.activeElement, f.sceneButtons()[1]);
+});
+
+test('readonly inspection filters diagnostics and opens the exact nested source line without writing', async () => {
+  const f = await fixture(); await f.get('inspect').click();
+  assert.equal(f.get('metric-errors').textContent, '1'); assert.equal(f.get('issues').children.length, 2);
+  assert.match(f.get('check-state').textContent, /不运行剧情/);
+  f.get('issue-filter').value = 'error'; f.get('issue-filter').onchange();
+  assert.equal(f.get('issues').children.length, 1);
+  await f.get('issues').children[0].children[0].click();
+  const lastRead = f.calls.filter(call => call.action === 'source').at(-1);
+  assert.deepEqual(lastRead.value, { gameName: 'alpha', path: nestedPath });
+  const selected = f.get('source').children.find(node => node.className.includes('selected'));
+  assert.equal(selected.dataset.line, '3'); assert.equal(selected.scrollOptions.block, 'center');
+  assert.equal(f.get('source-details').open, true);
+  assert.equal(f.get('inspection-detail').hidden, false, 'unchanged saved source retains its diagnostic report');
+  assert.equal(f.calls.some(call => ['propose', 'validate', 'commit'].includes(call.action)), false);
+});
+
+test('rereading a changed saved source invalidates the old inspection instead of keeping stale diagnostics', async () => {
+  const f = await fixture(); await f.get('inspect').click();
+  const hold = f.defer('source'), reading = f.get('read').click(); await hold.entered.promise;
+  hold.result.resolve({ ...source('alpha', firstPath), revision: 'd'.repeat(64) }); await reading;
+  assert.equal(f.get('inspection-detail').hidden, true); assert.equal(f.get('issues').children.length, 0);
+  assert.match(f.get('check-state').textContent, /已变化.*已失效/);
+  assert.equal(f.get('edit-content').hidden, false); f.assertSerialized();
+});
+
+test('asset lookup finds shared files, missing voices and dynamic paths, and opens the saved statement without disturbing a proposal', async () => {
+  const f = await fixture({ source: (game, path) => path === nestedPath
+    ? { ...source(game, path), text: 'changeBg:码头.png;\r\n; 暮色\r\n林:该走了。 -远行.ogg;' } : source(game, path) });
+  await f.propose(); await f.get('validate').click();
+  const draft = f.get('text').value, before = f.calls.length;
+  f.get('tab-references').click(); await f.get('scan-references').click();
+  assert.match(f.get('reference-summary').textContent, /2 个场景.*4 处引用.*1 处缺失.*1 处需人工判断/);
+  const search = f.get('reference-search'), filter = f.get('reference-filter'), list = f.get('reference-list');
+  search.value = '码头'; search.oninput(); assert.equal(list.children.length, 2);
+  assert.match(list.textContent, /start\.txt/); assert.match(list.textContent, /章节\/回忆\.txt/);
+  search.value = ''; filter.value = 'dynamic'; filter.onchange(); assert.match(list.textContent, /\{weather\}\.png/);
+  filter.value = 'missing'; filter.onchange(); assert.equal(list.children.length, 1);
+  const item = list.children[0]; await item.children[0].click();
+  const highlight = item.children[1].children.find(line => line.className.includes('selected'));
+  assert.equal(highlight.dataset.line, '3'); assert.match(highlight.textContent, /该走了。 -远行.ogg;/);
+  assert.deepEqual(f.calls.slice(before).map(call => call.action), ['asset-references', 'source']);
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', path: nestedPath });
+  assert.equal(f.get('text').value, draft); assert.equal(f.get('context-path').textContent, 'start.txt');
+  assert.equal(f.get('commit').disabled, false); f.assertSerialized();
+});
+
+test('locating a reference after its version or workspace changed clears the report instead of highlighting a new line', async () => {
+  for (const changed of [{ revision: 'b'.repeat(64) }, { workspaceId: 'd'.repeat(64) }]) {
+    const f = await fixture(); await f.get('scan-references').click();
+    const hold = f.defer('source');
+    const opening = f.get('reference-list').children[0].children[0].click(); await hold.entered.promise;
+    hold.result.resolve({ ...source('alpha', firstPath), ...changed }); await opening;
+    assert.equal(f.get('reference-results').hidden, true); assert.equal(f.get('reference-list').children.length, 0);
+    assert.match(f.get('status').textContent, /已变化.*重新检查/); f.assertSerialized();
+  }
+});
+
+test('switching projects clears prior reference results and ignores an in-flight scan', async () => {
+  const f = await fixture(); await f.get('scan-references').click();
+  const hold = f.defer('asset-references'), scanning = f.get('scan-references').click(); await hold.entered.promise;
+  f.get('game').value = 'beta'; const changing = f.get('game').onchange();
+  hold.result.resolve(referenceReport('alpha')); await Promise.all([scanning, changing]);
+  assert.equal(f.get('reference-results').hidden, true); assert.equal(f.get('reference-list').children.length, 0);
+  assert.match(f.get('source').textContent, /beta/); f.assertSerialized();
+});
+
+test('a selected catalog file can be previewed independently of its scene use; blocked template references show the line and preserve the draft', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  const path = 'game/background/未被引用.png';
+  f.get('tab-references').click();
+  f.get('asset-category').value = 'background'; await f.get('asset-category').onchange();
+  assert.equal(f.get('asset-file').value, path);
+  const pending = f.defer('asset-preview'), preview = f.get('asset-delete').click(); await pending.entered.promise;
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', path, expectedWorkspaceId: 'f'.repeat(64), operation: 'delete' });
+  pending.result.resolve({ path, operation: 'delete', current: { revision: 'd'.repeat(64), size: 120 }, replacement: null,
+    planHash: 'e'.repeat(64), canCommit: false, impacts: [{ kind: 'template', certainty: 'direct', sourcePath: 'styles/title.scss',
+      line: 7, raw: 'background: url(未被引用.png);', reason: '标题背景' }], blockers: ['请先解除引用。'] });
+  await preview;
+  assert.equal(f.get('asset-plan').hidden, false); assert.equal(f.get('asset-commit').disabled, true);
+  assert.match(f.get('asset-impacts').textContent, /styles\/title\.scss · 第 7 行/);
+  assert.match(f.get('asset-impacts').textContent, /background: url/); assert.match(f.get('asset-blockers').textContent, /解除引用/);
+  await f.get('asset-cancel').click(); assert.equal(f.get('asset-plan').hidden, true);
+  assert.equal(f.get('commit').disabled, false); assert.equal(f.get('text').value, '修改后的对白');
+  assert.equal(f.calls.some(call => call.action === 'asset-commit'), false);
+});
+
+test('changing scenes discards a late source result and waits for its IPC before requesting the new source', async () => {
+  const f = await fixture(), hold = f.defer('source', value => value.path === firstPath);
+  const old = f.get('read').click(); await hold.entered.promise;
+  const next = f.sceneButtons().find(button => button.dataset.scenePath === nestedPath).click(); await settle();
+  assert.equal(f.get('edit-content').hidden, true);
+  assert.equal(f.calls.filter(call => call.action === 'source' && call.value.path === nestedPath).length, 0);
+  hold.result.resolve(source('OLD_RESULT', firstPath)); await Promise.all([old, next]);
+  assert.doesNotMatch(f.get('source').textContent, /OLD_RESULT/); assert.match(f.get('source').textContent, /章节\/回忆/);
+  f.assertSerialized();
+});
+
+test('switching projects prevents a late proposal from reopening the review or targeting the old project', async () => {
+  const f = await fixture(), hold = f.defer('propose');
+  const preparing = f.propose(); await hold.entered.promise;
+  f.get('game').value = 'beta'; const changing = f.get('game').onchange(); await settle();
+  hold.result.resolve(review()); await Promise.all([preparing, changing]);
+  assert.equal(f.get('review-content').hidden, true); assert.equal(f.get('commit').disabled, true);
+  assert.match(f.get('source').textContent, /beta/); assert.equal(f.get('review').textContent, ''); f.assertSerialized();
+});
+
+test('switching scenes invalidates a late successful validation and never enables commit for old content', async () => {
+  const f = await fixture(); await f.propose();
+  const hold = f.defer('validate'), validating = f.get('validate').click(); await hold.entered.promise;
+  const changing = f.sceneButtons().find(button => button.dataset.scenePath === nestedPath).click();
+  hold.result.resolve({ valid: true, proposalHash: 'b'.repeat(64), diagnostics: [] }); await Promise.all([validating, changing]);
+  assert.equal(f.get('review-content').hidden, true); assert.equal(f.get('commit').disabled, true);
+  assert.match(f.get('context-path').textContent, /章节\/回忆/); f.assertSerialized();
+});
+
+test('discard acknowledgement gates fresh proposal actions and immediately removes the prior commit permission', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  assert.equal(f.get('commit').disabled, false);
+  const hold = f.defer('discard'), discarding = f.get('discard').click(); await hold.entered.promise;
+  assert.equal(f.get('review-content').hidden, true); assert.equal(f.get('commit').disabled, true);
+  assert.equal(f.get('patch').disabled, true); const before = f.calls.length; f.get('patch').click();
+  assert.equal(f.calls.length, before);
+  hold.result.resolve({ discarded: true }); await discarding;
+  assert.equal(f.get('patch').disabled, false); await f.get('patch').click();
+  assert.equal(f.get('review-content').hidden, false); assert.equal(f.get('commit').disabled, true); f.assertSerialized();
+});
+
+test('importing a proposal for another project loads its exact source before enabling review and validation', async () => {
+  const f = await fixture(); f.imports.push(review('beta', otherPath)); await f.get('import').click();
+  assert.equal(f.get('game').value, 'beta'); assert.equal(f.get('context-path').textContent, '另章/结尾.txt');
+  assert.match(f.get('source').textContent, /beta.*另章\/结尾/);
+  assert.equal(f.get('review-content').hidden, false); assert.equal(f.get('validate').disabled, false); assert.equal(f.get('commit').disabled, true);
+  assert.deepEqual(f.calls.filter(call => call.action === 'source').at(-1).value, { gameName: 'beta', path: otherPath });
+  await f.get('validate').click(); assert.equal(f.get('commit').disabled, false); f.assertSerialized();
+});
+
+test('missing imported project or scene is refused and the main-process proposal is explicitly discarded', async () => {
+  for (const imported of [review('missing-project', firstPath), review('beta', 'game/scene/missing.txt')]) {
+    const f = await fixture(), before = f.calls.length; f.imports.push(imported); await f.get('import').click();
+    assert.equal(f.get('review-content').hidden, true); assert.equal(f.get('commit').disabled, true); assert.equal(f.get('validate').disabled, true);
+    assert.equal(f.calls.at(-1).action, 'discard'); assert.ok(f.calls.slice(before).filter(call => call.action === 'discard').length >= 2);
+    assert.match(f.get('status').textContent, /不在当前/);
+    assert.equal(f.calls.slice(before).some(call => call.action === 'source'), false);
+  }
+});
+
+test('changing projects while a native import is pending discards its late review instead of switching back', async () => {
+  const f = await fixture(), hold = f.defer('import'), importing = f.get('import').click(); await hold.entered.promise;
+  f.get('game').value = 'beta'; const changing = f.get('game').onchange();
+  hold.result.resolve(review('alpha', nestedPath)); await Promise.all([importing, changing]);
+  assert.equal(f.get('game').value, 'beta'); assert.match(f.get('source').textContent, /beta/);
+  assert.equal(f.get('review-content').hidden, true); assert.equal(f.get('commit').disabled, true); f.assertSerialized();
+});
+
+test('a late inspection from the previous project cannot replace the current report or scene cards', async () => {
+  const f = await fixture(), hold = f.defer('inspect'), checking = f.get('inspect').click(); await hold.entered.promise;
+  f.get('game').value = 'beta'; const changing = f.get('game').onchange();
+  hold.result.resolve(report('alpha')); await Promise.all([checking, changing]);
+  assert.equal(f.get('inspection-detail').hidden, true); assert.equal(f.get('issues').children.length, 0);
+  assert.deepEqual(f.get('scene-cards').children.map(button => button.dataset.scenePath), catalogs.beta.map(item => item.path));
+  assert.match(f.get('check-state').textContent, /尚未检查/); f.assertSerialized();
+});
+
+test('commit blocks context changes until completion, sends no renderer proposal bytes and clears stale snapshots', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  const hold = f.defer('commit'), committing = f.get('commit').click(); await hold.entered.promise;
+  for (const id of ['game', 'refresh', 'read', 'discard', 'import']) assert.equal(f.get(id).disabled, true, `${id} must be locked during commit`);
+  assert.ok(f.document.querySelectorAll('[data-scene-path]').every(button => button.disabled));
+  const before = f.calls.length;
+  // Even a queued change event, which bypasses the disabled select, must restore the current target.
+  f.get('game').value = 'beta'; f.get('game').onchange(); f.get('refresh').onclick();
+  assert.equal(f.get('game').value, 'alpha'); assert.equal(f.calls.length, before);
+  assert.equal(f.calls.find(call => call.action === 'commit').value, undefined);
+  hold.result.resolve({ committed: true }); await committing;
+  assert.equal(f.get('review-content').hidden, true); assert.equal(f.get('edit-content').hidden, true);
+  assert.equal(f.get('commit').disabled, true); assert.equal(f.get('game').disabled, false); assert.equal(f.get('read').disabled, false);
+  assert.match(f.get('status').textContent, /已提交/); f.assertSerialized();
+});
+
+test('draft inputs survive node and scene changes, refresh and reopening; a deliberate empty input is restored', async () => {
+  const f = await fixture();
+  f.get('text').value = '第一句草稿'; f.get('text').oninput();
+  f.get('node').value = 'alpha:last'; f.get('node').onchange(); assert.equal(f.get('text').value, '');
+  f.get('text').value = '第三句草稿'; f.get('text').oninput();
+  f.get('statement').value = 'say:新增;'; f.get('statement').oninput();
+  await f.sceneButtons()[1].click(); assert.equal(f.get('text').value, '');
+  f.get('text').value = '子场景草稿'; f.get('text').oninput();
+  await f.sceneButtons()[0].click(); assert.equal(f.get('node').value, 'alpha:last'); assert.equal(f.get('text').value, '第三句草稿');
+  await f.get('refresh').click(); assert.equal(f.get('statement').value, 'say:新增;');
+  f.get('text').value = ''; f.get('text').oninput();
+  const reopened = await fixture({ storage: f.storage }); assert.equal(reopened.get('text').value, '第一句草稿');
+  reopened.get('node').value = 'alpha:last'; reopened.get('node').onchange();
+  assert.equal(reopened.get('text').value, ''); assert.match(reopened.get('draft-text-state').textContent, /空白输入/);
+  assert.equal(reopened.get('statement').value, 'say:新增;');
+  await reopened.sceneButtons()[1].click(); assert.equal(reopened.get('text').value, '子场景草稿');
+  assert.equal(f.calls.some(call => ['propose', 'commit'].includes(call.action)), false);
+});
+
+test('a changed source revision offers a separate old draft and requires explicit restoration', async () => {
+  let revision = 'a'.repeat(64);
+  const f = await fixture({ source: (game, path) => ({ ...source(game, path), revision }) });
+  f.get('text').value = '旧版本输入'; f.get('text').oninput(); revision = 'e'.repeat(64);
+  await f.get('read').click();
+  assert.equal(f.get('text').value, ''); assert.equal(f.get('draft-text-conflict').hidden, false);
+  assert.equal(f.get('draft-text-old').textContent, '旧版本输入'); assert.match(f.get('draft-text-current').textContent, /say:alpha/);
+  assert.equal(f.get('patch').disabled, true);
+  f.get('draft-text-restore').click(); assert.equal(f.get('text').value, '旧版本输入'); assert.equal(f.get('draft-text-conflict').hidden, true);
+  const entries = persistedDrafts(f.storage);
+  assert.equal(entries.length, 2); assert.deepEqual(entries.map(item => item.revision).sort(), ['a'.repeat(64), 'e'.repeat(64)]);
+});
+
+test('workspace or project identity changes cannot recover input from the prior scope', async () => {
+  const f = await fixture(); f.get('text').value = '仅限旧工作区'; f.get('text').oninput();
+  await f.change('beta'); assert.equal(f.get('text').value, '');
+  const reopened = await fixture({ storage: f.storage, source: (game, path) => ({ ...source(game, path), workspaceId: 'e'.repeat(64) }) });
+  assert.equal(reopened.get('text').value, ''); assert.equal(reopened.get('draft-text-conflict').hidden, true);
+});
+
+test('committing a proposal consumes only the captured input token and preserves edits made after generation', async () => {
+  for (const editAfterProposal of [false, true]) {
+    const f = await fixture();
+    f.get('statement').value = 'say:另一个输入稿;'; f.get('statement').oninput();
+    await f.propose();
+    if (editAfterProposal) { f.get('text').value = '生成提案后的新输入'; f.get('text').oninput(); }
+    await f.get('validate').click(); await f.get('commit').click();
+    const reopened = await fixture({ storage: f.storage });
+    assert.equal(reopened.get('text').value, editAfterProposal ? '生成提案后的新输入' : '');
+    assert.equal(reopened.get('statement').value, 'say:另一个输入稿;');
+    assert.equal(persistedDrafts(f.storage).some(item => item.text === '修改后的对白'), false);
+  }
+});
+
+test('imported proposal commit does not consume unrelated local inputs', async () => {
+  const f = await fixture(); f.get('text').value = '本机输入'; f.get('text').oninput();
+  f.imports.push(review()); await f.get('import').click(); await f.get('validate').click(); await f.get('commit').click();
+  const reopened = await fixture({ storage: f.storage }); assert.equal(reopened.get('text').value, '本机输入');
+});
+
+test('corrupt persistent drafts are preserved while UI exposes the storage failure and retains session input', async () => {
+  const storage = storageFixture(); storage.setItem(draftKey, '{broken');
+  const f = await fixture({ storage }); assert.equal(f.get('draft-warning').hidden, false);
+  f.get('text').value = '暂留输入'; f.get('text').oninput(); assert.match(f.get('draft-text-state').textContent, /仅暂留/);
+  await f.get('read').click(); assert.equal(f.get('text').value, '暂留输入'); assert.match(f.get('draft-warning').textContent, /原记录未覆盖/);
+  assert.equal(storage.getItem(draftKey), '{broken');
+});
+
+test('proposal summary shows dialogue and location while retaining raw diff and explicit commit requirements', async () => {
+  const f = await fixture(); await f.propose();
+  assert.match(f.get('review-summary').textContent, /第 1 行.*修改后的对白/);
+  assert.match(f.get('review-summary').textContent, /说话人/); assert.match(f.get('added').textContent, /say:新文;/);
+  assert.equal(f.get('commit').disabled, true);
+  await f.get('discard').click();
+  f.get('statement').value = 'say:雨停了。 -speaker=林;'; f.get('statement').oninput(); await f.get('insert').click();
+  assert.match(f.get('review-summary').textContent, /之前插入.*对白：雨停了。.*说话人参数：林/);
+});
+
+test('return-to-check preserves inspection and condition reminders show their options with duplicate counts', async () => {
+  const f = await fixture(), hold = f.defer('inspect'), checking = f.get('inspect').click(); await hold.entered.promise;
+  const custom = report(); custom.diagnostics.push({ ...custom.diagnostics[1] });
+  custom.routes = [{ sourcePath: firstPath, line: 1, condition: '[trust>=5]', label: '同行' }, { sourcePath: firstPath, line: 1, condition: '(trust>=9)', label: '回忆' }];
+  hold.result.resolve(custom); await checking;
+  assert.equal(f.get('issues').children.length, 2); assert.match(f.get('issues').textContent, /同行.*trust>=5.*回忆.*trust>=9.*2 条/);
+  await f.get('issues').children[0].children[0].click(); assert.equal(f.get('return-check').hidden, false);
+  f.get('return-check').click(); assert.equal(f.get('panel-check').hidden, false); assert.equal(f.document.activeElement, f.get('tab-check'));
+  assert.equal(f.get('inspection-detail').hidden, false);
+});
+
+test('route execution uses explicit initial state and default stop without modifying or invalidating a reviewed proposal', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  f.get('route-variables').value = '{"trust":7}'; f.get('route-globals').value = '{"seen":true}'; f.get('route-sequence').value = '1，2';
+  await f.get('run-story').click();
+  const call = f.calls.filter(item => item.action === 'run-story').at(-1);
+  assert.deepEqual(call.value, { gameName: 'alpha', entryPath: firstPath, initialVariables: { trust: 7 }, initialGlobals: { seen: true }, choices: [1, 2], maxSteps: 256, seed: 0, presentation: 'stop' });
+  assert.match(f.get('route-dialogues').textContent, /林：你终于来了/); assert.match(f.get('route-state').textContent, /等待选择/);
+  assert.equal(f.get('commit').disabled, false); assert.equal(f.get('review-content').hidden, false);
+  assert.equal(f.calls.some(item => item.action === 'commit'), false);
+});
+
+test('pending route choice rejects disabled options and replays with the previous exact initial state', async () => {
+  const f = await fixture(); f.get('route-variables').value = '{"trust":8}'; f.get('route-skip').checked = true; await f.get('run-story').click();
+  const [enabled, disabled] = f.get('route-choices').children, before = f.calls.length;
+  assert.equal(disabled.disabled, true); disabled.click(); assert.equal(f.calls.length, before);
+  f.get('route-variables').value = '{"trust":0}'; f.get('route-sequence').value = '9';
+  await enabled.click();
+  const input = f.calls.filter(item => item.action === 'run-story').at(-1).value;
+  assert.deepEqual(input.choices, [1]); assert.deepEqual(input.initialVariables, { trust: 8 }); assert.equal(input.presentation, 'record-and-skip');
+  assert.equal(f.get('route-sequence').value, '1'); assert.equal(f.get('route-variables').value, '{"trust":8}');
+});
+
+test('invalid route inputs do not reach IPC and changing project ignores a late route result', async () => {
+  const f = await fixture();
+  for (const value of ['{"nested":{}}', '{"empty":null}', '{"infinite":1e400}']) {
+    f.get('route-variables').value = value; await f.get('run-story').click();
+    assert.equal(f.calls.some(item => item.action === 'run-story'), false); assert.match(f.get('status').textContent, /必须是/);
+  }
+  f.get('route-variables').value = '{}'; const hold = f.defer('run-story'), running = f.get('run-story').click(); await hold.entered.promise;
+  f.get('game').value = 'beta'; const changing = f.get('game').onchange();
+  hold.result.resolve(routeResult(f.calls.find(item => item.action === 'run-story').value)); await Promise.all([running, changing]);
+  assert.equal(f.get('route-result').hidden, true); assert.equal(f.get('route-json').textContent, ''); assert.match(f.get('source').textContent, /beta/); f.assertSerialized();
+});
+
+test('route stop and completion with omitted presentation remain visibly limited to control flow', async () => {
+  const f = await fixture();
+  for (const result of [
+    { status: 'blocked', reason: 'unsupported-presentation', pendingChoice: null },
+    { status: 'completed-with-omissions', reason: 'end', pendingChoice: null, omissions: [{ path: firstPath, line: 4, command: 'bgm', reason: 'presentation-skipped' }] },
+  ]) {
+    const hold = f.defer('run-story'), running = f.get('run-story').click(); await hold.entered.promise;
+    const input = f.calls.filter(item => item.action === 'run-story').at(-1).value;
+    hold.result.resolve(routeResult(input, result)); await running;
+    assert.match(f.get('route-summary').textContent, /不代表完整游戏演出已验证/);
+    assert.equal(f.get('route-pending').hidden, true);
+    if (result.omissions) { assert.match(f.get('route-state').textContent, /省略了演出/); assert.equal(f.get('route-omissions').hidden, false); assert.match(f.get('route-omission-list').textContent, /第 4 行.*bgm/); }
+    else assert.match(f.get('route-state').textContent, /遇到画面或音频演出指令/);
+  }
+});
+
+test('returning to the editor preserves input and an approved proposal without cancelling a pending route', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  f.get('text').value = '提案生成后的新输入'; f.get('text').oninput();
+  const hold = f.defer('run-story'), running = f.get('run-story').click(); await hold.entered.promise;
+  const input = f.calls.filter(item => item.action === 'run-story').at(-1).value;
+  const before = f.calls.length, saved = f.storage.getItem(draftKey);
+  assert.equal(f.get('return-editor').disabled, false);
+  await f.get('return-editor').click();
+  assert.deepEqual(f.calls.slice(before).map(item => item.action), ['return-editor']);
+  assert.equal(f.get('text').value, '提案生成后的新输入');
+  assert.equal(f.storage.getItem(draftKey), saved);
+  assert.match(f.get('status').textContent, /正在.*路线/);
+  hold.result.resolve(routeResult(input)); await running;
+  assert.equal(f.get('review-content').hidden, false); assert.equal(f.get('commit').disabled, false);
+  assert.equal(f.get('route-result').hidden, false); f.assertSerialized();
+});
+
+test('return-to-editor button stays disabled during commit and re-enables without cancelling the submission', async () => {
+  const f = await fixture(); await f.propose(); await f.get('validate').click();
+  const hold = f.defer('commit'), committing = f.get('commit').click(); await hold.entered.promise;
+  const count = f.calls.length;
+  assert.equal(f.get('return-editor').disabled, true);
+  await f.get('return-editor').click(); assert.equal(f.calls.length, count);
+  hold.result.resolve({ committed: false }); await committing;
+  assert.equal(f.get('return-editor').disabled, false);
+  assert.equal(f.get('review-content').hidden, false); assert.match(f.get('status').textContent, /取消提交/);
+});
+
+test('route context comes from the executed snapshot and keeps every dialogue in the keyboard-reading region', async () => {
+  const f = await fixture(); await f.sceneButtons().find(button => button.dataset.scenePath === nestedPath).click();
+  f.get('route-entry').value = firstPath; f.get('route-sequence').value = '1,2';
+  const hold = f.defer('run-story'), running = f.get('run-story').click(); await hold.entered.promise;
+  const input = f.calls.filter(item => item.action === 'run-story').at(-1).value;
+  f.get('route-entry').value = nestedPath; f.get('route-sequence').value = '9';
+  const dialogues = Array.from({ length: 300 }, (_, index) => ({ path: firstPath, line: index + 1, text: `第${index + 1}句完整内容`, speaker: '林' }));
+  f.get('route-dialogue-scroll').scrollTop = 2000;
+  hold.result.resolve(routeResult(input, { dialogues })); await running;
+  assert.match(f.get('context-path').textContent, /章节\/回忆/);
+  assert.match(f.get('route-context').textContent, /本次入口：start\.txt.*选择序列：1, 2/);
+  assert.doesNotMatch(f.get('route-context').textContent, /回忆|序列：9/);
+  assert.equal(f.get('route-dialogues').children.length, 300);
+  assert.match(f.get('route-dialogues').children.at(-1).textContent, /第300句完整内容/);
+  assert.equal(f.get('route-dialogue-scroll').scrollTop, 0);
+  assert.equal(f.get('route-pending').hidden, false);
+  await f.change('beta'); assert.equal(f.get('route-context').textContent, '');
+});
+
+test('visible error summary opens and focuses details, then clears them after a successful request', async () => {
+  const f = await fixture(); f.get('route-variables').value = '{"value":null}';
+  await f.get('run-story').click();
+  assert.match(f.get('status').textContent, /必须是/);
+  assert.equal(f.get('status-error-link').hidden, false); assert.equal(f.get('status-footer').hidden, false);
+  f.get('status-error-link').click();
+  assert.equal(f.get('status-details').open, true);
+  assert.equal(f.document.activeElement, f.get('status-details-summary'));
+  assert.equal(f.get('status-details').scrollOptions.block, 'center');
+  assert.match(f.get('error-details').textContent, /必须是/);
+  f.get('route-variables').value = '{}'; await f.get('run-story').click();
+  assert.equal(f.get('status-error-link').hidden, true); assert.equal(f.get('status-footer').hidden, true);
+});

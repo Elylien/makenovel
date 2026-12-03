@@ -1,0 +1,25 @@
+diff --git a/packages/webgal/src/Core/Modules/flowchart.ts b/packages/webgal/src/Core/Modules/flowchart.ts
+index aa33ed1..70a7698 100644
+--- a/packages/webgal/src/Core/Modules/flowchart.ts
++++ b/packages/webgal/src/Core/Modules/flowchart.ts
+@@ -253,13 +253,15 @@ export class FlowchartManager {
+ 
+   public async unlockCurrentScene(refreshSnapshot = false) {
+     if (!this.hasFlowchart()) return;
+-    const sceneNames = new Set([
+-      normalizeSceneName(this.sceneManager.sceneData.currentScene.sceneName),
+-      normalizeSceneName(this.sceneManager.sceneData.currentScene.sceneUrl),
+-    ]);
++    const { currentScene } = this.sceneManager.sceneData;
++    // callScene/changeScene use a basename as sceneName; choose may use a display
++    // label. Only the URL identifies the visited file when it is available.
++    // Older scene states without a URL retain their name-based matching.
++    const sceneName = normalizeSceneName(currentScene.sceneUrl) || normalizeSceneName(currentScene.sceneName);
++    if (!sceneName) return;
+     const matched = this.data.flowcharts.flatMap((flowchart) =>
+       flowchart.nodes
+-        .filter((node) => sceneNames.has(normalizeSceneName(node.data?.sceneName)))
++        .filter((node) => sceneName === normalizeSceneName(node.data?.sceneName))
+         .map((node) => ({ flowchart, node })),
+     );
+     if (matched.length === 0) return;

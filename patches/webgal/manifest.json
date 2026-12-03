@@ -28,6 +28,42 @@
     {
       "file": "0007-player-library-and-readiness.patch",
       "sha256": "6679062bf1bc118d7ad84b1d66cb103128e15c99a0f4e24fec1111bcea17f3d4"
+    },
+    {
+      "file": "0008-same-version-backup-import.patch",
+      "sha256": "4cad07eb07fd6f621f1ba0121824474737b6a61a619cfea88f5783fc311e0998"
+    },
+    {
+      "file": "0009-player-hotkey-release.patch",
+      "sha256": "a03356a6e15a3611c722c6684b1cbefa9c3f39f2323dd987c4572123e60c495d"
+    },
+    {
+      "file": "0010-flowchart-exact-scene-path.patch",
+      "sha256": "031334a0cc4fba86965bec800e3e2bb3f70c768d62618c0c098029e52f693dd7"
+    },
+    {
+      "file": "0011-preview-session.patch",
+      "sha256": "0824f0e8906cda9b41473bc540098b6c10d34da7118e7674097c9a979a63257e"
+    },
+    {
+      "file": "0012-template-preview-performance-presets.patch",
+      "sha256": "fdcc2bf5e9cab94a9713b66ac961bd62b5f56c83591d32e54303cbdc813b0ebe"
+    },
+    {
+      "file": "0013-template-language-initialization.patch",
+      "sha256": "8154326ed840befcfc2faf139c6d931a2e93f1c5e4dac66bbeb0d322f3b0c238"
+    },
+    {
+      "file": "0014-runtime-ai-branch.patch",
+      "sha256": "77038eb96f7b29d9eb3497ef0e469a249adcd2bcc58fb9c024b80a2db5f4f7ce"
+    },
+    {
+      "sha256": "5451ea60c2f4324bd4fd97e71e0115c4dc29ee88d08da5b265817cea5ec6dc4e",
+      "file": "0015-favorites-batch-management.patch"
+    },
+    {
+      "file": "0016-player-key-bindings.patch",
+      "sha256": "3f588785ce86889080b9a2ce99cf2ebd9861ac2e57792884815f4547758a6cce"
     }
   ]
 }

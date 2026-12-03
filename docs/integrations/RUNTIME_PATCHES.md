@@ -1,6 +1,32 @@
 # WebGAL 运行时补丁与模板同步
 
-更新：2026-10-27，MakeNovel `0.0.18`。运行时仍锁定 WebGAL `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`；依赖版本不变。根仓 [清单](../../patches/webgal/manifest.json) 管理顺序补丁：
+更新于 2026-12-03，MakeNovel `0.0.31`。WebGAL 锁定上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 份补丁接入游戏内自由表达，第 15 份补丁接入玩家收藏批量管理，第 16 份补丁接入玩家自定义键位及备份导入检查。后两项待集中验证。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+
+## 第三十一轮模板预览与演出预设
+
+| 项目 | 当前值与证据 |
+| --- | --- |
+| 新增第 12 补丁 | `0012-template-preview-performance-presets.patch`，21,812 字节；SHA-256 `fdcc2bf5e9cab94a9713b66ac961bd62b5f56c83591d32e54303cbdc813b0ebe` |
+| 新增第 13 补丁 | `0013-template-language-initialization.patch`，1,082 字节；SHA-256 `8154326ed840befcfc2faf139c6d931a2e93f1c5e4dac66bbeb0d322f3b0c238` |
+| 最终清单 SHA-256 | `99227ca6849f07cb56f84606f45ebb2f6c7cd5910c570d0d70c0f794c6ace541` |
+| 开发树与独立重放树 | `299d7c7f5501b0f7f48dcb04d8e22ba0dad6ca9d` |
+| 最终独立重放 | [L 批 / 最终 JSON](../evidence/local/round31/runtime-independent-replay-final.json)，13 份顺序应用、开发树一致、逆序恢复与真实 index 保持，18 项通过 |
+
+第 12 补丁建立仅接受指定 HTTP(S) 模板路径、标志及合法唯一会话的模板模式，跳过玩家存储初始化并保持拒绝存读档；预览消息在就绪后重放，重载与会话清理各自受限。演出接线支持有界内联入退场帧、基于当前布局的相对动作与归位，并保留缩放、旋转及旧动画文件入口；退场起点读取当前画面的实际状态。
+
+首个 0.0.31 包仅含 12 份运行时补丁，真实模板样例被语言选择层遮挡，保留为失败史。第 13 补丁仅修改 `Translation.tsx`：已验证的模板模式使用内存默认语言，不读取或写入玩家语言存储；普通游戏入口不改变。相关模板 13、存储初始化 18 与运行时类型检查的最终结果见 [K 批](../evidence/local/round31/test-k/summary.json)。其中两组代码测试计入本轮 902 的相应入口，类型检查另列，不重复计数。
+
+修订包 `20261106-204032-414761` 使用最终链：[runtime 构建](../evidence/local/round31/baseline-build-v2.log)、[包基线](../evidence/local/round31/studio-integrity-baseline-v2.json)和[恢复审计](../evidence/local/round31/studio-final-2026-11-06T13-00-15-623Z-resume.json)核对 535 个运行时源项与 25 个引擎产物。v2 冷模板首次选文本框直接出现样例、主动重载自动重放；实际游戏首次语言选择正常，F6 8 句短篇已观察跳跃/晃动归位和背景滑入/柔焦，最终 end 回标题。GUI 封存/导出及 ZIP 已完成；[独立解压审计](../evidence/local/round31/zip-unpack-audit-v2.json) 11 项通过。Studio/3011 关闭后，新 profile 的解压 EXE 实际走完 8 句/end，并观察右滑入场、跳跃/晃动回位、背景滑入及柔焦；正常退出后[相关进程和监听为空](../evidence/local/round31/final-native.json)。这些原生记录与源码重放/F6 分开；[最终审计](../evidence/local/round31/native-final-audit/final-summary.json)确认 Studio 6/6、游戏与 40 个作者源项 2/2 以及 ZIP/解压/副本保持。目录副本保留原游戏 81 文件，启动说明仅进入 ZIP，解压为 82 文件；助手曾用错目录副本预期，正确契约复核通过且失败留存。[最终旧资料保全](../evidence/local/round31/preservation-after.json)确认 6,356 项保持及私有输入未跟踪。详见[第三十一轮报告](../evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
+
+## 第三十轮预览会话传递（历史）
+
+`0011-preview-session.patch`含2路径、2,179字节，SHA256 `0824f0e8906cda9b41473bc540098b6c10d34da7118e7674097c9a979a63257e`；完整树 `001cfea1ce3c61e9d5759c900722be967eb94f30`。[独立重放](../evidence/local/round30/runtime-independent-replay.json)18项通过，前10补丁、开发工作树及真实index保持。会话参数从游戏页面传到WebSocket，空/重复参数保留给host拒绝，无参数行为保持兼容，不改变执行器、封存身份或存档格式。
+
+首包[受控引擎构建](../evidence/local/round30/baseline-build.log)、编辑器共享模板传播和[运行前基线](../evidence/local/round30/studio-integrity-baseline.json)通过：533源文件与25引擎产物对应；两作品内嵌及F6已观察互不串流。会话自动入口原8项，Terre库无scope修复后为[10/10](../evidence/local/round30/multiwindow-preview-tests-v2.log)，没有因此重写runtime补丁。较旧或自带引擎不会被自动升级；库直接游玩无scope与所属编辑器预览是不同入口。
+
+修订构建继续核对并复用相同runtime收据；修订包内CLI三路线为显式省略背景的生产控制流验证；另有GUI导出116ASAR/81物理基线及关闭Studio后独立玩家[1]/[2]各4句/1选择/end实测，不把两类证据混算，构建来源及原生/最终保全以[第三十轮报告](../evidence/ROUND30_MULTIWORK_AUTHORING.md)分别登记。该轮次及更早的验收结论保持各自历史范围，当前补丁链如下。
+
+## 当前登记的补丁链
 
 - `0001-fixed-player-viewport.patch`：fixed 根画布，修复 body 滚动带走缩放后的存档菜单；此补丁自身不改存档协议。
 - `0002-versioned-player-saves.patch`：第五轮精确作品版本门禁、初始化前玩家备份、等待原生存储确认、异步恢复预检与界面错误/备份入口。保留原生脚本、槽、舞台、调用栈及执行器。
@@ -9,6 +35,69 @@
 - `0005-author-preview-storage-notice.patch`：作者预览持久标识与明确拒存/拒读说明，不改变隔离门禁或存档格式。
 - `0006-deferred-flowchart-unlock.patch`：章节首对白遇到瞬态快照门禁时保留解锁请求，到下一安全原生提交重试；取消过时/已清除请求，玩家主动存档拒绝规则不变。
 - `0007-player-library-and-readiness.patch`：单对白就绪事件重试、独立文本/语音收藏、列表与受控试听、收藏备份和清理接线；来源字段见下节。
+- `0008-same-version-backup-import.patch`：同作品同精确版本备份预检、原子导入与恢复前副本；玩家写入排空、共享/独占窗口锁、提交后重启门禁，以及独立播放器中的确认、下载副本和重启界面。
+- `0009-player-hotkey-release.patch`：Space/Enter 在标题或覆盖界面期间松键仍释放重复输入锁，修复重新开始后第一键被吞掉；按下门禁、原 blur 和存档协议保持。
+- `0010-flowchart-exact-scene-path.patch`：非空场景 URL 作为流程图解锁的唯一匹配路径，防止子目录场景解锁根目录同名节点；无 URL 的旧状态回退名称，既有进度和存档格式保持。
+- `0011-preview-session.patch`：把页面预览会话传递到WebSocket，配合各作品编辑窗口隔离预览命令与回包。
+- `0012-template-preview-performance-presets.patch`：模板专用模式与就绪重放、相对立绘动作和有界内联入退场帧；玩家存储与原布局保护保持。
+- `0013-template-language-initialization.patch`：有效模板预览跳过玩家语言初始化及语言存储读写，修复首次样例被语言选择层遮挡。
+
+## 第二十六轮流程图精确场景匹配（历史）
+
+`0010-flowchart-exact-scene-path.patch` 仅修改 `packages/webgal/src/Core/Modules/flowchart.ts` 一个源码文件。原 `unlockCurrentScene` 同时用 `sceneName` 和 `sceneUrl` 匹配；调用或切换场景后的 `sceneName` 常为 basename，因此进入 `chapter/child.txt` 也会错误解锁绑定 `child.txt` 的根目录节点。修复优先使用现有规范化后的非空 URL，只有缺失/空 URL 的旧状态才按名称匹配；空身份不解锁，不迁移或删除任何历史解锁和存档记录。
+
+| 项目 | 第二十六轮值 |
+| --- | --- |
+| 当前补丁数量 | 10 |
+| 新增补丁 | `0010-flowchart-exact-scene-path.patch`，1,386 字节，1 个源码文件 |
+| 新补丁 SHA256 | `031334a0cc4fba86965bec800e3e2bb3f70c768d62618c0c098029e52f693dd7` |
+| manifest SHA256 | `6b0fb490ba9d5ef06a5f84a31c5eca7e07f1b495ed01e46ffb109ad044b9ab96` |
+| 基树 | `62468f7a843978e03e67c1d795b23d588e171d97` |
+| 开发树 / 独立重放树 | `c802e2b703d3745014be7d7214e3d1b336ecff8c` |
+
+前九份补丁和锁定上游保持。[独立重放](../evidence/local/round26/WebGAL-patch-replay.json)确认十补丁顺序应用、逆序干净恢复、开发树一致和两个真实 index 字节保持。生产流程图/就绪套件新增七项，修复前 23 通过/4 失败，修复后 27/27；覆盖同名目录、显示名称误匹配、URL 格式与无 URL 老状态，并保留原图片、演出和存储边界回归。该 27 项属于全轮六入口 320 项之一，不重复累计。
+
+本轮条件选择与跨场景向导位于 Terre 第十九补丁，原生 `choose/callScene/changeScene` 语义沿用；根仓生产运行时测试覆盖调用返回、成功切换及目标缺失后的汇合保护。新包来源与实际窗口验证见[第二十六轮记录](../evidence/ROUND26_CONDITIONAL_BRANCH.md)，此处不从源码重放推定 GUI、导出、物理断电或完整恢复通过。
+
+## 第二十五轮 Space/Enter 松键恢复（历史）
+
+`0009-player-hotkey-release.patch` 对 `hooks/useHotkey.tsx` 作最小修复：Space/Enter 的 keyup 不再受当前剧情活跃状态限制，避免结束回标题或覆盖界面期间松键留下重复输入锁。keydown 的活跃/重复保护、原 blur 与监听清理保持，未更改执行器、存档协议或作品 manifest。原生 0.0.24 观察到首空格丢失；同一生产 hook 回归在旧源码 8 项中 3 项失败，修复后 8/8。
+
+前八份补丁和锁定上游保持，[独立重放](../evidence/local/round25/WebGAL-patch-replay.json)已核对九补丁正序、逆序干净恢复、开发树一致及两个真实 index 字节保持。
+
+| 项目 | 第二十五轮值 |
+| --- | --- |
+| 当前补丁数量 | 9 |
+| 新增补丁 | `0009-player-hotkey-release.patch`，628 字节，1 个源码文件 |
+| 新补丁 SHA256 | `a03356a6e15a3611c722c6684b1cbefa9c3f39f2323dd987c4572123e60c495d` |
+| manifest SHA256 | `353154594954c22411fc985675a1b3895cb337e8ebc208750c82645f4d432e8a` |
+| 基树 | `90ed7781b4a6f033c4f51e17bee8551ece9ef9f0` |
+| 开发树 / 独立重放树 | `62468f7a843978e03e67c1d795b23d588e171d97` |
+
+受控构建产生25项引擎文件，engine SHA256 `99ceef732766a53e9881ad82b2c1d693c8f3a9ca8fe3c1ac83fdeda727d1873d`；新包来源与实际Space/Return结束重开首键、稳定点强退恢复均已留证，运行后两包完整文件保持。下面八补丁摘要只对应历史版本。详情见[第二十五轮证据](../evidence/ROUND25_PLAYER_HOTKEY.md)。
+
+## 第二十四轮播放器入口与拒绝矩阵
+
+0.0.24 沿用下方八补丁引擎，没有追加 runtime 补丁。单实例入口和适配器位于根仓 `integrations/player-shell/`，由 CLI 与 Studio 模板接入，不修改上游 main/preload 或玩家目录。原生同包激活、不同 profile 并存、跨包拒绝、旧档副本读取和五类备份拒绝的结果见[第二十四轮证据](../evidence/ROUND24_MULTILINE_AND_PLAYER.md)；运行时补丁检查不等于这些界面验收。
+
+## 第二十三轮同版本备份恢复（历史）
+
+`0.0.23` 从七补丁完整树 `cfcb56adef2eff807372ad3de7beaaccf3f24e0c` 追加 0008，前七份补丁原字节保留，锁定上游与存档运行时兼容常量不变。当前登记值为：
+
+| 项目 | 第二十三轮值 |
+| --- | --- |
+| 当前补丁数量 | 8 |
+| 新增补丁 | `0008-same-version-backup-import.patch`，69,760 字节，16 个源码文件 |
+| 新增补丁 SHA256 | `4cad07eb07fd6f621f1ba0121824474737b6a61a619cfea88f5783fc311e0998` |
+| 补丁清单 SHA256 | `7a3500e2e9b48569d7df1ba30bdad59a194a861f7a7b7be755a96aecd9f26a92` |
+| 开发树与独立重放树 | `90ed7781b4a6f033c4f51e17bee8551ece9ef9f0` |
+| 独立重放 | 8 份顺序应用通过，树完全一致，逆序回到 base，源码与独立 checkout 的真实 index 字节不变 |
+
+[最终重放 JSON](../evidence/local/round23/WebGAL-patch-replay.json)登记包含最后界面修复的 0008；不要沿用先行候选摘要。新增恢复只接受当前作品及 manifest 的完整记录，先验证备份摘要、设置、快照、场景指针及可恢复演出，再以同一个 IndexedDB 事务比较预检快照、保存前副本并替换当前记录。已发出的玩家写入先结束，其他参与当前协议的窗口阻止独占导入；开始提交后旧页保持禁写直到重启。恢复前副本沿用既有可导出格式，能够再次导入撤回替换。未知或其他版本数据不自动迁移。
+
+本轮受控 runtime→editor 构建与来源同步已完成；19 个唯一代码入口 691/691、20 个原生存储场景在 Electron 45.1.0 与 29.3.3 合计 40/40 分开记账。实际独立 EXE 已完成旧备份预检、取消、确认、前副本下载、重启后的普通/快档读取和副本撤回，并逐条核对当前及保留记录。自动 abort、隐藏 renderer 或数据库提交确认均不授予物理断电、任意旧运行时协调、跨版本迁移或全部玩家矩阵通过。来源、包和原生操作证据见[第二十三轮](../evidence/ROUND23_BRANCH_AND_RESTORE.md)。
+
+以下轮次为历史演进与操作说明；上表仅对应第二十三/十四轮八补丁基线，当前版本以顶部第三十一轮登记与独立验收结果为准。
 
 第十六轮已核验清单为6/6（第十七轮复用），完整树 `c81482167623cae5204a999f720ae6877be0f4ac`，六补丁独立重放18/18。0006 SHA256 `9977e84d68d9593df0d5bf83e0bb18880bbfd526f5e3328319ed2c1d8fc3d11c`，10502字节；增量基树为第十四/十五轮五补丁树 `a0c22cb27d5e4c7d270d39efd34b10f8c6ca32ad`。受控构建、模板同步、聚焦355项和实际GUI见 [第十六轮证据](../evidence/2026-10-26-round16.md)。
 
@@ -16,9 +105,9 @@
 
 Terre 使用单独的 [补丁链](TERRE_PATCHES.md)。两个 submodule 保持原版 HEAD，已审查修改保留在工作树；不要 reset/clean，也不要把补丁状态误当外部修改。
 
-## 第十八轮单对白就绪与玩家收藏
+## 第十八轮单对白就绪与玩家收藏（历史）
 
-本轮源码增量已导出为 `0007-player-library-and-readiness.patch`，基树为六补丁完整树 `c81482167623cae5204a999f720ae6877be0f4ac`；前六份补丁原字节保持。清单现登记7份补丁；0007包含16个vendor源码文件、60343字节，SHA256为 `6679062bf1bc118d7ad84b1d66cb103128e15c99a0f4e24fec1111bcea17f3d4`，完整树为 `cfcb56adef2eff807372ad3de7beaaccf3f24e0c`。补丁导出与字段登记不等于独立重放或运行验收，后续结果不能用旧六补丁记录代替。
+本轮源码增量已导出为 `0007-player-library-and-readiness.patch`，基树为六补丁完整树 `c81482167623cae5204a999f720ae6877be0f4ac`；前六份补丁原字节保持。当轮清单登记7份补丁；0007包含16个vendor源码文件、60343字节，SHA256为 `6679062bf1bc118d7ad84b1d66cb103128e15c99a0f4e24fec1111bcea17f3d4`，完整树为 `cfcb56adef2eff807372ad3de7beaaccf3f24e0c`。补丁导出与字段登记不等于独立重放或运行验收，后续结果不能用旧六补丁记录代替。
 
 - 流程图首对白请求增加原生就绪信号：stage commit、当前主图 ready/failed、退场清理、场景操作开始/结束和会话失效。仅待处理请求订阅，微任务合并后重新检查原有场景/会话/存储身份与快照门禁；开始换场的信号发出时锁已经生效，不能提前解锁。消费或取消即退订，不依赖下一句、定时轮询或玩家保存队列。
 - 历史面板新增对白收藏/取消和收藏列表，支持搜索、语音筛选、时间排序、文本快照及可选语音试听。收藏使用独立精确版本键，保留原生槽、backlog、执行器与存档兼容常量；不提供收藏跳转剧情或跨版本迁移。
@@ -35,13 +124,13 @@ node integrations/favorites-ui-tests/run-tests.mjs
 
 收藏数据与备份边界见 [存档说明](../SAVE_COMPATIBILITY.md)，就绪事件和试听规则见 [舞台契约](../STAGE_LIFECYCLE.md)。
 
-## 第五轮玩家兼容与备份顺序
+## 第五轮玩家兼容与备份顺序（历史基线）
 
 作者显式用 [Seal-Game.ps1](../../scripts/Seal-Game.ps1) 为作品生成 `game/makenovel-manifest.json`。协议记录 schemaVersion、随机 projectId、原生 Game_key、运行时兼容常量、game 文件的原字节 hash 及 manifestHash。新作品 `-Action Init`、已有作品改稿后 `-Action Update`、默认只读 verify；不会自动给所有作者作品登记身份。完整命令和字节协议见 [作品封存说明](../../integrations/game-manifest/README.md)。
 
 运行时先核对清单及文件，再选择 `makenovel-v1:<projectId>:<manifestHash>`；无法核对时选择隔离的 `makenovel-unverified-v1:<旧 Game_key 摘要>`，暂不允许存读档，设置可在备份成功后使用隔离空间。原 Game_key 命名空间始终保留，不自动读入或规范化。
 
-打开原生存储门禁之前，先把旧用户数据、普通槽、快档、流程图进度/快照以及同作品旧 manifest 命名空间做完整值副本，追加新 key 后读回校验。相同完整记录集可以复用已核验副本。只有成功后才依次初始化原生用户数据、快档、槽与流程图；配额或读回失败保留旧数据、禁用后续存储并显示错误，渲染入口仍可继续。导出包含保留的初始化前副本；离线文件只校验，不覆盖当前 namespace，不猜旧索引迁移。
+打开原生存储门禁之前，先把旧用户数据、普通槽、快档、流程图进度/快照以及同作品旧 manifest 命名空间做完整值副本，追加新 key 后读回校验。相同完整记录集可以复用已核验副本。只有成功后才依次初始化原生用户数据、快档、槽与流程图；配额或读回失败保留旧数据、禁用后续存储并显示错误，渲染入口仍可继续。导出包含保留的初始化前副本。第五轮当时的离线入口只校验，不覆盖当前 namespace、不猜旧索引迁移；第二十三轮已新增上文所列的显式同版本恢复，不能把此历史限制理解为当前仍无导入功能。
 
 新快照绑定 projectId、Game_key、运行时兼容常量与 manifestHash；不同/未知版本拒绝读取。同版恢复也先校验当前场景、父调用栈和历史的源码与索引，随后才在原生执行器中替换状态。普通/快速存档按 key 等待落盘成功后发布，初始化 epoch 与 namespace 检查排除切换后的过时结果。上述是代码与边界接线范围，真实浏览器/Windows 的完整流程须单独记录。
 
@@ -173,4 +262,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Runtime independent replay failed' }
 pwsh -NoLogo -NoProfile -File integrations/patch-tests/Test-RuntimePatchReplay.ps1 -ExpectedPatchCount 6 -EvidencePath docs/evidence/local/round16/runtime-independent-replay.json
 ```
 
-最终重放18/18和runtime6/6反向检查均通过，旧1–5补丁原字节不变。本轮0007以该六补丁完整树为增量基线，来源字段见上文第十八轮条目。
+最终重放18/18和runtime6/6反向检查均通过，旧1–5补丁原字节不变。后续第十八轮0007以该六补丁完整树为增量基线，来源字段见上文历史条目；当前为第二十三轮八补丁树。

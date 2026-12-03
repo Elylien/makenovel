@@ -1,86 +1,54 @@
 # 交接与恢复
 
-记录：2026-10-28，MakeNovel **0.0.19** / `main`，产品代码基线 `588bd81`。远端 `https://github.com/Elylien/makenovel.git`。下一会话由 **ChatGPT Astra** 接手；这是项目交接安排，本次没有更改会话模型或创建新会话。
+更新于 2026-12-03，开发版本为 0.0.31。主工作树的新 Windows Studio 目录包为 `.local/desktop-packages/MakeNovel Studio 20261203-141709-59515b/`。保留整个目录，双击其中的 `MakeNovel.exe`，可使用配置草稿恢复、素材影响预览、替换和删除。[联合验收记录](evidence/ROUND38_CONFIG_AND_MEDIA.md)
 
-## 接手方式
+## 按任务选择入口
 
-用户已授权自主规划、开源源码维护、必要工具安装、工具调用与 Computer Use，并要求一批多做功能后集中测试。项目取消固定轮数/单元大小、无关任务串行、旧轮次范围禁令和重复确认要求。可根据工程事实调整方案、改进 vendor、使用并行代理；N/M/G 是追踪标记。现有正确性机制与未实现能力如实记录，需要改变时连同实现和验证一起推进。
+主工作树的 N-04B 已接入玩家自定义键位，入口为游戏「设置 → 键位」。下次与收藏批量管理一起运行 `test:player-hotkey`、`test:save-import` 并重建独立玩家。实机重点核对旧数据默认值、主键和备用键、冲突提示、长按后切窗、中文输入、重启保持及同版本备份恢复。本次未运行验证，现有第 38 轮目录包早于该改动。[玩家键位说明](DESKTOP_GUIDE.md#自定义玩家键位)
 
-[当前状态](PROJECT_STATUS.md)概括完成/未完，[总回顾与安排](PROJECT_REVIEW_AND_ROADMAP.md)列全部工作线，[测试入口](TESTING.md)列可运行检查。私有原件继续按用户原要求留在 `docs/private/`，不提交或上传。
+主工作树在第 38 轮包之后接入了 N3 玩家收藏批量管理，已登记 WebGAL 补丁 `0015-favorites-batch-management.patch`。本次按要求推迟验证。后续一起运行 `test:favorites` 和 `test:favorites-ui`，重建运行时与播放器后，在隔离玩家数据中复查跨页全选、返回选择、确认移除与重启保持。[玩家操作](PLAYER_FAVORITES.md#批量整理)
 
-## 已核实的现场
+并行工作树 `E:\kaifas\game\makenovel-ai-branch` 的 `codex/studio-story-search` 分支已整合第 38 轮、图形自由表达和全作品剧本查找。在「创作工具 → 在作品中查找剧本」可定位已保存的台词。该工作树提供独立 Windows Studio 目录包，基线截止第 38 轮。本目录此后新增的玩家功能另行验证。[并行工作树交接](../../makenovel-ai-branch/docs/HANDOFF.md) · [查找验收](../../makenovel-ai-branch/docs/evidence/STORY_SEARCH.md)
 
-- 2026-10-28：3000/3001 无监听；旧 PID48968 不存在。`process.json` 留有旧身份，不能据此判断服务运行或直接杀进程。本次没有重启服务、操作 GUI 或导出新包。
-- 开始本次文档整理时，根仓只有 STATUS/HANDOFF 的外部毕业设计尾注及两个预期 dirty vendor；产品代码为已推送 `588bd81`。提交后状态以 Git 为准。
-- 本次检查 Terre **12/12**、runtime **7/7** 已应用补丁反向通过，原有 **464 项**保留摘要通过。没有重跑独立补丁重放、579 项业务回归、构建或实机验收。
-- 文末外部尾注原样保留，排除公开提交。副本在 `.scratch/round17-external-*.md`；尾注提及的 DOCX 当前原路径缺失，需另行找回或定位。
+| 要做什么 | 从哪里开始 | 已有记录 |
+| --- | --- | --- |
+| 为整部作品建立还原点或找回旧稿 | 主工作树中运行 `.local/desktop-packages/MakeNovel Studio Recovery 20261203T070922Z/MakeNovel.exe`，选择「作品 → 作品恢复仓…」。原作已移走时从作品库窗口进入。 | 源码分支 `codex/studio-project-recovery` 基于公共快照 `ddec4a5`，独立工作树与主工作树同级。[操作](DESKTOP_GUIDE.md#给整个作品建立还原点) · [构建与验收](evidence/PROJECT_RECOVERY.md) |
+| 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |
+| 在编辑时预览当前作品 | 从源码仓库用 `npm.cmd run desktop:start` 启动开发版 Studio，打开作品后按 F6，在独立预览窗口游玩。此入口读取已经构建的编辑器。 | 《雾线以北》的开发预览走到第二章旧邮站。[桌面指南](DESKTOP_GUIDE.md) · [预览记录](evidence/ROUND35_MISTLINE.md) |
+| 脱离 Studio 玩《雾线以北》 | 保留整个 `.local/exports/雾线以北 完整版 20261203-125452-7df552/`，双击其中的 `WebGAL.exe`。 | 独立播放器走完两个固定选项结局、读回第三章普通槽，并核对三段配乐的解码和播放进度。四种固定选项组合另有路线检查。[独立玩家记录](evidence/ROUND35_MISTLINE.md) |
+| 管理作品素材 | 在当前包打开作品，按 Ctrl+Shift+K，选择「素材引用 → 管理素材文件」。先查看具体场景及其他可能引用，再决定替换或删除。 | [操作说明](DESKTOP_GUIDE.md#原位替换或删除一个素材) · [引用查询](evidence/ROUND36_ASSET_REFERENCES.md) · [素材变更](evidence/ROUND38_CONFIG_AND_MEDIA.md) |
+| 恢复未保存的配置 | 用同一 Studio 用户配置和资料库重新打开作品。若磁盘也有更改，在「配置 → 查看恢复草稿」中对照。 | 测试作品和 profile 位于 `.scratch/round38-author-workflow/config-native-Wu8jqA/`。[恢复操作](DESKTOP_GUIDE.md#重新打开作品后恢复配置草稿) |
+| 单独复查游戏内自由表达 | 《渡口的最后一盏灯》作者工程在 `.local/round34-author/games/ai-ferry/`，玩家入口为 `.local/exports/MakeNovel AI 分支样片 20261123-134625-1542e2/WebGAL.exe`。 | 独立玩家用本机模拟服务验证匹配、澄清、取消和读档。真实服务对作者案例的选路表现仍待验证。[样片记录](evidence/ROUND34_RUNTIME_AI_BRANCH.md) · [模拟服务用法](../integrations/runtime-ai-demo/README.md) |
 
-恢复可先执行：
+## 下一次接手
+
+后续可用冻结作品副本做干净 Windows、普通用户与整机断网的独立玩家验收。图形自由表达分支继续由另一工作树推进，整合时以双方的 Terre 源码及各自登记的补丁为准。[近期工作](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)
+
+第 38 轮的素材测试作品在 `.scratch/round38-author-workflow/asset-studio-aiYKY3/author/games/tide-717c1374/`。Studio 内导出两次在复制 `d3dcompiler_47.dll` 时收到 Windows 的 `EPERM`。可用同一封存作品复查此问题。本轮已通过 `game:export` 导出并实际游玩的目录是 `.local/exports/素材替换联合验收 20261203-144445-c66713/`。测试结束时已释放本轮四个端口。[素材与导出记录](evidence/ROUND38_CONFIG_AND_MEDIA.md)
+
+本轮在主工作树 `main`（基础提交 `c141994`）开发。配置实测使用 3138/3137，素材实测使用 3148/3147。各次新建的作者库、profile 和中断夹具位于 `.scratch/round38-author-workflow/`，正式运行的摘要归档于 `docs/evidence/local/round38/`。恢复开发前核对工作树、进程和端口，CLI 连接时使用对应资料库的实际 origin。[AI 作者说明](AI_AUTHORING.md)
 
 ```powershell
 git status --short --branch
 git submodule status
-Get-NetTCPConnection -State Listen -LocalPort 3000,3001 -ErrorAction SilentlyContinue
-npm.cmd run patch:check
-npm.cmd run patch:runtime:check
+git worktree list
+Get-NetTCPConnection -State Listen -LocalPort 3011,3012,3137,3138,3147,3148 -ErrorAction SilentlyContinue
 ```
 
-## 已完成的最新功能与证据
+需要新 Studio 包时，先关闭本项目所属的 Studio 和开发服务，再依次执行 `baseline:build`、`editor:build`、`desktop:build`，对新输出目录执行 `desktop:verify`。批量回归使用项目测试代理，构建、导出与桌面操作由主代理协调。[构建与测试入口](TESTING.md) · [测试代理工作流](TEST_AGENT_WORKFLOW.md)
 
-第十八轮交付单对白就绪解锁和最小台词/语音收藏。第十九轮交付空场景作者往返、7 个 Enter 入口的组合态保护、BOM 首节点修复、本地 AI 查询/提案/提交及真实 GUI 接力；过期提案和缺素材写入拒绝，17 个节点 ID 与无关字节保留。round19 从标题分别走通两路线并回标题。
+## 历史复查与保全
 
-第十九轮历史验证：8 个唯一代码入口 **579/579**；Terre 十二补丁独立重放 **18/18**；runtime 构建 106.066 秒、Terre 构建 277.898 秒；服务 **22/22**、HTTP 引擎 **25/25**；39 文件封存。公开记录见[第十九轮](evidence/2026-10-27-round19.md)，原始记录在 `docs/evidence/local/round19/`。`checks-summary.json` 是最终去重汇总，frontend 文件保留修复前失败，backend 的通用 TAP 计数器 0 不代表实际 Jest 没运行（14 套/124 项）。
+- **分支、预设与配置。** 第 34 轮隔离 Studio 资料在 `.scratch/round34-ai-branch/studio-DRNINd/`，玩家 profile 在 `.scratch/round34-ai-branch/native-udea1P/profile/`，使用端口 3080。第 33 轮预设使用 `.scratch/round33-presets/new-taub1I/` 与 3078，首包 `20261123-131118-1e747d` 留作裁切问题对照。第 32 轮配置输入使用 Studio `20261122-152357-282228`、`.scratch/round32-config/studio-hmqvN2/` 和 3077。[配置回归记录](evidence/ROUND32_CONFIG_INPUT.md)
+- **第 31 轮目录、ZIP 与解压玩家。** 《春风来信·演出工坊》对应 Studio `20261106-204032-414761`、`.local/round31-author/`、`.local/round31-desktop-v2/` 和端口 3011。旧启动脚本 `.scratch/round31-launch-studio-v2.ps1` 可供复查启动参数。ZIP、独立游玩目录、包摘要和原生操作记录见[第 31 轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
+- **一次性工件。** 第 31 轮的 `.scratch/round31-native-author.py`、配置 CAS 变更助手和 `.scratch/round31-unpack-audit.py` 已留下输出。保留其旧失败与后续复核结果，需要复验时使用新副本和新输出路径。保全基线 `preservation-before.json` 含 6,356 项，只用 `.scratch/round31-preserve.py check` 对照；保留原基线、冻结包、旧作品与私有原件。[保全收据](evidence/local/round31/native-preservation-final/summary.json)
 
-这些不等于真实 IME、完整 N2/N4/N5、全部 AT、当前 Windows 包或正式发行。当前 AI 是 loopback CLI/内部函数；无模型聊天、MCP、路线执行、自动画面检查或多文件事务。
+各轮的详细过程、失败和验证边界可从[证据索引](evidence/README.md)查找。下方保留外部毕业设计交接原文。
 
-## 可直接推进的下一批
+## 2026-10-26 文档任务交接
 
-| 工作线 | 可做的具体结果 | 验证出口 |
-| --- | --- | --- |
-| 当前 Windows 包 | 用 round18 检验收藏/单对白解锁，用 round19 检验作者/AI 两路线；选用现有作品或制作新的集成作品，导出到新目录 | 来源/ASAR 核验后，停止本项目开发服务，实际 EXE 普通/快速保存→正常退出→重启→恢复；新增收藏和解锁各自留证 |
-| 作者与 AI 合批 | 从实际常规制作断点选择无代码分支/站位等作者功能，同时补相应 AI 原生命令、素材/配音清单或运行验证 | 图形→源码→AI→图形、保存重开和正常播放；冲突/未知内容/缺资源有对应结果 |
-| 中文输入与工具排查 | 在可用宿主记录真实候选选词、Enter/Escape、焦点/组合键；按工具返回重测桌面通道 | 系统候选与最终文本的实际证据；不可用时记该项阻塞，继续独立工程工作 |
-| N5 集成 | 合流两人物、两路线、音画/天气/动作、调用返回/变量结局、三类存档、历史/收藏/流程图及恢复 | 从标题正常运行，两路线及播放模式/恢复组合有浏览器与当前 EXE 分层证据 |
+已交付 `docs/deliverables/MakeNovel毕业设计功能与模块设计说明书.docx`，共 28 页；结构与 109 项功能编号核对、最终 Word 渲染、全部页图检查通过。仅新增文档并追加状态记录；未修改产品代码，未提交 Git。生成脚本、图和 QA 中间文件位于忽略目录 `.scratch/graduation-design/`。
 
-上表是建议切入点，不是固定顺序或每轮上限。可把共享依赖的功能一次完成后集中测试。中长期作者、玩家、资源、恢复、插件、第二作品、性能与发行清单见总回顾。
+现场无 3000/3001 监听；历史 PID 42952 不作为当前运行依据。渲染使用的 Word 自动化实例已退出。已存在的 0.0.15 动画开发稿及 vendor 修改保留；Terre 补丁检查因额外修改拒绝，WebGAL 5/5 已登记补丁反向检查通过。该拒绝不表示动画实现错误，只表示尚不能将当前树视为完整已审核补丁状态。
 
-当前服务已停；需要作者界面/CLI 时启动并核对实际 URL：
-
-```powershell
-npm.cmd run editor:start
-npm.cmd run author:tools -- capabilities
-```
-
-Windows 导出脚本可在开发服务未启动时运行，先复核候选作品和当前构建凭据：
-
-```powershell
-npm.cmd run game:seal -- -GamePath '.local/editor-profile/games/makenovel-round18' -Action Verify
-pwsh -NoLogo -NoProfile -File scripts/Sync-Runtime.ps1 -Action Check
-npm.cmd run game:export -- -GamePath '.local/editor-profile/games/makenovel-round18' -OutputName 'MakeNovel Current Windows Check'
-```
-
-这些是下一步命令，本次未执行导出。导出目录由脚本加入时间/随机后缀；实际 GUI 验证前核对 profile 并保留已有玩家数据。若来源或构建凭据过期，按脚本流程停编辑器，`baseline:build`→`editor:build` 后再导出。普通作品使用共享模板，自带入口作品使用自己的引擎。作品改稿后显式更新封存清单，旧 Verify 结果不沿用。
-
-## Windows 与 Computer Use 的准确边界
-
-最近实际 Windows 包是 `.local/exports/MakeNovel Round17 20261027-120942-bee75e/`，对应 0.0.17 与六补丁 runtime，已有正常重启恢复证据。当前七补丁引擎尚未重新导出/验收，**不是当前新包验收失败**。Web 构建不更新旧 EXE；该包是播放器，不包含完整桌面编辑器与 AI 服务。
-
-上次工具诊断中，Chrome 标签截图坐标点击链接成功；新开 Chrome 原生窗口并绑定窗口时，工具因不能可靠识别当前 URL 强制停止。定位到原生浏览器窗口校验阶段，内部原因尚不明。本次没有重试，不能宣布修复；也不能推导 WebGAL.exe 同样被阻止。遵从当时工具结果，并在后续允许的会话继续独立任务。详见[复核记录](evidence/2026-10-28-documentation-review.md)。
-
-## 来源与作品定位
-
-| 对象 | 当前记录 |
-| --- | --- |
-| WebGAL HEAD | `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85` |
-| Terre HEAD | `cf73dd58535d3ef15bddf0852adee153fa92d7da` |
-| runtime 七补丁完整树 | `cfcb56adef2eff807372ad3de7beaaccf3f24e0c` |
-| Terre 十二补丁完整树 | `1881fb345e93da773e7381be80f89201fabfdd16` |
-| Terre0012 | 8 文件，11261 bytes，SHA256 `1e72d5297fd7594b97d4463730ab2d165169f26764a395b418c9a68e36f9aa28` |
-| runtime 构建收据 | `.local/runtime-sync/runtime-build.json`，builtAt `2026-10-27T08:06:50.9419104Z` |
-| round19 projectId / Game_key | `17eef852-e529-4915-90b5-1ca991d4e96a` / `313d6ec912f2104` |
-| round19 manifest | `ff210e88930911871363999ca8545a36bf3ebf9119cb8c119c6511836c0a6c56`，39 文件 |
-| round19 story revision | `e162066a811d380cf4b6647150f922bdb294d995a537f213f0ee527e8dcb19cf` |
-
-启服后编辑器路径 `http://127.0.0.1:3001/#/game/makenovel-round19`，播放器路径 `http://127.0.0.1:3001/games/makenovel-round19/`。round18 用于收藏/单句就绪专门回归，round19 用于作者/AI/两路线；当前标签页不证明服务可达。两作品保留原模板和原创占位素材，部分图上有旧 Round18 字样，未交付新正式美术。
-
-下一补丁可从上述完整树导出 Terre0013 / runtime0008。`.scratch/round19-preserve.py check` 可复核旧数据，不重新初始化旧基线。提交公开文档时仅暂存 STATUS/HANDOFF 外部尾注之前的内容，尾注与私有资料继续留在工作区。
+如继续产品开发，先核对未提交动画工作，下一具体命令为 `git diff --stat`，随后分别检查 `git -C vendor/WebGAL_Terre diff --stat` 与 `git -C vendor/WebGAL diff --stat`，不要覆盖或重置。产品测试、完整动画验收及原交接中的待办仍未由本次文档任务完成。

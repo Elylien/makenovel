@@ -18,6 +18,7 @@ const mocks = {
     export const captureSaveCompatibility=()=>h.enabled?h.meta:undefined;
     export const getSaveStorageEpoch=()=>h.epoch;
     export const isSaveStorageEnabled=()=>h.enabled;
+    export const setSaveStorageEnabled=value=>{h.enabled=value;h.epoch++;};
     export const getSaveUnavailableMessage=message=>h.preview?'作者预览已隔离':message;
     export const reportSaveError=error=>h.errors.push(error.message);
     export const sha256=bytes=>h.sha256(bytes);

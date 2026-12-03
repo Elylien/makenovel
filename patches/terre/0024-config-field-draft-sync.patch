@@ -1,0 +1,222 @@
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index a407fd5..c372bc4 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -6,7 +6,6 @@ import {ReactNode, useEffect, useMemo, useRef, useState} from "react";
+ import {createConfigEditSession} from './configEditing';
+ import ChooseFile from "../../../ChooseFile/ChooseFile";
+ import TagTitleWrapper from "@/components/TagTitleWrapper/TagTitleWrapper";
+-import {WebgalConfig} from "webgal-parser/build/es/configParser/configParser";
+ import {WebgalParser} from "@/pages/editor/GraphicalEditor/parser";
+ import {logger} from "@/utils/logger";
+ import {textboxThemes} from "./constants";
+@@ -61,8 +60,6 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   const gameDir = useEditorStore.use.subPage();
+   const compact = mode === 'quick';
+ 
+-  // 拿到游戏配置
+-  const gameConfig = useValue<WebgalConfig>([]);
+   const configSession = useMemo(() => {
+     const key = `${window.location.origin}/${gameDir.toLowerCase()}`;
+     let session = configSessions.get(key);
+@@ -76,6 +73,8 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+     return session;
+   }, [gameDir]);
+   const [configState, setConfigState] = useState(configSession.state);
++  const source = configState.pendingText ?? configState.snapshot?.text;
++  const gameConfig = useMemo(() => source === undefined ? [] : WebgalParser.parseConfig(source.replace(/^\uFEFF/, '')), [source]);
+   const getGameConfig = async (discardPending = false) => {
+     const loaded = await configSession.load(discardPending);
+     // Preserve the existing empty-key initialization policy, now through the
+@@ -89,12 +88,8 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   };
+ 
+   useEffect(() => {
+-    const unsubscribe = configSession.subscribe(state => {
+-      setConfigState(state);
+-      const source = state.pendingText ?? state.snapshot?.text;
+-      gameConfig.set(source === undefined ? [] : WebgalParser.parseConfig(source.replace(/^\uFEFF/, '')));
+-    });
+-    void getGameConfig();
++    const unsubscribe = configSession.subscribe(setConfigState);
++    if (!configSession.state.snapshot) void getGameConfig();
+     return unsubscribe;
+   }, [configSession]);
+ 
+@@ -129,11 +124,11 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   }
+ 
+   function getConfigContentAsString(key: string) {
+-    return gameConfig.value.find(e => e.command === key)?.args?.join('') ?? '';
++    return gameConfig.find(e => e.command === key)?.args?.join('') ?? '';
+   }
+ 
+   function getConfigContentAsStringArray(key: string) {
+-    return gameConfig.value.find(e => e.command === key)?.args ?? [];
++    return gameConfig.find(e => e.command === key)?.args ?? [];
+   }
+ 
+   function updateGameConfigSimpleByKey(key: string, value: string) {
+@@ -144,6 +139,16 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+     return configSession.setField(key, value);
+   }
+ 
++  function renderTextEditor(key: string) {
++    const configValue = getConfigContentAsString(key);
++    return <GameConfigEditor key={key} compact={compact} value={configState.fieldDrafts[key] ?? configValue}
++      onEdit={value => configSession.editField(key, value === configValue ? undefined : value)}
++      onSubmit={(value, retry) => {
++        if (value === configValue && !(retry && configSession.state.pendingText !== null)) return true;
++        return updateGameConfigSimpleByKey(key, value);
++      }} />;
++  }
++
+   const renderConfigItem = (title: string, children: ReactNode, wide = false) => {
+     if (mode === 'quick') {
+       return <TabItem title={title}>{children}</TabItem>;
+@@ -161,37 +166,19 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+       <div className={dialogStyles.configStatus} role="status">
+         <span>{configState.busy ? '正在读取或保存配置…' : configState.error || '配置按保存版本编辑；AI 修改后请刷新。'}</span>
+         <Button size="small" disabled={configState.busy} onClick={() => {
+-          if (configSession.state.pendingText !== null && !window.confirm('载入磁盘版本将替换本窗口的待保存配置。请先复制下方副本；是否继续载入？')) return;
++          const { pendingText, fieldDrafts } = configSession.state;
++          if ((pendingText !== null || Object.keys(fieldDrafts).length > 0) &&
++            !window.confirm('载入磁盘版本将替换本窗口的待保存配置。请先复制需要保留的输入或配置副本。是否继续载入？')) return;
+           void getGameConfig(true);
+         }}>{configState.pendingText !== null ? '保留副本后载入磁盘' : '刷新配置'}</Button>
+         {configState.pendingText !== null && configState.error && <textarea className={dialogStyles.configDraft} aria-label="待保存配置副本" readOnly value={configState.pendingText} rows={4} />}
+       </div>
+       <fieldset disabled={configState.busy || !configState.snapshot} className={`${dialogStyles.configFields} ${mode === 'full' ? dialogStyles.configGrid : dialogStyles.quickContent}`}>
+-      {renderConfigItem(t`游戏名称`,
+-        <GameConfigEditor key="gameName" value={getConfigContentAsString('Game_name')}
+-          compact={compact}
+-          onChange={(e: string) => updateGameConfigSimpleByKey("Game_name", e)}/>,
+-      )}
+-      {renderConfigItem(t`游戏识别码`,
+-        <GameConfigEditor key="gameKey" value={getConfigContentAsString('Game_key')}
+-          compact={compact}
+-          onChange={(e: string) => updateGameConfigSimpleByKey('Game_key', e)}/>,
+-      )}
+-      {mode === 'full' && renderConfigItem(t`游戏简介`,
+-        <GameConfigEditor key="gameDescription" value={getConfigContentAsString('Description')}
+-          compact={compact}
+-          onChange={(e: string) => updateGameConfigSimpleByKey("Description", e)}/>,
+-      )}
+-      {mode === 'full' && renderConfigItem(t`游戏包名`,
+-        <GameConfigEditor key="packageName" value={getConfigContentAsString('Package_name')}
+-          compact={compact}
+-          onChange={(e: string) => updateGameConfigSimpleByKey('Package_name', e)}/>,
+-      )}
+-      {mode === 'full' && renderConfigItem(t`Steam AppID`,
+-        <GameConfigEditor key="steamAppId" value={getConfigContentAsString('Steam_AppID')}
+-          compact={compact}
+-          onChange={(e: string) => updateGameConfigSimpleByKey('Steam_AppID', e)}/>,
+-      )}
++      {renderConfigItem(t`游戏名称`, renderTextEditor('Game_name'))}
++      {renderConfigItem(t`游戏识别码`, renderTextEditor('Game_key'))}
++      {mode === 'full' && renderConfigItem(t`游戏简介`, renderTextEditor('Description'))}
++      {mode === 'full' && renderConfigItem(t`游戏包名`, renderTextEditor('Package_name'))}
++      {mode === 'full' && renderConfigItem(t`Steam AppID`, renderTextEditor('Steam_AppID'))}
+       {/* <TabItem title={t`文本框主题`}> */}
+       {/*  <GameConfigEditorWithSelector key="packageName" value={getConfigContentAsString('Textbox_theme')} */}
+       {/*    onChange={(e: string) => updateGameConfigSimpleByKey('Textbox_theme', e)} */}
+@@ -394,13 +381,18 @@ interface IGameConfigEditorMulti {
+   onChange: Function;
+ }
+ 
+-function GameConfigEditor(props: IGameConfigEditor) {
++function GameConfigEditor(props: {
++  value: string;
++  compact: boolean;
++  onEdit: (value: string) => void;
++  onSubmit: (value: string, retry: boolean) => boolean | Promise<boolean>;
++}) {
+   const showEditBox = useValue(false);
+   const submitting = useRef(false);
+-  const submit = async (value: string) => {
++  const submit = async (value: string, retry = false) => {
+     if (submitting.current) return;
+     submitting.current = true;
+-    try { if (await props.onChange(value) !== false) showEditBox.set(false); }
++    try { if (await props.onSubmit(value, retry)) showEditBox.set(false); }
+     finally { submitting.current = false; }
+   };
+ 
+@@ -413,14 +405,15 @@ function GameConfigEditor(props: IGameConfigEditor) {
+     {showEditBox.value &&
+       <Input
+         autoFocus
+-        defaultValue={props.value}
++        value={props.value}
++        onChange={(_, data) => props.onEdit(data.value)}
+         onBlur={(event) => {
+           void submit(event.target.value);
+         }}
+         onKeyDown={(event) => {
+           if (event.key === 'Enter' && !isImeKeyEvent(event)) {
+             const inputElement = event.target as HTMLInputElement;
+-            void submit(inputElement.value);
++            void submit(inputElement.value, true);
+           }
+         }}
+       />}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+index 08e00a5..96dee4e 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+@@ -1,7 +1,13 @@
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ const parser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
+ export type ConfigSnapshot = { text: string; revision: string; workspaceId: string };
+-export type ConfigEditState = { snapshot: ConfigSnapshot | null; pendingText: string | null; busy: boolean; error: string };
++export type ConfigEditState = {
++  snapshot: ConfigSnapshot | null;
++  pendingText: string | null;
++  fieldDrafts: Readonly<Partial<Record<string, string>>>;
++  busy: boolean;
++  error: string;
++};
+ const fail = (message: string): never => { throw new Error(message); };
+ 
+ /** GUI config changes are value-span edits, never stringify/rewrite the whole document. */
+@@ -28,17 +34,25 @@ export function createConfigEditSession(transport: {
+   read: () => Promise<ConfigSnapshot>;
+   save: (data: { text: string; expectedRevision: string; expectedWorkspaceId: string }) => Promise<ConfigSnapshot>;
+ }) {
+-  let state: ConfigEditState = { snapshot: null, pendingText: null, busy: false, error: '' };
++  let state: ConfigEditState = { snapshot: null, pendingText: null, fieldDrafts: {}, busy: false, error: '' };
+   const listeners = new Set<(state: ConfigEditState) => void>();
+   const update = (patch: Partial<ConfigEditState>) => { state = { ...state, ...patch }; listeners.forEach(fn => fn(state)); };
+   return {
+     get state() { return state; },
+     subscribe(fn: (value: ConfigEditState) => void) { listeners.add(fn); fn(state); return () => { listeners.delete(fn); }; },
++    editField(key: string, value: string | undefined) {
++      if (state.busy || !state.snapshot || state.fieldDrafts[key] === value) return;
++      const fieldDrafts = { ...state.fieldDrafts };
++      if (value === undefined) delete fieldDrafts[key];
++      else fieldDrafts[key] = value;
++      update({ fieldDrafts });
++    },
+     async load(discardPending = false) {
+       if (state.busy) return false;
+       if (state.pendingText !== null && !discardPending) { update({ error: '待保存配置仍在，请先复制副本，再明确载入磁盘版本。' }); return false; }
++      if (!discardPending && Object.keys(state.fieldDrafts).length) return false;
+       update({ busy: true, error: '' });
+-      try { update({ snapshot: snapshot(await transport.read()), pendingText: null }); return true; }
++      try { update({ snapshot: snapshot(await transport.read()), pendingText: null, fieldDrafts: {} }); return true; }
+       catch (error: any) { update({ error: error.response?.data?.message ?? error.message ?? '配置读取失败，原输入保留。' }); return false; }
+       finally { update({ busy: false }); }
+     },
+@@ -48,7 +62,11 @@ export function createConfigEditSession(transport: {
+       let text: string;
+       try { text = patchConfigField(state.pendingText ?? base.text, key, values); }
+       catch (error: any) { update({ error: error.message }); return false; }
+-      update({ pendingText: text, busy: true, error: '' });
++      // This field is now represented in the copyable proposal. Other fields
++      // may still contain raw input that cannot be encoded in config.txt.
++      const fieldDrafts = { ...state.fieldDrafts };
++      delete fieldDrafts[key];
++      update({ pendingText: text, fieldDrafts, busy: true, error: '' });
+       try {
+         const saved = snapshot(await transport.save({ text, expectedRevision: base.revision, expectedWorkspaceId: base.workspaceId }));
+         if (saved.text !== text || saved.workspaceId !== base.workspaceId) fail('保存响应不一致；待保存副本保留，请先检查磁盘版本。');

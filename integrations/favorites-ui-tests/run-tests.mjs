@@ -22,6 +22,7 @@ const mocks = {
   '@/Core/controller/storage/makenovelFavorites': `const s=()=>globalThis.__favoriteUI;
     export const loadFavorites=()=>s().load(); export const favoriteBacklog=x=>s().add(x);
     export const removeFavorite=id=>s().remove(id); export const clearFavorites=()=>s().clear();
+    export const removeFavorites=ids=>s().removeSelected(ids);
     export const verifyFavoriteVoice=entry=>s().verifyVoice(entry);
     export const subscribeFavorites=f=>s().subscribeFavorites(f);
     export const favoriteIdForBacklog=(item,entries)=>entries.find(e=>e.id===item.id)?.id;`,

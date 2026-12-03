@@ -1,0 +1,213 @@
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
+index e94ff18..54aaf06 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
+@@ -1,6 +1,9 @@
+ import { useId, useState } from 'react';
+ import { Button } from '@fluentui/react-components';
+-import { buildPerformancePreset, PERFORMANCE_PRESETS, type BuiltPerformancePreset, type PerformancePresetCategory } from '../../SceneDocument/performancePresets';
++import {
++  buildPerformancePreset, PERFORMANCE_PRESETS, PERFORMANCE_PRESET_LIMITS,
++  type BuiltPerformancePreset, type PerformancePresetCategory,
++} from '../../SceneDocument/performancePresets';
+ import styles from './performancePresetPicker.module.scss';
+ 
+ interface Props {
+@@ -19,38 +22,68 @@ export function PerformancePresetPicker({ category, target, resource, next, onAp
+   const [error, setError] = useState('');
+   const [applied, setApplied] = useState('');
+   const id = useId();
++  const isMotion = category === 'motion';
++  const heading = isMotion ? '立绘动作预设' : '入场与切换预设';
+   const current = presets.find(preset => preset.id === selected) ?? presets[0];
++  const isCut = current.id === 'background-cut';
++  const { durationMin, durationMax, amplitudeMin, amplitudeMax } = PERFORMANCE_PRESET_LIMITS;
++  const clearFeedback = () => {
++    setError('');
++    setApplied('');
++  };
+   const choose = (presetId: string) => {
+     const preset = presets.find(item => item.id === presetId);
+     if (!preset) return;
+-    setSelected(presetId); setDuration(String(preset.defaultDurationMs));
+-    setAmplitude(String(preset.defaultAmplitude ?? 32)); setError(''); setApplied('');
++    setSelected(presetId);
++    setDuration(String(preset.defaultDurationMs));
++    setAmplitude(String(preset.defaultAmplitude ?? 32));
++    clearFeedback();
+   };
+   const apply = () => {
+     try {
+-      if (!/^\d+$/u.test(duration) || (category === 'motion' && !/^\d+$/u.test(amplitude))) throw new Error('时长与幅度请输入整数，不接受空值或小数。');
+-      const preset = buildPerformancePreset({ presetId: current.id, target, resource,
+-        durationMs: Number(duration), ...(category === 'motion' ? { amplitude: Number(amplitude) } : {}), next });
+-      onApply(preset); setError(''); setApplied(`已应用「${current.title}」，保存后从前一句游玩可观察完整效果。`);
+-    } catch (failure) { setError(failure instanceof Error ? failure.message : '预设未能应用。'); }
++      if (!/^\d+$/u.test(duration)) throw new Error('时长请输入整数。');
++      if (isMotion && !/^\d+$/u.test(amplitude)) throw new Error('幅度请输入整数。');
++      const preset = buildPerformancePreset({
++        presetId: current.id, target, resource, durationMs: Number(duration),
++        ...(isMotion ? { amplitude: Number(amplitude) } : {}), next,
++      });
++      onApply(preset);
++      setError('');
++      setApplied(`已应用「${current.title}」。保存后从前一句预览可看到完整效果。`);
++    } catch (failure) {
++      setApplied('');
++      setError(failure instanceof Error ? failure.message : '预设未能应用。');
++    }
+   };
+-  return <section className={styles.panel} aria-label={category === 'motion' ? '立绘动作预设' : '入场与切换预设'}>
+-    <div className={styles.heading}><strong>{category === 'motion' ? '立绘动作预设' : '入场与切换预设'}</strong><span>一键套用 · 可继续微调</span></div>
+-    <p>{current.description}</p>
++  return <section className={styles.panel} aria-labelledby={`${id}-heading`}>
++    <strong id={`${id}-heading`}>{heading}</strong>
+     <div className={styles.controls}>
+-      <label htmlFor={`${id}-preset`}>效果<select id={`${id}-preset`} aria-label="演出预设" value={current.id} onChange={event => choose(event.target.value)}>
+-        {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.title}</option>)}
+-      </select></label>
+-      <label htmlFor={`${id}-duration`}>时长（毫秒）<input id={`${id}-duration`} aria-label="预设时长" inputMode="numeric" value={duration}
+-        disabled={current.id === 'background-cut'} onChange={event => { setDuration(event.target.value); setApplied(''); }} /></label>
+-      {category === 'motion' && <label htmlFor={`${id}-amplitude`}>幅度（画布像素）<input id={`${id}-amplitude`} aria-label="预设幅度" inputMode="numeric" value={amplitude}
+-        onChange={event => { setAmplitude(event.target.value); setApplied(''); }} /></label>}
+-      <Button appearance="primary" onClick={apply}>应用预设</Button>
++      <div className={`${styles.field} ${styles.effect}`}>
++        <label htmlFor={`${id}-preset`}>待应用效果</label>
++        <select id={`${id}-preset`} aria-describedby={`${id}-description`} value={current.id} onChange={event => choose(event.target.value)}>
++          {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.title}</option>)}
++        </select>
++      </div>
++      <div className={styles.field}>
++        <label htmlFor={`${id}-duration`}>时长（毫秒）</label>
++        <input id={`${id}-duration`} aria-describedby={`${id}-duration-range`} inputMode="numeric" value={duration} disabled={isCut}
++          onChange={event => { setDuration(event.target.value); clearFeedback(); }} />
++        <small id={`${id}-duration-range`}>{isCut ? '固定为 0' : `${durationMin}–${durationMax}`}</small>
++      </div>
++      {isMotion && <div className={styles.field}>
++        <label htmlFor={`${id}-amplitude`}>幅度（画布像素）</label>
++        <input id={`${id}-amplitude`} aria-describedby={`${id}-amplitude-range`} inputMode="numeric" value={amplitude}
++          onChange={event => { setAmplitude(event.target.value); clearFeedback(); }} />
++        <small id={`${id}-amplitude-range`}>{amplitudeMin}–{amplitudeMax}</small>
++      </div>}
++    </div>
++    <p id={`${id}-description`}>{current.description}</p>
++    <small>{isMotion ? '先设置下方立绘目标。应用后会替换本句的动画帧。'
++      : '应用后会替换本句的入场和下次退场配置，保留素材和位置。'}</small>
++    <div className={styles.actions}>
++      <Button type="button" appearance="primary" onClick={apply}>应用预设</Button>
++      {error && <p className={styles.error} role="alert">{error}</p>}
++      {applied && <p role="status">{applied}</p>}
+     </div>
+-    <small>{category === 'motion' ? '先设置下方目标。位置相对当前布局，动作结束回位；会替换本句帧，不改其他语句。'
+-      : '只替换本句入场与下次退场配置，保留资源、位置和其他参数。旧画面的退场由旧语句决定。'}</small>
+-    <small>时长 100–10000 毫秒；「直接出现」为 0。动作幅度 8–240。应用前可以取消选择，应用后可用编辑器撤销。</small>
+-    {error && <p className={styles.error} role="alert">{error}</p>}
+-    {applied && <p role="status">{applied}</p>}
+   </section>;
+ }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
+index 5a4dff7..d48cd07 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
+@@ -1,16 +1,63 @@
+ .panel {
+-  width: 100%; box-sizing: border-box; margin: 6px 0 14px; padding: 14px 16px;
+-  border: 1px solid var(--black-10pct); border-radius: 10px; background: var(--bg);
+-  color: var(--text); min-width: 0;
+-  p { margin: 8px 0; line-height: 1.6; }
+-  small { display: block; color: var(--text-sub); line-height: 1.6; margin-top: 8px; }
++  box-sizing: border-box;
++  width: 100%;
++  min-width: 0;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  gap: 8px;
++  margin: 6px 0 14px;
++  padding: 12px;
++  border: var(--border-md);
++  border-radius: var(--radius-md);
++  background: var(--bg);
++  color: var(--text);
++  font-weight: normal;
++  overflow-wrap: anywhere;
++
++  p { margin: 0; line-height: 1.5; }
++  small { color: var(--text-sub); font-size: 12px; line-height: 1.5; }
+ }
+-.heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; span { color: var(--text-sub); font-size: 12px; } }
++
+ .controls {
+-  display: flex; flex-wrap: wrap; align-items: end; gap: 10px;
+-  label { display: flex; flex: 1 1 130px; flex-direction: column; gap: 5px; font-size: 12px; }
+-  select, input { box-sizing: border-box; width: 100%; min-height: 34px; border: 1px solid var(--black-10pct); border-radius: 5px; padding: 5px 8px; color: var(--text); background: var(--bg-card, var(--bg)); }
+-  select:focus-visible, input:focus-visible { outline: 2px solid var(--colorBrandStroke1, #6b78d6); outline-offset: 2px; }
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px 12px;
++}
++
++.field {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  align-content: start;
++  gap: 4px;
++  flex: 1 1 112px;
++  min-width: 0;
++
++  label { font-size: 13px; font-weight: 600; }
++  select, input {
++    box-sizing: border-box;
++    width: 100%;
++    min-width: 0;
++    min-height: 34px;
++    padding: 4px 8px;
++    border: var(--border-md);
++    border-radius: var(--radius-md);
++    font: inherit;
++    color: var(--text);
++    background: var(--bg-card, var(--bg));
++  }
++  select:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+   input:disabled { opacity: .65; }
+ }
++
++.effect { flex: 2 1 166px; }
++
++.actions {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 8px 12px;
++
++  p { flex: 1 1 170px; min-width: 0; }
++}
++
+ .error { color: var(--colorPaletteRedForeground1, #b52626); }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+index 907076e..98c07a3 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+@@ -38,13 +38,14 @@
+   display: flex;
+   background: var(--bg-card);
+   width: 100%;
++  box-sizing: border-box;
+   padding: 0px 4px 4px 4px;
+   border: var(--border-md);
+   border-radius: var(--radius-md);
+ }
+ 
+ .lineNumber {
+-  width: 2em;
++  flex: 0 0 2em;
+   text-align: right;
+   font-family: Consolas, monospace;
+   box-sizing: border-box;
+@@ -55,6 +56,7 @@
+ 
+ .seArea {
+   flex: 1;
++  min-width: 0;
+ }
+ 
+ .sentenceEditBody {

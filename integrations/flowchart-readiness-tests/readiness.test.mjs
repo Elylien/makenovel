@@ -49,6 +49,46 @@ function request() { h.flow.waitForCurrentSceneDialog(); h.flow.requestUnlockCur
 function image(url = 'hero.png') { h.pixi.addFigure('fig-left', url, 'left'); return h.pixi.getStageObjByKey('fig-left'); }
 function assertOnce() { assert.equal(h.flow.isUnlocked('main', 'single'), true); assert.equal(h.writes.filter(([key]) => key === 'fixture-flowchart-main-single').length, 1); assert.deepEqual(h.errors, []); }
 
+for (const sceneUrl of ['./game/scene/chapter/single.txt', 'chapter/single.txt', '.\\game\\scene\\chapter\\single.txt']) {
+  test(`a nested scene unlocks only its exact path instead of a root namesake: ${sceneUrl}`, async () => {
+    h.flowchart.flowcharts[0].nodes = ['single.txt', 'chapter/single.txt', 'other/single.txt'].map((sceneName, index) => ({
+      id: `node-${index}`, position: { x: 0, y: 0 }, data: { label: sceneName, sceneName },
+    }));
+    await h.flow.init('fixture', true);
+    h.scene.sceneData.currentScene = { ...scene(), sceneName: 'single.txt', sceneUrl };
+    request(); await flush();
+    assert.equal(h.flow.isUnlocked('main', 'node-0'), false, 'the root scene was not visited');
+    assert.equal(h.flow.isUnlocked('main', 'node-1'), true);
+    assert.equal(h.flow.isUnlocked('main', 'node-2'), false, 'another chapter was not visited');
+    assert.deepEqual(h.writes.filter(([key]) => key.startsWith('fixture-flowchart-main-')).map(([key]) => key), ['fixture-flowchart-main-node-1']);
+    assert.deepEqual(h.errors, []);
+  });
+}
+
+test('a display-name alias cannot unlock a different scene when its URL is available', async () => {
+  h.scene.sceneData.currentScene = { ...scene(), sceneName: 'single.txt', sceneUrl: './game/scene/not-in-flowchart.txt' };
+  request(); await flush();
+  assert.equal(h.flow.isUnlocked('main', 'single'), false);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.errors, []);
+});
+
+for (const sceneUrl of ['', undefined]) {
+  test(`legacy scene state without a URL still unlocks by scene name: ${String(sceneUrl)}`, async () => {
+    h.scene.sceneData.currentScene = { ...scene(), sceneUrl };
+    const before = structuredClone(h.scene.sceneData.currentScene);
+    request(); await flush(); assertOnce();
+    assert.deepEqual(h.scene.sceneData.currentScene, before, 'matching must not migrate or rewrite legacy scene data');
+  });
+}
+
+test('encoded nested scene URLs still match the exact decoded flowchart path', async () => {
+  h.flowchart.flowcharts[0].nodes = [{ id: 'single', position: { x: 0, y: 0 }, data: { label: '雨后', sceneName: '第二章/雨夜 结局.txt' } }];
+  await h.flow.init('fixture', true);
+  h.scene.sceneData.currentScene = { ...scene(), sceneName: '雨夜 结局.txt', sceneUrl: './game/scene/' + encodeURI('第二章/雨夜 结局.txt') };
+  request(); await flush(); assertOnce();
+});
+
 test('single dialogue unlocks after native primary image settles without another script commit', async () => {
   const wait = deferred(); h.ensure = () => wait.promise; const object = image(); request();
   assert.equal(await runtime.saveGame(2), false); assert.equal(await runtime.fastSaveGame(), false);

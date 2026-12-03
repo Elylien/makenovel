@@ -1,0 +1,1382 @@
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index da54e2e..04a0401 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -1,4 +1,5 @@
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
++import { getAssetEditorBridge } from '@/utils/desktopBridge';
+ import { api } from '@/api';
+ import { useValue } from '@/hooks/useValue';
+ import { ChangeEvent, CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+@@ -107,6 +108,7 @@ const GridIcon = bundleIcon(GridFilled, GridRegular);
+ const ArrowSortIcon = bundleIcon(ArrowSortFilled, ArrowSortRegular);
+ const ArrowSortDownLinesIcon = bundleIcon(ArrowSortDownLinesFilled, ArrowSortDownLinesRegular);
+ const ArrowSortUpLinesIcon = bundleIcon(ArrowSortUpLinesFilled, ArrowSortUpLinesRegular);
++const mediaCategories = ['background', 'figure', 'bgm', 'se', 'vocal', 'video'];
+ 
+ export default function Assets({
+   rootPath,
+@@ -139,7 +141,11 @@ export default function Assets({
+   const toastTrashFailed = useTrashFailedToast();
+ 
+   const currentPath = useValue([...basePath, ...selectedFilePath.slice(0, -1)]);
+-  const currentFullPath = useMemo(() => [...rootPath, ...currentPath.value], [currentPath.value]);
++  const currentFullPath = [...rootPath, ...currentPath.value];
++  const directoryKey = currentFullPath.join('/');
++  const gameName = rootPath[0] === 'games' && rootPath[2] === 'game' ? rootPath[1] : '';
++  const isMediaDirectory = Boolean(gameName) && mediaCategories.includes(currentFullPath[3]);
++  const [notice, setNotice] = useState<{ directory: string; message: string; assetPath?: string } | null>(null);
+   const lastPath = useValue<string[]>([...basePath, ...selectedFilePath]);
+   const isBasePath = currentPath.value.join('/') === basePath.join('/');
+   const extNameTypes = fileConfig
+@@ -188,7 +194,16 @@ export default function Assets({
+     } else return [];
+   };
+ 
+-  const { data: files, error: filesError } = useSWR(currentFullPath.join('/'), assetsFetcher);
++  const { data: files, error: filesError } = useSWR(directoryKey, assetsFetcher);
++
++  useEffect(() => {
++    if (!gameName) return;
++    return getAssetEditorBridge(gameName)?.onAssetChanged?.((change) => {
++      if (change.gameName !== gameName) return;
++      const parentDirectory = change.path.slice(0, change.path.lastIndexOf('/'));
++      void mutate(`games/${gameName}/${parentDirectory}`);
++    });
++  }, [gameName, mutate]);
+ 
+   useEffect(() => {
+     if (filesError) {
+@@ -267,6 +282,44 @@ export default function Assets({
+     mutate(swrKey);
+   };
+   const handleOpenFolder = () => api.assetsControllerOpenDict(currentFullPath.join('/'));
++  const manageAsset = async (path: string) => {
++    const bridge = getAssetEditorBridge(gameName);
++    if (!bridge?.openAssetManager) {
++      setNotice({ directory: directoryKey, message: t`请从 MakeNovel Studio 打开当前作品，在工作台「素材引用 → 管理素材文件」中预览变更，也可使用作者 CLI 的 asset-change 命令。` });
++      return;
++    }
++    try {
++      await bridge.openAssetManager(path);
++      setNotice(null);
++    } catch (error) {
++      setNotice({ directory: directoryKey, message: error instanceof Error ? error.message : t`未能打开当前作品的素材管理。` });
++    }
++  };
++
++  const uploadFiles = async (selected: File[]) => {
++    if (!selected.length) return;
++    const form = new FormData();
++    form.append('targetDirectory', directoryKey);
++    selected.forEach(file => form.append('files', file));
++    try {
++      const response = await axios.post('/api/assets/upload', form);
++      if (!response.data) throw new Error(t`上传失败，请检查文件与目标目录。`);
++      setNotice(null);
++    } catch (error) {
++      if (isMediaDirectory && axios.isAxiosError(error) && error.response?.status === 409) {
++        const conflicting = selected.filter(file => files?.some(existing => !existing.isDir && existing.name === file.name));
++        const filename = selected.length === 1 ? selected[0].name : conflicting.length === 1 ? conflicting[0].name : undefined;
++        setNotice({ directory: directoryKey,
++          message: t`同名素材已存在。要换成新版，请在该文件行点击「替换或删除素材」预览影响。`,
++          assetPath: filename ? [...currentFullPath.slice(2), filename].join('/') : undefined });
++      } else {
++        const detail = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
++        setNotice({ directory: directoryKey, message: typeof detail === 'string' ? detail : t`上传失败，请检查文件与目标目录。` });
++      }
++    } finally {
++      handleRefresh();
++    }
++  };
+   const handleBack = () => {
+     if (!isBasePath) {
+       lastPath.value = currentPath.value;
+@@ -311,24 +364,21 @@ export default function Assets({
+   };
+ 
+   const handleDeleteFile = async (source: string) => {
+-    if (isTrash) {
+-      try {
+-        await api.assetsControllerTrashFileOrDir({ source });
+-      } catch {
+-        toastTrashFailed();
+-        return;
+-      }
+-    } else {
+-      await api.assetsControllerDeleteFileOrDir({ source });
++    try {
++      if (isTrash) await api.assetsControllerTrashFileOrDir({ source });
++      else await api.assetsControllerDeleteFileOrDir({ source });
++    } catch (error) {
++      if (axios.isAxiosError(error) && error.response?.status === 409) {
++        const detail = error.response.data?.message;
++        setNotice({ directory: directoryKey, message: typeof detail === 'string' ? detail : t`请先进入素材目录，逐个预览文件的删除影响。` });
++      } else if (isTrash) toastTrashFailed();
++      else setNotice({ directory: directoryKey, message: t`删除失败，请刷新目录后重试。` });
++      return;
+     }
+     fileFunction?.delete && (await fileFunction.delete(source));
+     handleRefresh();
+   };
+ 
+-  const handlePreventDefault = async (e: any) => {
+-    e.preventDefault();
+-  };
+-
+   const createNewFilePopoverOpen = useValue(false);
+   const createNewFolderPopoverOpen = useValue(false);
+   const newFileName = useValue('');
+@@ -366,23 +416,11 @@ export default function Assets({
+   return (
+     <div
+       style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', height: '100%' }}
+-      onDragEnter={(e) => handlePreventDefault(e)}
+-      onDragLeave={(e) => handlePreventDefault(e)}
+-      onDragOver={(e) => handlePreventDefault(e)}
++      onDragOver={(e) => e.preventDefault()}
+       onDrop={(e) => {
+-        handlePreventDefault(e);
+-        const files = e.dataTransfer.files;
+-        if (files.length === 0) return;
+-        const formData = new FormData();
+-        formData.append('targetDirectory', currentFullPath.join('/'));
+-        [...files].forEach((file) => {
+-          formData.append('files', file);
+-        });
+-        axios.post('/api/assets/upload', formData).then((response) => {
+-          if (response.data) {
+-            handleRefresh();
+-          }
+-        });
++        e.preventDefault();
++        e.stopPropagation();
++        void uploadFiles(Array.from(e.dataTransfer.files));
+       }}
+     >
+       <div className={styles.controll}>
+@@ -562,11 +600,10 @@ export default function Assets({
+                 <PopoverSurface>
+                   <div style={{ display: 'flex', flexFlow: 'column', gap: '16px' }}>
+                     <Subtitle1>{t`上传资源`}</Subtitle1>
+-                    <FileUploader
+-                      onUpload={handleRefresh}
+-                      targetDirectory={currentFullPath.join('/')}
+-                      uploadUrl="/api/assets/upload"
+-                    />
++                    <FileUploader onUpload={async (selected) => {
++                      uploadAssetPopoverOpen.set(false);
++                      await uploadFiles(selected);
++                    }} />
+                   </div>
+                 </PopoverSurface>
+               </Popover>
+@@ -641,28 +678,14 @@ export default function Assets({
+           ))}
+         </div>
+       )}
+-      <div
+-        style={{ overflow: 'auto', padding: '4px', width: '100%', height: '100%' }}
+-        onDragEnter={(e) => handlePreventDefault(e)}
+-        onDragLeave={(e) => handlePreventDefault(e)}
+-        onDragOver={(e) => handlePreventDefault(e)}
+-        onDrop={(e) => {
+-          handlePreventDefault(e);
+-          const files = e.dataTransfer.files;
+-          if (files.length === 0) return;
+-          const formData = new FormData();
+-          formData.append('targetDirectory', currentFullPath.join('/'));
+-          [...files].forEach((file) => {
+-            formData.append('files', file);
+-          });
+-
+-          axios.post('/api/assets/upload', formData).then((response) => {
+-            if (response.data) {
+-              handleRefresh();
+-            }
+-          });
+-        }}
+-      >
++      {notice && notice.directory === directoryKey && (
++        <div role="status" style={{ padding: '4px 8px', fontSize: '13px' }}>
++          {notice.message}
++          {notice.assetPath && <Button size="small" onClick={() => void manageAsset(notice.assetPath!)}>{t`管理同名素材`}</Button>}
++          <Button size="small" appearance="subtle" onClick={() => setNotice(null)}>{t`关闭`}</Button>
++        </div>
++      )}
++      <div style={{ overflow: 'auto', padding: '4px', width: '100%', height: '100%' }}>
+         {sortedFiles.length > 0 && (
+           <AutoSizer>
+             {({ height, width }: { height: number; width: number }) => {
+@@ -690,6 +713,7 @@ export default function Assets({
+                           handleBackupFile={handleBackupFile}
+                           handleRenameFile={handleRenameFile}
+                           handleDeleteFile={handleDeleteFile}
++                          manageAsset={isMediaDirectory ? (file) => void manageAsset([...rootPath.slice(2), file.path].join('/')) : undefined}
+                           checkHasFile={checkHasFile}
+                         />
+                       );
+@@ -717,37 +741,17 @@ export default function Assets({
+   );
+ }
+ 
+-interface IFileUploaderProps {
+-  targetDirectory: string;
+-  uploadUrl: string;
+-  onUpload: () => void;
+-}
+-
+-function FileUploader({ targetDirectory, uploadUrl, onUpload }: IFileUploaderProps) {
++function FileUploader({ onUpload }: { onUpload: (files: File[]) => Promise<void> }) {
+   const [files, setFiles] = useState<File[]>([]);
+ 
+   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+     setFiles(Array.from(event.target.files!));
+   };
+ 
+-  const handleUpload = () => {
+-    const formData = new FormData();
+-    formData.append('targetDirectory', targetDirectory);
+-    files.forEach((file) => {
+-      formData.append('files', file);
+-    });
+-
+-    axios.post(uploadUrl, formData).then((response) => {
+-      if (response.data) {
+-        onUpload();
+-      }
+-    });
+-  };
+-
+   return (
+     <div className={styles.fileUploadContainer}>
+       <Upload className={styles.fileSelectInput} title={t`上传`} multiple onChange={handleFileChange} />
+-      <Button appearance="primary" onClick={handleUpload}>{t`上传`}</Button>
++      <Button appearance="primary" disabled={!files.length} onClick={() => void onUpload(files)}>{t`上传`}</Button>
+     </div>
+   );
+ }
+diff --git a/packages/origine2/src/components/Assets/FileElement.tsx b/packages/origine2/src/components/Assets/FileElement.tsx
+index ea51a91..dc5f4a6 100644
+--- a/packages/origine2/src/components/Assets/FileElement.tsx
++++ b/packages/origine2/src/components/Assets/FileElement.tsx
+@@ -13,6 +13,8 @@ import {
+ } from '@fluentui/react-components';
+ import {
+   bundleIcon,
++  ArrowSyncFilled,
++  ArrowSyncRegular,
+   DeleteFilled,
+   DeleteRegular,
+   RenameFilled,
+@@ -30,6 +32,7 @@ import styles from './FileElement.module.scss';
+ const SaveCopyIcon = bundleIcon(SaveCopyFilled, SaveCopyRegular);
+ const RenameIcon = bundleIcon(RenameFilled, RenameRegular);
+ const DeleteIcon = bundleIcon(DeleteFilled, DeleteRegular);
++const ManageAssetIcon = bundleIcon(ArrowSyncFilled, ArrowSyncRegular);
+ 
+ export default function FileElement({
+   rootPath,
+@@ -42,6 +45,7 @@ export default function FileElement({
+   handleBackupFile,
+   handleRenameFile,
+   handleDeleteFile,
++  manageAsset,
+   checkHasFile,
+ }: {
+   rootPath: string[];
+@@ -54,6 +58,7 @@ export default function FileElement({
+   handleBackupFile: (source: string) => Promise<void>;
+   handleRenameFile: (source: string, newName: string) => Promise<void>;
+   handleDeleteFile: (source: string) => Promise<void>;
++  manageAsset?: (file: IFile) => void;
+   checkHasFile: (fileNmae: string) => boolean;
+ }) {
+   const newFileName = useValue(file.name);
+@@ -61,6 +66,7 @@ export default function FileElement({
+   const showTooltip = useValue(false);
+ 
+   const filePath = [...rootPath, file.path].join('/');
++  const thumbnailUrl = filePath.split('/').map(encodeURIComponent).join('/') + (file.lastModified ? `?v=${file.lastModified}` : '');
+ 
+   const is_picture = (extName: string) => (extractExtension(extName) === 'image' ? true : false);
+ 
+@@ -78,7 +84,7 @@ export default function FileElement({
+             <div style={{ marginTop: '8px', marginBottom: '4px' }}>
+               <img
+                 className={styles.mosaicBg}
+-                src={filePath}
++                src={thumbnailUrl}
+                 style={{ width: '100%', height: 'auto', objectFit: 'contain' }}
+               />
+             </div>
+@@ -129,7 +135,7 @@ export default function FileElement({
+         >
+           {!file.isDir &&
+             (is_picture(file.extName) && type === 'grid' ? (
+-              <img src={filePath} draggable="false" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
++              <img src={thumbnailUrl} draggable="false" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+             ) : (
+               <IconWrapper
+                 src={getFileIcon(file.name)}
+@@ -268,6 +274,12 @@ export default function FileElement({
+                   </PopoverSurface>
+                 </Popover>
+ 
++                {manageAsset && !file.isDir ? (
++                  <Tooltip content={t`替换或删除素材`} relationship="label" positioning="below">
++                    <Button icon={<ManageAssetIcon style={{ width: '16px' }} />} size="small" appearance="subtle"
++                      onClick={(e) => { e.stopPropagation(); manageAsset(file); }} />
++                  </Tooltip>
++                ) : (
+                 <Popover withArrow>
+                   <PopoverTrigger>
+                     <Tooltip content={t`删除`} relationship="label" positioning="below">
+@@ -299,6 +311,7 @@ export default function FileElement({
+                     </div>
+                   </PopoverSurface>
+                 </Popover>
++                )}
+               </>
+             )}
+           </div>
+diff --git a/packages/origine2/src/utils/desktopBridge.ts b/packages/origine2/src/utils/desktopBridge.ts
+index 273bb84..4990415 100644
+--- a/packages/origine2/src/utils/desktopBridge.ts
++++ b/packages/origine2/src/utils/desktopBridge.ts
+@@ -6,12 +6,29 @@ interface DesktopBridge {
+   previewSessionId?: string;
+   openProject?: (gameName: string) => Promise<unknown>;
+   openLibrary?: () => Promise<unknown>;
++  openAssetManager?: (path: string) => Promise<unknown>;
++  onAssetChanged?: (callback: (change: { gameName: string; path: string; operation: 'replace' | 'delete' }) => void) => () => void;
+ }
+ 
+ export function getDesktopBridge(): DesktopBridge | undefined {
+   return (window as Window & { makenovelDesktop?: DesktopBridge }).makenovelDesktop;
+ }
+ 
++export function getAssetEditorBridge(gameName: string): DesktopBridge | undefined {
++  let bridge = getDesktopBridge();
++  if (!bridge && window.parent !== window) {
++    try {
++      if (window.parent.location.origin === window.location.origin) {
++        bridge = (window.parent as Window & { makenovelDesktop?: DesktopBridge }).makenovelDesktop;
++      }
++    } catch {
++      // Browser embeds can have a cross-origin parent.
++      return undefined;
++    }
++  }
++  return bridge?.kind === 'editor' && bridge.gameName === gameName ? bridge : undefined;
++}
++
+ /** This identifier routes previews; it is not an authentication credential. */
+ export function withPreviewSession(url: string): string {
+   const bridge = getDesktopBridge();
+diff --git a/packages/terre2/package.json b/packages/terre2/package.json
+index 0d06823..a5f4251 100644
+--- a/packages/terre2/package.json
++++ b/packages/terre2/package.json
+@@ -57,6 +57,7 @@
+     "reflect-metadata": "^0.1.13",
+     "rimraf": "^3.0.2",
+     "rxjs": "^7.2.0",
++    "sax": "1.4.4",
+     "swagger-ui-express": "^5.0.0",
+     "trash": "^10.1.1",
+     "vscode-languageserver": "^8.1.0",
+diff --git a/packages/terre2/src/Modules/assets/assets.controller.ts b/packages/terre2/src/Modules/assets/assets.controller.ts
+index f3b4953..03bd692 100644
+--- a/packages/terre2/src/Modules/assets/assets.controller.ts
++++ b/packages/terre2/src/Modules/assets/assets.controller.ts
+@@ -36,6 +36,16 @@ export class AssetsController {
+     private readonly assets: AssetsService,
+   ) {}
+ 
++  private async remove(path: string, trash: boolean) {
++    return this.webgalFs.withLegacyPathWrite(path, async () => {
++      await this.webgalFs.requireAssetRemovalPlan(path);
++      if (!trash) return this.webgalFs.deleteFileOrDirectory(path);
++      const removed = await this.webgalFs.trashFileOrDirectory(path);
++      if (!removed) throw new BadRequestException('Failed to trash the file or directory.');
++      return removed;
++    });
++  }
++
+   @Get('readAssets/:readDirPath(*)')
+   @ApiOperation({ summary: 'Read Assets' })
+   @ApiResponse({
+@@ -86,11 +96,10 @@ export class AssetsController {
+       `public/${createNewFileData.source}/${createNewFileData.name}`,
+     );
+ 
+-    if (await this.webgalFs.exists(path)) {
+-      throw new BadRequestException('Scene already exists');
+-    }
+-
+-    return this.webgalFs.createEmptyFile(path);
++    return this.webgalFs.withLegacyPathWrite(path, async () => {
++      if (await this.webgalFs.exists(path)) throw new BadRequestException('File already exists');
++      return this.webgalFs.createEmptyFile(path);
++    });
+   }
+ 
+   @Post('createNewFolder')
+@@ -131,9 +140,7 @@ export class AssetsController {
+     description: 'Failed to delete the file or directory.',
+   })
+   async deleteFileOrDir(@Body() fileOperationDto: DeleteFileOrDirDto) {
+-    return this.webgalFs.deleteFileOrDirectory(
+-      this.webgalFs.getPathFromRoot(`public/${fileOperationDto.source}`),
+-    );
++    return this.remove(this.webgalFs.getPathFromRoot(`public/${fileOperationDto.source}`), false);
+   }
+ 
+   @Post('rename')
+@@ -147,10 +154,8 @@ export class AssetsController {
+     description: 'Failed to rename the file or directory.',
+   })
+   async rename(@Body() fileOperationDto: RenameFileDto) {
+-    return this.webgalFs.renameFile(
+-      this.webgalFs.getPathFromRoot(`public/${fileOperationDto.source}`),
+-      fileOperationDto.newName,
+-    );
++    const source = this.webgalFs.getPathFromRoot(`public/${fileOperationDto.source}`);
++    return this.webgalFs.renameFile(source, fileOperationDto.newName);
+   }
+ 
+   @Post('trash')
+@@ -164,13 +169,7 @@ export class AssetsController {
+     description: 'Failed to trash the file or directory.',
+   })
+   async trashFileOrDir(@Body() fileOperationDto: TrashFileOrDirDto) {
+-    const result = await this.webgalFs.trashFileOrDirectory(
+-      this.webgalFs.getPathFromRoot(`public/${fileOperationDto.source}`),
+-    );
+-    if (!result) {
+-      throw new BadRequestException('Failed to trash the file or directory.');
+-    }
+-    return result;
++    return this.remove(this.webgalFs.getPathFromRoot(`public/${fileOperationDto.source}`), true);
+   }
+ 
+   @Post('editTextFile')
+@@ -210,6 +209,6 @@ export class AssetsController {
+   async copyFileWithIncrement(@Body() copyFileDto: CopyFileWithIncrementDto) {
+     const { source } = copyFileDto;
+     const sourcePath = this.webgalFs.getPathFromRoot(`public/${source}`);
+-    return this.webgalFs.copyFileWithIncrement(sourcePath);
++    return this.webgalFs.withLegacyPathWrite(sourcePath, () => this.webgalFs.copyFileWithIncrement(sourcePath));
+   }
+ }
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 80622f9..260013e 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -81,6 +81,11 @@ export class ManageGameController {
+   @ApiOperation({ summary: 'Locate native asset references across saved scene source' })
+   authorAssetReferences(@Body() request: unknown) { return this.webgalFs.getAuthorAssetReferences(request); }
+ 
++  @Post('authorAssetChange')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Preview or commit a guarded replacement or removal of an existing media file' })
++  authorAssetChange(@Body() request: unknown) { return this.webgalFs.changeAuthorAsset(request); }
++
+   @Post('importAuthorAsset')
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Import an absent bounded media asset with an explicit workspace; never overwrite' })
+@@ -437,9 +442,11 @@ export class ManageGameController {
+     description: 'Failed to delete the file or directory.',
+   })
+   async delete(@Body() deleteDto: DeleteDto) {
+-    return this.webgalFs.deleteFileOrDirectory(
+-      this.webgalFs.getPathFromRoot(`public/games/${deleteDto.gameName}`),
+-    );
++    const target = this.webgalFs.getPathFromRoot(`public/games/${deleteDto.gameName}`);
++    return this.webgalFs.withLegacyPathWrite(target, async () => {
++      await this.webgalFs.requireAssetRemovalPlan(target);
++      return this.webgalFs.deleteFileOrDirectory(target);
++    });
+   }
+ 
+   @Post('rename')
+@@ -472,9 +479,11 @@ export class ManageGameController {
+     description: 'Failed to trash the file or directory.',
+   })
+   async trash(@Body() trashDto: TrashDto) {
+-    const result = await this.webgalFs.trashFileOrDirectory(
+-      this.webgalFs.getPathFromRoot(`public/games/${trashDto.gameName}`),
+-    );
++    const target = this.webgalFs.getPathFromRoot(`public/games/${trashDto.gameName}`);
++    const result = await this.webgalFs.withLegacyPathWrite(target, async () => {
++      await this.webgalFs.requireAssetRemovalPlan(target);
++      return this.webgalFs.trashFileOrDirectory(target);
++    });
+     if (!result) {
+       throw new BadRequestException('Failed to trash the file or directory.');
+     }
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+new file mode 100644
+index 0000000..e69cc11
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -0,0 +1,214 @@
++import { HttpException } from '@nestjs/common';
++import { createHash } from 'crypto';
++import { lstat, readFile, readdir } from 'fs/promises';
++import { join, posix } from 'path';
++import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
++import { AssetReference, sceneAssetReferences } from './scene-asset-references';
++
++export interface AssetImpact {
++  sourcePath: string;
++  line: number | null;
++  raw: string;
++  kind: 'scene' | 'config' | 'template' | 'other';
++  certainty: 'direct' | 'possible';
++  reason: string;
++}
++
++interface Usage {
++  source: AssetImpact;
++  target?: string;
++  possibleCategory?: string;
++}
++
++const configParser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
++const titleCategories = new Map([['Title_img', 'background'], ['Title_bgm', 'bgm'], ['Game_Logo', 'background']]);
++const commandNames = new Map(Object.entries({
++  changeBg: '切换背景', unlockCg: '解锁鉴赏图片', changeFigure: '设置立绘', changeFigureDiff: '切换差分',
++  miniAvatar: '设置小头像', bgm: '播放配乐', unlockBgm: '解锁鉴赏音乐', playEffect: '播放音效',
++  say: '对白配音', playVideo: '播放视频', callScene: '调用场景', changeScene: '切换场景', choose: '场景选项',
++}));
++const resourceTree = /^game\/(?:background|figure|bgm|se|vocal|video|template|animation|scene)\//i;
++const codeFile = /\.(?:[cm]?js|tsx?|jsx)$/i;
++const descriptor = /\.(?:json|css|scss|html?|xml|svg|atlas)$/i;
++const nonLocal = /^(?:[a-z][\w+.-]*:|\/\/|#)/i;
++const dynamic = /(?<!\\)\{[^}]+\}|\$[\w-]+|var\s*\(/;
++const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
++const key = (name: string) => posix.normalize(name).toLowerCase();
++const kindOf = (name: string): AssetImpact['kind'] => name.startsWith('game/scene/') ? 'scene'
++  : name === 'game/config.txt' ? 'config' : name.startsWith('game/template/') ? 'template' : 'other';
++
++function location(sourcePath: string, line: number | null, raw: string, reason: string): AssetImpact {
++  return { sourcePath, line, raw, kind: kindOf(sourcePath), reason, certainty: 'direct' };
++}
++
++function localUsage(value: string, base: string, source: AssetImpact, category?: string): Usage[] {
++  let name = value.trim();
++  if (!name || nonLocal.test(name)) return [];
++  if (dynamic.test(name)) {
++    const effectivePath = posix.normalize(base + '/' + name.replace(/\\/g, '/'));
++    const directory = effectivePath.match(/(?:^|\/)game\/(background|figure|bgm|se|vocal|video)\//i)?.[1];
++    return [{ source: { ...source, certainty: 'possible', reason: source.reason + '，路径在运行时决定' },
++      possibleCategory: directory?.toLowerCase() || category || '*' }];
++  }
++  name = name.split(/[?#]/, 1)[0].replace(/\\([{}])/g, '$1');
++  try { name = decodeURIComponent(name); } catch { /* Preserve literal percent signs in author text. */ }
++  name = name.replace(/\\/g, '/');
++  const absoluteGame = /(?:^|\/)game\/(.+)$/i.exec(name);
++  // Native command/config arguments are relative to the category. Styles and descriptors
++  // also contain URLs relative to the game page, the declaring file, or its template.
++  const targets = new Set<string>([key(posix.join(base, name))]);
++  if (absoluteGame) targets.add(key('game/' + absoluteGame[1]));
++  if (!category && /^(?:\.\/)?(?:background|figure|bgm|se|vocal|video)\//i.test(name)) targets.add(key('game/' + name));
++  return [...targets].filter(target => resourceTree.test(target)).map(target => ({ source, target }));
++}
++
++function nativeUsage(ref: AssetReference): Usage[] {
++  if (ref.status === 'external') return [];
++  const source = location(ref.scenePath, ref.line, ref.raw, commandNames.get(ref.command) || ref.command);
++  return ref.path ? [{ source, target: key(ref.path) }]
++    : localUsage(ref.expression, 'game/' + ref.category, source, ref.category);
++}
++
++// Keep physical line numbers when a CSS url() or an HTML attribute spans multiple lines.
++function fileUsages(path: string, text: string): Usage[] {
++  const uses: Usage[] = [];
++  const lines = text.split(/\r\n|\n|\r/);
++  const base = posix.dirname(path);
++  const add = (value: string, line: number, reason: string, relativeTo = base, category?: string) => {
++    uses.push(...localUsage(value, relativeTo, location(path, line, lines[line - 1].trim().slice(0, 500), reason), category));
++  };
++  if (path === 'game/config.txt') {
++    lines.forEach((line, index) => {
++      for (const entry of configParser.parseConfig(line.replace(/^\uFEFF/, ''))) {
++        const category = titleCategories.get(entry.command);
++        if (category) for (const value of entry.args) add(value, index + 1, entry.command, 'game/' + category, category);
++      }
++    });
++    return uses;
++  }
++  if (codeFile.test(path) || /<script\b|\son[a-z]+\s*=/i.test(text) && /\.(?:html?|svg|xml)$/i.test(path)) {
++    uses.push({ source: { ...location(path, null, '', '自定义脚本可在运行时加载素材'), certainty: 'possible' }, possibleCategory: '*' });
++  }
++  if (/\.json$/i.test(path)) {
++    lines.forEach((line, i) => {
++      for (const match of line.matchAll(/"(?:\\.|[^"\\])*"/g)) {
++        // JSON string values include Live2D texture lists, sounds and template resources.
++        if (/^\s*:/.test(line.slice(match.index + match[0].length))) continue;
++        let decoded: string;
++        try { decoded = JSON.parse(match[0]); } catch { continue; }
++        if (/[./\\]/.test(decoded) || dynamic.test(decoded)) add(decoded, i + 1, '资源描述文件');
++      }
++    });
++  } else if (/\.atlas$/i.test(path)) {
++    lines.forEach((line, i) => { if (/\.(?:png|jpe?g|webp|gif|bmp)\s*$/i.test(line)) add(line, i + 1, '图集纹理'); });
++  } else {
++    const cleaned = text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, part => part.replace(/[^\r\n]/g, ' '));
++    const pattern = /(?:url\(\s*|(?:xlink:href|href|src|poster)\s*=\s*|@(?:import|use)\s+)(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
++    let line = 1, lastIndex = 0;
++    for (const item of cleaned.matchAll(pattern)) {
++      line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
++      lastIndex = item.index;
++      add(item[1] ?? item[2] ?? item[3], line, '素材链接');
++    }
++  }
++  return uses;
++}
++
++/** Trace uses backwards through model/texture descriptors so their owning scenes appear too. */
++export async function collectAssetImpacts(gameRoot: string, targetPath: string) {
++  const uses: Usage[] = [];
++  const revision = createHash('sha256');
++  let bytes = 0, entries = 0;
++  const limit = (name: string): never => {
++    throw new HttpException({ code: 'INSPECTION_LIMIT', message: '作品超过素材影响预览的扫描上限。', path: name }, 413);
++  };
++  async function visit(name: string): Promise<void> {
++    const absolute = join(gameRoot, name);
++    const listing = await readdir(absolute, { withFileTypes: true });
++    listing.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
++    for (const entry of listing) {
++      const path = name + '/' + entry.name;
++      if (entry.name === '.git' || entry.name === '.gitkeep' || entry.name.startsWith('.makenovel-')
++        || /^game\/makenovel-manifest\.json$/i.test(path)) continue;
++      if (++entries > 16384) limit(path);
++      if (entry.isSymbolicLink()) {
++        uses.push({ source: { ...location(path, null, '', '链接内容无法确定'), certainty: 'possible' }, possibleCategory: '*' });
++        revision.update(JSON.stringify([path, 'link']));
++        continue;
++      }
++      if (entry.isDirectory()) { await visit(path); continue; }
++      if (!entry.isFile()) continue;
++      if (/^game\/figure\/.+\.(?:skel|json)$/i.test(path)) {
++        uses.push({ source: location(path, null, '', 'Spine 同名图集'), target: key(path.replace(/\.[^.]+$/, '.atlas')) });
++      }
++      const scene = /^game\/scene\/.+\.txt$/i.test(path);
++      if (!scene && path !== 'game/config.txt' && !descriptor.test(path) && !codeFile.test(path)) continue;
++      const info = await lstat(join(gameRoot, path));
++      if (!info.isFile() || info.size > (scene ? 2 : 16) * 1024 * 1024 || (bytes += info.size) > 96 * 1024 * 1024) limit(path);
++      const contents = await readFile(join(gameRoot, path));
++      const digest = hash(contents);
++      revision.update(JSON.stringify([path, digest]));
++      const text = contents.toString('utf8');
++      if (scene) {
++        // This index records dependencies by path, including ones missing on disk.
++        // Resolving every referenced media file is only needed by the separate diagnostics report.
++        const references = sceneAssetReferences(path, digest, text, async () => 'present');
++        for await (const ref of references) uses.push(...nativeUsage(ref));
++        // A saved script can also change the title screen through global game variables.
++        text.split(/\r\n|\n|\r/).forEach((raw, index) => {
++          const sentence = raw.split(';', 1)[0];
++          const setting = /^\s*setVar\s*:\s*(Title_img|Title_bgm|Game_Logo)\s*=/i.exec(sentence);
++          if (setting && / -global(?:=true)?(?:\s|$)/i.test(sentence)) {
++            uses.push({ source: { ...location(path, index + 1, raw, '剧本可在运行时更改标题素材'), certainty: 'possible' },
++              possibleCategory: setting[1].toLowerCase() === 'title_bgm' ? 'bgm' : 'background' });
++          }
++        });
++      } else {
++        for (const use of fileUsages(path, text)) uses.push(use);
++      }
++    }
++  }
++  await visit('game');
++  const incoming = new Map<string, AssetImpact[]>();
++  const uncertain: Usage[] = [];
++  for (const use of uses) {
++    if (!use.target) { uncertain.push(use); continue; }
++    const bucket = incoming.get(use.target) || [];
++    bucket.push(use.source);
++    incoming.set(use.target, bucket);
++  }
++  const start = key(targetPath), impacts = new Map<string, AssetImpact>();
++  const queue: Array<{ path: string; possible: boolean }> = [{ path: start, possible: false }];
++  const reached = new Map([[start, false]]);
++  const included = (source: AssetImpact, via: string, possible: boolean) => {
++    const owner = key(source.sourcePath);
++    if (owner === start) return;
++    const id = JSON.stringify([owner, source.line, source.reason]);
++    const existing = impacts.get(id);
++    if (!existing || (existing.certainty === 'possible' && !possible)) {
++      impacts.set(id, { ...source, reason: via === start ? source.reason : source.reason + ' → ' + via,
++        certainty: possible ? 'possible' : 'direct' });
++    }
++    // Follow dependencies of compound assets. A caller of a scene is not itself a use site.
++    if (source.kind === 'scene' || source.kind === 'config') return;
++    if (!reached.has(owner) || (reached.get(owner) && !possible)) {
++      reached.set(owner, possible);
++      queue.push({ path: owner, possible });
++    }
++  };
++  const checkedCategories = new Set<string>();
++  for (let i = 0; i < queue.length; i++) {
++    const { path, possible } = queue[i];
++    for (const hit of incoming.get(path) || []) included(hit, path, possible);
++    const category = path.split('/')[1];
++    if (checkedCategories.has(category)) continue;
++    for (const use of uncertain) {
++      if (use.possibleCategory === category || (i === 0 && use.possibleCategory === '*')) included(use.source, path, true);
++    }
++    checkedCategories.add(category);
++  }
++  const order = { scene: 0, config: 1, template: 2, other: 3 };
++  const locations = [...impacts.values()].sort((a, b) => order[a.kind] - order[b.kind]
++    || a.sourcePath.localeCompare(b.sourcePath, 'en') || (a.line ?? 0) - (b.line ?? 0));
++  return { impacts: locations, revision: revision.digest('hex') };
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-management-path.ts b/packages/terre2/src/Modules/webgal-fs/asset-management-path.ts
+new file mode 100644
+index 0000000..1e3b3a7
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/asset-management-path.ts
+@@ -0,0 +1,10 @@
++import { isAbsolute, relative, sep } from 'path';
++
++export function managedAssetLocation(gamesRoot: string, absolutePath: string) {
++  const fromRoot = relative(gamesRoot, absolutePath);
++  if (isAbsolute(fromRoot) || fromRoot.split(sep)[0] === '..') return;
++  const [gameName, ...parts] = fromRoot.split(sep);
++  if (!gameName || parts[0]?.toLowerCase() !== 'game'
++      || !['background', 'figure', 'bgm', 'se', 'vocal', 'video'].includes(parts[1]?.toLowerCase())) return;
++  return { gameName, path: parts.join('/') };
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 67d9246..ea2806d 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -228,6 +228,106 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+     await post('authorAssetReferences', { gameName }).expect(403);
+     await post('authorAssetReferences', { gameName: '..' }).expect(400);
+   });
++  describe('author asset change plans', () => {
++    const background = 'game/background/港口/清晨.png';
++    const scene = 'game/scene/start.txt';
++    const change = (path: string, operation: 'replace' | 'delete', extra = {}) =>
++      post('authorAssetChange', { gameName, path, operation, mode: 'preview', expectedWorkspaceId: workspaceId, ...extra });
++    let trash: jest.SpyInstance;
++    beforeEach(() => {
++      trash = jest.spyOn(WebgalFsService.prototype, 'trashFileOrDirectory').mockImplementation(async path => {
++        await fs.rename(path, join(root, 'recycled-asset'));
++        return true;
++      });
++    });
++    afterEach(() => trash.mockRestore());
++
++    it('blocks deletion for scene, dynamic, title-screen and template image uses with physical locations', async () => {
++      await asset().expect(200);
++      await fs.writeFile(join(game, scene), 'changeBg:港口/清晨.png;\r\nchangeBg:港口/{天气}.png;\r\n');
++      await fs.writeFile(join(game, 'game/config.txt'), original.replace('Title_img:;', 'Title_img:港口/清晨.png;'));
++      await fs.mkdir(join(game, 'game/template'));
++      await fs.writeFile(join(game, 'game/template/main.css'), '.title {\n  background: url("../background/港口/清晨.png");\n}\n');
++      const { body } = await change(background, 'delete').expect(200);
++      expect(body).toMatchObject({ canCommit: false, committed: false, current: { revision: hash(png) }, replacement: null });
++      expect(body.impacts).toEqual(expect.arrayContaining([
++        expect.objectContaining({ kind: 'scene', sourcePath: scene, line: 1, certainty: 'direct' }),
++        expect.objectContaining({ kind: 'scene', sourcePath: scene, line: 2, certainty: 'possible' }),
++        expect.objectContaining({ kind: 'config', sourcePath: 'game/config.txt', line: 4, certainty: 'direct' }),
++        expect.objectContaining({ kind: 'template', sourcePath: 'game/template/main.css', line: 2, certainty: 'direct' }),
++      ]));
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, background))).toEqual(png);
++    });
++
++    it('traces a texture through its model descriptor to the scene that places the model', async () => {
++      const texture = 'game/figure/阿舟/textures/body.png';
++      const model = 'game/figure/阿舟/舟.model3.json';
++      await fs.mkdir(join(game, 'game/figure/阿舟/textures'), { recursive: true });
++      await fs.writeFile(join(game, texture), png);
++      await fs.writeFile(join(game, model), '{"FileReferences":{"Textures":["textures/body.png"]}}');
++      await fs.writeFile(join(game, scene), '; 傍晚\nchangeFigure:阿舟/舟.model3.json -left;\n');
++      const { body } = await change(texture, 'delete').expect(200);
++      expect(body.canCommit).toBe(false);
++      expect(body.impacts).toEqual(expect.arrayContaining([
++        expect.objectContaining({ kind: 'other', sourcePath: model, line: 1, certainty: 'direct' }),
++        expect.objectContaining({ kind: 'scene', sourcePath: scene, line: 2, certainty: 'direct', reason: expect.stringContaining('舟.model3.json') }),
++      ]));
++    });
++
++    it('previews and replaces a referenced SVG at its original path without rewriting scene or config bytes', async () => {
++      const path = 'game/background/light.svg';
++      const oldImage = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><circle r="3"/></svg>');
++      const newImage = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><circle r="8"/></svg>');
++      const sceneBytes = Buffer.from('\uFEFF; 原稿\r\nchangeBg:light.svg; @makenovel-node lighthouse\r\n');
++      const configBytes = Buffer.from(original.replace('Title_img:;', 'Title_img:light.svg;'));
++      await fs.mkdir(join(game, 'game/background'));
++      await fs.writeFile(join(game, path), oldImage);
++      await fs.writeFile(join(game, scene), sceneBytes);
++      await fs.writeFile(join(game, 'game/config.txt'), configBytes);
++      const candidate = { contentBase64: newImage.toString('base64') };
++      const { body } = await change(path, 'replace', candidate).expect(200);
++      expect(body).toMatchObject({ canCommit: true, committed: false, current: { revision: hash(oldImage) }, replacement: { revision: hash(newImage) } });
++      expect(await fs.readFile(join(game, path))).toEqual(oldImage);
++      await change(path, 'replace', { ...candidate, mode: 'commit', expectedPlanHash: body.planHash }).expect(200)
++        .expect(({ body: saved }) => expect(saved).toMatchObject({ path, committed: true, requiresReseal: true, planHash: body.planHash }));
++      expect(await fs.readFile(join(game, path))).toEqual(newImage);
++      expect(await fs.readFile(join(game, scene))).toEqual(sceneBytes);
++      expect(await fs.readFile(join(game, 'game/config.txt'))).toEqual(configBytes);
++      expect(trash).not.toHaveBeenCalled();
++    });
++
++    it('rejects stale plans after either the target bytes or a referencing scene changes', async () => {
++      await asset().expect(200);
++      const first = await change(background, 'delete').expect(200);
++      const editedImage = Buffer.concat([png, Buffer.from('externally edited')]);
++      await fs.writeFile(join(game, background), editedImage);
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: first.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      const second = await change(background, 'delete').expect(200);
++      await fs.writeFile(join(game, scene), 'changeBg:港口/清晨.png;');
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: second.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, background))).toEqual(editedImage);
++    });
++
++    it('moves an unreferenced file to the recycle destination only after the observed plan is committed', async () => {
++      await asset().expect(200);
++      const { body } = await change(background, 'delete').expect(200);
++      expect(body).toMatchObject({ canCommit: true, committed: false, impacts: [], blockers: [] });
++      expect(trash).not.toHaveBeenCalled();
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: body.planHash }).expect(200)
++        .expect(({ body: saved }) => expect(saved).toMatchObject({ committed: true, requiresReseal: true, planHash: body.planHash }));
++      expect(trash).toHaveBeenCalledTimes(1);
++      expect(trash).toHaveBeenCalledWith(join(game, background));
++      await expect(fs.stat(join(game, background))).rejects.toMatchObject({ code: 'ENOENT' });
++      expect(await fs.readFile(join(root, 'recycled-asset'))).toEqual(png);
++    });
++  });
++
+   it('rejects linked directories for import, catalog and config resource selection', async () => {
+     const outside = join(root, 'outside'); await fs.mkdir(outside); await fs.writeFile(join(outside, 'linked.png'), png);
+     await fs.symlink(outside, join(game, 'game/background'), 'junction');
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index e2476b7..4b2195c 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -7,6 +7,8 @@ import { safeAuthorResource, safeAuthorSegment } from './author-config';
+ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { SceneIdentityError } from '../scene-identity/scene-identity';
+ import { TextFileTransactions } from './text-file-transaction';
++import { collectAssetImpacts } from './asset-change-impact';
++import sax = require('sax');
+ 
+ export const AUTHOR_ASSET_LIMITS = { importBytes: 16 * 1024 * 1024, catalogFiles: 4096, catalogDirectories: 256, catalogDepth: 16,
+   catalogBytes: 512 * 1024 * 1024, catalogFileBytes: 128 * 1024 * 1024 };
+@@ -32,8 +34,29 @@ function validSignature(bytes: Buffer, ext: string) {
+   if (ext === '.flac') return bytes.toString('ascii', 0, 4) === 'fLaC';
+   if (ext === '.m4a' || ext === '.mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
+   if (ext === '.webm') return bytes.subarray(0, 4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]));
++  if (ext === '.svg') {
++    const text = bytes.toString('utf8');
++    if (!Buffer.from(text).equals(bytes) || text.includes('\0')) return false;
++    const xml = sax.parser(true, { xmlns: true, strictEntities: true });
++    let depth = 0, roots = 0, svg = false;
++    xml.onopentag = tag => {
++      if (depth++ === 0) { roots++; svg = tag.local === 'svg' && (!tag.uri || tag.uri === 'http://www.w3.org/2000/svg'); }
++    };
++    xml.onclosetag = () => { depth--; };
++    try { xml.write(text).close(); } catch { return false; }
++    return svg && roots === 1 && depth === 0;
++  }
+   return false;
+ }
++function mediaBytes(contentBase64: unknown, ext: string): Buffer {
++  if (typeof contentBase64 !== 'string' || contentBase64.length > Math.ceil(AUTHOR_ASSET_LIMITS.importBytes / 3) * 4
++      || contentBase64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(contentBase64)) fail(413, 'INVALID_ASSET_CONTENT', 'Asset content must be canonical base64 within 16 MiB decoded.');
++  const bytes = Buffer.from(contentBase64, 'base64');
++  if (!bytes.length || bytes.length > AUTHOR_ASSET_LIMITS.importBytes || bytes.toString('base64') !== contentBase64 || !validSignature(bytes, ext)) {
++    fail(422, 'INVALID_ASSET_CONTENT', 'Asset bytes do not match the declared basic file signature.');
++  }
++  return bytes;
++}
+ export class AuthorAssets {
+   constructor(private readonly getGamesRoot: () => string) {}
+   private async directory(path: string) {
+@@ -107,16 +130,8 @@ export class AuthorAssets {
+       for await (const { name, path: relativePath, before } of this.files(context.root, `game/${selected}`, budget)) {
+         if (assets.length >= AUTHOR_ASSET_LIMITS.catalogFiles || before.size > AUTHOR_ASSET_LIMITS.catalogFileBytes
+             || (bytes += before.size) > AUTHOR_ASSET_LIMITS.catalogBytes) fail(413, 'CATALOG_TOO_LARGE', 'Asset catalog exceeds its file/byte limits; select one category.');
+-        const file = await this.regular(context.root, relativePath), digest = createHash('sha256');
+-        let readBytes = 0;
+-        for await (const chunk of createReadStream(file.target)) {
+-          readBytes += chunk.length;
+-          if (readBytes > before.size) fail(409, 'ASSET_CHANGED', 'An asset changed during inspection.');
+-          digest.update(chunk);
+-        }
+-        const after = (await this.regular(context.root, relativePath)).entry;
+-        if (readBytes !== before.size || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs || before.size !== after.size) fail(409, 'ASSET_CHANGED', 'An asset changed during inspection.');
+-        assets.push({ category: relativePath.split('/')[1], name, path: relativePath, size: readBytes, revision: digest.digest('hex') });
++        const info = await this.fileRevision(context.root, relativePath, before);
++        assets.push({ category: relativePath.split('/')[1], name, path: relativePath, ...info });
+       }
+     }
+     await context.check();
+@@ -125,6 +140,20 @@ export class AuthorAssets {
+       revision: hash(JSON.stringify(assets)), coverage: 'recursive-ordinary-files-with-byte-revisions', consistency: 'per-file-and-directory-rechecked-not-atomic',
+       importTypes: AUTHOR_ASSET_TYPES, limits: AUTHOR_ASSET_LIMITS, decoded: false };
+   }
++  private async fileRevision(root: string, path: string, before: import('fs').Stats) {
++    const file = await this.regular(root, path), digest = createHash('sha256');
++    let size = 0;
++    for await (const chunk of createReadStream(file.target)) {
++      size += chunk.length;
++      if (size > before.size) fail(409, 'ASSET_CHANGED', '素材在检查时已变动，请重新预览。', { path });
++      digest.update(chunk);
++    }
++    const after = (await this.regular(root, path)).entry;
++    if (size !== before.size || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs || before.size !== after.size) {
++      fail(409, 'ASSET_CHANGED', '素材在检查时已变动，请重新预览。', { path });
++    }
++    return { size, revision: digest.digest('hex') };
++  }
+   async references(request: any) {
+     const gameName = request?.gameName;
+     const context = await this.context(gameName);
+@@ -165,15 +194,71 @@ export class AuthorAssets {
+     await context.check();
+     return { schemaVersion: 1, gameName, workspaceId: context.workspaceId, scenesScanned, references };
+   }
++  async change(request: any, moveToTrash: (path: string) => Promise<boolean>) {
++    const { gameName, path, mode, operation, expectedWorkspaceId, expectedPlanHash, contentBase64 } = request ?? {};
++    if (!['preview', 'commit'].includes(mode) || !['replace', 'delete'].includes(operation)
++        || typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId)
++        || (mode === 'commit' && (typeof expectedPlanHash !== 'string' || !/^[a-f0-9]{64}$/.test(expectedPlanHash)))) {
++      fail(400, 'INVALID_REQUEST', '请选择替换或删除，提交时须携带同一资料库上次预览的计划摘要。');
++    }
++    const category = pathParts(path)[1], ext = extname(path).toLowerCase();
++    if (!Object.prototype.hasOwnProperty.call(AUTHOR_ASSET_TYPES, category)) fail(400, 'INVALID_PATH', '请选择作品中的图片、音频或视频素材。');
++    if (operation === 'delete' && contentBase64 !== undefined) fail(400, 'INVALID_REQUEST', '删除操作不接收替换文件。');
++    const svg = ['background', 'figure'].includes(category) && ext === '.svg';
++    if (operation === 'replace' && !svg && !AUTHOR_ASSET_TYPES[category].includes(ext)) {
++      fail(422, 'UNSUPPORTED_ASSET_TYPE', '当前格式暂不支持原位替换。');
++    }
++    const bytes = operation === 'replace' ? mediaBytes(contentBase64, ext) : null;
++    const replacement = bytes ? { revision: hash(bytes), size: bytes.length } : null;
++    const context = await this.context(gameName, expectedWorkspaceId);
++    let temporary: string | undefined;
++    try {
++      const target = await this.regular(context.root, path);
++      if (mode === 'commit' && bytes) {
++        // The library's parent is writable and outside every game's export tree.
++        // rename is atomic on the target volume; there is no copy/unlink fallback.
++        const stageDir = dirname(dirname(context.root));
++        await this.directory(stageDir);
++        const stagePath = join(stageDir, `.makenovel-asset-${randomUUID()}.tmp`);
++        const handle = await fs.open(stagePath, 'wx', target.entry.mode);
++        temporary = stagePath;
++        try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
++      }
++      const { impacts, revision } = await collectAssetImpacts(context.root, path);
++      const current = await this.fileRevision(context.root, path, target.entry);
++      await context.check();
++      const blockers: string[] = [];
++      if (operation === 'delete' && impacts.length) blockers.push('存在直接引用或仍需人工确认的引用。清理后再预览删除。');
++      if (replacement?.revision === current.revision) blockers.push('新旧文件的内容相同。');
++      const planHash = hash(JSON.stringify([1, context.workspaceId, gameName, path, operation, current, replacement, revision, impacts]));
++      const plan = { schemaVersion: 1, gameName, path, operation, workspaceId: context.workspaceId, planHash,
++        canCommit: blockers.length === 0, committed: false, requiresReseal: false, current, replacement, impacts, blockers };
++      if (mode === 'preview') return plan;
++      if (planHash !== expectedPlanHash) fail(409, 'ASSET_PLAN_CHANGED', '素材或引用自预览后已变动，请重新预览。', { committed: false });
++      if (!plan.canCommit) fail(409, 'ASSET_CHANGE_BLOCKED', blockers[0], { committed: false, blockers });
++      if (temporary) {
++        await fs.rename(temporary, target.target);
++        temporary = undefined;
++      } else if (!await moveToTrash(target.target)) {
++        fail(500, 'ASSET_TRASH_FAILED', '无法将素材移至系统回收站，请刷新目录查看文件状态。');
++      }
++      return { ...plan, committed: true, requiresReseal: true };
++    } catch (error) {
++      if (error instanceof HttpException) throw error;
++      if (error.code === 'ENOENT') fail(mode === 'commit' ? 409 : 404, 'ASSET_TARGET_MISSING', '素材或作品文件已移除，请刷新清单。', { committed: false });
++      fail(500, 'ASSET_CHANGE_FAILED', '无法完成素材操作，原素材未更改。', { committed: false, cause: error.code });
++    } finally {
++      if (temporary) await fs.unlink(temporary).catch(error => {
++        if (error.code !== 'ENOENT') fail(500, 'ASSET_STAGE_CLEANUP_FAILED', '原素材未更改，但临时文件未能清理。', { committed: false, cause: error.code });
++      });
++    }
++  }
+   async importAsset(request: any) {
+     const { gameName, path, contentBase64, expectedWorkspaceId, expectedRevision } = request ?? {};
+     if (typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId) || expectedRevision !== null) fail(400, 'INVALID_REQUEST', 'An observed workspace and expectedRevision:null are required.');
+     const parts = pathParts(path), category = parts[1], ext = extname(path).toLowerCase();
+     if (!AUTHOR_ASSET_TYPES[category]?.includes(ext)) fail(422, 'UNSUPPORTED_ASSET_TYPE', 'Choose a supported image/audio/video extension for the category.');
+-    if (typeof contentBase64 !== 'string' || contentBase64.length > Math.ceil(AUTHOR_ASSET_LIMITS.importBytes / 3) * 4
+-        || contentBase64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(contentBase64)) fail(413, 'INVALID_ASSET_CONTENT', 'Asset content must be canonical base64 within 16 MiB decoded.');
+-    const bytes = Buffer.from(contentBase64, 'base64');
+-    if (!bytes.length || bytes.length > AUTHOR_ASSET_LIMITS.importBytes || bytes.toString('base64') !== contentBase64 || !validSignature(bytes, ext)) fail(422, 'INVALID_ASSET_CONTENT', 'Asset bytes do not match the declared basic file signature.');
++    const bytes = mediaBytes(contentBase64, ext);
+     const context = await this.context(gameName, expectedWorkspaceId);
+     let temporary: string | undefined, created = false;
+     try {
+diff --git a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+index 26981e4..d37bc69 100644
+--- a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
++++ b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+@@ -1,4 +1,5 @@
+ import { HttpException } from '@nestjs/common';
++import { AsyncLocalStorage } from 'async_hooks';
+ import { createHash, randomUUID } from 'crypto';
+ import * as fs from 'fs/promises';
+ import {
+@@ -23,12 +24,49 @@ export interface TextFileSnapshot {
+  */
+ export class TextFileTransactions {
+   private static readonly queues = new Map<string, Promise<void>>();
++  private static readonly projectWrite = new AsyncLocalStorage<{ path: string; active: boolean }>();
+ 
+   constructor(
+     private readonly getGamesRoot: () => string,
+     private readonly lockWaitMs = 5000,
+   ) {}
+ 
++  /** Asset plans depend on several files. Serialize the commit with other author writes to this project. */
++  async withProjectWrite<T>(gameName: string, operation: () => Promise<T>): Promise<T> {
++    if (typeof gameName !== 'string' || !gameName || /[/\\]/.test(gameName)) {
++      throw this.failure(400, 'INVALID_PATH', 'Choose an existing project.');
++    }
++    const root = resolve(this.getGamesRoot());
++    const canonical = await fs.realpath(root);
++    if ((await fs.lstat(root)).isSymbolicLink()) throw this.failure(403, 'FORBIDDEN_PATH', 'The author library must be an ordinary directory.');
++    const project = join(canonical, gameName);
++    const gameKey = process.platform === 'win32' ? project.toLowerCase() : project;
++    const lockPath = join(dirname(canonical), `.makenovel-write-${createHash('sha256').update(gameKey).digest('hex')}.lock`);
++    const current = TextFileTransactions.projectWrite.getStore();
++    if (current?.active && current.path === lockPath) return operation();
++    return this.serial(lockPath, async () => {
++      const lock = await this.acquireLock(lockPath);
++      const scope = { path: lockPath, active: true };
++      let finished = false;
++      try {
++        if (resolve(this.getGamesRoot()) !== root || await fs.realpath(root) !== canonical) {
++          throw this.failure(409, 'WORKSPACE_CHANGED', 'The author library changed while the write was waiting.');
++        }
++        const result = await TextFileTransactions.projectWrite.run(scope, operation);
++        finished = true;
++        return result;
++      } finally {
++        scope.active = false;
++        try { await lock.release(); }
++        catch (error) {
++          throw this.failure(500, 'PROJECT_LOCK_RELEASE_FAILED', 'Inspect the saved target before retrying.', {
++            ...(finished ? { committed: true } : {}), cause: error.code,
++          });
++        }
++      }
++    });
++  }
++
+   async read(gameName: string, path: string): Promise<TextFileSnapshot> {
+     try {
+       const target = await this.resolveTarget(gameName, path);
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index a71acb6..b606a28 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -13,6 +13,7 @@ import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/sc
+ import { createHash } from 'crypto';
+ import { AuthorCreation } from './author-creation';
+ import { AuthorAssets } from './author-assets';
++import { managedAssetLocation } from './asset-management-path';
+ import { inspectAuthorConfig, patchAuthorConfig, safeAuthorSegment } from './author-config';
+ 
+ const pExecFile = promisify(execFile);
+@@ -50,12 +51,23 @@ export class WebgalFsService {
+ 
+   getAuthorWorkspace() { return this.authorCreation().workspace(); }
+   createAuthorProject(request: unknown) { return this.authorCreation().createProject(request); }
+-  createAuthorScene(request: unknown) { return this.authorCreation().createScene(request); }
++  createAuthorScene(request: any) {
++    return this.withAuthorProjectWrite(request?.gameName, () => this.authorCreation().createScene(request));
++  }
++  withAuthorProjectWrite<T>(gameName: string, operation: () => Promise<T>): Promise<T> {
++    return new TextFileTransactions(() => UserDataService.getGameRoot()).withProjectWrite(gameName, operation);
++  }
+ 
+   private authorAssets() { return new AuthorAssets(() => UserDataService.getGameRoot()); }
+   getAuthorAssets(request: unknown) { return this.authorAssets().catalog(request); }
+   getAuthorAssetReferences(request: unknown) { return this.authorAssets().references(request); }
+-  importAuthorAsset(request: unknown) { return this.authorAssets().importAsset(request); }
++  importAuthorAsset(request: any) {
++    return this.withAuthorProjectWrite(request?.gameName, () => this.authorAssets().importAsset(request));
++  }
++  changeAuthorAsset(request: any) {
++    const change = () => this.authorAssets().change(request, path => this.trashFileOrDirectory(path));
++    return request?.mode === 'commit' ? this.withAuthorProjectWrite(request.gameName, change) : change();
++  }
+ 
+   async readAuthorConfig(request: any) {
+     if (!safeAuthorSegment(request?.gameName)) throw new BadRequestException({ code: 'INVALID_PATH', message: 'Choose an existing game directory.' });
+@@ -66,6 +78,11 @@ export class WebgalFsService {
+   }
+ 
+   async updateAuthorConfig(request: any) {
++    const update = () => this.applyAuthorConfig(request);
++    return request?.mode === 'commit' ? this.withAuthorProjectWrite(request.gameName, update) : update();
++  }
++
++  private async applyAuthorConfig(request: any) {
+     if (!safeAuthorSegment(request?.gameName) || !['preview', 'commit'].includes(request?.mode)
+         || !/^[a-f0-9]{64}$/.test(request?.expectedRevision ?? '') || !/^[a-f0-9]{64}$/.test(request?.expectedWorkspaceId ?? '')) {
+       throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Game, expected revision/workspace and explicit preview or commit mode are required.' });
+@@ -131,6 +148,10 @@ export class WebgalFsService {
+       throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Text and a SHA256 expectedRevision are required.' });
+     }
+     const context = await this.textContext(expectedWorkspaceId);
++    const root = context.assertSelected();
++    if (typeof gameName === 'string' && typeof path === 'string' && managedAssetLocation(root, join(root, gameName, path))) {
++      this.assetPlanRequired();
++    }
+     // Scene files are active runtime source. Config/JSON/other assets retain the
+     // existing generic text transaction path and are not parsed as dialogue.
+     if (typeof path === 'string' && /^game\/scene\//i.test(path.replace(/\\/g, '/'))) {
+@@ -157,7 +178,9 @@ export class WebgalFsService {
+         }, 422);
+       }
+     }
+-    return { ...await context.transactions.save(gameName, path, text, expectedRevision), workspaceId: context.workspaceId };
++    return context.transactions.withProjectWrite(gameName, async () => ({
++      ...await context.transactions.save(gameName, path, text, expectedRevision), workspaceId: context.workspaceId,
++    }));
+   }
+ 
+   private sceneRevisionRequired(): never {
+@@ -167,11 +190,43 @@ export class WebgalFsService {
+     }, 428);
+   }
+ 
++  private assetPlanRequired(): never {
++    throw new HttpException({ code: 'ASSET_PLAN_REQUIRED', message: '请在「素材引用 → 管理素材文件」预览并提交素材变更。' }, 409);
++  }
++
++  private gamesRoot() {
++    try { return UserDataService.getGameRoot(); }
++    catch { return join(process.cwd(), 'public', 'games'); }
++  }
++
++  async withLegacyPathWrite<T>(path: string, operation: () => Promise<T>): Promise<T> {
++    const root = this.gamesRoot();
++    const local = relative(root, path);
++    const parts = local.split(/[/\\]/);
++    return !parts[0] || parts[0] === '..' || isAbsolute(local)
++      ? operation() : new TextFileTransactions(() => this.gamesRoot()).withProjectWrite(parts[0], operation);
++  }
++
++  private async isManagedMedia(path: string) {
++    const root = this.gamesRoot();
++    if (managedAssetLocation(root, path)) return true;
++    const target = await fs.realpath(path).catch(() => undefined);
++    return target !== undefined && !!managedAssetLocation(await fs.realpath(root).catch(() => root), target);
++  }
++
++  async requireAssetRemovalPlan(path: string) {
++    const parts = relative(this.gamesRoot(), path).split(/[/\\]/);
++    if (!parts[0]) throw new BadRequestException('请选择需要移除的作品或文件。');
++    if (parts.length === 2 && parts[0] !== '..' && parts[1].toLowerCase() === 'game') this.assetPlanRequired();
++    if (await this.isManagedMedia(path)) {
++      const info = await fs.lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
++      if (info && (!info.isDirectory() || (await fs.readdir(path)).length > 0)) this.assetPlanRequired();
++    }
++  }
++
+   /** Legacy callers supply absolute paths. Check both logical and real targets. */
+   private async isActiveScenePath(filePath: string): Promise<boolean> {
+-    let gameRoot: string;
+-    try { gameRoot = UserDataService.getGameRoot(); }
+-    catch { gameRoot = join(process.cwd(), 'public', 'games'); }
++    const gameRoot = this.gamesRoot();
+     const lexicalRoot = resolve(gameRoot);
+     const lexicalTarget = resolve(filePath);
+     const [canonicalRoot, canonicalTarget] = await Promise.all([
+@@ -322,7 +377,7 @@ export class WebgalFsService {
+    * @param newName 新文件名
+    */
+   async renameFile(path: string, newName: string) {
+-    if (!WebgalFsService.checkFileName(newName)) return false;
++    if (!WebgalFsService.checkFileName(newName) || !WebgalFsService.checkFileName(decodeURI(newName))) return false;
+     // 取出旧文件的路径
+     const rawOldPath = decodeURI(path);
+     let oldPath = join(...rawOldPath.split(/[\/\\]/g));
+@@ -334,16 +389,16 @@ export class WebgalFsService {
+       oldPath = '/' + oldPath;
+     }
+ 
+-    return await new Promise((resolve) => {
+-      fs.rename(oldPath, newPath)
+-        .then(() => {
+-          this.logger.log(`重命名文件: ${oldPath} -> ${newPath}`);
+-          resolve('File renamed!');
+-        })
+-        .catch(() => {
+-          this.logger.warn(`重命名文件失败（文件不存在）: ${oldPath}`);
+-          resolve('File not exist!');
+-        });
++    return this.withLegacyPathWrite(oldPath, async () => {
++      if (relative(oldPath, newPath) !== '' && await this.isManagedMedia(newPath) && await this.exists(newPath)) this.assetPlanRequired();
++      try {
++        await fs.rename(oldPath, newPath);
++        this.logger.log(`重命名文件: ${oldPath} -> ${newPath}`);
++        return 'File renamed!';
++      } catch {
++        this.logger.warn(`重命名文件失败（文件不存在）: ${oldPath}`);
++        return 'File not exist!';
++      }
+     });
+   }
+ 
+@@ -352,16 +407,17 @@ export class WebgalFsService {
+    * @param path 文件路径
+    */
+   async deleteFile(path: string) {
+-    return await new Promise((resolve) => {
+-      fs.unlink(decodeURI(path))
+-        .then(() => {
+-          this.logger.log(`删除文件: ${decodeURI(path)}`);
+-          resolve('File Deleted');
+-        })
+-        .catch(() => {
+-          this.logger.warn(`删除文件失败（文件不存在）: ${decodeURI(path)}`);
+-          resolve('File not exist!');
+-        });
++    const target = decodeURI(path);
++    return this.withLegacyPathWrite(target, async () => {
++      if (await this.isManagedMedia(target)) this.assetPlanRequired();
++      try {
++        await fs.unlink(target);
++        this.logger.log(`删除文件: ${target}`);
++        return 'File Deleted';
++      } catch {
++        this.logger.warn(`删除文件失败（文件不存在）: ${target}`);
++        return 'File not exist!';
++      }
+     });
+   }
+ 
+@@ -525,17 +581,18 @@ export class WebgalFsService {
+    * @param content 文本内容
+    */
+   async updateTextFile(path: string, content: string) {
+-    if (await this.isActiveScenePath(decodeURI(path))) this.sceneRevisionRequired();
+-    return await new Promise(async (resolve) => {
+-      fs.writeFile(decodeURI(path), content)
+-        .then(() => {
+-          this.logger.log(`更新文件: ${decodeURI(path)}`);
+-          resolve('Updated.');
+-        })
+-        .catch(() => {
+-          this.logger.error(`更新文件失败: ${decodeURI(path)}`);
+-          resolve('path error or no right.');
+-        });
++    const target = decodeURI(path);
++    if (await this.isActiveScenePath(target)) this.sceneRevisionRequired();
++    if (await this.isManagedMedia(target)) this.assetPlanRequired();
++    return this.withLegacyPathWrite(target, async () => {
++      try {
++        await fs.writeFile(target, content);
++        this.logger.log(`更新文件: ${target}`);
++        return 'Updated.';
++      } catch {
++        this.logger.error(`更新文件失败: ${target}`);
++        return 'path error or no right.';
++      }
+     });
+   }
+   /**
+@@ -549,10 +606,14 @@ export class WebgalFsService {
+     text: RegExp | string | RegExp[] | string[],
+     newText: string | string[],
+   ) {
+-    if (await this.isActiveScenePath(decodeURI(_path))) this.sceneRevisionRequired();
+-    try {
+-      const path = decodeURI(_path);
++    const target = decodeURI(_path);
++    if (await this.isActiveScenePath(target)) this.sceneRevisionRequired();
++    if (await this.isManagedMedia(target)) this.assetPlanRequired();
++    return this.withLegacyPathWrite(target, () => this.replaceTextContents(target, text, newText));
++  }
+ 
++  private async replaceTextContents(path: string, text: RegExp | string | RegExp[] | string[], newText: string | string[]) {
++    try {
+       const textFile: string | unknown = await this.readTextFile(path);
+ 
+       if (typeof textFile === 'string') {
+@@ -617,19 +678,40 @@ export class WebgalFsService {
+       if (!this.isPathInsideAllowedRoots(targetPath)) {
+         throw new Error('Path is out of allowed roots');
+       }
+-      const targets = await Promise.all(fileList.map(async (file) => {
+-        const filePath = join(targetPath, decodeURI(file.fileName));
+-        const scene = await this.isActiveScenePath(filePath);
+-        if (scene && await this.exists(filePath)) this.sceneRevisionRequired();
+-        return { file, filePath, scene };
+-      }));
+-      await fs.mkdir(targetPath, { recursive: true });
+-      this.logger.log(`创建目录: ${targetPath}`);
+-      for (const { file, filePath, scene } of targets) {
+-        await fs.writeFile(filePath, file.file, scene ? { flag: 'wx' } : undefined);
+-        this.logger.log(`写入文件: ${filePath}`);
+-      }
+-      return true;
++      return await this.withLegacyPathWrite(targetPath, async () => {
++        const uploads = [];
++        const protectedTargets = new Set<string>();
++        for (const file of fileList) {
++          const name = decodeURI(file.fileName);
++          if (!name || name === '.' || name === '..' || !WebgalFsService.checkFileName(name)) {
++            throw new BadRequestException('请选择有效的文件名。');
++          }
++          const filePath = join(targetPath, name), media = await this.isManagedMedia(filePath);
++          const scene = await this.isActiveScenePath(filePath), exclusive = media || scene;
++          if (exclusive) {
++            const key = process.platform === 'win32' ? filePath.toLowerCase() : filePath;
++            if (protectedTargets.has(key) || await this.exists(filePath)) {
++              if (media) this.assetPlanRequired();
++              this.sceneRevisionRequired();
++            }
++            protectedTargets.add(key);
++          }
++          uploads.push({ file, filePath, media, exclusive });
++        }
++        await fs.mkdir(targetPath, { recursive: true });
++        for (const { file, filePath, media, exclusive } of uploads) {
++          try { await fs.writeFile(filePath, file.file, exclusive ? { flag: 'wx' } : undefined); }
++          catch (error) {
++            if (error.code === 'EEXIST' && exclusive) {
++              if (media) this.assetPlanRequired();
++              this.sceneRevisionRequired();
++            }
++            throw error;
++          }
++          this.logger.log(`写入文件: ${filePath}`);
++        }
++        return true;
++      });
+     } catch (error) {
+       if (error instanceof HttpException) throw error;
+       this.logger.error(`写入文件失败: ${String(error)}`);
+diff --git a/yarn.lock b/yarn.lock
+index 2af02cc..e8e8ebc 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -11849,7 +11849,7 @@ sass@^1.49.9, sass@^1.51.0:
+   optionalDependencies:
+     "@parcel/watcher" "^2.4.1"
+ 
+-sax@>=0.6.0:
++sax@1.4.4, sax@>=0.6.0:
+   version "1.4.4"
+   resolved "https://registry.yarnpkg.com/sax/-/sax-1.4.4.tgz#f29c2bba80ce5b86f4343b4c2be9f2b96627cf8b"
+   integrity sha512-1n3r/tGXO6b6VXMdFT54SHzT9ytu9yr7TaELowdYpMqY/Ao7EnlQGmAQ1+RatX7Tkkdm6hONI2owqNx2aZj5Sw==

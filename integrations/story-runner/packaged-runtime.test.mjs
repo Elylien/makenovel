@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, writeFile, readdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { buildStoryRuntime } from './build-runtime.mjs';
+import { diagnoseScene } from '../author-tools/author-tools.mjs';
+
+test('precompiled packaged worker executes without a compiler, workspace cache or package writes and records real source inputs', async t => {
+  const scratch = fileURLToPath(new URL('../../.scratch/', import.meta.url));
+  await mkdir(scratch, { recursive: true });
+  const directory = await mkdtemp(path.join(scratch, 'story-runner-package-'));
+  t.after(async () => { const relative = path.relative(scratch, directory); assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative)); await rm(directory, { recursive: true, force: true }); });
+  const bundle = await buildStoryRuntime();
+  assert.ok(bundle.sourcePaths.some(file => file.endsWith('build-runtime.mjs')));
+  assert.ok(bundle.sourcePaths.some(file => file.endsWith('stageStateManager.ts')));
+  assert.ok(bundle.sourcePaths.some(file => file.endsWith('scriptExecutor.ts')));
+  for (const file of bundle.sourcePaths) assert.ok((await stat(file)).isFile(), `Virtual input leaked into package source mapping: ${file}`);
+  for (const name of ['kernel.mjs', 'worker.mjs', 'run-route.mjs', 'contract.mjs']) await writeFile(path.join(directory, name), await readFile(new URL(name, import.meta.url)));
+  await writeFile(path.join(directory, 'runtime.mjs'), bundle.outputFiles[0].contents);
+  await writeFile(path.join(directory, 'load-runtime.mjs'), "export function loadRuntime(){return import('./runtime.mjs');}\n");
+  const map = async () => Object.fromEntries(await Promise.all((await readdir(directory)).sort().map(async name => [name, createHash('sha256').update(await readFile(path.join(directory, name))).digest('hex')])));
+  const before = await map();
+  const { runSnapshots } = await import(pathToFileURL(path.join(directory, 'run-route.mjs')).href);
+  const text = '; native comment\nsay:独立编译运行 -speaker=林;\nend;';
+  const result = await runSnapshots({ input: { gameName: 'compiled' }, scenes: [{ path: 'game/scene/start.txt', text, revision: createHash('sha256').update(text).digest('hex'), ...(await diagnoseScene(text)) }] });
+  assert.equal(result.status, 'completed'); assert.equal(result.dialogues.length, 1); assert.equal(result.dialogues[0].speaker, '林');
+  assert.deepEqual(await map(), before);
+});

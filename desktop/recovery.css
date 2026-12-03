@@ -1,0 +1,73 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+h1, h2, h3, p, dl, dd { margin: 0; }
+h1 { font-size: 24px; font-weight: 600; }
+h2 { font-size: 19px; font-weight: 600; color: var(--ink); }
+h3 { font-size: 15px; color: var(--ink); }
+p, dd, li { overflow-wrap: anywhere; line-height: 1.65; }
+button, input, select { color: inherit; font: inherit; }
+button, input[type="text"], select {
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  padding: 7px 11px;
+  background: var(--paper);
+  min-height: 35px;
+}
+button { cursor: pointer; }
+button:hover:enabled { background: var(--surface-hover); }
+button.primary { color: var(--on-accent); background: var(--accent-button); border-color: var(--accent-button); }
+button.primary:hover:enabled { background: var(--accent-hover); }
+button:disabled, input:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+header {
+  display: flex; justify-content: space-between; align-items: center; gap: 20px;
+  background: var(--header-bg); color: var(--header-text); padding: 18px 24px;
+}
+header p { margin-top: 3px; color: var(--header-muted); }
+.appearance { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; }
+.appearance select { color: var(--header-text); background: var(--header-bg); border-color: var(--header-line); }
+main { max-width: 1150px; margin: 0 auto; padding: 16px 24px 24px; }
+#status { margin-bottom: 14px; color: var(--muted); }
+#status[data-tone="error"], #status[data-tone="success"] { border-left: 3px solid; padding: 8px 12px; }
+#status[data-tone="error"] { background: var(--error-soft); color: var(--error); }
+#status[data-tone="success"] { background: var(--success-soft); color: var(--success); }
+#controls { border: 0; padding: 0; margin: 0; min-width: 0; }
+.workspace {
+  display: grid; grid-template-columns: minmax(220px, .72fr) minmax(0, 1.28fr);
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.history, .detail { min-width: 0; padding: 20px; }
+.history { background: var(--surface); border-right: 1px solid var(--line); border-radius: var(--radius) 0 0 var(--radius); }
+.heading-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.heading-row button { font-size: 13px; }
+.hint { color: var(--muted); font-size: 13px; margin: 8px 0 12px; }
+#checkpoints { display: grid; gap: 5px; max-height: 41vh; overflow: auto; padding: 3px; }
+.checkpoint { position: relative; display: flex; gap: 9px; align-items: baseline; padding: 10px; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.checkpoint:hover { background: var(--surface-hover); }
+.checkpoint:has(input:checked) { border-color: var(--line-strong); background: var(--paper); box-shadow: inset 3px 0 var(--accent); }
+.checkpoint:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+.checkpoint input { margin: 0; accent-color: var(--accent-button); }
+.checkpoint strong, .checkpoint small { display: block; overflow-wrap: anywhere; }
+.checkpoint strong { font-size: 14px; font-weight: 600; }
+.checkpoint small { font-size: 12px; color: var(--muted); line-height: 1.55; margin-top: 3px; }
+.section-divider, #create-form { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
+form label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+input[type="text"] { width: 100%; }
+form button, #open-copy { margin-top: 10px; }
+.metadata { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 12px; margin: 14px 0; padding: 12px; background: var(--surface); border-radius: 6px; }
+dt { color: var(--muted); font-size: 12px; margin-bottom: 3px; }
+#diff-groups details { border-bottom: 1px solid var(--line); }
+#diff-groups summary { padding: 8px 2px; cursor: pointer; }
+.paths { margin: 0; padding: 7px 12px 7px 28px; max-height: 220px; overflow: auto; background: var(--surface); font: 13px/1.6 Consolas, monospace; }
+.paging { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; font-size: 12px; }
+#restored-name { margin-top: 7px; }
+@media (max-width: 660px) {
+  header { padding: 14px 16px; flex-wrap: wrap; }
+  main { padding: 12px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .history, .detail { padding: 16px; }
+  .history { border-right: 0; border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; }
+  #checkpoints { max-height: 210px; }
+}

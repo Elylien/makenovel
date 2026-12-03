@@ -1,0 +1,303 @@
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index 8f3f13a697fee2ee21da9ae1bafcd5ae83078fab..bfb96d9718b1722fe88214eddec816ba0cbb581f 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -96,9 +96,10 @@ export function ExportTab() {
+                 api
+                   .manageGameControllerEjectGameAsExe(gameDir)
+                   .then((response) => {
+-                    const result = response.data as unknown as { outputDirectory?: unknown };
++                    const result = response.data as unknown as { outputDirectory?: unknown; directoryOpenWarning?: unknown };
+                     notify('success', <>
+                       {typeof result?.outputDirectory === 'string' && <div>{t`导出目录`}：{result.outputDirectory}</div>}
++                      {typeof result?.directoryOpenWarning === 'string' && <div role="status">{result.directoryOpenWarning}</div>}
+                       {exeShowcaseHint}
+                     </>);
+                   })
+diff --git a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a01ca38719871c1accc166b0dbd05b1da2de8f16
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+@@ -0,0 +1,80 @@
++import { ConsoleLogger } from '@nestjs/common';
++import { _open } from '../../util/open';
++import { exportDesktopGame } from './desktop-export';
++import { ManageGameService } from './manage-game.service';
++import { ManageGameController } from './manage-game.controller';
++import { ManageTemplateService } from '../manage-template/manage-template.service';
++import { UserDataService } from '../user-data/user-data.service';
++
++jest.mock('../../util/open', () => ({ _open: jest.fn() }));
++jest.mock('./desktop-export', () => ({ assertDesktopGameName: jest.fn(), exportDesktopGame: jest.fn() }));
++
++describe('export completion is separate from opening its folder', () => {
++  const mode = process.env.WEBGAL_DESKTOP_MODE;
++  const receipt = Object.freeze({ status: 'success' as const, outputDirectory: 'C:/export/game', executable: 'C:/export/game/WebGAL.exe', projectId: 'id', manifestHash: 'hash', archiveSha256: 'asar', verifiedArchiveFiles: 2 });
++  let service: ManageGameService;
++  let logger: { log: jest.Mock; error: jest.Mock; warn: jest.Mock };
++  let webFs: any;
++
++  beforeEach(() => {
++    process.env.WEBGAL_DESKTOP_MODE = '1';
++    jest.resetAllMocks();
++    logger = { log: jest.fn(), error: jest.fn(), warn: jest.fn() };
++    webFs = { getPathFromRoot: (p: string) => p, getPath: (p: string) => p, existsDir: jest.fn().mockResolvedValue(false), getDirInfo: jest.fn().mockResolvedValue([]), mkdir: jest.fn(), copy: jest.fn(), replaceTextFile: jest.fn(), deleteFileOrDirectory: jest.fn(), gzipFiles: jest.fn() };
++    service = new ManageGameService(logger as unknown as ConsoleLogger, webFs);
++    jest.spyOn(service, 'getGameConfig').mockResolvedValue({ Game_name: 'Game', Description: '', Game_key: '', Package_name: 'test', Title_img: '' });
++    jest.spyOn(service, 'getIcons').mockResolvedValue({ platforms: [] });
++    for (const name of ['getGameRoot', 'getEngineTemplateRoot', 'getInstallPath', 'getExportRoot', 'getTemplateRoot', 'getUserTemplateRoot'] as const) {
++      jest.spyOn(UserDataService, name).mockReturnValue('C:/fixture');
++    }
++    (exportDesktopGame as jest.Mock).mockResolvedValue(receipt);
++    (_open as jest.Mock).mockResolvedValue({ pid: 42 });
++  });
++
++  afterEach(() => { jest.restoreAllMocks(); if (mode === undefined) delete process.env.WEBGAL_DESKTOP_MODE; else process.env.WEBGAL_DESKTOP_MODE = mode; });
++
++  it('returns the original successful receipt when opening is accepted', async () => {
++    expect(await service.exportGame('game', 'electron-windows')).toBe(receipt);
++    expect(_open).toHaveBeenCalledWith(receipt.outputDirectory);
++  });
++
++  it('returns success plus a warning on asynchronous open failure without changing the receipt', async () => {
++    (_open as jest.Mock).mockRejectedValue(new Error('opener unavailable'));
++    const result = await service.exportGame('game', 'electron-windows');
++    expect(result).toMatchObject({ ...receipt, directoryOpenWarning: expect.stringContaining('opener unavailable') });
++    expect(result).not.toBe(receipt);
++    expect(receipt).not.toHaveProperty('directoryOpenWarning');
++    expect(logger.warn).toHaveBeenCalledTimes(1);
++    expect(logger.error).not.toHaveBeenCalled();
++  });
++
++  it('still reports actual export failure and never opens a failed output', async () => {
++    (exportDesktopGame as jest.Mock).mockRejectedValue(new Error('seal invalid'));
++    await expect(service.exportGame('game', 'electron-windows')).rejects.toThrow('seal invalid');
++    expect(_open).not.toHaveBeenCalled();
++  });
++
++  it('keeps legacy web export successful when only its directory launch fails', async () => {
++    delete process.env.WEBGAL_DESKTOP_MODE;
++    (_open as jest.Mock).mockRejectedValue(new Error('opener unavailable'));
++    expect(await service.exportGame('game', 'web')).toBe(true);
++    expect(logger.warn).toHaveBeenCalledTimes(1);
++    expect(logger.error).not.toHaveBeenCalled();
++  });
++
++  it('keeps a completed template zip successful and handles its open rejection', async () => {
++    webFs.existsDir.mockResolvedValue(true);
++    webFs.compressedDirectory = jest.fn().mockResolvedValue(true);
++    (_open as jest.Mock).mockRejectedValue(new Error('opener unavailable'));
++    const templates = new ManageTemplateService(logger as unknown as ConsoleLogger, webFs);
++    expect(await templates.outputTemplate('template')).toBe(true);
++    expect(logger.warn).toHaveBeenCalledTimes(1);
++  });
++
++  it.each(['game', 'assets'])('propagates explicit %s directory launch failure through the controller', async kind => {
++    (_open as jest.Mock).mockRejectedValue(new Error('opener unavailable'));
++    const controller = new ManageGameController(webFs, service, logger as unknown as ConsoleLogger);
++    const request = kind === 'game' ? controller.openGameDict('game') : controller.openGameAssetsDict('game', 'figure');
++    await expect(request).rejects.toThrow('opener unavailable');
++  });
++});
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 52868cb458c958b66316685e3824d4bcb2720371..6eafa177d8f457ee416ce2af3dd48304e2f4db25 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -127,7 +127,7 @@ export class ManageGameController {
+   async openGameDict(@Param('gameName') gameName: string) {
+     // <-- Use @Param decorator to fetch the gameName
+     gameName = decodeURI(gameName); // Optionally decode the URI if necessary
+-    this.manageGame.openGameDictionary(gameName).then();
++    await this.manageGame.openGameDictionary(gameName);
+   }
+ 
+   @Get('derivativeEngines')
+@@ -162,7 +162,7 @@ export class ManageGameController {
+     @Query('subFolder') subFolder: string,
+   ) {
+     gameName = decodeURI(gameName); // Optionally decode the URI if necessary
+-    this.manageGame.openAssetsDictionary(gameName, subFolder).then();
++    await this.manageGame.openAssetsDictionary(gameName, subFolder);
+   }
+ 
+   @Get('ejectGameAsWeb/:gameName') // Use :gameName to define the route parameter
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index dd64be8f88c81e8f8fd509620e11a51aa74db403..2b516077f40d24faec44ff29e6e7f756b25d5940 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -327,7 +327,7 @@ export class ManageGameService {
+   async exportGame(
+     gameName: string,
+     ejectPlatform: 'web' | 'electron-windows' | 'android',
+-  ): Promise<boolean | DesktopExportReceipt> {
++  ): Promise<boolean | (DesktopExportReceipt & { directoryOpenWarning?: string })> {
+     if (process.env.WEBGAL_DESKTOP_MODE === '1' && ejectPlatform === 'electron-windows') {
+       if (process.platform !== 'win32') throw new BadRequestException('桌面导出目前仅支持 Windows。');
+       try {
+@@ -339,9 +339,8 @@ export class ManageGameService {
+           exportRoot: UserDataService.getExportRoot(), config: await this.getGameConfig(gameName),
+           pack: (directory, archive) => this.packElectronAppAsar(directory, archive),
+         });
+-        try { await _open(receipt.outputDirectory); }
+-        catch (error) { this.logger.warn(`导出成功，但无法打开目录：${error.message}`); }
+-        return receipt;
++        const directoryOpenWarning = await this.openExportDirectory(receipt.outputDirectory);
++        return directoryOpenWarning ? { ...receipt, directoryOpenWarning } : receipt;
+       } catch (error) {
+         this.logger.error('Desktop export failed:', error);
+         throw new BadRequestException({ code: 'DESKTOP_EXPORT_FAILED', message: error.message });
+@@ -463,7 +462,7 @@ export class ManageGameService {
+             `${electronExportDir}/resources/app/`,
+             `${electronExportDir}/resources/app.asar`,
+           );
+-          await _open(electronExportDir);
++          await this.openExportDirectory(electronExportDir);
+         }
+         if (process.platform === 'linux') {
+           const electronExportDir = this.webgalFs.getPath(
+@@ -521,7 +520,7 @@ export class ManageGameService {
+             `${electronExportDir}/resources/app/`,
+             `${electronExportDir}/resources/app.asar`,
+           );
+-          await _open(electronExportDir);
++          await this.openExportDirectory(electronExportDir);
+         }
+         if (process.platform === 'darwin') {
+           const electronExportDir = this.webgalFs.getPath(
+@@ -579,7 +578,7 @@ export class ManageGameService {
+             `${electronExportDir}/Contents/Resources/app/`,
+             `${electronExportDir}/Contents/Resources/app.asar`,
+           );
+-          await _open(exportDir);
++          await this.openExportDirectory(exportDir);
+         }
+       }
+       // 导出 android
+@@ -681,7 +680,7 @@ export class ManageGameService {
+             `${androidExportDir}/app/src/main/res/ic_launcher-playstore.png`,
+           );
+         }
+-        await _open(androidExportDir);
++        await this.openExportDirectory(androidExportDir);
+       }
+       // 导出 Web
+       if (ejectPlatform === 'web') {
+@@ -722,7 +721,7 @@ export class ManageGameService {
+           '.css',
+           '.ttf',
+         ]);
+-        await _open(webExportDir);
++        await this.openExportDirectory(webExportDir);
+       }
+ 
+       return true;
+@@ -732,6 +731,18 @@ export class ManageGameService {
+     }
+   }
+ 
++  private async openExportDirectory(directory: string): Promise<string | undefined> {
++    try {
++      await _open(directory);
++      return undefined;
++    } catch (error) {
++      const detail = error instanceof Error ? error.message : String(error);
++      const warning = `游戏已导出，但无法自动打开目录。请使用导出目录或桌面交付菜单获取文件。${detail}`;
++      this.logger.warn(warning);
++      return warning;
++    }
++  }
++
+   private async packElectronAppAsar(appDir: string, asarPath: string) {
+     await asar.createPackageWithOptions(appDir, asarPath, {
+       // ASAR normalizes file paths to the host separator before matching them.
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.service.ts b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+index 4797f3c0fa8a538f07dbbe5b10e256af159f7546..544484ff224356bb7c2a60922b98473b1a24e122 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.service.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+@@ -302,7 +302,8 @@ export class ManageTemplateService {
+     );
+ 
+     if (res) {
+-      _open(dirname(outputPath), { background: false });
++      try { await _open(dirname(outputPath), { background: false }); }
++      catch (error) { this.logger.warn(`模板已导出，但无法打开目录：${error instanceof Error ? error.message : String(error)}`); }
+     }
+ 
+     return res;
+diff --git a/packages/terre2/src/main.ts b/packages/terre2/src/main.ts
+index 137263a443cc6a5d396e33196ff9faf251f311db..5e2c851a70be944f4f46f63839902e071fdedba1 100644
+--- a/packages/terre2/src/main.ts
++++ b/packages/terre2/src/main.ts
+@@ -194,7 +194,9 @@ bootstrap().then(() => {
+     env.WEBGAL_OPEN_BROWSER !== '0' &&
+     !global['isElectron']
+   )
+-    _open(editorOrigin);
++    void _open(editorOrigin).catch((error) => {
++      console.warn('编辑服务已启动，但无法打开浏览器：', error);
++    });
+ }).catch((error) => {
+   console.error('WebGAL Terre startup failed:', error);
+   process.exit(1);
+diff --git a/packages/terre2/src/util/open.spec.ts b/packages/terre2/src/util/open.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..625b94e37b1637dc742ad0d03309fafafc832f87
+--- /dev/null
++++ b/packages/terre2/src/util/open.spec.ts
+@@ -0,0 +1,33 @@
++import open = require('open');
++import { _open } from './open';
++
++jest.mock('open', () => jest.fn());
++const launch = open as jest.MockedFunction<typeof open>;
++
++describe('open request completion', () => {
++  beforeEach(() => launch.mockReset());
++
++  it('keeps the caller pending until the opener accepts the request', async () => {
++    let complete: (value: any) => void;
++    launch.mockReturnValue(new Promise(resolve => { complete = resolve; }));
++    let settled = false;
++    const request = _open('C:/作品/导出', { background: true }).then(value => { settled = true; return value; });
++    await Promise.resolve();
++    expect(settled).toBe(false);
++    const child = { pid: 123 } as any;
++    complete(child);
++    expect(await request).toBe(child);
++    expect(launch).toHaveBeenCalledWith('C:/作品/导出', { background: true });
++  });
++
++  it('propagates an asynchronous opener rejection to the caller', async () => {
++    const failure = new Error('Cannot launch opener');
++    launch.mockRejectedValue(failure);
++    await expect(_open('C:/missing')).rejects.toBe(failure);
++  });
++
++  it('turns a synchronous launch error into an observable rejection', async () => {
++    launch.mockImplementation(() => { throw new Error('Invalid target'); });
++    await expect(_open('C:/target')).rejects.toThrow('Invalid target');
++  });
++});
+diff --git a/packages/terre2/src/util/open.ts b/packages/terre2/src/util/open.ts
+index 9c6c3168532baee1ee8967267ab1f959072821a3..7e33af05a18d20088870b2bb487bee6909edd7a5 100644
+--- a/packages/terre2/src/util/open.ts
++++ b/packages/terre2/src/util/open.ts
+@@ -2,10 +2,11 @@ import { Options } from 'open';
+ import open = require('open');
+ import * as process from 'process';
+ 
+-export function _open(target: string, options: Options = {}) {
+-  try {
+-    if (process.platform === 'win32') open(target, options);
+-    if (process.platform === 'darwin') open(target, options);
+-    if (process.platform === 'linux') open(target, options);
+-  } catch (_) {}
++export async function _open(target: string, options: Options = {}) {
++  if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
++    throw new Error(`当前平台不支持打开文件或链接：${process.platform}`);
++  }
++  // Callers must observe launch failures. Resolution means the opener accepted
++  // the request, not that the external application displayed the destination.
++  return open(target, options);
+ }
