@@ -1,0 +1,67 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, p { margin: 0; }
+body { line-height: 1.55; }
+h1 { font-size: 24px; } h2 { font-size: 19px; } h3 { font-size: 15px; }
+h1, h2, h3 { font-weight: 600; }
+h2, h3 { color: var(--ink); }
+p, li { overflow-wrap: anywhere; }
+header { background: var(--header-bg); color: var(--header-text); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+header p, .appearance { color: var(--header-muted); }
+label { display: grid; gap: 3px; min-width: 0; font-size: 13px; }
+.appearance, .overlay { display: flex; align-items: center; gap: 7px; }
+.appearance select { background: var(--header-bg); border-color: var(--header-line); color: var(--header-text); }
+button, input, select { font: inherit; color: inherit; min-width: 0; }
+button, input:not([type="checkbox"],[type="range"]), select { background: var(--paper); padding: 6px 9px; min-height: 35px; border: 1px solid var(--line-strong); border-radius: 6px; }
+button { cursor: pointer; }
+button:enabled:hover { background: var(--surface-hover); }
+button.primary { color: var(--on-accent); background: var(--accent-button); border-color: var(--accent-button); }
+button.primary:enabled:hover { background: var(--accent-hover); }
+button:disabled { opacity: .55; cursor: default; }
+input[type="checkbox"], input[type="range"] { accent-color: var(--accent-button); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+main { max-width: 1400px; margin: auto; padding: 10px 20px 24px; }
+#workspace { border: 0; padding: 0; margin: 0; min-width: 0; }
+.hint, #status, #selected-count { color: var(--muted); font-size: 13px; }
+#status { margin-bottom: 10px; overflow-wrap: anywhere; }
+#status[data-tone="error"], .warning { border-left: 3px solid; padding: 7px 10px; }
+#status[data-tone="error"] { color: var(--error); background: var(--error-soft); }
+#status[data-tone="success"] { color: var(--success); }
+.warning { color: var(--warning); background: var(--warning-soft); margin: 10px 0; }
+.plans, .panel, .catalog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); padding: 15px; min-width: 0; }
+.plans, .field-row, .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+.plans { margin-bottom: 12px; }
+.plans label { min-width: min(190px,100%); max-width: 100%; }
+#plan-state { align-self: end; padding-bottom: 6px; overflow-wrap: anywhere; }
+.layout { display: grid; grid-template-columns: minmax(180px,.55fr) minmax(0,2fr); gap: 12px; align-items: start; }
+.work-area { display: grid; gap: 12px; min-width: 0; }
+.heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hint { margin: 5px 0 9px; }.heading .hint { margin: 0; }
+#assets { max-height: 55vh; overflow: auto; margin: 8px 0; }
+.asset { display: flex; align-items: baseline; gap: 6px; padding: 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; cursor: pointer; }
+.asset:has(input:checked) { background: var(--accent-soft); }
+.asset small { display: block; color: var(--warning); }
+.asset input { flex: 0 0 auto; }
+.selectors, .previews, .anchors { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 10px 0; }
+.previews { margin-bottom: 0; }
+.previews section { display: flex; flex-direction: column; min-width: 0; }
+.previews .hint { min-height: 3.1em; }
+canvas { display: block; width: 100%; height: clamp(180px,26vh,315px); border-radius: 4px; background: var(--surface); }
+#original { cursor: crosshair; touch-action: manipulation; }
+.overlay { margin: 12px 0 7px; }
+.anchors input, .selectors select { width: 100%; }
+.field-row label { flex: 1; min-width: min(130px,100%); }
+#output { margin-top: 12px; }
+#output summary { cursor: pointer; overflow-wrap: anywhere; }
+#output-paths { max-height: 180px; overflow: auto; padding-left: 22px; }
+@media(max-width:920px) {
+  .layout { grid-template-columns: minmax(160px,.52fr) minmax(0,1.6fr); }
+  .previews { grid-template-columns: minmax(0,1fr); }
+  .previews .hint { min-height: 0; }
+}
+@media(max-width:670px) {
+  main { padding: 10px; } header { padding: 13px; flex-wrap: wrap; }
+  .layout { grid-template-columns: minmax(0,1fr); }
+  #assets { max-height: 150px; }
+  .plans, .panel, .catalog { padding: 12px; }
+}

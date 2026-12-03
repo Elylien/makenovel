@@ -13,6 +13,7 @@ const { acquireProfileLock } = require('./profile-lock.cjs');
 const { importGame } = require('./import-game.cjs');
 const { openRecoveryWindow, hasRecoveryWrite } = require('./recovery-window.cjs');
 const { openCreditsWindow, hasCreditsWrite } = require('./asset-credits-window.cjs');
+const { openAlignmentWindow, hasAlignmentWrite } = require('./figure-alignment-window.cjs');
 const { createNavigationGuard } = require('./navigation.cjs');
 const { findLatestExport, deliverExport } = require('./deliver-export.cjs');
 
@@ -96,7 +97,7 @@ async function reloadActiveGame() {
 }
 function hasPendingWrite() {
   const workbench = require.cache[require.resolve('./workbench.cjs')]?.exports;
-  return importing || sealing || delivering || hasRecoveryWrite() || hasCreditsWrite() || Boolean(workbench?.hasWorkbenchWrite?.());
+  return importing || sealing || delivering || hasRecoveryWrite() || hasCreditsWrite() || hasAlignmentWrite() || Boolean(workbench?.hasWorkbenchWrite?.());
 }
 function authorDataRoot() { return backend?.status.activeUserDataRoot || config.authorData; }
 async function verifiedAuthorDataRoot() {
@@ -404,6 +405,12 @@ function createMenus() {
     ] },
     { label: '创作工具', submenu: [
       { label: '作品检查与创作提案…', accelerator: 'CmdOrCtrl+Shift+K', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record)) },
+      { label: '立绘差分对齐…', click: menuAction(() => {
+        const record = getCurrentGame()?.record;
+        if (!record) throw new Error('请先打开要校准立绘的作品。');
+        openAlignmentWindow({parent:record.window, gameName:record.gameName, origin:config.origin, backendRoot:config.backendRoot,
+          authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite});
+      }) },
       { label: '素材署名与发行清单…', click: menuAction(() => {
         const record = getCurrentGame()?.record;
         if (!record) throw new Error('请先打开要登记素材的作品。');

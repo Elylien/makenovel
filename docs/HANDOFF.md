@@ -4,7 +4,9 @@
 
 ## 按任务选择入口
 
-本工作树 `codex/asset-credits` 基于恢复仓提交 `dadb3b8`。在作品编辑窗口打开「创作工具 → 素材署名与发行清单…」。本轮完成署名登记与两个导出格式的局部测试和开发版桌面操作。完整回归、合并与新 Windows 目录包留到后续集中执行。[操作指南](DESKTOP_GUIDE.md#准备素材署名与发行清单) · [本轮记录](evidence/ASSET_CREDITS.md)
+当前工作树 `codex/figure-alignment` 基于素材署名提交 `60f0535`。在作品编辑器中打开「创作工具 → 立绘差分对齐…」可生成校准后的 PNG。现有 Windows 目录包早于此功能。并入集成分支后再跑完整回归和出包。[创作步骤](DESKTOP_GUIDE.md#对齐同一角色的立绘差分) · [局部验证](evidence/FIGURE_ALIGNMENT.md)
+
+素材署名工作树基于恢复仓提交 `dadb3b8`。它完成了署名登记与两个导出格式，已有局部测试和开发版桌面操作记录。[操作指南](DESKTOP_GUIDE.md#准备素材署名与发行清单) · [验证记录](evidence/ASSET_CREDITS.md)
 
 图形自由表达分支的源码和 Windows Studio 目录包位于并行工作树 `E:\kaifas\game\makenovel-ai-branch`（`codex/visual-ai-branch`）。该分支以第 36 轮为基础，已单独验证表单编辑、保存重开和 F6 选路。接续或整合此功能时参阅[该工作树的交接](../../makenovel-ai-branch/docs/HANDOFF.md)。本目录的素材替换与删除有独立的实现和验证状态。
 

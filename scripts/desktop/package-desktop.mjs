@@ -82,7 +82,7 @@ export async function collectDependencies(backendRoot, installedRoot, additional
 }
 
 /** Import the real bundled backend without starting a listener or using repo dependencies. */
-export function smokePackagedBackend(outputRoot, nodePath, requiredModules = ['@nestjs/core', 'archiver', 'yauzl', 'fs-extra', 'process/', 'buffer/', './dist/src/app.module.js']) {
+export function smokePackagedBackend(outputRoot, nodePath, requiredModules = ['@nestjs/core', 'archiver', 'yauzl', 'pngjs', 'fs-extra', 'process/', 'buffer/', './dist/src/app.module.js']) {
   const script = `
     const fs = require('node:fs');
     const path = require('node:path');
@@ -225,9 +225,8 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await copyTree(shellRoot, path.join(packagedBackend, 'assets/templates/WebGAL_Electron_Template'));
   await adaptPackagedPlayerShell({ outputRoot, packagedBackend, plan: playerShellAdapter, sources, generated });
   await copyTree(path.join(terreRoot, 'packages/origine2/dist'), path.join(servicesRoot, 'editor'));
-  // The desktop ZIP verifier uses the already lock-resolved yauzl even though
-  // the backend itself does not import it. Retain its complete dependency tree.
-  const dependencies = await collectDependencies(backendRoot, terreRoot, ['yauzl']);
+  // Desktop ZIP verification and sprite alignment use these locked modules from the Terre installation.
+  const dependencies = await collectDependencies(backendRoot, terreRoot, ['yauzl', 'pngjs']);
   const packageFilter = relative => !/(^|\/)node_modules(?:\/|$)/.test(relative) && !/(^|\/)\.git(?:\/|$)/.test(relative);
   for (const dependency of dependencies.packages) await copyTree(dependency.root, path.join(servicesRoot, dependency.destination), packageFilter);
   const require = createRequire(path.join(terreRoot, 'package.json'));
