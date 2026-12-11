@@ -6,6 +6,9 @@ const { preparePlayerShellAdapter, assertPlayerShellAdapterSourcesUnchanged } = 
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const isGame = (name) => name.startsWith('game/');
+// The independent archive verifier checks the player boundary even if the
+// backend accidentally copies Studio's project records into the package.
+const isAuthorRecord = name => /^(?:makenovel-asset-credits\.json|makenovel-figure-layouts|\.makenovel-asset-credits\.json\.[\da-f-]{36}\.tmp)(?:\/|$)/i.test(name);
 const sortedMap = (value) => Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 const hashMapSignature = (value) => sha256(JSON.stringify(sortedMap(value)));
 
@@ -46,7 +49,8 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
   if (!Object.hasOwn(sourceHashes, 'game/config.txt')) throw new Error('Missing game/config.txt');
   const selfContained = Object.hasOwn(sourceHashes, 'index.html');
   const engineRoot = selfContained ? sourceRoot : templateRoot;
-  const engineHashes = Object.fromEntries(Object.entries(await fileHashes(engineRoot)).filter(([name]) => !isGame(name)));
+  const inputEngineHashes = Object.fromEntries(Object.entries(selfContained ? sourceHashes : await fileHashes(engineRoot)).filter(([name]) => !isGame(name)));
+  const engineHashes = Object.fromEntries(Object.entries(inputEngineHashes).filter(([name]) => !isAuthorRecord(name)));
   for (const name of ['index.html', 'manifest.json']) {
     if (!Object.hasOwn(engineHashes, name)) throw new Error(`Engine missing ${name}`);
   }
@@ -61,7 +65,7 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
         hashMapSignature(receipt.engineFiles) !== receipt.engineSha256) {
       throw new Error('Invalid runtime build receipt');
     }
-    assertHashes(engineHashes, receipt.engineFiles, 'Shared template versus runtime receipt');
+    assertHashes(inputEngineHashes, receipt.engineFiles, 'Shared template versus runtime receipt');
   }
   const shellPublicHashes = await fileHashes(path.join(shellSourceRoot, 'public'));
   // electron-builder omits the locked empty directory placeholder. Do not
@@ -72,7 +76,7 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
   const wrapperHashes = playerShellAdapter.expectedHashes;
   return {
     kind: selfContained ? 'self-contained' : 'reviewed-shared',
-    sourceRoot, templateRoot, receiptPath, sourceHashes, engineHashes,
+    sourceRoot, templateRoot, receiptPath, sourceHashes, inputEngineHashes, engineHashes,
     manifestText: await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8'),
     shellPublicHashes, wrapperHashes, playerShellAdapter,
     runtimeReceiptSha256: receiptBytes ? sha256(receiptBytes) : null,
@@ -87,7 +91,7 @@ function expectedPublicHashes(expectation, config) {
   const manifest = expectation.manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name);
   const hashes = { ...expectation.shellPublicHashes, ...expectation.engineHashes };
   // Native export replaces the entire game directory, including shell leftovers.
-  for (const name of Object.keys(hashes)) if (isGame(name)) delete hashes[name];
+  for (const name of Object.keys(hashes)) if (isGame(name) || isAuthorRecord(name)) delete hashes[name];
   delete hashes['webgal-serviceworker.js'];
   hashes['manifest.json'] = sha256(manifest);
   for (const [name, hash] of Object.entries(expectation.sourceHashes)) if (isGame(name)) hashes[name] = hash;
@@ -133,7 +137,7 @@ async function assertExportSourcesUnchanged(expectation) {
   if (expectation.kind === 'reviewed-shared') {
     if (sha256(await fs.readFile(expectation.receiptPath)) !== expectation.runtimeReceiptSha256) throw new Error('Runtime receipt changed during export');
     const now = Object.fromEntries(Object.entries(await fileHashes(expectation.templateRoot)).filter(([name]) => !isGame(name)));
-    assertHashes(now, expectation.engineHashes, 'Shared template changed during export');
+    assertHashes(now, expectation.inputEngineHashes, 'Shared template changed during export');
   }
 }
 

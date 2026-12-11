@@ -1,6 +1,5 @@
 'use strict';
-const fs = require('node:fs/promises');
-const { createReadStream, constants } = require('node:fs');
+const { promises: fs, createReadStream, constants } = require('./physical-fs.cjs');
 const { createHash, randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { validProjectName } = require('./config.cjs');
@@ -52,7 +51,7 @@ async function scanTree(source, destination) {
     }
   }
   await visit('');
-  return { files, byteCount, fingerprint: hash(JSON.stringify([directories, [...files]])) };
+  return { directories, files, byteCount, fingerprint: hash(JSON.stringify([directories, [...files]])) };
 }
 
 function createRecoveryStore({ authorRoot, vaultRoot }) {
@@ -68,7 +67,7 @@ function createRecoveryStore({ authorRoot, vaultRoot }) {
     const file = path.join(folder, 'checkpoint.json');
     if (!(await fs.lstat(file)).isFile()) throw new Error('还原点记录无法读取。');
     const record = JSON.parse(await fs.readFile(file, 'utf8'));
-    if (record.version !== 1 || record.id !== id || !validProjectName(record.gameName)
+    if (![1, 2].includes(record.version) || record.id !== id || !validProjectName(record.gameName)
       || typeof record.label !== 'string' || !Number.isFinite(Date.parse(record.createdAt))
       || !Number.isSafeInteger(record.fileCount) || !Number.isSafeInteger(record.byteCount)
       || !/^[a-f0-9]{64}$/.test(record.fingerprint)) throw new Error('还原点记录损坏。');
@@ -106,7 +105,7 @@ function createRecoveryStore({ authorRoot, vaultRoot }) {
       if (!stored.files.has('game/config.txt')) throw new Error('作品缺少 game/config.txt。');
       if ((await scanTree(source)).fingerprint !== stored.fingerprint) throw new Error('复制期间作品已改变，请重新建立还原点。');
       const id = randomUUID(), createdAt = new Date().toISOString();
-      const record = { version: 1, id, gameName, label: label.trim(), createdAt,
+      const record = { version: 2, id, gameName, label: label.trim(), createdAt,
         fileCount: stored.files.size, byteCount: stored.byteCount, fingerprint: stored.fingerprint };
       await fs.writeFile(path.join(stage, 'checkpoint.json'), JSON.stringify(record), { flag: 'wx' });
       await fs.rename(stage, path.join(vault, id));
@@ -131,6 +130,10 @@ function createRecoveryStore({ authorRoot, vaultRoot }) {
     const saved = await verified(record);
     const result = { checkpoint: summary(record), added: [], changed: [], removed: [], sourceMissing: false,
       suggestedName: await suggestedName(record.gameName) };
+    if (record.version === 1) {
+      const unpacked = saved.directories.filter(key => key.toLowerCase().endsWith('.asar'));
+      if (unpacked.length) result.archiveWarning = '旧版还原点将以下 .asar 路径记录为目录，恢复副本也会保留这些目录。如果它们原本是归档文件，请从原作取回：' + unpacked.join('、');
+    }
     const original = gamePath(record.gameName);
     try {
       if (!await statIfPresent(original)) { result.sourceMissing = true; return result; }

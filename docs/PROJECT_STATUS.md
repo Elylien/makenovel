@@ -1,6 +1,6 @@
 # 项目状态
 
-更新于 2026-12-03，开发版本 **0.0.31**。下表描述合并后的 `main`。原创视觉小说《雾线以北》已用 MakeNovel 制作并导出，包含七章和两个结局。其历史玩家包与本次集成构建分别记录。[主线验证记录](evidence/INTEGRATED_FULL_REGRESSION.md) · [作品与验收记录](evidence/ROUND35_MISTLINE.md)
+更新于 2026-12-05，开发版本 **0.0.31**。下表描述合并后的主工作区。原创视觉小说《雾线以北》已用 MakeNovel 制作并导出，包含七章和两个结局。[最新全量回归](evidence/WORKTREE_REVIEW_FIXES.md) · [主线合并记录](evidence/INTEGRATED_FULL_REGRESSION.md) · [作品与验收记录](evidence/ROUND35_MISTLINE.md)
 
 ## 已实现的能力
 
@@ -33,7 +33,7 @@ Studio 的剧本查找页支持跨场景对白批改。作者可按句审阅和�
 
 - **作品配置。** 在 Windows Studio 中实测了编辑窗口异常退出、重启后找回非法输入、不同作品隔离和主动丢弃。遇到外部修改时可对照并恢复草稿，手动保存后保留外部改动的其他字段。[配置恢复记录](evidence/ROUND38_CONFIG_AND_MEDIA.md)
 
-- **素材变更。** 工作台实测影响预览、取消、引用变化后拒绝旧提交、原位替换及无引用文件移入回收站。F6 和命令行导出的独立玩家均显示替换后的背景。同包 Studio 内导出在复制播放器 DLL 时收到 Windows 的 `EPERM`。[联合验收](evidence/ROUND38_CONFIG_AND_MEDIA.md)
+- **素材变更。** 工作台实测影响预览、取消、引用变化后拒绝旧提交、原位替换及无引用文件移入回收站。F6 和命令行导出的独立玩家均显示替换后的背景。修订版也覆盖标题样式 `image-set()` 的引用保护，并已在本机从 Studio 界面导出 Windows 游戏。[素材联合验收](evidence/ROUND38_CONFIG_AND_MEDIA.md) · [修订版验证](evidence/WORKTREE_REVIEW_FIXES.md)
 
 - **素材引用：** Windows 目录包实测两场景共用背景、缺失配音定位及改稿后重新定位。随包 CLI 检查《雾线以北》副本的 3 个剧本文件，83 处已识别引用均指向存在的文件。[引用检查记录](evidence/ROUND36_ASSET_REFERENCES.md)
 

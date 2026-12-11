@@ -96,6 +96,31 @@ test('the common anchor remains on the canvas even when every visible pixel is a
     { width: 6, height: 5, anchor: { x: 6, y: 5 } });
 });
 
+test('aligned copies keep the original Display-P3 profile and its exact pixel values', async t => {
+  // Chromium canvas.toDataURL() for a single color(display-p3 0.7 0.3 0.4) pixel.
+  const original = await fs.readFile(path.join(__dirname, 'tests/fixtures/display-p3.png'));
+  function profiles(bytes) {
+    const chunks = [];
+    for (let offset = 8; offset < bytes.length;) {
+      const end = offset + 12 + bytes.readUInt32BE(offset);
+      if (bytes.toString('ascii', offset + 4, offset + 8) === 'iCCP') chunks.push(bytes.subarray(offset, end));
+      offset = end;
+    }
+    return chunks;
+  }
+  const expectedProfiles = profiles(original);
+  assert.equal(expectedProfiles.length, 1);
+  const { service, projectDir, add } = await fixture(t);
+  const items = [];
+  for (const key of [first, second]) items.push({ ...(await add(key, original)), anchor: { x: 0, y: 0 } });
+  const result = await service.generate({ folder: '保持色域', items });
+  for (const key of result.paths) {
+    const bytes = await fs.readFile(path.join(projectDir, key));
+    assert.deepEqual(profiles(bytes), expectedProfiles);
+    assert.deepEqual(pixel(PNG.sync.read(bytes), 0, 0), [179, 77, 102, 255]);
+  }
+});
+
 test('16-bit pixels with alpha below one 8-bit level retain their original channel values', async t => {
   const { service, projectDir, add, items } = await fixture(t);
   const rgba = [39999, 1234, 456, 1];

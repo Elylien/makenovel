@@ -124,6 +124,10 @@
     {
       "file": "0031-live-claim-read-sharing.patch",
       "sha256": "9bbe9a342f59ba61b08a48c4c24273d4e357db0f14b6fa66f288d050f48bdde2"
+    },
+    {
+      "file": "0032-player-exports-and-template-asset-links.patch",
+      "sha256": "e8c203063bf6c7d3e440184b3f26f3eda3c0e9abcd39bbf2cacb91f89e68464d"
     }
   ]
 }

@@ -84,8 +84,16 @@ test('dynamic, external and unsafe vocal locations never become delivery paths',
 });
 
 test('an empty scene catalogue retains its workspace and a switch during reading aborts export', async () => {
-  assert.deepEqual(await collect({}), { schemaVersion: 1, gameName, workspaceId, rows: [] });
+  assert.deepEqual(await collect({}), { schemaVersion: 1, gameName, workspaceId, rows: [], otherVocalTargets: [] });
   await assert.rejects(collect({[start]: '晴:你好;'}, '4'.repeat(64)), /作品库/);
+});
+
+test('collects static vocal dependencies from effects and noncanonical dialogue paths in other scenes', async () => {
+  const sheet = await collect({
+    [start]: '晓:开门 -vocal=提示.wav; @makenovel-node gate',
+    'game/scene/旁厅.txt': 'playEffect:./%E6%8F%90%E7%A4%BA.wav;\nplayEffect:https://example.com/外部.wav;\n晓:到了 -vocal=./提示2.wav;',
+  });
+  assert.deepEqual(sheet.otherVocalTargets, ['提示.wav', '提示2.wav']);
 });
 
 test('CSV keeps Unicode, quotes and physical newlines and neutralizes spreadsheet formulas', () => {

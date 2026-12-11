@@ -213,6 +213,7 @@
           : '当前原作与还原点中的文件一致。';
         byId('diff-groups').replaceChildren(...differences.map(([title, paths]) => pathGroup(title, paths)));
       }
+      if (result.archiveWarning) note.textContent += ' ' + result.archiveWarning;
       byId('copy-name').value = result.suggestedName;
       byId('preview-result').hidden = false;
       notify('预检完成。可确认副本名称后恢复。');

@@ -165,7 +165,9 @@ function createWorkbenchCases({ getContext, getReport, loadInput, runBatch }) {
               setOutcome(item.id, { title: '发现差异', tone: 'warning', notes, replacement: actual });
             } else {
               counts.pass++;
-              setOutcome(item.id, { title: '符合预期', tone: 'good' });
+              setOutcome(item.id, Object.hasOwn(item.expected, 'locals') ? { title: '符合预期', tone: 'good' } : {
+                title: '符合已记录的预期', notes: ['旧用例没有记录局部变量。更新预期后，下次重跑也会核对局部变量。'], replacement: actual,
+              });
             }
           } catch (error) {
             if (!isCurrent()) return;

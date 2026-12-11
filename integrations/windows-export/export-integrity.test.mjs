@@ -170,6 +170,45 @@ test('self-contained engine uses its own exact files without a shared receipt or
   assert.equal(asar.extractFile(asarPath, path.join('public', 'assets', 'main.js')).toString(), 'CUSTOM_ENGINE');
 });
 
+test('the Windows CLI exporter excludes private author records and its verifier rejects an archive that leaks them',
+  { skip: process.platform !== 'win32' }, async () => {
+    const f = await fixture({ selfContained: true });
+    const records = ['makenovel-asset-credits.json', 'makenovel-figure-layouts/portrait.json',
+      '.makenovel-asset-credits.json.9e01b878-48fa-45f6-a446-d53a38dbc541.tmp'];
+    for (const name of records) await write(f.sourceRoot, name, 'private author notes');
+    await write(f.sourceRoot, 'assets/makenovel-asset-credits.json', 'custom player file');
+    await write(f.sourceRoot, 'public-credits.txt', 'public attribution');
+    const expectation = await f.prepare();
+
+    // Run the same Terre service and shell adapter as export-with-terre.cjs,
+    // directing only its logical paths and Explorer launch to the fixture.
+    const shell = path.join(f.dir, 'assets/templates/WebGAL_Electron_Template');
+    await fs.cp(f.shellRoot, shell, { recursive: true });
+    await playerShell.applyPlayerShellAdapter(path.join(shell, 'resources/app'), expectation.playerShellAdapter);
+    await fs.cp(f.sourceRoot, path.join(f.dir, 'public/games/fixture'), { recursive: true });
+    const { ManageGameService } = requireBackend('./dist/src/Modules/manage-game/manage-game.service.js');
+    const { ConsoleLogger } = requireBackend('@nestjs/common');
+    const logger = new ConsoleLogger('ExportTest', { logLevels: ['error'] });
+    const webFs = new WebgalFsService(logger);
+    webFs.getPathFromRoot = logical => path.join(f.dir, logical);
+    webFs.gamesRoot = () => path.join(f.dir, 'public/games');
+    const service = new ManageGameService(logger, webFs);
+    service.openExportDirectory = async () => {};
+    const destination = path.join(f.dir, 'Exported_Games/fixture/electron-windows');
+    await write(destination, 'resources/app/public/makenovel-figure-layouts/stale.json', 'old export');
+    assert.equal(await service.exportGame('fixture', 'electron-windows'), true);
+    const asarPath = path.join(destination, 'resources/app.asar');
+    assert.equal(verifyFinalArchive({ asar, asarPath, expectation, config }).kind, 'self-contained');
+    const entries = asar.listPackage(asarPath).map(name => name.replaceAll('\\', '/'));
+    for (const name of [...records, 'makenovel-figure-layouts']) assert.ok(!entries.includes('/public/' + name), name);
+    assert.equal(asar.extractFile(asarPath, path.join('public', 'assets/makenovel-asset-credits.json')).toString(), 'custom player file');
+    assert.equal(asar.extractFile(asarPath, path.join('public', 'public-credits.txt')).toString(), 'public attribution');
+    await assertExportSourcesUnchanged(expectation);
+
+    const leaked = await archive(f, { name: 'leaked' });
+    assert.throws(() => verifyFinalArchive({ asar, asarPath: leaked, expectation, config }), /extra: .*makenovel-asset-credits\.json/);
+  });
+
 test('missing manifest is explicitly rejected for shared and self-contained engines without writing a placeholder', async () => {
   for (const selfContained of [false, true]) {
     const f = await fixture({ selfContained, missingManifest: true });

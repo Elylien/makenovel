@@ -1,0 +1,129 @@
+diff --git a/packages/webgal/src/hooks/useHotkey.tsx b/packages/webgal/src/hooks/useHotkey.tsx
+index 5c51b5deb60ca7428944aac300e29f51860f507f..e9f1b23c29ff9ea75066efd70dee4671b8910ab2 100644
+--- a/packages/webgal/src/hooks/useHotkey.tsx
++++ b/packages/webgal/src/hooks/useHotkey.tsx
+@@ -1,6 +1,6 @@
+ import { startFast, startTemporaryFast, stopAll, stopFast } from '@/Core/controller/gamePlay/fastSkip';
+ import { nextSentence } from '@/Core/controller/gamePlay/nextSentence';
+-import { matchesKeyBinding } from '@/Core/controller/playerKeyBindings';
++import { captureKeyCode, matchesKeyBinding } from '@/Core/controller/playerKeyBindings';
+ import { fastSaveGame } from '@/Core/controller/storage/fastSaveLoad';
+ import { setStorage } from '@/Core/controller/storage/storageController';
+ import { WebGAL } from '@/Core/WebGAL';
+@@ -162,6 +162,47 @@ function pressedKey(event: KeyboardEvent) {
+   return event.code || event.key || String(event.keyCode);
+ }
+ 
++// Ordinary keys fire on press. Ctrl can start an OS shortcut, so only act on a
++// matching release if no other key was pressed in between.
++function usePressBinding(action: 'advance' | 'fullscreen', enabled: () => boolean, fire: () => void) {
++  const bindings = usePlayerBindings();
++  const held = useRef<{ key: string; soloControl: boolean } | null>(null);
++  useEffect(() => {
++    const cancelChord = (event: KeyboardEvent) => {
++      if (held.current && held.current.key !== pressedKey(event)) held.current.soloControl = false;
++    };
++    const keydown = (event: KeyboardEvent) => {
++      if (held.current || event.repeat || !enabled() || !matchesKeyBinding(action, event, bindings.current)) return;
++      const soloControl = captureKeyCode(event) === 'Control';
++      held.current = { key: pressedKey(event), soloControl };
++      if (!soloControl) {
++        event.preventDefault();
++        fire();
++      }
++    };
++    const keyup = (event: KeyboardEvent) => {
++      if (!held.current || held.current.key !== pressedKey(event)) return;
++      const { soloControl } = held.current;
++      held.current = null;
++      if (soloControl && enabled() && matchesKeyBinding(action, event, bindings.current)) {
++        event.preventDefault();
++        fire();
++      }
++    };
++    const blur = () => { held.current = null; };
++    window.addEventListener('keydown', cancelChord, true);
++    document.addEventListener('keydown', keydown);
++    window.addEventListener('keyup', keyup, true);
++    window.addEventListener('blur', blur);
++    return () => {
++      window.removeEventListener('keydown', cancelChord, true);
++      document.removeEventListener('keydown', keydown);
++      window.removeEventListener('keyup', keyup, true);
++      window.removeEventListener('blur', blur);
++    };
++  }, [action, bindings, enabled, fire]);
++}
++
+ export function usePanic() {
+   const bindings = usePlayerBindings();
+   const armed = useRef('');
+@@ -367,39 +408,13 @@ export function useSpaceAndEnter() {
+   const GUIStore = useGenSyncRef((state: RootState) => state.GUI);
+   const isGameActive = useGameActive(GUIStore);
+   const setComponentVisibility = useSetComponentVisibility();
+-  const bindings = usePlayerBindings();
+-  const held = useRef('');
+-  const handleKeydown = useCallback((e: KeyboardEvent) => {
+-    if (!held.current && !e.repeat && isGameActive() && matchesKeyBinding('advance', e, bindings.current)) {
+-      held.current = pressedKey(e);
+-      e.preventDefault();
+-      if (!GUIStore.current.showTextBox) {
+-        setComponentVisibility('showTextBox', true);
+-        return;
+-      }
+-      stopAll();
+-      nextSentence();
++  usePressBinding('advance', isGameActive, () => {
++    if (!GUIStore.current.showTextBox) {
++      setComponentVisibility('showTextBox', true);
++      return;
+     }
+-  }, []);
+-  const handleKeyup = useCallback((e: KeyboardEvent) => {
+-    // Advancing may show the title or an overlay before keyup. Always release
+-    // this key's repeat lock so the first press after returning is not swallowed.
+-    if (held.current === pressedKey(e)) held.current = '';
+-  }, []);
+-  const handleWindowBlur = useCallback((e) => {
+-    held.current = '';
+-  }, []);
+-  // mounted时绑定事件
+-  useMounted(() => {
+-    document.addEventListener('keydown', handleKeydown);
+-    window.addEventListener('keyup', handleKeyup, true);
+-    window.addEventListener('blur', handleWindowBlur);
+-  });
+-  // unmounted解绑
+-  useUnMounted(() => {
+-    document.removeEventListener('keydown', handleKeydown);
+-    window.removeEventListener('keyup', handleKeyup, true);
+-    window.removeEventListener('blur', handleWindowBlur);
++    stopAll();
++    nextSentence();
+   });
+ }
+ 
+@@ -417,21 +432,9 @@ function hasScrollToBottom(dom: Element) {
+  */
+ export function useToggleFullScreen() {
+   const { isSupported, isFullScreen, toggle } = useFullScreen();
+-  const bindings = usePlayerBindings();
+   const dispatch = useDispatch();
+ 
+-  useEffect(() => {
+-    if (!isSupported) return;
+-    const handleKeyDown = (e: KeyboardEvent) => {
+-      if (e.repeat || !matchesKeyBinding('fullscreen', e, bindings.current)) return;
+-      e.preventDefault();
+-      void toggle();
+-    };
+-    document.addEventListener('keydown', handleKeyDown);
+-    return () => {
+-      document.removeEventListener('keydown', handleKeyDown);
+-    };
+-  }, [isSupported, toggle, bindings]);
++  usePressBinding('fullscreen', () => isSupported, toggle);
+   useEffect(() => {
+     if (!isSupported) return;
+     dispatch(setOptionData({ key: 'fullScreen', value: isFullScreen ? 0 : 1 }));

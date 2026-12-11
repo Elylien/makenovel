@@ -374,6 +374,32 @@ test('dialogue replacement reviews literal diffs, selects across pages, and undo
   f.assertSerialized(); reopened.assertSerialized();
 });
 
+test('literal braces show reviewable changes and a failed render leaves no applicable selection', async () => {
+  const f = await fixture({ replace(action, value) {
+    if (action === 'replace-history') return { remaining: 0, batchId: null };
+    if (action === 'replace-preview') return replacementPreview(value, 1);
+    throw new Error('Unexpected write');
+  } });
+  await openReplace(f);
+  const list = f.get('replace-list');
+  for (const term of ['}', '{', '{2}']) {
+    replaceTerms(f, term, '新');
+    await f.get('replace-preview').click();
+    const diff = list.children[0].children[1];
+    const highlights = diff.children.map(side => side.children[1].children.filter(node => node.tagName === 'MARK').map(node => node.textContent));
+    assert.deepEqual(highlights, [[term, term], ['新', '新']]);
+    assert.equal(f.get('replace-apply').disabled, false);
+  }
+  list.append = () => { throw new Error('预览显示中断'); };
+  await f.get('replace-preview').click();
+  assert.match(f.get('replace-status').textContent, /预览显示中断/);
+  assert.equal(list.children.length, 0);
+  assert.equal(f.get('replace-apply').disabled, true);
+  assert.equal(f.get('replace-review').hidden, true);
+  await f.get('replace-apply').onclick();
+  assert.ok(!f.calls.some(call => call.action === 'replace-apply'));
+});
+
 test('dialogue replacement invalidates edited or late previews and preserves checked identities after a conflicting apply', async () => {
   let size = 2;
   const f = await fixture({ replace(action, value) {
@@ -825,7 +851,7 @@ test('branch map invalidates the report when the origin of a cross-scene link ch
 function caseReport(input, ending = '天亮了') {
   return routeResult(input, { gameName: input.gameName, status: 'completed', reason: 'end', pendingChoice: null,
     dialogues: [{ path: input.entryPath, line: 1, speaker: '我', text: ending, nodeId: 'final' }],
-    finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {} } });
+    finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {}, locals: {} } });
 }
 async function saveRouteCase(f, name) {
   await f.get('run-story').click();
@@ -856,6 +882,30 @@ test('route case survives reopening, loads the executed inputs and adopts a chan
   assert.match(f.get('case-progress').textContent, /1 条符合预期/);
   assert.equal(f.get('commit').disabled, false); f.assertSerialized();
 });
+test('an old route case is readable and adopts local expectations only after the author updates it', async () => {
+  const storage = storageFixture();
+  const original = await fixture({ storage, runStory: caseReport });
+  await saveRouteCase(original, '旧路线');
+  const key = [...storage.data.keys()].find(key => key.startsWith('makenovel.route-cases.'));
+  const legacy = JSON.parse(storage.getItem(key));
+  delete legacy.item.expected.locals;
+  storage.setItem(key, JSON.stringify(legacy));
+  let ticket = 1;
+  const f = await fixture({ storage, runStory(input) {
+    const report = caseReport(input);
+    report.finalState.locals = { ticket };
+    return report;
+  } });
+  await caseAction(f, 'run').click();
+  assert.match(f.get('case-list').textContent, /旧用例没有记录局部变量/);
+  assert.equal(storage.getItem(key), JSON.stringify(legacy));
+  await caseAction(f, 'update').click();
+  assert.deepEqual(JSON.parse(storage.getItem(key)).item.expected.locals, { ticket: 1 });
+  ticket = 99;
+  await caseAction(f, 'run').click();
+  assert.match(f.get('case-list').textContent, /局部变量 ticket.*1.*99/);
+});
+
 test('route case batch continues after a failed request and can stop queued cases', async () => {
   let failures = 0;
   const f = await fixture({ runStory(input) {

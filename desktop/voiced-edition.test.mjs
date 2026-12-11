@@ -6,7 +6,7 @@ import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { loadNative } from '../integrations/author-tools/load-native.mjs';
-import { sceneRows } from './voice-script.mjs';
+import { sceneRows, sceneVoiceData } from './voice-script.mjs';
 import { exportVoiceJob, reviewVoiceJob } from './voice-delivery.mjs';
 import { createVoicedEdition } from './voiced-edition.mjs';
 import { copyProjectTree } from './import-game.cjs';
@@ -36,12 +36,14 @@ async function fixture(t) {
   }
   const real = await fs.realpath(library);
   const workspaceId = createHash('sha256').update(process.platform === 'win32' ? real.toLowerCase() : real).digest('hex');
-  const rows = [...sceneRows(native, { text: originalScene }, gate), ...sceneRows(native, { text: ending }, last)];
-  const sheet = { schemaVersion: 1, workspaceId, gameName: sourceGame, rows };
+  const scene = sceneVoiceData(native, { text: originalScene }, gate);
+  const rows = [...scene.rows, ...sceneRows(native, { text: ending }, last)];
+  const sheet = { schemaVersion: 1, workspaceId, gameName: sourceGame, rows, otherVocalTargets: [...scene.otherVocalTargets] };
   const { directory: jobDir } = await exportVoiceJob(temp, sheet, '录音台本');
   for (const row of rows) await fs.writeFile(path.join(jobDir, 'recordings', row.id + '.wav'), wav);
   const review = await reviewVoiceJob(jobDir, sheet);
-  assert.equal(review.readyCount, 3);
+  assert.equal(review.readyCount, 2);
+  assert.equal(review.rows[0].status, 'conflict');
   return { source, library, rows, authorRoot, jobDir, sheet, review, gameName: sourceGame, native };
 }
 
@@ -107,6 +109,17 @@ test('repeated and concurrent creates keep unique project names and independent 
     keys.add(native.inspectAuthorConfig(text).fields.Game_key);
   }
   assert.equal(keys.size, 2);
+});
+
+test('a legacy project without Game_key gets a new player identity only in the voiced copy', async t => {
+  const f = await fixture(t);
+  const legacy = '\uFEFF; 初版\r\nGame_name:旧作; 显示名\r\nCustom:保留;';
+  const file = path.join('game', 'config.txt');
+  await fs.writeFile(path.join(f.source, file), legacy);
+  const edition = await createVoicedEdition({ ...f, selectedIds: [f.rows[0].id] });
+  const copy = await fs.readFile(path.join(f.library, edition.name, file), 'utf8');
+  assert.match(copy, /^\uFEFF; 初版\r\nGame_name:旧作（配音版）; 显示名\r\nCustom:保留;\r\nGame_key:makenovel-[\da-f-]{36};\r\n$/);
+  assert.equal(await fs.readFile(path.join(f.source, file), 'utf8'), legacy);
 });
 
 test('stale source, changed audio, unknown or duplicate selections never publish a partial edition', async t => {

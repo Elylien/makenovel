@@ -98,6 +98,21 @@ test('a checkpoint remains available after the source project disappears', async
   assert.deepEqual(await fs.readFile(path.join(games, name, assetPath)), asset);
 });
 
+test('a legacy checkpoint with expanded ASAR content identifies the affected directory before restore', async t => {
+  const { games, project, store, vaultRoot } = await fixture(t);
+  const dir = '附件/tools.asar';
+  await fs.mkdir(path.join(project, dir), { recursive: true });
+  await fs.writeFile(path.join(project, dir, '说明.txt'), '保留的内容');
+  const checkpoint = await store.create(title);
+  assert.equal((await store.preview(checkpoint.id)).archiveWarning, undefined);
+  const index = path.join(vaultRoot, checkpoint.id, 'checkpoint.json');
+  const receipt = JSON.parse(await fs.readFile(index, 'utf8'));
+  await fs.writeFile(index, JSON.stringify({ ...receipt, version: 1 }));
+  assert.match((await store.preview(checkpoint.id)).archiveWarning, /附件\/tools\.asar/);
+  const restored = await store.restore(checkpoint.id, '旧版副本');
+  assert.equal(await fs.readFile(path.join(games, restored.name, dir, '说明.txt'), 'utf8'), '保留的内容');
+});
+
 test('repeated restores and original project names cannot overwrite visible works', async t => {
   const { games, project, store } = await fixture(t);
   const point = await store.create(title);

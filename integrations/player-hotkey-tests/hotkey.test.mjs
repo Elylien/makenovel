@@ -44,6 +44,7 @@ function mount(t, hooks = [useSpaceAndEnter]) {
         repeat, preventDefault() { this.defaultPrevented = true; }, ...extra };
       for (const handler of windowListeners.get(type) ?? []) handler(event);
       for (const handler of listeners.get(type) ?? []) handler(event);
+      return event;
     },
   };
 }
@@ -121,7 +122,7 @@ test('hidden text box is revealed before a later key advances the story', t => {
 test('unmount removes the registered keyboard and existing blur listeners', t => {
   const { state, listeners, windowListeners, dispatch } = mount(t);
   assert.deepEqual([...listeners.keys()], ['keydown']);
-  assert.deepEqual([...windowListeners.keys()], ['keyup', 'blur']);
+  assert.deepEqual([...windowListeners.keys()].sort(), ['blur', 'keydown', 'keyup']);
   state.cleanups.forEach(cleanup => cleanup());
   state.cleanups.length = 0;
   assert.ok([...listeners.values(), ...windowListeners.values()].every(handlers => handlers.size === 0));
@@ -130,6 +131,33 @@ test('unmount removes the registered keyboard and existing blur listeners', t =>
 });
 
 const remapped = { advance: ['KeyJ'], skip: ['KeyK'], panic: ['KeyP'], fullscreen: ['KeyF'] };
+
+for (const [action, counter] of [['advance', 'advances'], ['fullscreen', 'fullscreen']]) {
+  test(`${action} bound to Ctrl only fires on a solo release, leaving Ctrl+C to the OS`, t => {
+    const { state, dispatch } = mount(t, [useSpaceAndEnter, useSkip, usePanic, useToggleFullScreen]);
+    state.bindings = { ...remapped, [action]: ['Control'] };
+    for (const ctrl of ['ControlLeft', 'ControlRight']) {
+      const before = state[counter];
+      assert.ok(!dispatch('keydown', ctrl, false, { ctrlKey: true }).defaultPrevented);
+      assert.ok(!dispatch('keydown', 'KeyC', false, { ctrlKey: true }).defaultPrevented);
+      dispatch('keyup', 'KeyC', false, { ctrlKey: true });
+      assert.ok(!dispatch('keyup', ctrl).defaultPrevented);
+      assert.equal(state[counter], before);
+
+      dispatch('keydown', ctrl, false, { ctrlKey: true });
+      dispatch('keydown', ctrl, true, { ctrlKey: true });
+      assert.equal(state[counter], before);
+      assert.ok(dispatch('keyup', ctrl).defaultPrevented);
+      dispatch('keyup', ctrl);
+      assert.equal(state[counter], before + 1);
+
+      dispatch('keydown', ctrl, false, { ctrlKey: true });
+      dispatch('blur');
+      dispatch('keyup', ctrl);
+      assert.equal(state[counter], before + 1);
+    }
+  });
+}
 
 test('new bindings are used immediately by all four actions', t => {
   const { state, dispatch } = mount(t, [useSpaceAndEnter, useSkip, usePanic, useToggleFullScreen]);

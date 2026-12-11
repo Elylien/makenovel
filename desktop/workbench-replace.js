@@ -88,7 +88,7 @@ function createWorkbenchReplace({ getContext, perform, request, onWrite }) {
     list.replaceChildren();
     const review = plan, matches = review.matches, start = page * pageSize;
     const fields = review.fields;
-    const pattern = new RegExp('(' + fields.query.replace(/[.*+?^$()|[\]\\]/g, '\\$&') + ')', fields.caseSensitive ? 'gu' : 'giu');
+    const pattern = new RegExp('(' + fields.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', fields.caseSensitive ? 'gu' : 'giu');
     for (let index = start; index < Math.min(start + pageSize, matches.length); index++) {
       const match = matches[index], row = element('li');
       row.dataset.index = String(index);
@@ -148,6 +148,7 @@ function createWorkbenchReplace({ getContext, perform, request, onWrite }) {
         status(note.textContent);
       } catch (error) {
         if (!currentScope(identity) || version !== generation) return;
+        clearPreview();
         note.textContent = error.message; throw error;
       }
     }, { preserveReview: true });

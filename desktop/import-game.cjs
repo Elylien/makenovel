@@ -1,8 +1,7 @@
 'use strict';
-const fs = require('node:fs/promises');
+const { promises: fs, createReadStream, constants } = require('./physical-fs.cjs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { createReadStream } = require('node:fs');
 
 function isWithin(parent, child) {
   const relative = path.relative(parent, child);
@@ -51,7 +50,7 @@ async function copyProjectTree(source, staging) {
   for (const relative of files) {
     const hash = await sourceDigest(relative);
     const output = path.join(staging, relative);
-    await fs.copyFile(path.join(source, relative), output, require('node:fs').constants.COPYFILE_EXCL);
+    await fs.copyFile(path.join(source, relative), output, constants.COPYFILE_EXCL);
     if (await digest(output) !== hash) throw new Error(`复制期间文件已改变：${relative}`);
     hashes.set(relative, hash);
   }

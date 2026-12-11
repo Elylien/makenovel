@@ -1,6 +1,6 @@
 # WebGAL 运行时补丁与模板同步
 
-更新于 2026-12-03，MakeNovel `0.0.31`。WebGAL 锁定上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 份补丁接入游戏内自由表达，第 15 份补丁接入玩家收藏批量管理，第 16 份补丁接入玩家自定义键位及备份导入检查。后两项待集中验证。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+MakeNovel `0.0.31` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 份补丁接入游戏内自由表达，第 15 份接入玩家收藏批量管理，第 16 份接入玩家自定义键位及备份导入检查。第 17 份让绑定 Ctrl 的推进和全屏操作在单独松开 Ctrl 时触发，Ctrl+C 等组合键可以正常使用。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
 
 ## 第三十一轮模板预览与演出预设
 

@@ -1,8 +1,8 @@
 # 交接与恢复
 
-更新于 2026-12-03，开发版本为 0.0.31。当前主工作树为 `E:\kaifas\game\makenovel`，分支 `main`。对白批改、路线用例、素材署名、立绘对齐、作品恢复仓、配音版生成、玩家收藏和键位改动已并入主线。Terre 使用 31 份补丁，WebGAL 使用 16 份补丁。集成构建、全量测试及桌面验证以[主线验证记录](evidence/INTEGRATED_FULL_REGRESSION.md)为准。
+更新于 2026-12-05，开发版本为 0.0.31。当前主工作树为 `E:\kaifas\game\makenovel`，分支 `main`。合并后复核的九项修复已在本工作区实现。Terre 使用 32 份补丁，WebGAL 使用 17 份补丁。[本次全量回归](evidence/WORKTREE_REVIEW_FIXES.md) · [各功能合并记录](evidence/INTEGRATED_FULL_REGRESSION.md)
 
-本机集成 Studio 入口为 `.local/desktop-packages/MakeNovel Studio 主线 20261203-165015-15b76b/MakeNovel.exe`，包含 Windows 并发保存修复。保留整个目录。独立玩家样片位于 `.local/exports/集成验收 潮汐 20261203-162647-09c0ff/WebGAL.exe`。本机 Studio 直接导出 Windows 目录仍遭 DLL 写入拒绝，仓库命令行导出已实测。[已知问题](KNOWN_ISSUES.md)
+本机 Studio 入口为 `.local/desktop-packages/MakeNovel Studio 修订版 20261204-235752-20e847/MakeNovel.exe`，请保留整个目录。自带引擎的导出样片位于 `.local/exports/复核样片 自带引擎署名隔离 20261204-235625-e2bf37/WebGAL.exe`。新包已从 Studio 界面成功导出并启动独立玩家。此前的主线包在用户退出 360 安全卫士后也已从界面成功导出两次。[DLL 写入拒绝的历史记录](KNOWN_ISSUES.md)
 
 第 38 轮及更早的历史包、样片和原始日志位于主工作目录。各功能首次实测所用的忽略目录仍在各自的工作树中，可从对应的历史报告查找。[证据索引](evidence/README.md)
 

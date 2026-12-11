@@ -163,7 +163,7 @@ export async function reviewVoiceJob(jobDir, currentSheet) {
     if (!issued.has(id)) rows.push({ ...row, status: 'new', reason: '发单后新增的台词，下次发单时收录。' });
   }
 
-  // A reviewed file must not silently replace another line's shared voice.
+  // A delivery must not replace audio used elsewhere in the current scripts.
   const targets = new Map();
   function register(target, id) {
     const key = folded(target);
@@ -171,6 +171,7 @@ export async function reviewVoiceJob(jobDir, currentSheet) {
     targets.get(key).add(id);
   }
   for (const row of current.values()) if (row.voice && !row.voiceDynamic) register('game/vocal/' + row.voice, row.id);
+  for (const target of currentSheet.otherVocalTargets || []) register('game/vocal/' + target, null);
   for (const row of rows) if (row.status === 'ready') register(row.target, row.id);
   const parentTargets = new Set();
   for (const target of targets.keys()) {
@@ -184,7 +185,7 @@ export async function reviewVoiceJob(jobDir, currentSheet) {
     while (parent !== '.' && !targets.has(parent)) parent = path.posix.dirname(parent);
     if (targets.get(key).size > 1 || parentTargets.has(key) || targets.has(parent)) {
       row.status = 'conflict';
-      row.reason = '原交付路径与其他台词或目录冲突。生成配音版可为本句建立独立绑定；按原路径交付需先拆分目标。';
+      row.reason = '原交付路径与其他台词、音效或目录冲突。生成配音版可为本句建立独立绑定；按原路径交付需先拆分目标。';
     }
   }
   return { rows, readyCount: rows.filter(row => row.status === 'ready').length,

@@ -41,7 +41,8 @@ const RouteCases = (() => {
       || !Array.isArray(expected.visitedScenes) || !expected.visitedScenes.every(isScene)
       || !Array.isArray(expected.choices) || !expected.choices.every(choice => validLocation(choice) && Number.isSafeInteger(choice.index)
         && choice.index > 0 && typeof choice.text === 'string')
-      || !variableMap(expected.variables) || !variableMap(expected.globals)) return false;
+      || !variableMap(expected.variables) || !variableMap(expected.globals)
+      || (Object.hasOwn(expected, 'locals') && !variableMap(expected.locals))) return false;
     if (expected.lastDialogue !== null && (!validLocation(expected.lastDialogue) || typeof expected.lastDialogue.text !== 'string'
       || typeof expected.lastDialogue.speaker !== 'string')) return false;
     if (expected.status === 'choice-required') return expected.reason === 'choice-required' && validLocation(expected.pending)
@@ -71,9 +72,9 @@ const RouteCases = (() => {
     const expected = { workspaceId: report.workspaceId, gameName: report.gameName, status: report.status, reason: report.reason,
       path: report.finalState.path, visitedScenes, choices, lastDialogue: last ? { ...location(last), speaker: last.speaker, text: last.text } : null,
       pending: pending ? { ...location(pending), options: pending.options.map(({ index, text, enabled }) => ({ index, text, enabled })) } : null,
-      variables: report.finalState.variables, globals: report.finalState.globals };
+      variables: report.finalState.variables, globals: report.finalState.globals, locals: report.finalState.locals };
     if (!validExpected(expected)) throw new Error('仅能将已结束或已到达选择的有效路线保存为用例。');
-    return { ...expected, variables: ordered(expected.variables), globals: ordered(expected.globals) };
+    return { ...expected, variables: ordered(expected.variables), globals: ordered(expected.globals), locals: ordered(expected.locals) };
   }
 
   function canSave(report) {
@@ -130,7 +131,9 @@ const RouteCases = (() => {
     for (let i = 0; i < Math.max(oldOptions.length, newOptions.length); i++) {
       check('待选项 ' + (i + 1), oldOptions[i], newOptions[i], formatOption);
     }
-    for (const [key, label] of [['variables', '剧情变量'], ['globals', '全局变量']]) {
+    for (const [key, label] of [['variables', '剧情变量'], ['globals', '全局变量'], ['locals', '局部变量']]) {
+      // A baseline saved before locals were recorded has no values to compare.
+      if (!Object.hasOwn(expected, key)) continue;
       const previous = expected[key], next = actual[key];
       for (const name of [...new Set([...Object.keys(previous), ...Object.keys(next)])].sort()) {
         check(label + ' ' + name, Object.hasOwn(previous, name) ? previous[name] : undefined,

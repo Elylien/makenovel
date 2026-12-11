@@ -107,6 +107,21 @@ test('rejects stale preview after bytes change and never delivers user-injected 
   await assert.rejects(fs.access(path.join(parent, 'outside.wav')), {code:'ENOENT'});
   await assert.rejects(exportReviewedVoices(path.join(job, 'recordings'), job, current, second), /以外/);
 });
+
+test('an effect added after review blocks delivery to its file even for an older issued worksheet', async t => {
+  const { parent, job, current, record } = await setup(t, [line('cue', { voice: '提示.WAV' })]);
+  await record('cue.wav');
+  const before = await reviewVoiceJob(job, current);
+  assert.equal(before.readyCount, 1);
+  current.otherVocalTargets = ['提示.wav'];
+  await assert.rejects(exportReviewedVoices(parent, job, current, before), /刷新预览/);
+  const after = await reviewVoiceJob(job, current);
+  assert.equal(after.readyCount, 0);
+  assert.equal(after.rows[0].status, 'conflict');
+  assert.match(after.rows[0].reason, /音效/);
+  await assert.rejects(exportReviewedVoices(parent, job, current, after), /没有可交付/);
+  assert.deepEqual(await fs.readdir(parent), [path.basename(job)]);
+});
 test('rejects linked recordings and redirected recording directories', async t => {
   const { parent, job, current, recordings } = await setup(t, [line('voice')]);
   const elsewhere = path.join(parent, 'elsewhere');

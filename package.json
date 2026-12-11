@@ -97,6 +97,7 @@
     "test:save-import": "node integrations/save-import-tests/run-tests.mjs",
     "test:save-import-ui": "node integrations/save-import-ui-tests/run-tests.mjs",
     "test:save-import-native": "node integrations/save-import-native-tests/run.mjs",
+    "test:project-files-native": "node --test integrations/project-files-native-tests/archive.test.mjs",
     "test:branch-authoring": "node integrations/branch-authoring-tests/run-tests.mjs",
     "test:player-shell": "node --test integrations/player-shell/*.test.mjs",
     "test:player-hotkey": "node integrations/player-hotkey-tests/run-tests.mjs"

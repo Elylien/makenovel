@@ -1,13 +1,14 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import desktopConfig from './config.cjs';
+import physicalFs from './physical-fs.cjs';
 import projectFiles from './import-game.cjs';
-import { sceneRows } from './voice-script.mjs';
+import { sceneVoiceData } from './voice-script.mjs';
 import { reviewVoiceJob, readReviewedRecording, canBindRecording } from './voice-delivery.mjs';
 import { bindSceneVoices } from './voice-binding.mjs';
 
 const { validProjectName } = desktopConfig;
+const fs = physicalFs.promises;
 const { copyProjectTree } = projectFiles;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -23,14 +24,14 @@ function revisedConfig(native, original, fallbackTitle, sequence, gameKey) {
   const suffix = sequence === 1 ? '（配音版）' : '（配音版 ' + sequence + '）';
   // Keep the new title within the native config editor's UTF-16 limit.
   const title = oldTitle.slice(0, 128 - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + suffix;
-  let { text } = native.patchAuthorConfig(original, { Game_name: title });
+  let text = original;
   const keyField = /(^\uFEFF?|[\r\n])Game_key:([^;\r\n]*)(?=;|\r|\n|$)/g;
   const fields = [...text.matchAll(keyField)];
   if (inspected.duplicateFields.includes('Game_key') || fields.length > 1 ||
       fields.length !== Number(Object.hasOwn(inspected.fields, 'Game_key'))) {
     throw Error('作品配置中的 Game_key 不明确，请先整理再生成配音版。');
   }
-  const newline = text.includes('\r\n') ? '\r\n' : '\n';
+  const newline = text.match(/\r\n|\n|\r/)?.[0] ?? '\n';
   if (fields.length) {
     // The player treats a BOM attached to the very first Game_key as part of
     // the command. Give the new key its own line while retaining the BOM.
@@ -39,18 +40,21 @@ function revisedConfig(native, original, fallbackTitle, sequence, gameKey) {
     text += (text && !/[\r\n]$/.test(text) ? newline : '') + 'Game_key:' + gameKey + ';' + newline;
   }
   if (native.inspectAuthorConfig(text).fields.Game_key !== gameKey) throw Error('配音版的独立游戏标识写入失败。');
-  return text;
+  return native.patchAuthorConfig(text, { Game_name: title }).text;
 }
 
 async function loadStagedSheet(stage, files, sheet, native) {
   const rows = [];
+  const otherVocalTargets = new Set();
   const scenes = files.map(file => file.split(path.sep).join('/')).filter(file =>
     file.startsWith('game/scene/') && file.endsWith('.txt') && !file.split('/').some(part => part.startsWith('.'))).sort();
   for (const scene of scenes) {
     const text = await readText(path.join(stage, scene));
-    rows.push(...sceneRows(native, { text }, scene));
+    const data = sceneVoiceData(native, { text }, scene);
+    for (const row of data.rows) rows.push(row);
+    for (const target of data.otherVocalTargets) otherVocalTargets.add(target);
   }
-  return { ...sheet, rows };
+  return { ...sheet, rows, otherVocalTargets: [...otherVocalTargets] };
 }
 
 function selectedRows(fresh, selectedIds) {

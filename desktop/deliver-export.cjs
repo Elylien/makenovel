@@ -1,9 +1,5 @@
 'use strict';
-// Electron's patched fs treats app.asar as a virtual directory. Delivery hashes
-// and copies the archive file itself, so use the unpatched filesystem there.
-const nativeFs = 'electron' in process.versions ? require('original-fs') : require('node:fs');
-const fs = nativeFs.promises;
-const { createReadStream, constants } = nativeFs;
+const { promises: fs, createReadStream, constants } = require('./physical-fs.cjs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { isWithin } = require('./import-game.cjs');

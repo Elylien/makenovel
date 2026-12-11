@@ -66,7 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Studio build failed' }
 
 | 范围 | 入口 |
 | --- | --- |
-| 桌面、打包、会话和模板 | `test:desktop`、`test:desktop-packaging`、`test:multiwindow-preview`、`test:template-preview`、`test:player-shell` |
+| 桌面、打包、会话和模板 | `test:desktop`、`test:desktop-packaging`、`test:multiwindow-preview`、`test:template-preview`、`test:player-shell`。本机装有锁定的 Studio Electron 时，用 `test:project-files-native` 核对导入、恢复和配音版的归档附件。 |
 | 编辑器与输入 | `test:editor`、`test:documents`、`test:source-input`、`test:graph-input`、`test:author-input`、`test:identity`、`test:branch-authoring` |
 | 作者工具、检查与控制流 | `test:author-tools`、`test:story-runner`、`test:short-story`、`test:integrated-story` |
 | 游戏内 AI 自由分支 | `test:runtime-ai`，使用本机模拟接口验证协议、拒绝、条件和取消 |

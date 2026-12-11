@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { diagnoseScene } from '../author-tools/author-tools.mjs';
 import { runSnapshots } from './run-route.mjs';
 import { normalizeRunInput } from './contract.mjs';
+import RouteCases from '../../desktop/route-cases.js';
 
 async function snapshots(files) {
   return Promise.all(Object.entries(files).map(async ([relative, text]) => ({ path: 'game/scene/' + relative, text,
@@ -38,6 +39,20 @@ test('real conditional choose rendering hides, disables and requests a visible o
   const fallback = await run(files, { initialVariables: { trust: 1 }, choices: [2] });
   assert.equal(fallback.status, 'completed'); assert.deepEqual(fallback.dialogues.map(item => item.text), ['汇合']);
   assert.equal(fallback.summary.choicesUsed, 1); assert.equal(fallback.input.choices[0], 2);
+});
+
+test('a saved route detects a changed local at the same choice before the dialogue uses it', async () => {
+  const workspaceId = 'a'.repeat(64), gameName = 'route-test';
+  const files = price => ({ 'start.txt': 'setVar:ticket=' + price + ' -local;\nchoose:继续:finish;\nlabel:finish;\nsay:票价{ticket};\nend;' });
+  const before = { ...await run(files(1)), workspaceId, gameName };
+  const after = { ...await run(files(99)), workspaceId, gameName };
+  assert.equal(before.status, 'choice-required');
+  assert.deepEqual(after.pendingChoice, before.pendingChoice);
+  const library = RouteCases.create({ length: 0, setItem() {} }, workspaceId, gameName);
+  const baseline = library.save('车票', before).expected;
+  assert.deepEqual(RouteCases.compare(baseline, before), []);
+  assert.deepEqual(RouteCases.compare(baseline, after), ['局部变量 ticket：预期「1」，实际「99」。']);
+  assert.equal((await run(files(99), { choices: [1] })).dialogues.at(-1).text, '票价99');
 });
 
 test('production two-level call parameters, locals and return values resume the correct parent merge', async () => {

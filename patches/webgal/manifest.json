@@ -64,6 +64,10 @@
     {
       "file": "0016-player-key-bindings.patch",
       "sha256": "3f588785ce86889080b9a2ce99cf2ebd9861ac2e57792884815f4547758a6cce"
+    },
+    {
+      "file": "0017-solo-control-shortcuts.patch",
+      "sha256": "efa58ae8124136f9c9972603367e7b0f9f2b5842adf69fee1e72a92f1be6fb93"
     }
   ]
 }

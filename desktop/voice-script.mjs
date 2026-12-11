@@ -20,18 +20,35 @@ function trueArgument(value) {
     (typeof value === 'string' && value.trim().toLowerCase() === 'true');
 }
 
-export function sceneRows(native, snapshot, scene) {
+// References are playback URLs. A local effect can also spell an existing
+// filename using ./, percent encoding or a fragment.
+function localVocalReference(value) {
+  if (typeof value !== 'string' || !value || value === 'none' || variables.test(value) || /https?:\/\//i.test(value)) return;
+  try {
+    const url = new URL('./game/vocal/' + value, 'https://project.invalid/');
+    const pathname = decodeURIComponent(url.pathname);
+    if (pathname.startsWith('/game/vocal/')) return pathname.slice('/game/vocal/'.length);
+  } catch { /* Malformed URL, no static local target. */ }
+}
+
+export function sceneVoiceData(native, snapshot, scene) {
   const sentences = native.parseNative(snapshot.text);
   const { nodes, diagnostics } = native.inspectSceneIdentity(snapshot.text, sentences);
   const byLine = new Map(nodes.map(node => [node.startLine, node]));
   const badIds = new Set(diagnostics.filter(d => d.severity === 'error').map(d => d.nodeId));
   const badLines = new Set(diagnostics.filter(d => d.severity === 'error').map(d => d.line));
   const say = native.nativeCommands.find(command => command.name === 'say').command;
+  const playEffect = native.nativeCommands.find(command => command.name === 'playEffect').command;
   let previousSpeaker = null;
   const rows = [];
+  const otherVocalTargets = new Set();
   for (const sentence of sentences) {
     if (sentence.isLineBreakHolder) continue;
     if (sentence.command !== say) {
+      if (sentence.command === playEffect) {
+        const target = localVocalReference(sentence.content);
+        if (target) otherVocalTargets.add(target);
+      }
       if (flowBoundaries.has(sentence.commandRaw)) previousSpeaker = null;
       continue;
     }
@@ -51,6 +68,10 @@ export function sceneRows(native, snapshot, scene) {
     const speaker = name === null ? '待确认（继承前文）' : name || '旁白';
     const rawVocal = arg('vocal');
     const { voice, voiceDynamic } = vocalTarget(rawVocal);
+    if (voiceDynamic) {
+      const target = localVocalReference(rawVocal);
+      if (target) otherVocalTargets.add(target);
+    }
     const reasons = [];
     if (!identified) reasons.push('台词缺少唯一节点 ID');
     if (name === null || variables.test(name)) reasons.push('角色依赖运行时上下文');
@@ -61,19 +82,26 @@ export function sceneRows(native, snapshot, scene) {
     rows.push({ id, nodeId, scene, line, speaker, text, voice, voiceDynamic, stable: reasons.length === 0,
       reason: reasons.join('；'), fingerprint: digest([name, text, rawVocal ?? null]) });
   }
-  return rows;
+  return { rows, otherVocalTargets };
+}
+
+export function sceneRows(native, snapshot, scene) {
+  return sceneVoiceData(native, snapshot, scene).rows;
 }
 
 export async function collectVoiceScript({ client, gameName, tools, native }) {
   const { workspaceId } = await tools.getWorkspace(client);
   const { scenes } = await tools.listScenes(client, { gameName });
   const rows = [];
+  const otherVocalTargets = new Set();
   for (const { path: scene } of scenes) {
     const snapshot = await tools.readScene(client, { gameName, path: scene });
     if (snapshot.workspaceId !== workspaceId) throw new Error('作品库在读取期间已切换，请重新生成配音台本。');
-    for (const row of sceneRows(native, snapshot, scene)) rows.push(row);
+    const data = sceneVoiceData(native, snapshot, scene);
+    for (const row of data.rows) rows.push(row);
+    for (const target of data.otherVocalTargets) otherVocalTargets.add(target);
   }
-  return { schemaVersion: 1, gameName, workspaceId, rows };
+  return { schemaVersion: 1, gameName, workspaceId, rows, otherVocalTargets: [...otherVocalTargets] };
 }
 
 function csvCell(value) {

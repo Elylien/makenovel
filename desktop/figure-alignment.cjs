@@ -8,6 +8,7 @@ const { validProjectName } = require('./config.cjs');
 const prefix = 'game/figure/';
 const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const maxBytes = 32 * 1024 * 1024;
+const colorChunkTypes = new Set(['iCCP', 'sRGB', 'gAMA', 'cHRM', 'cICP', 'mDCV', 'cLLI']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const segment = name => validProjectName(name) && !name.startsWith('.') && !name.includes('%');
@@ -38,13 +39,14 @@ function checkPng(bytes) {
       bytes.toString('latin1', 12, 16) !== 'IHDR') throw new Error('文件不是有效的 PNG。');
   const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
   dimensions(width, height);
-  const idat = [];
+  const idat = [], colorChunks = [];
   let complete = false;
   for (let offset = 8; offset + 12 <= bytes.length;) {
     const length = bytes.readUInt32BE(offset), type = bytes.toString('latin1', offset + 4, offset + 8);
     const end = offset + length + 12;
     if (end > bytes.length || (type === 'IHDR' && offset !== 8)) throw new Error('PNG 数据块无效。');
     if (['acTL', 'fcTL', 'fdAT'].includes(type)) throw new Error('动画 PNG 无法用于静态立绘对齐。');
+    if (colorChunkTypes.has(type)) colorChunks.push(bytes.subarray(offset, end));
     if (type === 'IDAT' && bytes[28] === 1) idat.push(bytes.subarray(offset + 8, end - 4));
     if (type === 'IEND') { complete = length === 0 && end === bytes.length; break; }
     offset = end;
@@ -54,7 +56,7 @@ function checkPng(bytes) {
     // pngjs uses an uncapped inflate for Adam7. Verify its compressed stream with a limit first.
     inflateSync(Buffer.concat(idat), { maxOutputLength: (width * 8 + 14) * height });
   }
-  return bytes[24];
+  return colorChunks;
 }
 
 function boundsOf({ data, width, height }) {
@@ -99,7 +101,13 @@ function render(PNG, source, anchor, layout) {
     const row = y * source.width;
     data.set(source.data.subarray((row + left) * 4, (row + right) * 4), ((y + dy) * layout.width + left + dx) * 4);
   }
-  return PNG.sync.write({ width: layout.width, height: layout.height, data, gamma: source.gamma }, { bitDepth });
+  // Keep grayscale profiles paired with grayscale samples. pngjs can write
+  // gAMA but drops the other color chunks, so carry the original chunks through.
+  const colorType = source.color ? 6 : 4;
+  const encoded = PNG.sync.write({ width: layout.width, height: layout.height, data }, { bitDepth, colorType });
+  if (!source.colorChunks.length) return encoded;
+  const afterHeader = 33; // signature plus IHDR
+  return Buffer.concat([encoded.subarray(0, afterHeader), ...source.colorChunks, encoded.subarray(afterHeader)]);
 }
 
 function createFigureService({ projectDir, PNG, readCatalog }) {
@@ -143,8 +151,10 @@ function createFigureService({ projectDir, PNG, readCatalog }) {
     return bytes;
   }
   function decode(bytes) {
-    const depth = checkPng(bytes);
-    return PNG.sync.read(bytes, { skipRescale: depth === 16 });
+    const colorChunks = checkPng(bytes);
+    const image = PNG.sync.read(bytes, { skipRescale: bytes[24] === 16 });
+    image.colorChunks = colorChunks;
+    return image;
   }
   async function inspect(item) {
     const bytes = await readBytes(item), source = decode(bytes), bounds = boundsOf(source);

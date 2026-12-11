@@ -1,6 +1,6 @@
 # Terre 补丁重放
 
-更新于 2026-12-03，MakeNovel `0.0.31`。主线的 31 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+MakeNovel `0.0.31` 的 32 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
 
 第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
 
@@ -9,6 +9,8 @@
 第 30 份更新后端端到端测试，覆盖实际首页和 API 就绪响应，并在测试结束后关闭应用。可用 `npm.cmd run test:editor-e2e` 在隔离作者库复跑。
 
 第 31 份修复 Windows 写锁声明在释放瞬间引发的读取竞态。其他写入者会在原截止时间内重读同一个声明；只有确认进程已退出才能回收他人的声明。[并发重现与回归](../evidence/INTEGRATED_FULL_REGRESSION.md)
+
+第 32 份让模板样式的 `image-set()` 引用参与素材删除预检，并在自带引擎的作品导出时排除作者的素材授权登记和立绘校准方案。[补丁](../../patches/terre/0032-player-exports-and-template-asset-links.patch)
 
 WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 
