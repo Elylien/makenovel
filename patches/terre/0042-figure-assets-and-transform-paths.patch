@@ -1,0 +1,127 @@
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index 7c2c66055b4e77a838cb8235036de64ba404d436..a04daac0d9d38c5044cd26ab2df32b668166e83d 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -14,7 +14,7 @@ import { EditorPreviewClient } from "@/utils/editorPreviewClient";
+ import { AssetPreview } from "../components/AssetPreview";
+ import { useGlobalEffectEditor } from "@/hooks/useGlobalEffectEditor";
+ import { IgnoreDefaultOption } from "../components/IgnoreDefaultOption";
+-import { assetUrlPathParts } from "@/utils/encodeFilePath";
++import { assetUrlLabel } from "@/utils/encodeFilePath";
+ 
+ export default function ChangeBg(props: ISentenceEditorProps) {
+   const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+@@ -123,8 +123,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions key="1" title={t`背景文件`}>
+         <div className={styles.filePreviewRow}>
+           <AssetPreview basePath="background" file={bgFile.value} />
+-          <span>{bgFile.value.includes('%') && !/^https?:\/\//i.test(bgFile.value)
+-            ? assetUrlPathParts(bgFile.value).join('/') : bgFile.value}</span>
++          <span>{assetUrlLabel(bgFile.value)}</span>
+           <ChooseFile title={t`选择背景文件`} basePath={['background']} assetUrl selectedFilePath={bgFile.value} onChange={(fileDesc) => {
+             bgFile.set(fileDesc?.name ?? "");
+             submit();
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index cae6a98774c7c8fc86569082c30cf9459eea2d0f..252e39773f1641f7e39c89b4c464b97dea6f9bd2 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -20,6 +20,7 @@ import { useEaseTypeOptions } from "@/hooks/useEaseTypeOptions";
+ import { EditorPreviewClient } from "@/utils/editorPreviewClient";
+ import { OptionCategory } from "../components/OptionCategory";
+ import { AssetPreview } from "../components/AssetPreview";
++import { assetUrlLabel } from "@/utils/encodeFilePath";
+ import { useGlobalEffectEditor } from "@/hooks/useGlobalEffectEditor";
+ import { IgnoreDefaultOption } from "../components/IgnoreDefaultOption";
+ import {
+@@ -478,10 +479,11 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+         <CommonOptions key="1" title={t`立绘文件`}>
+           <div className={styles.filePreviewRow}>
+             <AssetPreview basePath="figure" file={figureFile.value} />
+-            <span>{figureFile.value}</span>
++            <span>{assetUrlLabel(figureFile.value)}</span>
+             <ChooseFile
+               title={t`选择立绘文件`}
+               basePath={['figure']}
++              assetUrl
+               selectedFilePath={figureFile.value}
+               onChange={(fileDesc) => {
+                 figureFile.set(fileDesc?.name ?? "");
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+index 059e551a80916a855770246db50109892b2f9415..5947a7d50f246c14757ddc0097b484a3e0449e6e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+@@ -11,6 +11,7 @@ import WheelDropdown from "@/pages/editor/GraphicalEditor/components/WheelDropdo
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+ import { stageImageExtensions } from "../../ChooseFile/chooseFileConfig";
+ import { AssetPreview } from "../components/AssetPreview";
++import { assetUrlLabel } from "@/utils/encodeFilePath";
+ import {
+   FigureAssociatedAnimationOptions,
+   useFigureAssociatedAnimation,
+@@ -93,10 +94,11 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+           <CommonOptions key="1" title={t`立绘文件`}>
+             <div className={styles.filePreviewRow}>
+               <AssetPreview basePath="figure" file={figureFile.value} />
+-              <span>{figureFile.value}</span>
++              <span>{assetUrlLabel(figureFile.value)}</span>
+               <ChooseFile
+                 title={t`选择立绘文件`}
+                 basePath={['figure']}
++                assetUrl
+                 selectedFilePath={figureFile.value}
+                 onChange={(fileDesc) => {
+                   figureFile.set(fileDesc?.name ?? "");
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+index e6bfeb30010ec2f5c76e9687375261136c6926a2..f1201de6ba7e5db45d748999d98c315c6c78dba6 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+@@ -443,7 +443,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+               <span className={styles.hint}>选择素材后可继续设置参数；未选素材的项目不能应用。</span>
+               <div className={styles.additionActions}>
+                 <ChooseFile title={`选择${pendingAddition.definition.title}`} basePath={[pendingAddition.definition.basePath]}
+-                  assetUrl={pendingAddition.definition.command === 'changeBg'}
++                  assetUrl={pendingAddition.definition.basePath === 'background' || pendingAddition.definition.basePath === 'figure'}
+                   selectedFilePath="" extNames={pendingAddition.definition.extensions}
+                   onChange={file => chooseAddition(pendingAddition.token, file?.name)} />
+                 <Button onClick={() => {
+@@ -486,7 +486,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+                 {addition && (!node.sentence.content || node.sentence.content === 'none' || errors[node.nodeId]) && <div className={styles.recoveryPicker}>
+                   <span className={styles.hint}>重新选择素材以显示或播放；其余参数会保留。</span>
+                   <ChooseFile title={`重新选择${addition.title}`} basePath={[addition.basePath]}
+-                    assetUrl={addition.command === 'changeBg'}
++                    assetUrl={addition.basePath === 'background' || addition.basePath === 'figure'}
+                     selectedFilePath="" extNames={addition.extensions} onChange={file => chooseReplacement(node.nodeId, controlEpoch, file?.name)} />
+                 </div>}
+                 {Editor && <Editor key={`${node.nodeId}:${controlEpoch}`} sentence={node.sentence} index={node.startLine} targetPath={targetPath}
+diff --git a/packages/origine2/src/pages/editor/TransformableBox/baseUtils.ts b/packages/origine2/src/pages/editor/TransformableBox/baseUtils.ts
+index a17bf10d6fd2507fa7ac13bc42fb6039ffac4b4a..139e9f960a8a4b8ef0577208d6d213c75fc06f94 100644
+--- a/packages/origine2/src/pages/editor/TransformableBox/baseUtils.ts
++++ b/packages/origine2/src/pages/editor/TransformableBox/baseUtils.ts
+@@ -1,5 +1,6 @@
+ // 基础工具函数集合
+ import axios from 'axios';
++import { assetUrlPathParts } from '@/utils/encodeFilePath';
+ 
+ // 预览窗口的默认尺寸（游戏引擎的标准分辨率）
+ const previewWindow = {
+@@ -97,7 +98,7 @@ export function calculateScaledImageSize(
+  */
+ export function convertCommandPathToFilePath(directory: string, fileName: string, targetPath: string): string {
+   const gamePath = targetPath.match(/(games\/[^/]+)/)?.[1]; // 提取游戏目录路径
+-  return fileName && gamePath ? `${gamePath}/game/${directory}/${fileName}` : '';
++  return fileName && gamePath ? `${gamePath}/game/${directory}/${assetUrlPathParts(fileName).join('/')}` : '';
+ }
+ 
+ /**
+diff --git a/packages/origine2/src/utils/encodeFilePath.ts b/packages/origine2/src/utils/encodeFilePath.ts
+index 139e1cc1b9d4481f035e04ea621c17d64020d91a..646babd693b76da3909746d8fb4e77d18ccf08fc 100644
+--- a/packages/origine2/src/utils/encodeFilePath.ts
++++ b/packages/origine2/src/utils/encodeFilePath.ts
+@@ -6,3 +6,7 @@ export function assetUrlPathParts(url: string) {
+     try { return decodeURIComponent(part); } catch { return part; }
+   });
+ }
++
++export function assetUrlLabel(url: string) {
++  return url.includes('%') && !/^https?:\/\//i.test(url) ? assetUrlPathParts(url).join('/') : url;
++}

@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { inflateSync } = require('node:zlib');
-const { validProjectName } = require('./config.cjs');
+const { validAssetSegment } = require('./config.cjs');
 
 const prefix = 'game/figure/';
 const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -11,7 +11,6 @@ const maxBytes = 32 * 1024 * 1024;
 const colorChunkTypes = new Set(['iCCP', 'sRGB', 'gAMA', 'cHRM', 'cICP', 'mDCV', 'cLLI']);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
-const segment = name => validProjectName(name) && !name.startsWith('.') && !name.includes('%');
 
 function dimensions(width, height) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
@@ -76,7 +75,7 @@ function boundsOf({ data, width, height }) {
 
 function relativeName(key) {
   if (typeof key !== 'string' || !key.startsWith(prefix) || !/\.png$/i.test(key) ||
-      !key.slice(prefix.length).split('/').every(segment)) throw new Error('请选择当前作品的 PNG 立绘。');
+      !key.slice(prefix.length).split('/').every(validAssetSegment)) throw new Error('请选择当前作品的 PNG 立绘。');
   return key.slice(prefix.length);
 }
 
@@ -181,7 +180,7 @@ function createFigureService({ projectDir, PNG, readCatalog }) {
     return alignmentLayout(measured);
   }
   async function generate({ folder, items }) {
-    if (!segment(folder)) throw new Error('请输入有效的新目录名。');
+    if (!validAssetSegment(folder)) throw new Error('请输入有效的新目录名。');
     const layout = await validateSelection(items);
     const target = path.join(figure, folder);
     await absent(target);

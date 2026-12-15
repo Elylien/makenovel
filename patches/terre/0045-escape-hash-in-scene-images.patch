@@ -1,0 +1,41 @@
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index 156f0bec99334d07299d1f43ca9f986acfc0c885..6ef768282900979296fdd7fa723c0944b28e8f4c 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -42,7 +42,7 @@ export default function ChooseFile(props: IChooseFile) {
+     let match;
+ 
+     while ((match = regex.exec(filePath)) !== null) {
+-      if (props.assetUrl && match[0] === '%') continue;
++      if (props.assetUrl && (match[0] === '%' || match[0] === '#')) continue;
+       const start = match.index;
+       const width = match[0].length;
+ 
+@@ -136,7 +136,7 @@ export default function ChooseFile(props: IChooseFile) {
+     props.onChange({
+       ...file,
+       // Media URLs must survive both scene syntax and URL decoding.
+-      name: props.assetUrl ? fileName.replace(/[%;]/g, encodeURIComponent) : fileName.replace(';', '\\;'),
++      name: props.assetUrl ? fileName.replace(/[%#;]/g, encodeURIComponent) : fileName.replace(';', '\\;'),
+     });
+   }
+ 
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts b/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
+index e2cca5e733bb9f373316f88b275fb8cdbdfeeb48..375068643ed3f077482a81fa07e07940809e358e 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
+@@ -49,12 +49,12 @@ function figureTarget(value: unknown): string {
+ function resourcePath(value: unknown, category: PerformancePresetCategory, sceneUrl: boolean): string {
+   // The editor applies parameters to a saved URL. Allow the escapes emitted
+   // by its picker and the standard escape for a space, retaining their spelling.
+-  const path = typeof value === 'string' && sceneUrl ? value.replace(/%(?:25|3b|20)/gi, '_') : value;
++  const path = typeof value === 'string' && sceneUrl ? value.replace(/%(?:25|3b|20|23)/gi, '_') : value;
+   if (typeof value !== 'string' || typeof path !== 'string' || value.length > 1024 || path === 'none' || /[;:<>{}\[\]="'\\?%\u0000-\u001f]/u.test(path)
+       || path.split('/').some(part => !part || part === '.' || part === '..' || part.trim() !== part || /[. ]$/u.test(part)
+         || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(part))
+       || !(/\.(png|jpe?g|webp|gif|svg)$/iu.test(value) || (category === 'background' && /\.(mp4|webm)$/iu.test(value)))) invalid('请选择作品中已有的背景或静态立绘资源相对路径。');
+-  return value;
++  return sceneUrl ? value : value.replace(/#/g, '%23');
+ }
+ type Frame = { duration: number; ease: string; position?: { x?: number; y?: number }; alpha?: number; blur?: number };
+ export interface BuiltPerformancePreset {

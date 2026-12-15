@@ -48,6 +48,19 @@ test('an unregistered project lists all available media categories and leaves it
   assert.deepEqual(await fs.readdir(projectDir), []);
 });
 
+test('percent names keep the catalog readable and receive separate credits from space names', async t => {
+  const { store, reopen, source } = await fixture(t);
+  const exact = 'game/background/100%/夜%20景.png';
+  const spaced = 'game/background/100%/夜 景.png';
+  source.assets.push(asset(exact), asset(spaced));
+  const { revision } = await store.list();
+  await store.save({ revision, paths: [exact], entry: ready });
+  const view = await reopen().list();
+  assert.equal(item(view, exact).state, 'ready');
+  assert.equal(item(view, spaced).state, 'unregistered');
+  assert.equal(view.summary.total, 4);
+});
+
 test('a batch binds the exact revision of each file and preserves other entries on subsequent saves', async t => {
   const { store, reopen, projectDir } = await fixture(t);
   const initial = await store.list();

@@ -85,6 +85,19 @@ test('collection hook updates only after durable acknowledgement and locks doubl
   const h=new Hooks();const render=()=>h.render(()=>useFavorites(true));render();await tick();const c=render();
   const pending=c.toggle({id:'x'});void c.toggle({id:'x'});assert.equal(calls,1);assert.equal(render().entries.length,0);
   d.resolve([entry('x')]);await pending;assert.equal(render().entries.length,1);assert.match(render().notice,/已收藏/);h.unmount();});
+test('a peer notification during a local edit refreshes the open panel after the edit returns', async()=>{
+  const s=fixture(), pending=deferred(), h=new Hooks();
+  const render=()=>h.render(()=>useFavorites(true));
+  render();await tick();
+  s.add=()=>pending.promise;
+  const edit=render().toggle({id:'mine'});
+  s.load=async()=>[entry('mine'),entry('other')];
+  s.listeners.forEach(listener=>listener(true));
+  pending.resolve([entry('mine')]);
+  await edit;await tick();
+  assert.deepEqual(render().entries.map(row=>row.id),['mine','other']);
+  h.unmount();
+});
 test('failed writes retain existing favorites with visible error',async()=>{const s=fixture([entry('old')]);s.remove=async()=>{throw Error('quota');};const h=new Hooks();
   const render=()=>h.render(()=>useFavorites(true));render();await tick();await render().remove('old');const next=render();assert.equal(next.entries[0].id,'old');assert.equal(next.error,'quota');h.unmount();});
 test('corrupt load is unavailable rather than a successful empty list',async()=>{const s=fixture();s.load=async()=>{throw Error('损坏数据');};const h=new Hooks();const render=()=>h.render(()=>useFavorites(true));
@@ -163,9 +176,12 @@ test('history collection and tab keyboard path blocks game shortcuts but permits
   assert.equal(s.actions.length,0);
   for(const input of [true,false]){root.props.onKeyDown({key:'Escape',nativeEvent:{isComposing:input},target:{closest:()=>input?{}:null},stopPropagation(){},preventDefault(){}});}
   assert.deepEqual(s.actions,[{component:'showBacklog',visibility:false},{component:'showTextBox',visibility:true}]);h.unmount();});
+test('reset settings explicitly replaces only the persisted options',async()=>{const s=fixture();const h=new Hooks();const tree=h.render(System);
+  const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.resetSettings'));
+  reset.props.functionList[1]();s.dialog.leftFunc();assert.equal(s.actions[0].type,'resetOptions');assert.equal(s.userResetScope,'reset-options');h.unmount();});
 test('clear-all waits for collection persistence before clearing native data',async()=>{const s=fixture();const d=deferred();s.clear=()=>d.promise;const h=new Hooks();const tree=h.render(System);
   const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.clearAll'));
-  reset.props.functionList[2]();s.dialog.leftFunc();assert.equal(s.actions.length,0);d.resolve([]);await tick();assert.equal(s.actions[0].type,'resetAll');assert.equal(s.writes,4);h.unmount();});
+  reset.props.functionList[2]();s.dialog.leftFunc();assert.equal(s.actions.length,0);d.resolve([]);await tick();assert.equal(s.actions[0].type,'resetAll');assert.equal(s.userResetScope,'reset-all');assert.equal(s.writes,4);h.unmount();});
 test('failed collection clear stops native clear and reports failure',async()=>{const s=fixture();s.clear=async()=>{throw Error('损坏数据');};const h=new Hooks();const tree=h.render(System);
   const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.clearAll'));
   reset.props.functionList[2]();s.dialog.leftFunc();await tick();assert.equal(s.actions.length,0);assert.equal(s.writes,0);assert.deepEqual(s.errors,['损坏数据']);h.unmount();});

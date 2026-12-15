@@ -5,7 +5,7 @@ import { AuthorToolError, createClient, getCapabilities, listScenes, inspectStor
 import { STORY_INSPECTION_LIMITS, createStoryInspector } from './story-inspection.mjs';
 import { loadNative } from './load-native.mjs';
 const hash = text => createHash('sha256').update(text).digest('hex');
-const gameName = '路线工坊', workspaceId = hash('story inspection workspace');
+const gameName = '路线工坊%20', workspaceId = hash('story inspection workspace');
 const reply = value => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
 
 function fixture(sources, options = {}) {
@@ -47,6 +47,19 @@ function fixture(sources, options = {}) {
 const inspect = f => inspectStory(f.client, { gameName });
 const rejects = code => error => error instanceof AuthorToolError && error.code === code;
 
+test('saved search preserves percent scene names, including a directory ending in literal %20', async () => {
+  const filenames = ['100% 完成.txt', '支线%20/夜班.txt', '支线 A/夜班.txt'];
+  const sources = Object.fromEntries(filenames.map((name, index) => [name, `say:渡口 ${index};`]));
+  const f = fixture({ ...sources, '开发100%.md': '渡口注记' });
+  const scenes = await listScenes(f.client, { gameName });
+  assert.deepEqual(scenes.scenes.map(row => row.relativePath).sort(), [...filenames].sort());
+  const report = await searchStory(f.client, { gameName, query: '渡口' });
+  assert.deepEqual(report.matches.map(row => row.path).sort(), filenames.map(name => `game/scene/${name}`).sort());
+  assert.equal(report.totalMatches, 3);
+  assert.ok(f.calls.some(call => call.url.endsWith('/' + encodeURIComponent('支线%20'))));
+  assert.equal(f.reads.has('game/scene/开发100%.md'), false);
+});
+
 test('literal search pages matching lines in path order and counts every saved occurrence including comments', async () => {
   const source = '\uFEFF; 渡口 渡口\r\nfuturePlugin:渡口;\rsay:结束;';
   const f = fixture({ '章/后记.txt': 'say:渡口;', 'start.txt': source, '.notes.txt': '渡口', 'notes.md': '渡口' });
@@ -68,6 +81,23 @@ test('literal search pages matching lines in path order and counts every saved o
   assert.equal(past.totalLines, 3);
   const legacy = await searchStory(f.client, { gameName, query: '结束' });
   assert.deepEqual(legacy.matches.map(row => [row.line, row.column]), [[3, 5]]);
+});
+
+test('paging refuses a different saved search even when the hit count stays at 52', async () => {
+  const rows = Array.from({ length: 53 }, (_, i) => 'say:约定 编号' + String(i + 1).padStart(3, '0') + ';');
+  const sources = { 'start.txt': rows.slice(0, 52).join('\n') };
+  const { client } = fixture(sources);
+  const query = { gameName, query: '约定' };
+  const first = await searchStory(client, query);
+  const continued = { ...query, expectedSearchRevision: first.searchRevision, offset: 50 };
+  assert.deepEqual((await searchStory(client, continued)).matches.map(hit => hit.excerpt), rows.slice(50, 52));
+  sources['start.txt'] = rows.slice(1).join('\n');
+  await assert.rejects(searchStory(client, continued), rejects('SEARCH_CHANGED'));
+  await assert.rejects(searchStory(client, { ...continued, offset: 0 }), rejects('SEARCH_CHANGED'));
+  const restarted = await searchStory(client, query);
+  assert.equal(restarted.totalLines, first.totalLines);
+  assert.notEqual(restarted.searchRevision, first.searchRevision);
+  assert.equal(restarted.matches.at(-1).excerpt, rows[50]);
 });
 
 test('search preserves original Unicode offsets and metacharacters, including astral case pairs and literal spaces', async () => {
@@ -175,6 +205,16 @@ test('static scene targets are relative to game/scene, not the caller folder or 
   assert.equal(nested[2].resolution, 'invalid');
 });
 
+test('scene references normalize nested parent segments inside the scene catalog', async () => {
+  const f = fixture({ 'start.txt': 'callScene:章节/内页/.././../ending.txt;\nchoose:结账:章节/../ending.txt;\nchangeScene:章节/../absent.txt;\nchangeScene:章节/../../outside.txt;',
+    'ending.txt': 'say:完成;\nend;' });
+  const report = await inspect(f);
+  assert.deepEqual(report.routes.map(({ resolution, targetPath }) => [resolution, targetPath]), [
+    ['resolved', 'game/scene/ending.txt'], ['resolved', 'game/scene/ending.txt'],
+    ['missing', 'game/scene/absent.txt'], ['invalid', undefined],
+  ]);
+});
+
 test('dot-containing choose targets follow native scene dispatch instead of being assumed to be labels', async () => {
   const f = fixture({ 'start.txt': 'choose:错误:label.with.dot|继续:plain;\nlabel:label.with.dot;\nlabel:plain;\nend;' });
   const report = await inspect(f);
@@ -262,7 +302,7 @@ test('snapshot requests use at most four concurrent requests and all revisions a
 test('whole-operation deadline rejects even a transport that ignores abort, and aborts the shared signal', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let signal;
-  const inspector = createStoryInspector({ request: (_client, _route, _body, context) => { signal = context.signal; return new Promise(() => {}); }, safeSegment: value => typeof value === 'string' && !!value, fail: (code, message) => { throw new AuthorToolError(code, message); }, AuthorToolError });
+  const inspector = createStoryInspector({ request: (_client, _route, _body, context) => { signal = context.signal; return new Promise(() => {}); }, existingGame: value => value, validLiteralSegment: value => typeof value === 'string' && !!value, fail: (code, message) => { throw new AuthorToolError(code, message); }, AuthorToolError });
   const pending = inspector.listScenes({}, { gameName });
   t.mock.timers.tick(STORY_INSPECTION_LIMITS.timeoutMs);
   await assert.rejects(pending, rejects('INSPECTION_TIMEOUT')); assert.equal(signal.aborted, true);

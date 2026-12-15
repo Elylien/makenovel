@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { runSnapshots } from '../story-runner/run-route.mjs';
+import { diagnoseScene } from '../author-tools/author-tools.mjs';
 
 const url = name => pathToFileURL(path.join(process.env.SAVE_IMPORT_TEST_BUNDLE, `${name}.mjs`)).href;
 const backup = await import(url('backup'));
@@ -135,6 +137,39 @@ test('non-player tagged types and unsafe object keys remain exportable but canno
   }
   const rows=records();Object.defineProperty(rows[0].value,'__proto__',{enumerable:true,value:{polluted:true}});
   await assert.rejects(h.api.prepareSaveImport(await archiveOf(rows)),/对象键/);assert.equal({}.polluted,undefined);
+});
+test('a script-defined prototype variable survives export, preflight and commit', async () => {
+  const text = 'setVar:prototype=1 -global;\nsay:原型{prototype};\nend;';
+  const scene = { path: 'game/scene/start.txt', text, revision: createHash('sha256').update(text).digest('hex'),
+    ...await diagnoseScene(text) };
+  const story = await runSnapshots({ input: { gameName: 'roundtrip' }, scenes: [scene] });
+  assert.equal(story.status, 'completed');
+  assert.equal(story.dialogues.at(-1).text, '原型1');
+  const h = await harness();
+  const rows = records();
+  rows[0].value.globalGameVar = story.finalState.globals;
+  rows[0].value.scriptManagedGlobalVar = Object.keys(story.finalState.globals);
+  rows[0].value.gameConfigInit = { prototype: 'initial' };
+  rows[1].value.nowStageState.GameVar = { prototype: [0, 'draft'] };
+  const archive = await archiveOf(rows);
+  await backup.verifySaveBackup(archive, scope);
+  const plan = await h.api.prepareSaveImport(archive);
+  assert.equal((await h.api.commitSaveImport(plan)).recordCount, 2);
+  assert.deepEqual(h.current, rows);
+});
+test('prototype remains rejected outside native variable tables', async () => {
+  const h = await harness();
+  for (const mutate of [
+    rows => { rows[0].value.optionData.prototype = 1; },
+    rows => { rows[0].value.extra = { globalGameVar: { prototype: 1 } }; },
+    rows => { rows[0].value.globalGameVar.route = { prototype: 1 }; },
+    rows => { rows[1].value.extra = { nowStageState: { GameVar: { prototype: 1 } } }; },
+  ]) {
+    const rows = records();
+    mutate(rows);
+    await assert.rejects(h.api.prepareSaveImport(await archiveOf(rows)), /对象键/);
+  }
+  assert.equal(h.commitArgs, undefined);
 });
 test('small tagged archives cannot allocate enormous sparse arrays or exceed the shared revision expansion budget',async()=>{
   const h=await harness();

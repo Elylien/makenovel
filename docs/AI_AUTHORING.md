@@ -52,6 +52,10 @@ node integrations/author-tools/cli.mjs source --origin http://127.0.0.1:3011 --g
 
 `routes.resolution` 为 `resolved`、`missing`、`invalid`、`dynamic`、`ambiguous` 或 `unknown`；`resolved` 仅表示静态引用存在。场景路径按运行时的 `game/scene` 根目录解释，不相对于调用场景所在子目录；高级选择沿用生产 parser 的原有分隔符语义，不恢复被原解析丢失的片段。外部场景 URL 不请求，未知/高级指令及未计算的条件有明确警告。完整 JSON 契约与例子见[作者工具 README](../integrations/author-tools/README.md)。
 
+场景清单、剧本查找和对白批改中的 `path` 使用磁盘原名。已有的 `game/scene/100% 完成.txt` 和 `game/scene/支线%20/夜班.txt` 可直接读取与查询。
+
+`insertBefore` 插入场景媒体语句时，请按 URL 书写素材路径。文件名中的 `#`、`%` 和分号分别写成 `%23`、`%25` 和 `%3B`。例如磁盘文件 `夜#景%20;终.png` 写成 `changeBg:夜%23景%2520%3B终.png;`。提案保留语句原文，校验和提交时只解码一次，使用磁盘原名核对素材。
+
 检查前后复核目录、工作区身份和每个场景修订，发现变化即拒绝混合报告。这是两次读取验证，不是跨文件原子快照；报告属于当时的保存版本，后续编辑后需要重新检查。当前检查有 30 秒整体时间、512 场景、256 目录、16 层目录、累计 16 MiB 源码等边界；超限明确失败，不悄悄返回一个看似完整的部分结果。
 
 场景修改操作有四类：
@@ -73,7 +77,7 @@ node integrations/author-tools/cli.mjs source --origin http://127.0.0.1:3011 --g
 node integrations/author-tools/cli.mjs search-story --game 'mistline-complete' --query '北岸' --origin http://127.0.0.1:3011
 ```
 
-`totalMatches` 统计整部作品出现次数，`totalLines` 统计命中的物理行。用 `--offset` 和 `--limit` 按命中行翻页，默认每页 50 行。每条结果含场景路径、源码修订、从 1 开始的行列、原文摘要及其 UTF-16 高亮区间。定位或据此准备修改前，用 `source` 核对同一资料库和场景修订。返回的摘要可截短，完整脚本由 `source` 读取。
+`totalMatches` 统计整部作品出现次数，`totalLines` 统计命中的物理行。用 `--offset` 和 `--limit` 按命中行翻页，默认每页 50 行。连续翻页时，将第一页的 `searchRevision` 传给 `--search-revision`。收到 `SEARCH_CHANGED` 时从第一页重新查找。每条结果含场景路径、源码修订、从 1 开始的行列、原文摘要及其 UTF-16 高亮区间。定位或准备修改前，用 `source` 核对同一资料库和场景修订。
 
 ## 跨场景查找素材引用
 
@@ -121,11 +125,13 @@ if ($plan.canCommit) {
 
 ## 素材、配置与演出预设（0.0.31）
 
+访问已有作品时，CLI 的 `--game` 和 JSON 的 `gameName` 均使用作品文件夹的原名。例如用 `--game '心动100%'` 读取已导入作品的素材目录。`心动%20版` 和 `心动 版` 是两个不同的作品。
+
 新增六个命令：`asset-catalog`、`import-asset`、`config`、`config-update`、`presets`、`preset-operations`。它们使用同一作者资料库；修改不会自动封存或控制玩家。此处说明实现契约，实际程序包和 Computer Use 结果由当轮测试记录登记。
 
 `asset-catalog --game <作品> --category all` 递归读取普通文件，返回每个文件的 `path/size/revision`、目录 `revision`、`workspaceId`、缺失类别与限额。隐藏文件不列出，链接/联接拒绝；上限4096文件、256目录、16层、单文件128MiB、累计512MiB，可选单类别缩小读取。逐文件/目录前后复核不是跨目录原子快照，也不证明素材解码或播放成功。旧 `assets` 保留顶层查询兼容。
 
-`import-asset` 从本地二进制 `--file` 导入不存在的 `game/<category>/<file>`，支持中文子目录。必须传已观察的 `--workspace`；HTTP/JS另显式使用 `expectedRevision:null`。图像支持 PNG/JPEG/WebP/GIF/BMP，音频支持 MP3/WAV/OGG/FLAC/M4A，视频支持 MP4/WebM；按类别和基本文件签名核对，不接收脚本/可执行文件/SVG/任意JSON，不保证完整解码。文件非空且至多16MiB，HTTP以标准base64传输；服务器现有50MiB JSON请求限额容纳编码后内容。使用唯一临时文件、同步和无覆盖硬链接发布，不依赖遗留目标锁；同名或并发目标只会有一个成功，不提供替换/删除。
+`import-asset` 从本地二进制 `--file` 导入不存在的 `game/<category>/<file>`，支持中文子目录。传入已观察的 `--workspace`，HTTP/JS 另显式指定 `expectedRevision:null`。图像支持 PNG、JPEG、WebP、GIF 和 BMP。音频支持 MP3、WAV、Ogg、Ogg Opus（.opus）、FLAC、M4A、AAC（ADTS 或 ADIF）和 WebM，视频支持 MP4 和 WebM。服务器按类别、扩展名和基本文件签名核对，文件须非空且最多 16 MiB。HTTP 使用标准 base64，服务器的 50 MiB 请求上限可容纳编码后的内容。导入采用唯一临时文件、同步写入和无覆盖硬链接发布，并发导入同名文件时只允许成功创建一次。完整解码由播放器验证。
 
 ```powershell
 $origin = 'http://127.0.0.1:3011'
@@ -255,13 +261,13 @@ node integrations/author-tools/cli.mjs validate --origin http://127.0.0.1:3011 -
 node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --proposal .local/author-proposals/proposal-01.json --review-hash '<review输出的proposalHash>'
 ```
 
-提交再次校验提案、当前版本、工作区与素材，再调用原有 `saveTextSnapshot`，带上精确 `expectedRevision` 和 `expectedWorkspaceId`。成功结果明确给出 `committed: true`、新修订及 `requiresReseal: true`。审阅摘要用于绑定本次具体内容，不是数字签名，也不代表远程身份认证。
+提交再次校验提案、当前版本、工作区与素材，携带精确的 `expectedRevision` 和 `expectedWorkspaceId`。引入素材的提案由 `saveSceneWithAssets` 在同一作品写锁内复核所需文件并保存场景；如果已经删除了素材，提交返回 `MISSING_RESOURCE` 并保留原稿。其他提案沿用 `saveTextSnapshot`。成功结果包含 `committed: true`、新修订及 `requiresReseal: true`。审阅摘要绑定此次操作的具体内容。远程调用方的身份认证需要独立提供。
 
 提交后在编辑器重开或重新读取场景，确认图形与源码视图一致；编辑器已有旧草稿时，保留其冲突副本，不强行覆盖。用原生预览检查实际行为。对正常玩家路径做验收前，应停止该作品写入，再按 [存档与封存规则](SAVE_COMPATIBILITY.md) 显式更新清单并重新打开播放器；工具不会自动封存或绕过玩家版本隔离。
 
 ## 人工与 AI 接力
 
-图形编辑器、源码编辑器和CLI提交通过同一 `textSnapshot/saveTextSnapshot` 协议使用已保存的原生脚本与稳定节点ID，因此修改可以相互读取。GUI重新获得焦点或点击“检查磁盘版本”时会读取新版本：没有本地修改时可载入，存在未保存草稿时显示冲突并保留草稿。CLI不读取这些窗口内存草稿，既有提案也不会随GUI编辑自动变成新提案；这是版本保护的接力，不是多人同时编辑的自动合并。
+图形编辑器、源码编辑器和 CLI 共用已保存的原生脚本、稳定节点 ID 与按修订写入的事务。GUI 重新获得焦点或点击“检查磁盘版本”时会读取新版本。没有本地修改时可载入，存在未保存草稿时显示冲突并保留草稿。CLI 读取磁盘版本，GUI 后续编辑过的场景需要重新生成提案。
 
 1. AI先查询真实源码和素材，提出一段有限修改，审阅并提交。
 2. 作者在原生图形编辑器或源码编辑器中微调、保存；若原页仍是旧版本，先按冲突提示保留草稿和重新读取。

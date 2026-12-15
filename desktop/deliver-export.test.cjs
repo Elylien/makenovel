@@ -41,19 +41,31 @@ async function fixture(t) {
   return { root, exportRoot, shellRoot, source, parent, logRoot, options, receipt };
 }
 
-test('delivery preserves every source byte and receipt in a fresh complete directory', async t => {
+test('delivery preserves every game file and keeps the receipt containing local author paths at the source', async t => {
   const f = await fixture(t);
   const original = await snapshot(f.source);
+  const publicFiles = await snapshot(f.source);
+  delete publicFiles['makenovel-export.json'];
   const verified = await findLatestExport(f.options);
   const result = await deliverExport({ verified, parent: f.parent, logRoot: f.logRoot });
-  assert.deepEqual(await snapshot(result.destination), original);
+  assert.deepEqual(await snapshot(result.destination), publicFiles);
   assert.deepEqual(await snapshot(f.source), original);
-  assert.equal(result.fileCount, Object.keys(original).length);
+  assert.equal(result.fileCount, Object.keys(publicFiles).length);
   assert.equal(path.dirname(result.reportPath), f.logRoot);
   assert.equal(JSON.parse(await fs.readFile(result.reportPath, 'utf8')).status, 'success');
   const second = await deliverExport({ verified, parent: f.parent, logRoot: f.logRoot });
   assert.notEqual(result.destination, second.destination);
-  assert.deepEqual(await snapshot(result.destination), original);
+  assert.deepEqual(await snapshot(result.destination), publicFiles);
+});
+
+test('a long name ending in an emoji at the truncation boundary can be delivered', async t => {
+  const f = await fixture(t);
+  const verified = await findLatestExport(f.options);
+  const prefix = 'a'.repeat(79);
+  verified.gameName = prefix + '🌧完';
+  const result = await deliverExport({ verified, parent: f.parent, logRoot: f.logRoot });
+  assert.ok(path.basename(result.destination).startsWith(prefix + '-delivery-'));
+  assert.ok((await fs.stat(result.executable)).isFile());
 });
 
 test('incomplete newer exports are ignored and a different sealed revision is refused', async t => {
@@ -62,6 +74,25 @@ test('incomplete newer exports are ignored and a different sealed revision is re
   assert.equal((await findLatestExport(f.options)).source, f.source);
   await assert.rejects(findLatestExport({ ...f.options, seal: { ...f.options.seal, manifestHash: 'b'.repeat(64) } }), /没有成功/);
   await assert.rejects(findLatestExport({ ...f.options, seal: { ...f.options.seal, projectId: 'other' } }), /没有成功/);
+});
+
+test('delivery finds a shortened output folder using the full work name in its receipt', async t => {
+  const f = await fixture(t);
+  const stem = '朝'.repeat(73);
+  const gameName = '朝'.repeat(234) + '🌊';
+  const otherName = '朝'.repeat(234) + '🌙';
+  const source = path.join(f.exportRoot, `${stem}-2026-10-30T01-02-03-456Z-1234abcd`);
+  const newer = path.join(f.exportRoot, `${stem}-2026-10-30T02-02-03-456Z-1234abcd`);
+  await fs.rename(f.source, source);
+  await fs.cp(source, newer, { recursive: true });
+  await write(path.join(source, 'makenovel-export.json'), JSON.stringify({
+    ...f.receipt, gameName, outputDirectory: source, executable: path.join(source, 'WebGAL.exe'),
+  }));
+  await write(path.join(newer, 'makenovel-export.json'), JSON.stringify({
+    ...f.receipt, gameName: otherName, outputDirectory: newer, executable: path.join(newer, 'WebGAL.exe'),
+  }));
+  const verified = await findLatestExport({ ...f.options, gameName });
+  assert.equal(verified.source, source);
 });
 
 test('receipt path spoofing cannot select an external export', async t => {

@@ -58,10 +58,10 @@ function createWorkbenchSearch() {
     byId('story-search-page').textContent = `第 ${Math.floor(page.offset / page.limit) + 1} / ${Math.ceil(page.totalLines / page.limit)} 页`;
   }
 
-  function search(offset = 0) {
+  function search(offset = 0, previousPage = null) {
     if (view.busy || view.discarding || !view.gameName || !query.value.length) return;
     const input = { gameName: view.gameName, query: query.value, caseSensitive: !!matchCase.checked, offset, limit: 50 };
-    const workspace = offset ? report?.workspaceId : null;
+    if (previousPage) input.expectedSearchRevision = previousPage.searchRevision;
     clear('正在查找已保存的剧本…');
     const token = generation;
     return perform('正在查找剧本…', async epoch => {
@@ -69,7 +69,7 @@ function createWorkbenchSearch() {
         const page = await request('search-story', input, epoch);
         if (generation !== token) { status('查找条件已更改，按 Enter 重新查找。'); return; }
         if (page.gameName !== input.gameName || page.query !== input.query || page.caseSensitive !== input.caseSensitive ||
-            (workspace && workspace !== page.workspaceId) || (offset > 0 && !page.matches.length)) {
+            (previousPage && previousPage.searchRevision !== page.searchRevision) || (offset > 0 && !page.matches.length)) {
           throw new Error('作品或查找结果已变化，请重新查找。');
         }
         report = page; render(page); status('剧本查找完成。');
@@ -124,7 +124,7 @@ function createWorkbenchSearch() {
     event.preventDefault(); return search();
   };
   byId('story-search-submit').onclick = () => search();
-  byId('story-search-prev').onclick = () => { if (report) return search(Math.max(0, report.offset - report.limit)); };
-  byId('story-search-next').onclick = () => { if (report) return search(report.offset + report.limit); };
+  byId('story-search-prev').onclick = () => { if (report) return search(Math.max(0, report.offset - report.limit), report); };
+  byId('story-search-next').onclick = () => { if (report) return search(report.offset + report.limit, report); };
   return { open, clear, observeSource, updateControls };
 }

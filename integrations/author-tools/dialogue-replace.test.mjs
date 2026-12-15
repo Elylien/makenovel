@@ -74,6 +74,19 @@ test('preview distinguishes editable bodies from comments, names, arguments, amb
   assert.equal(f.state.writes[0].expectedWorkspaceId, workspaceId);
 });
 
+test('selected replacements can write a scene with a literal percent name', async () => {
+  const path = 'game/scene/100% 完成.txt';
+  const text = '\uFEFFsay:雾散; @makenovel-node first\r\nend;';
+  const f = fixture({ [start]: 'say:还有雾; @makenovel-node start', [path]: text });
+  const result = await preview(f);
+  assert.equal(result.matches.length, 2);
+  const { scenes } = await prepare(f, result.matches.filter(row => row.path === path));
+  assert.deepEqual(scenes.map(scene => scene.path), [path]);
+  await write(f, scenes[0]);
+  assert.equal(f.files.get(path), text.replace('雾散', '晴散'));
+  assert.match(f.files.get(start), /还有雾/);
+});
+
 test('literal Unicode matching keeps dollar interpolation, native semicolon escapes and commas literal', async () => {
   const text = 'say:点[.*]𐐀、[.*]𐐨\\;好; 批注 ; @makenovel-node row';
   const f = fixture({ [start]: text });

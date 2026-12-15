@@ -2,6 +2,8 @@
 
 `makenovel-player-main.cjs` 在锁定上游的 `main.js` 之前调用 Electron 的 `requestSingleInstanceLock`。未取得锁就退出；取得锁后才初始化上游播放器、Steam 与窗口。重复启动同一包时恢复并聚焦原窗口；不同包共用玩家数据目录时，原窗口提示先退出当前游戏。第二实例传来的路径只用于比较，不用于加载文件或 URL。
 
+每个实例申请锁前解析自己这份游戏包的实际路径。Windows 目录链接与其目标指向同一份包时，沿用同包的恢复和聚焦行为。
+
 适配层不修改 `app.name`、`userData`、存档 namespace 或原有玩家文件。当前缓存的运行时 `package.json.name` 是 `webgal-electron-project`，必须保持；上游构建配置中的 `build.productName: WebGAL` 不是这份运行时 manifest 的顶层 `productName`。不要为了区分作品而直接改应用名称或数据目录，否则旧档位置会改变。
 
 锁范围按当前固定 Electron **29.3.3 / Chromium 122.0.6261.156** 源码核实：Electron 将实际 `DIR_USER_DATA` 和应用名称传入 Windows `ProcessSingleton`；应用名称用于启动阶段的 mutex，实例发现与锁文件使用玩家数据目录。`appId` 和 EXE 的绝对路径不是该调用的锁键。已有 Chromium Web Locks 是每个 `StoragePartition` 内的内存锁，不能把同进程多个 renderer 的验收扩大为多个独立 Electron 主进程的保证。
@@ -17,6 +19,8 @@
 - [Chromium LockManager](https://raw.githubusercontent.com/chromium/chromium/122.0.6261.156/content/browser/locks/lock_manager.h) 与 [StoragePartitionImpl](https://raw.githubusercontent.com/chromium/chromium/122.0.6261.156/content/browser/storage_partition_impl.cc)：分别说明每个 partition 一个实例及 1285 行创建独立 LockManager。
 
 保护适用于采用本适配层的新包。旧版 EXE 没有主动请求该锁，因此不能宣称新包会自动阻断任意旧版进程；升级前先正常退出旧播放器。此适配不迁移或清空旧数据，旧档应以正常退出后的隔离 profile 副本完成跨包读取验收。
+
+正常退出时，适配层会等运行时写入可恢复的当前续玩点并排空已发出的玩家存储操作，最长等待 5 秒。退出时仍在标题页或演出尚无法保存，沿用上一个已写入的续玩点。旧运行时也可用同一程序壳退出。[退出与重新导出复验](../../docs/evidence/REVIEW_PLAYER_RESUME.md)
 
 `prepare-shell.cjs` 只接受可核对来源的原始缓存：`main.js` / `preload.js` 必须与锁定上游一致，运行时 package 必须精确等于上游 manifest 删除 electron-builder 24.12.0 会移除的 `build`、`scripts`、`devDependencies` 后的结果。它拒绝改写原缓存，只向一次性副本新增入口与 `makenovel-player-guard.json`，并将副本 package 的 `main` 改为适配入口。原上游源码、缓存和主文件字节均保留，不需要重建 Electron。
 

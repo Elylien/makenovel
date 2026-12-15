@@ -74,11 +74,18 @@ function fixture(options = {}) {
       assert.equal(body.path, scenePath);
       return jsonResponse(state.snapshot());
     }
-    if (url.pathname === '/api/manageGame/saveTextSnapshot') {
+    if (['/api/manageGame/saveTextSnapshot', '/api/manageGame/saveSceneWithAssets'].includes(url.pathname)) {
       saves.push(body);
       await state.beforeSave?.(body);
       if (body.expectedWorkspaceId !== workspaceId) return jsonResponse({ code: 'WORKSPACE_CHANGED', message: 'Workspace changed; file unchanged.' }, 409);
       if (body.expectedRevision !== hash(text)) return jsonResponse({ code: 'REVISION_CONFLICT', message: 'Revision changed; file unchanged.' }, 409);
+      if (url.pathname.endsWith('/saveSceneWithAssets')) {
+        assert.ok(body.requiredAssets.length);
+        for (const file of body.requiredAssets) {
+          const [, category, ...parts] = file.split('/');
+          if (!assets[category]?.includes(parts.join('/'))) return jsonResponse({ code: 'MISSING_RESOURCE', message: file }, 422);
+        }
+      }
       assert.equal(body.gameName, gameName);
       assert.equal(body.path, scenePath);
       text = body.text;
@@ -494,6 +501,26 @@ test('playEffect proposal validation requires the native vocal file even if a sa
   assert.equal(f.saves.length, 0);
 });
 
+test('a proposal validates the decoded on-disk filename once and keeps the scene URL intact', async () => {
+  const file = '夜#景%20;终.png', url = '夜%23景%2520%3B终.png';
+  const f = fixture({ assets: { background: ['夜#景 ;终.png'] } });
+  const proposal = await createProposal(f.client, target([{ type: 'insertBefore', beforeNodeId: 'first', statement: 'changeBg:' + url + ';' }]));
+  assert.deepEqual(proposal.resources, [{ category: 'background', path: file }]);
+  assert.equal((await validateProposal(f.client, proposal)).valid, false);
+  f.assets.background.push(file);
+  await commitProposal(f.client, proposal, { expectedProposalHash: proposal.proposalHash });
+  assert.deepEqual(f.saves[0].requiredAssets, ['game/background/' + file]);
+  assert.ok(f.text.includes('changeBg:' + url + ';'));
+});
+
+test('a raw fragment or encoded path separator cannot be validated as a local filename', async () => {
+  const f = fixture();
+  for (const path of ['night#1.png', 'night%2f1.png', 'night%255c1.png', '%2e%2e/1.png']) {
+    await assert.rejects(createProposal(f.client, target([{ type: 'insertBefore', beforeNodeId: 'first', statement: 'changeBg:' + path + ';' }])),
+      { code: 'UNSUPPORTED_STATEMENT' });
+  }
+});
+
 test('missing referenced asset is structured validation failure and prevents commit', async () => {
   const f = fixture();
   const proposal = await createProposal(f.client, target([{ type: 'insertBefore', beforeNodeId: 'first', statement: 'changeBg:missing.svg;' }]));
@@ -523,6 +550,15 @@ test('valid native asset insertion uses metadata existence only and never report
   assert.notEqual(validation.executed, true);
   await commitProposal(f.client, proposal, { expectedProposalHash: proposal.proposalHash });
   assert.ok(f.text.includes('changeFigure:lin.svg -left'));
+});
+
+test('an image removed after final validation is refused by the guarded scene write', async () => {
+  const f = fixture();
+  const proposal = await createProposal(f.client, target([{ type: 'insertBefore', beforeNodeId: 'first', statement: 'changeBg:room.svg;' }]));
+  f.beforeSave = () => { f.assets.background.length = 0; };
+  await assert.rejects(commitProposal(f.client, proposal, { expectedProposalHash: proposal.proposalHash }), withCode('MISSING_RESOURCE'));
+  assert.equal(f.text, source);
+  assert.deepEqual(f.saves.map(write => write.requiredAssets), [['game/background/room.svg']]);
 });
 
 test('HTTP rejection cannot be mistaken for a committed result', async () => {

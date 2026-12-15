@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { exportVoiceJob, reviewVoiceJob, exportReviewedVoices, readReviewedRecording } from './voice-delivery.mjs';
+import { canBindRecording, exportVoiceJob, reviewVoiceJob, exportReviewedVoices, readReviewedRecording } from './voice-delivery.mjs';
 
 function line(id, properties = {}) {
   return { id, nodeId: id, scene: 'game/scene/序章.txt', line: 3, speaker: '阿林', text: '天快亮了。',
@@ -53,6 +53,77 @@ test('foreign works and libraries cannot use a job', async t => {
   const { job, current } = await setup(t, []);
   for (const change of [{ gameName:'other' }, { workspaceId:'other' }]) {
     await assert.rejects(reviewVoiceJob(job, { ...current, ...change }), /其他资料库或作品/);
+  }
+});
+test('Opus and AAC takes pass review, audition and original-path delivery with the same extension', async t => {
+  const samples = [
+    ['opus', 'audio/ogg', Buffer.concat([Buffer.from('OggS'), Buffer.alloc(24), Buffer.from('OpusHead')])],
+    ['aac', 'audio/aac', Buffer.from([0xff, 0xf1, 0x50, 0x80, 0x01, 0x7f, 0xfc, 0x22])],
+  ];
+  const { parent, job, current, record } = await setup(t, samples.map(([ext]) => line(ext, { voice: '对白/开场.' + ext })));
+  for (const [ext, , bytes] of samples) await record(ext + '.' + ext, bytes);
+  const reviewed = await reviewVoiceJob(job, current);
+  assert.equal(reviewed.readyCount, samples.length);
+  const output = await exportReviewedVoices(parent, job, current, reviewed);
+  for (const [ext, type, bytes] of samples) {
+    assert.deepEqual(await readReviewedRecording(job, reviewed, ext), { type, bytes });
+    assert.deepEqual(await fs.readFile(path.join(output.directory, 'game/vocal/对白/开场.' + ext)), bytes);
+    await record(ext + '.' + ext, wav());
+  }
+  assert.ok((await reviewVoiceJob(job, current)).rows.every(row => row.status === 'invalid'));
+});
+test('only WebM takes with a declared audio track can be auditioned, bound and delivered', async t => {
+  const fixture = JSON.parse(await fs.readFile(new URL('../vendor/WebGAL_Terre/packages/terre2/test/fixtures/webm-tracks.json', import.meta.url)));
+  const video = Buffer.from(fixture.videoOnly, 'base64');
+  const audio = Buffer.from(fixture.audioOnly, 'base64');
+  const mixed = Buffer.from(fixture.audioVideo, 'base64');
+  const finite = Buffer.from(audio);
+  const sizeAt = finite.indexOf(Buffer.from('18538067', 'hex')) + 4;
+  assert.equal(finite.readBigUInt64BE(sizeAt), 0x01ffffffffffffffn);
+  finite.writeBigUInt64BE((1n << 56n) + BigInt(finite.length - sizeAt - 8), sizeAt);
+  const samples = {audio, mixed, finite, video, disguised: Buffer.concat([video, audio]), truncated: audio.subarray(0, audio.indexOf('A_OPUS') + 2)};
+  const { parent, job, current, record } = await setup(t,
+    Object.keys(samples).map(id => line(id, { voice: '对白/' + id + '.webm' })));
+  for (const [id, bytes] of Object.entries(samples)) await record(id + '.webm', bytes);
+  const review = await reviewVoiceJob(job, current);
+  const output = await exportReviewedVoices(parent, job, current, review);
+  assert.equal(output.count, 3);
+  for (const id of ['audio', 'mixed', 'finite']) {
+    assert.deepEqual(await readReviewedRecording(job, review, id), {type: 'audio/webm', bytes: samples[id]});
+    assert.deepEqual(await fs.readFile(path.join(output.directory, 'game/vocal/对白', id + '.webm')), samples[id]);
+  }
+  for (const id of ['video', 'disguised', 'truncated']) {
+    const row = review.rows.find(item => item.id === id);
+    assert.equal(row.status, 'invalid');
+    assert.equal(canBindRecording(row), false);
+    assert.match(row.reason, /音轨/);
+    await assert.rejects(readReviewedRecording(job, review, id), /已核对/);
+    await assert.rejects(fs.access(path.join(output.directory, 'game/vocal/对白', id + '.webm')), {code: 'ENOENT'});
+  }
+});
+test('M4A delivery accepts AAC audio and excludes a video-only MP4 with the same extension', async t => {
+  const fixture = JSON.parse(await fs.readFile(new URL('../vendor/WebGAL_Terre/packages/terre2/test/fixtures/mp4-tracks.json', import.meta.url)));
+  const audio = Buffer.from(fixture.audioOnly, 'base64');
+  const video = Buffer.from(fixture.videoOnly, 'base64');
+  const samples = { audio, video, truncated: audio.subarray(0, audio.indexOf('soun') + 2),
+    embedded: Buffer.concat([video, audio]) };
+  const { parent, job, current, record } = await setup(t, Object.keys(samples).map(id => line(id)));
+  for (const [id, bytes] of Object.entries(samples)) await record(id + '.m4a', bytes);
+
+  const review = await reviewVoiceJob(job, current);
+  assert.equal(review.readyCount, 1);
+  assert.equal(canBindRecording(review.rows.find(row => row.id === 'audio')), true);
+  assert.deepEqual(await readReviewedRecording(job, review, 'audio'), { type: 'audio/mp4', bytes: audio });
+  const output = await exportReviewedVoices(parent, job, current, review);
+  assert.equal(output.count, 1);
+  assert.deepEqual(await fs.readdir(path.join(output.directory, 'game/vocal')), ['audio.m4a']);
+  assert.deepEqual(await fs.readFile(path.join(output.directory, 'game/vocal/audio.m4a')), audio);
+  for (const id of ['video', 'truncated', 'embedded']) {
+    const row = review.rows.find(item => item.id === id);
+    assert.equal(row.status, 'invalid');
+    assert.equal(canBindRecording(row), false);
+    assert.match(row.reason, /M4A.*音轨/);
+    await assert.rejects(readReviewedRecording(job, review, id), /已核对/);
   }
 });
 test('audition uses the reviewed bytes and detects replaced or unapproved recordings', async t => {

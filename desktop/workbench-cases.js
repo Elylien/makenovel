@@ -165,9 +165,11 @@ function createWorkbenchCases({ getContext, getReport, loadInput, runBatch }) {
               setOutcome(item.id, { title: '发现差异', tone: 'warning', notes, replacement: actual });
             } else {
               counts.pass++;
-              setOutcome(item.id, Object.hasOwn(item.expected, 'locals') ? { title: '符合预期', tone: 'good' } : {
-                title: '符合已记录的预期', notes: ['旧用例没有记录局部变量。更新预期后，下次重跑也会核对局部变量。'], replacement: actual,
-              });
+              const missing = !Object.hasOwn(item.expected, 'locals') ? '局部变量' :
+                !Object.hasOwn(item.expected, 'callerFrames') ? '调用场景的状态' : null;
+              setOutcome(item.id, missing ? { title: '符合已记录的预期',
+                notes: ['旧用例没有记录' + missing + '。更新预期后，下次重跑会一并核对。'], replacement: actual,
+              } : { title: '符合预期', tone: 'good' });
             }
           } catch (error) {
             if (!isCurrent()) return;

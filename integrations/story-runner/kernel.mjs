@@ -144,15 +144,19 @@ export async function executeSnapshots({ input, scenes }) {
       const previousSteps = result.trace.length;
       if (h.choice) {
         const options = visibleChoices(), exposed = options.map(({ click, ...option }) => option);
-        const location = result.trace.at(-1);
-        const choice = { step: location.step, path: location.path, line: location.line, nodeId: location.nodeId, options: exposed, selectedIndex: null };
+        const { step, path, line, endLine, nodeId } = result.trace.at(-1);
+        const location = { path, line, endLine, nodeId };
+        const choice = { step, path, line, nodeId, options: exposed, selectedIndex: null };
         result.choices.push(choice);
+        if (!options.some(option => option.enabled)) {
+          halt('blocked', options.length ? 'all-choices-disabled' : 'no-visible-choice', { ...location, options: exposed });
+        }
         if (result.summary.choicesUsed >= input.choices.length) {
           result.pendingChoice = { path: choice.path, line: choice.line, nodeId: choice.nodeId, sequenceIndex: result.summary.choicesUsed + 1, options: exposed };
           halt('choice-required', 'choice-required');
         }
         const requested = input.choices[result.summary.choicesUsed], selected = options[requested - 1];
-        if (!selected || !selected.enabled) halt('blocked', 'invalid-choice', { requested, options: exposed });
+        if (!selected || !selected.enabled) halt('blocked', 'invalid-choice', { ...location, requested, options: exposed });
         choice.selectedIndex = requested; result.summary.choicesUsed++;
         selected.click(); await settle();
         if (result.trace.length === previousSteps && !h.choice && !result.status) halt('blocked', 'missing-label', { message: 'The production choice callback did not reach a target.' });
@@ -169,6 +173,9 @@ export async function executeSnapshots({ input, scenes }) {
   }
   result.summary.steps = result.trace.length; result.summary.dialogues = result.dialogues.length; result.summary.omissions = result.omissions.length;
   result.finalState = { variables: h.stage.GameVar, globals: h.storeState.userData.globalGameVar, locals: manager.sceneData.currentLocals,
+    callerFrames: manager.sceneData.sceneStack.map(frame => ({
+      path: scenePath(frame.sceneUrl), locals: frame.locals ?? {}, writeReturnTo: frame.writeReturnTo ?? null,
+    })),
     stackDepth: manager.sceneData.sceneStack.length, path: scenePath(manager.sceneData.currentScene.sceneUrl) || manager.sceneData.currentScene.sceneUrl, sentenceId: manager.sceneData.currentSentenceId };
   result.unusedChoices = input.choices.length - result.summary.choicesUsed;
   return result;

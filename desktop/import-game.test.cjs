@@ -9,7 +9,7 @@ const { importGame } = require('./import-game.cjs');
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'makenovel-import-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const source = path.join(root, '外部作品');
+  const source = path.join(root, '心动100%');
   const games = path.join(root, 'profile', 'games');
   await fs.mkdir(path.join(source, 'game', 'scene'), { recursive: true });
   await fs.writeFile(path.join(source, 'game', 'config.txt'), 'Game_name:测试;\r\nGame_key:original;');
@@ -21,6 +21,8 @@ test('import copies bytes and identity while preserving the original', async t =
   const { source, games } = await fixture(t);
   const original = await fs.readFile(path.join(source, 'game', 'scene', 'start.txt'));
   const result = await importGame(source, games);
+  assert.equal(result.name, '心动100%');
+  assert.equal(result.destination, path.join(games, result.name));
   assert.equal(result.fileCount, 2);
   assert.deepEqual(await fs.readFile(path.join(result.destination, 'game', 'scene', 'start.txt')), original);
   assert.deepEqual(await fs.readFile(path.join(source, 'game', 'scene', 'start.txt')), original);

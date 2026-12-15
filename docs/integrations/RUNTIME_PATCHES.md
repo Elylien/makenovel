@@ -1,6 +1,14 @@
 # WebGAL 运行时补丁与模板同步
 
-MakeNovel `0.0.31` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 份补丁接入游戏内自由表达，第 15 份接入玩家收藏批量管理，第 16 份接入玩家自定义键位及备份导入检查。第 17 份让绑定 Ctrl 的推进和全屏操作在单独松开 Ctrl 时触发，Ctrl+C 等组合键可以正常使用。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+MakeNovel `0.0.31` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+
+第 19 份更新同作品收藏的跨窗口通知、按场景路径保存的已读记录、标题配置中的本地素材地址，以及玩家备份文件的 UTF-8 字节上限。[补丁](../../patches/webgal/0019-player-history-title-and-backup.patch)
+
+第 20 份让同作品的播放器窗口在写入时合并本窗口实际修改的玩家数据，分别处理 CG、BGM、已读、变量及设置，并保留显式清空与重置设置的作用范围。[补丁](../../patches/webgal/0020-merge-player-progress-across-windows.patch)
+
+第 21 份在复读结束后核对玩家备份的记录清单，并在同一作品的窗口锁内合并和清理流程图解锁进度。[补丁](../../patches/webgal/0021-backup-keyset-and-flowchart-progress.patch) · [复验](../evidence/REVIEW_BACKUP_KEYSET_AND_FLOWCHART.md)
+
+第 22 份接入独立播放器的正常退出检查点。退出前复用运行时存档校验，写入可恢复的当前剧情并等已发出的存储操作结束。[补丁](../../patches/webgal/0022-flush-player-progress-on-quit.patch) · [复验](../evidence/REVIEW_PLAYER_RESUME.md)
 
 ## 第三十一轮模板预览与演出预设
 

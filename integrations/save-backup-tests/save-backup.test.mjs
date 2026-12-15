@@ -25,6 +25,26 @@ function resign(archive) {
 }
 async function simple() { return captureSaveBackup(new Storage([[scope.legacyGameKey, { schema: 'legacy' }]]), scope); }
 
+test('download budget counts UTF-8 bytes of the whole JSON file, including the checksum envelope', async () => {
+  const limited = await import(pathToFileURL(path.join(process.env.SAVE_BACKUP_TEST_BUNDLE, 'smallFileLimit.mjs')));
+  const storage = new Storage([[namespace, { globalGameVar: { chapter: '' } }]]);
+  const sample = await limited.captureSaveBackup(storage, scope);
+  const available = 4096 - Buffer.byteLength(JSON.stringify(sample));
+  const data = storage.data.get(namespace);
+  data.globalGameVar.chapter = '雨'.repeat(Math.floor(available / 3)) + 'a'.repeat(available % 3);
+  const exact = await limited.captureSaveBackup(storage, scope);
+  assert.equal(new Blob([JSON.stringify(exact)]).size, 4096);
+  await verifySaveBackup(exact, scope);
+  data.globalGameVar.chapter += 'a';
+  await assert.rejects(limited.captureSaveBackup(storage, scope), /备份文件超过/);
+  await assert.rejects(limited.captureSaveBackup(storage, scope, 'before-initialization'), /备份文件超过/);
+  assert.equal(storage.writes.length, 0);
+  const key = await limited.preserveBeforeInitialization(storage, scope);
+  const local = await storage.getItem(key);
+  assert.ok(new Blob([JSON.stringify(local)]).size > 4096);
+  await limited.verifySaveBackup(local, scope, true);
+});
+
 test('captures user globals/read/options, every numbered slot, fast, progress and all flowchart snapshots', async () => {
   const keys = [scope.legacyGameKey, `${scope.legacyGameKey}-saves0`, `${scope.legacyGameKey}-saves200`,
     `${scope.legacyGameKey}-saves900`, `${scope.legacyGameKey}-saves-fast`, `${scope.legacyGameKey}-flowchart`,
@@ -274,6 +294,28 @@ test('concurrent value change rejects a torn observed snapshot', async () => {
   storage.getItem = async () => ++count;
   await assert.rejects(captureSaveBackup(storage, scope), /正在变化/);
 });
+
+for (const change of ['new slot', 'deleted null slot']) {
+  test(`export catches a ${change} during the final value reads`, async () => {
+    const slot = `${namespace}-saves1`;
+    const entries = [[namespace, { globalGameVar: { chapter: 4 } }]];
+    if (change === 'deleted null slot') entries.push([slot, null]);
+    const storage = new Storage(entries);
+    const read = storage.getItem.bind(storage);
+    let calls = 0;
+    storage.getItem = async key => {
+      if (++calls === entries.length + 1) {
+        if (change === 'new slot') storage.data.set(slot, { sceneName: '夜班.txt' });
+        else storage.data.delete(slot);
+      }
+      return read(key);
+    };
+    await assert.rejects(captureSaveBackup(storage, scope), /正在变化/);
+    const retry = await captureSaveBackup(storage, scope);
+    assert.deepEqual(retry.payload.records.map(record => record.key), change === 'new slot' ? [namespace, slot] : [namespace]);
+    assert.deepEqual(storage.writes, []);
+  });
+}
 
 test('unsupported cyclic data fails rather than silently dropping it', async () => {
   const cycle = {}; cycle.self = cycle;

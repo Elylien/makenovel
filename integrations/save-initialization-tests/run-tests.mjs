@@ -65,6 +65,7 @@ await build({
 const bootstrapCompatibility = `
   const ctx = () => globalThis.__saveBootstrapTest;
   export const getVerifiedBootstrapText = path => { ctx().events.push(['cache', path]); return ctx().cache.get(path); };
+  export const hasVerifiedFile = path => ctx().cache.has(path);
   export const finishRuntimeInitialization = () => { ctx().events.push(['finished']); ctx().busy = false; ctx().finished.resolve(); };
   export const setSaveStorageEnabled = value => { ctx().events.push(['enabled', value]); ctx().enabled = value; };
   export const reportSaveError = error => { ctx().events.push(['error', error.message]); };
@@ -77,10 +78,6 @@ const bootstrapStubs = {
   './util/coreInitialFunction/infoFetcher': 'export const infoFetcher = (...args) => globalThis.__saveBootstrapTest.info(...args);',
   './util/logger': 'export const logger = { info() {}, warn() {} };',
   '@/Core/util/logger': 'export const logger = { info() {}, warn() {} };',
-  './util/gameAssetsAccess/assetSetter': `export const fileType = { scene: 'scene', background: 'background', bgm: 'bgm' };
-    export const assetSetter = (name, type) => './game/' + type + '/' + name;`,
-  '@/Core/util/gameAssetsAccess/assetSetter': `export const fileType = { scene: 'scene', background: 'background', bgm: 'bgm' };
-    export const assetSetter = (name, type) => './game/' + type + '/' + name;`,
   './controller/scene/sceneFetcher': 'export const sceneFetcher = (...args) => globalThis.__saveBootstrapTest.scene(...args);',
   './parser/sceneParser': `export const sceneParser = (text, name, url) => {
     globalThis.__saveBootstrapTest.events.push(['parse-scene', text]); return { text, name, url }; };`,
@@ -92,7 +89,8 @@ const bootstrapStubs = {
   '@/config/info': 'export const __INFO = { version: "test" };',
   '@/Core/WebGAL': 'export const WebGAL = globalThis.__saveBootstrapTest.WebGAL;',
   '@/Core/Modules/stage/stageStateManager': 'export const stageStateManager = { setCommitHandler: callback => { globalThis.__saveBootstrapTest.commitHandler = callback; } };',
-  './controller/storage/fastSaveLoad': 'export const autoFastSaveGame = () => globalThis.__saveBootstrapTest.events.push(["auto-save"]);',
+  './controller/storage/fastSaveLoad': `export const autoFastSaveGame = () => globalThis.__saveBootstrapTest.events.push(['auto-save']);
+    export const flushPlayerProgressOnClose = async () => { globalThis.__saveBootstrapTest.events.push(['flush-on-quit']); };`,
   '@/Core/util/fonts/fontOptions': 'export const buildFontOptionsFromTemplate = () => [];',
   '@/store/store': 'export const webgalStore = globalThis.__saveBootstrapTest.store;',
   '@/store/GUIReducer': `export const setFontOptions = payload => ({ type: 'fonts', payload });

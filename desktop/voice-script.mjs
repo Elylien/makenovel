@@ -1,14 +1,20 @@
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 
 const digest = values => createHash('sha256').update(JSON.stringify(values)).digest('hex');
 const flowBoundaries = new Set(['label', 'jumpLabel', 'chooseLabel', 'choose', 'if', 'changeScene', 'callScene', 'return', 'end']);
-const audioExtension = /\.(?:wav|ogg|mp3|opus|flac|m4a|aac|webm)$/i;
-const variables = /[{}]/;
+const audioTypes = { '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.mp3': 'audio/mpeg',
+  '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.webm': 'audio/webm' };
+// scriptExecutor interpolates complete expressions before unescaping literal braces.
+const variables = /(?<!\\)\{.*?\}/;
+const unescapeBraces = value => value.replace(/\\([{}])/g, '$1');
+
+export const recordingMimeType = file => typeof file === 'string' ? audioTypes[path.posix.extname(file).toLowerCase()] : undefined;
 
 function vocalTarget(value) {
   if (value == null || value === '' || value === 'none') return { voice: '', voiceDynamic: false };
   // The returned location is relative to game/vocal and may become a Windows delivery path.
-  const safe = typeof value === 'string' && audioExtension.test(value) && value.split('/').every(segment =>
+  const safe = typeof value === 'string' && recordingMimeType(value) && value.split('/').every(segment =>
     segment && !segment.startsWith('.') && !/[ .]$/.test(segment) &&
     !/[\u0000-\u001f<>:"|?*\\%#{}]/.test(segment) &&
     !/^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/i.test(segment));
@@ -25,7 +31,7 @@ function trueArgument(value) {
 function localVocalReference(value) {
   if (typeof value !== 'string' || !value || value === 'none' || variables.test(value) || /https?:\/\//i.test(value)) return;
   try {
-    const url = new URL('./game/vocal/' + value, 'https://project.invalid/');
+    const url = new URL('./game/vocal/' + unescapeBraces(value), 'https://project.invalid/');
     const pathname = decodeURIComponent(url.pathname);
     if (pathname.startsWith('/game/vocal/')) return pathname.slice('/game/vocal/'.length);
   } catch { /* Malformed URL, no static local target. */ }
@@ -64,23 +70,28 @@ export function sceneVoiceData(native, snapshot, scene) {
     const node = byLine.get(sentence.startLine);
     const nodeId = node?.nodeId ?? '';
     const identified = !!nodeId && !badIds.has(nodeId) && !badLines.has(sentence.startLine);
-    const text = sentence.content;
-    const speaker = name === null ? '待确认（继承前文）' : name || '旁白';
-    const rawVocal = arg('vocal');
-    const { voice, voiceDynamic } = vocalTarget(rawVocal);
-    if (voiceDynamic) {
-      const target = localVocalReference(rawVocal);
-      if (target) otherVocalTargets.add(target);
+    const text = unescapeBraces(sentence.content);
+    const speaker = name === null ? '待确认（继承前文）' : unescapeBraces(name) || '旁白';
+    const vocals = sentence.args.filter(item => item.key === 'vocal').map(item => item.value);
+    const voiceAmbiguous = vocals.length > 1;
+    const rawVocal = vocals[0];
+    const { voice, voiceDynamic } = vocalTarget(voiceAmbiguous ? null : rawVocal);
+    if (voiceAmbiguous || voiceDynamic) {
+      for (const value of vocals) {
+        const target = localVocalReference(value);
+        if (target) otherVocalTargets.add(target);
+      }
     }
     const reasons = [];
     if (!identified) reasons.push('台词缺少唯一节点 ID');
     if (name === null || variables.test(name)) reasons.push('角色依赖运行时上下文');
-    if (variables.test(text)) reasons.push('台词含运行时变量');
+    if (variables.test(sentence.content)) reasons.push('台词含运行时变量');
     if (!text.trim()) reasons.push('台词为空');
+    if (voiceAmbiguous) reasons.push('对白含多个配音参数，请在剧本中只保留一个再发单');
     if (voiceDynamic) reasons.push('配音目标不是可交付的本地音频路径');
     const id = identified ? 'v-' + digest([scene, nodeId]).slice(0, 24) : 'u-' + digest([scene, line]).slice(0, 24);
-    rows.push({ id, nodeId, scene, line, speaker, text, voice, voiceDynamic, stable: reasons.length === 0,
-      reason: reasons.join('；'), fingerprint: digest([name, text, rawVocal ?? null]) });
+    rows.push({ id, nodeId, scene, line, speaker, text, voice, voiceDynamic, ...(voiceAmbiguous ? { voiceAmbiguous } : {}),
+      stable: reasons.length === 0, reason: reasons.join('；'), fingerprint: digest([name, sentence.content, voiceAmbiguous ? vocals : rawVocal ?? null]) });
   }
   return { rows, otherVocalTargets };
 }
@@ -89,19 +100,43 @@ export function sceneRows(native, snapshot, scene) {
   return sceneVoiceData(native, snapshot, scene).rows;
 }
 
-export async function collectVoiceScript({ client, gameName, tools, native }) {
+export async function readVoiceScript({ client, gameName, tools, native }) {
   const { workspaceId } = await tools.getWorkspace(client);
   const { scenes } = await tools.listScenes(client, { gameName });
   const rows = [];
   const otherVocalTargets = new Set();
+  const revisions = new Map();
+  const read = async scene => {
+    const snapshot = await tools.readSceneSnapshot(client, { gameName, path: scene });
+    if (snapshot.workspaceId !== workspaceId) throw new Error('作品库在读取期间已切换，请重新核对配音台本。');
+    return snapshot;
+  };
   for (const { path: scene } of scenes) {
-    const snapshot = await tools.readScene(client, { gameName, path: scene });
-    if (snapshot.workspaceId !== workspaceId) throw new Error('作品库在读取期间已切换，请重新生成配音台本。');
+    const snapshot = await read(scene);
+    revisions.set(scene, snapshot.revision);
     const data = sceneVoiceData(native, snapshot, scene);
     for (const row of data.rows) rows.push(row);
     for (const target of data.otherVocalTargets) otherVocalTargets.add(target);
   }
-  return { schemaVersion: 1, gameName, workspaceId, rows, otherVocalTargets: [...otherVocalTargets] };
+  // Keep just the revision of each saved scene. Call this after preparing the
+  // result, immediately before showing it or publishing its staging directory.
+  async function verifySource() {
+    for (const [scene, revision] of revisions) {
+      if ((await read(scene)).revision !== revision) throw Error(scene + ' 在读取期间已修改，请重新核对配音台本。');
+    }
+    const current = await tools.listScenes(client, { gameName });
+    if (current.scenes.length !== revisions.size || current.scenes.some(({ path }) => !revisions.has(path))) {
+      throw Error('场景目录在读取期间已改变，请重新核对配音台本。');
+    }
+    if ((await tools.getWorkspace(client)).workspaceId !== workspaceId) throw Error('作品库在读取期间已切换，请重新核对配音台本。');
+  }
+  return { sheet: { schemaVersion: 1, gameName, workspaceId, rows, otherVocalTargets: [...otherVocalTargets] }, verifySource };
+}
+
+export async function collectVoiceScript(input) {
+  const { sheet, verifySource } = await readVoiceScript(input);
+  await verifySource();
+  return sheet;
 }
 
 function csvCell(value) {

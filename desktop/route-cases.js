@@ -13,7 +13,8 @@ const RouteCases = (() => {
   const statuses = { completed: '剧情结束', 'completed-with-omissions': '剧情结束（已省略演出）', 'choice-required': '等待选择',
     blocked: '执行受阻', 'limit-reached': '达到步数上限' };
   const reasons = { end: '执行结束指令', 'scene-exhausted': '场景自然结束', 'choice-required': '等待下一次选择',
-    'invalid-choice': '选择不存在或已禁用', 'missing-scene': '场景缺失', 'missing-label': '标签缺失', 'unknown-statement': '遇到未知语句',
+    'invalid-choice': '选择不存在或已禁用', 'no-visible-choice': '当前条件下没有可见选项', 'all-choices-disabled': '当前可见选项全部被禁用',
+    'missing-scene': '场景缺失', 'missing-label': '标签缺失', 'unknown-statement': '遇到未知语句',
     'unsupported-presentation': '遇到演出指令', 'unsupported-command': '遇到未支持的指令', 'runtime-error': '执行出错', 'step-limit': '超过步数上限' };
 
   function validInput(input) {
@@ -36,13 +37,16 @@ const RouteCases = (() => {
   const location = value => ({ path: value.path, nodeId: value.nodeId ?? null });
   const validOption = option => isMap(option) && Number.isSafeInteger(option.index) && option.index > 0
     && typeof option.text === 'string' && typeof option.enabled === 'boolean';
+  const validCaller = frame => isMap(frame) && isScene(frame.path) && variableMap(frame.locals)
+    && (frame.writeReturnTo === null || typeof frame.writeReturnTo === 'string');
   function validExpected(expected) {
     if (!isMap(expected) || !isWorkspace(expected.workspaceId) || typeof expected.gameName !== 'string' || !isScene(expected.path)
       || !Array.isArray(expected.visitedScenes) || !expected.visitedScenes.every(isScene)
       || !Array.isArray(expected.choices) || !expected.choices.every(choice => validLocation(choice) && Number.isSafeInteger(choice.index)
         && choice.index > 0 && typeof choice.text === 'string')
       || !variableMap(expected.variables) || !variableMap(expected.globals)
-      || (Object.hasOwn(expected, 'locals') && !variableMap(expected.locals))) return false;
+      || (Object.hasOwn(expected, 'locals') && !variableMap(expected.locals))
+      || (Object.hasOwn(expected, 'callerFrames') && !(Array.isArray(expected.callerFrames) && expected.callerFrames.every(validCaller)))) return false;
     if (expected.lastDialogue !== null && (!validLocation(expected.lastDialogue) || typeof expected.lastDialogue.text !== 'string'
       || typeof expected.lastDialogue.speaker !== 'string')) return false;
     if (expected.status === 'choice-required') return expected.reason === 'choice-required' && validLocation(expected.pending)
@@ -65,6 +69,7 @@ const RouteCases = (() => {
     }
     const last = report.dialogues.at(-1);
     const pending = report.pendingChoice;
+    if (pending && !pending.options.some(option => option.enabled)) throw new Error('当前分支没有可选项，无法建立预期。');
     const visitedScenes = [];
     for (const step of report.trace ?? []) {
       if (step.path !== visitedScenes.at(-1)) visitedScenes.push(step.path);
@@ -72,9 +77,10 @@ const RouteCases = (() => {
     const expected = { workspaceId: report.workspaceId, gameName: report.gameName, status: report.status, reason: report.reason,
       path: report.finalState.path, visitedScenes, choices, lastDialogue: last ? { ...location(last), speaker: last.speaker, text: last.text } : null,
       pending: pending ? { ...location(pending), options: pending.options.map(({ index, text, enabled }) => ({ index, text, enabled })) } : null,
-      variables: report.finalState.variables, globals: report.finalState.globals, locals: report.finalState.locals };
+      variables: report.finalState.variables, globals: report.finalState.globals, locals: report.finalState.locals, callerFrames: report.finalState.callerFrames };
     if (!validExpected(expected)) throw new Error('仅能将已结束或已到达选择的有效路线保存为用例。');
-    return { ...expected, variables: ordered(expected.variables), globals: ordered(expected.globals), locals: ordered(expected.locals) };
+    return { ...expected, variables: ordered(expected.variables), globals: ordered(expected.globals), locals: ordered(expected.locals),
+      callerFrames: expected.callerFrames.map(frame => ({ path: frame.path, writeReturnTo: frame.writeReturnTo, locals: ordered(frame.locals) })) };
   }
 
   function canSave(report) {
@@ -131,13 +137,25 @@ const RouteCases = (() => {
     for (let i = 0; i < Math.max(oldOptions.length, newOptions.length); i++) {
       check('待选项 ' + (i + 1), oldOptions[i], newOptions[i], formatOption);
     }
-    for (const [key, label] of [['variables', '剧情变量'], ['globals', '全局变量'], ['locals', '局部变量']]) {
-      // A baseline saved before locals were recorded has no values to compare.
-      if (!Object.hasOwn(expected, key)) continue;
-      const previous = expected[key], next = actual[key];
+    function compareVariables(label, previous, next) {
       for (const name of [...new Set([...Object.keys(previous), ...Object.keys(next)])].sort()) {
         check(label + ' ' + name, Object.hasOwn(previous, name) ? previous[name] : undefined,
           Object.hasOwn(next, name) ? next[name] : undefined, value => value === undefined ? '未设置' : JSON.stringify(value));
+      }
+    }
+    for (const [key, label] of [['variables', '剧情变量'], ['globals', '全局变量'], ['locals', '局部变量']]) {
+      if (Object.hasOwn(expected, key)) compareVariables(label, expected[key], actual[key]);
+    }
+    if (expected.callerFrames) {
+      const before = expected.callerFrames, after = actual.callerFrames;
+      check('调用层数', before.length, after.length);
+      for (let i = 0; i < Math.min(before.length, after.length); i++) {
+        const label = '第 ' + (i + 1) + ' 层调用场景';
+        check(label, before[i].path, after[i].path, relative);
+        if (before[i].path !== after[i].path) continue;
+        const caller = label + ' ' + relative(before[i].path);
+        check(caller + ' 的返回变量', before[i].writeReturnTo, after[i].writeReturnTo, value => value ?? '无');
+        compareVariables(caller + ' 的局部变量', before[i].locals, after[i].locals);
       }
     }
     if (count > differences.length) differences.push('另有 ' + (count - differences.length) + ' 项差异。');

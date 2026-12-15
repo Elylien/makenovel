@@ -31,9 +31,13 @@
 
 ## 安装、补丁与构建
 
-Windows 使用 PowerShell 7、`login=false` 和明确工作目录。首次克隆使用 `git clone --recurse-submodules`；已有 checkout 先核对 Git/submodule 和进程，保留预期补丁及其他未提交改动，不用 reset/clean 恢复旧现场。依赖安装入口：
+Windows 使用 PowerShell 7、`login=false` 和明确工作目录。首次克隆使用 `git clone --recurse-submodules`。在干净或已核对的工作树先应用补丁，再安装冻结依赖。Terre 第 35 份补丁为标题页解析引入了两个依赖，安装、测试和构建均检查应用后的 `yarn.lock` 摘要，原始摘要保存在 `upstream.lock.json` 的 `baseLockSha256`。已有工作树先核对 Git、子模块和进程，保留其他未提交改动。
 
 ```powershell
+npm.cmd run patch:runtime:apply
+if ($LASTEXITCODE -ne 0) { throw 'Runtime patch application failed' }
+npm.cmd run patch:apply
+if ($LASTEXITCODE -ne 0) { throw 'Editor patch application failed' }
 pwsh -NoLogo -NoProfile -File scripts/Invoke-Upstream.ps1 -Target WebGAL -Action Install
 if ($LASTEXITCODE -ne 0) { throw 'Runtime dependency install failed' }
 pwsh -NoLogo -NoProfile -File scripts/Invoke-Upstream.ps1 -Target WebGAL_Terre -Action Install

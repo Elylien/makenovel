@@ -68,6 +68,23 @@ function validProjectName(name) {
     && !/[. ]$/u.test(name) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(name);
 }
 
+// Match Terre's catalog rules. The original spelling is always used on disk.
+function validAssetSegment(name) {
+  if (!validProjectName(name) || name.startsWith('.') || !name.isWellFormed()) return false;
+  let checked = name;
+  while (checked.includes('%')) {
+    const decoded = checked.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (decoded === checked) break;
+    if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded)) return false;
+    checked = decoded;
+  }
+  return true;
+}
+
+function projectNamePrefix(name, limit) {
+  return name.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 function projectEditorUrl(origin, gameName, previewSessionId) {
   if (!validProjectName(gameName)) throw new Error('作品名称无效。');
   const url = new URL(origin);
@@ -83,4 +100,4 @@ function withPreviewSession(rawUrl, sessionId) {
   return url.href;
 }
 
-module.exports = { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, projectEditorUrl, withPreviewSession };
+module.exports = { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, validAssetSegment, projectNamePrefix, projectEditorUrl, withPreviewSession };

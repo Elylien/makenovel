@@ -89,7 +89,7 @@ try {
       if (caseFlag !== undefined && !['true', 'false'].includes(caseFlag)) fail('INVALID_ARGUMENT', 'Use --case-sensitive true or false.');
       const decimal = value => value === undefined ? undefined : /^\d+$/.test(value) ? Number(value) : NaN;
       result = await searchStory(client, { gameName: options.game, query: options.query,
-        caseSensitive: caseFlag === 'true', offset: decimal(options.offset), limit: decimal(options.limit) });
+        caseSensitive: caseFlag === 'true', offset: decimal(options.offset), limit: decimal(options.limit), expectedSearchRevision: options['search-revision'] });
     }
     else if (command === 'run-story') result = await runStory(client, await localFile(options.plan));
     else if (command === 'source') result = await readScene(client, selected);

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { loadNative } from '../integrations/author-tools/load-native.mjs';
 import { sceneRows, sceneVoiceData } from './voice-script.mjs';
-import { exportVoiceJob, reviewVoiceJob } from './voice-delivery.mjs';
+import { canBindRecording, exportVoiceJob, reviewVoiceJob } from './voice-delivery.mjs';
 import { createVoicedEdition } from './voiced-edition.mjs';
 import { copyProjectTree } from './import-game.cjs';
 
@@ -109,6 +109,24 @@ test('repeated and concurrent creates keep unique project names and independent 
     keys.add(native.inspectAuthorConfig(text).fields.Game_key);
   }
   assert.equal(keys.size, 2);
+});
+
+test('ambiguous takes are excluded from the default edition and their existing voice files remain reserved', async t => {
+  const f = await fixture(t);
+  const edited = '晓:开门 -old.wav -vocal=other.wav; @makenovel-node gate\n晓:到了。 -vocal=other.wav; @makenovel-node room';
+  await fs.writeFile(path.join(f.source, gate), edited);
+  const { rows, otherVocalTargets } = sceneVoiceData(native, { text: edited }, gate);
+  const sheet = { ...f.sheet, rows: [...rows, f.rows[2]], otherVocalTargets: [...otherVocalTargets] };
+  const { directory: jobDir } = await exportVoiceJob(path.dirname(f.jobDir), sheet, '台本');
+  for (const row of sheet.rows) await fs.writeFile(path.join(jobDir, 'recordings', row.id + '.wav'), wav);
+  const review = await reviewVoiceJob(jobDir, sheet);
+  assert.deepEqual(review.rows.map(row => row.status), ['ambiguous', 'conflict', 'ready']);
+  assert.deepEqual(review.rows.filter(canBindRecording).map(row => row.nodeId), ['room', 'night']);
+  assert.match(review.rows[0].reason, /多个配音参数/);
+  const edition = await createVoicedEdition({ ...f, sheet, jobDir, review });
+  assert.equal(edition.count, 2);
+  const result = await fs.readFile(path.join(f.library, edition.name, gate), 'utf8');
+  assert.equal(result.split('\n')[0], edited.split('\n')[0]);
 });
 
 test('a legacy project without Game_key gets a new player identity only in the voiced copy', async t => {

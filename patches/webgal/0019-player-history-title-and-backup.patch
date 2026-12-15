@@ -1,0 +1,529 @@
+diff --git a/packages/webgal/src/Core/Modules/readHistory.ts b/packages/webgal/src/Core/Modules/readHistory.ts
+index d344381cfff6b002b89c39f4de0b85012476bcf0..f0b81bbefd160aa0de2043d5eff5007c017bfb00 100644
+--- a/packages/webgal/src/Core/Modules/readHistory.ts
++++ b/packages/webgal/src/Core/Modules/readHistory.ts
+@@ -5,6 +5,7 @@
+ import { webgalStore } from '@/store/store';
+ import { SceneManager } from './scene';
+ import { setReadHistory } from '@/store/userDataReducer';
++import { uniqueLegacyReadHistoryPath } from '../controller/storage/makenovelCompatibility';
+ import { setStorage } from '../controller/storage/storageController';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+ 
+@@ -17,112 +18,54 @@ export function setDebugTextReadMode(isRead: boolean | null) {
+   }
+ }
+ 
+-export class ReadHistoryManager {
+-  private history: Map<string, Uint8Array> = new Map();
+-
+-  private load: boolean = false;
+-
+-  private readonly sceneManager: SceneManager;
+-
+-  public constructor(sceneManager: SceneManager) {
+-    this.sceneManager = sceneManager;
+-  }
+-
+-  private loadReadHistory() {
+-    const readHistory = webgalStore.getState().userData.readHistory;
+-
+-    Object.entries(readHistory).forEach(([key, value]) => {
+-      try {
+-        const uint8 = Uint8Array.from(Buffer.from(value, 'base64'));
+-        this.history.set(key, uint8);
+-      } catch {
+-        // 浏览器环境下没有 Buffer 时的兜底逻辑
+-        const binary = atob(value);
+-        const uint8 = new Uint8Array(binary.length);
+-        for (let i = 0; i < binary.length; i++) {
+-          uint8[i] = binary.charCodeAt(i);
+-        }
+-        this.history.set(key, uint8);
+-      }
+-    });
+-
+-    this.load = true;
+-  }
+-
+-  private checkLoad() {
+-    if (!this.load) {
+-      this.loadReadHistory();
+-    }
+-  }
+-
+-  private saveReadHistory(key: string) {
+-    const bitset = this.history.get(key)!;
+-
+-    try {
+-      const base64 = Buffer.from(bitset).toString('base64');
+-      webgalStore.dispatch(
+-        setReadHistory({
+-          key,
+-          value: base64,
+-        }),
+-      );
+-    } catch {
+-      // 浏览器环境下没有 Buffer 时的兜底逻辑
+-      let binary = '';
+-      const len = bitset.length;
+-      for (let i = 0; i < len; i++) {
+-        binary += String.fromCharCode(bitset[i]);
+-      }
+-      const base64 = btoa(binary);
+-      webgalStore.dispatch(
+-        setReadHistory({
+-          key,
+-          value: base64,
+-        }),
+-      );
+-    }
+-    setStorage();
+-  }
+-
+-  private addReadHistory() {
+-    const scenarioName = this.sceneManager.sceneData.currentScene.sceneName;
+-    const index = this.sceneManager.sceneData.currentSentenceId;
+-
+-    if (!this.history.has(scenarioName)) {
+-      const length = this.sceneManager.sceneData.currentScene.sentenceList.length;
+-      this.history.set(scenarioName, new Uint8Array(Math.ceil(length / 8)));
+-    }
+-    let bitset = this.history.get(scenarioName)!;
+-
+-    // 处理因剧本更新可能导致的 index 溢出问题
+-    const requiredIndex = index >> 3;
+-    if (requiredIndex >= bitset.length) {
+-      const length = this.sceneManager.sceneData.currentScene.sentenceList.length;
+-      const newBitset = new Uint8Array(Math.ceil(length / 8));
+-      newBitset.set(bitset);
+-      bitset = newBitset;
+-      this.history.set(scenarioName, bitset);
+-    }
++function sceneHistoryKey(url: string) {
++  const root = new URL('game/scene/', document.baseURI);
++  const resolved = new URL(url, document.baseURI);
++  resolved.hash = '';
++  return resolved.href.startsWith(root.href) ? 'game/scene/' + resolved.href.slice(root.href.length) : resolved.href;
++}
+ 
+-    bitset[requiredIndex] |= 1 << (index & 7);
++export class ReadHistoryManager {
++  private cached?: { key: string; encoded: string; bytes: Uint8Array };
+ 
+-    this.saveReadHistory(scenarioName);
+-  }
++  public constructor(private readonly sceneManager: SceneManager) {}
+ 
+   public checkIsRead() {
+-    this.checkLoad();
+-
+-    const scenarioName = this.sceneManager.sceneData.currentScene.sceneName;
+-    const index = this.sceneManager.sceneData.currentSentenceId;
++    const { currentScene, currentSentenceId: index } = this.sceneManager.sceneData;
++    const key = sceneHistoryKey(currentScene.sceneUrl);
++    const history = webgalStore.getState().userData.readHistory;
++    let encoded = history[key];
++    // Old players stored basenames. Reuse the old bits only when the verified
++    // manifest identifies one scene; keep ambiguous entries intact for backup.
++    if (encoded === undefined && Object.hasOwn(history, currentScene.sceneName) &&
++        uniqueLegacyReadHistoryPath(currentScene.sceneName) === key) {
++      encoded = history[currentScene.sceneName];
++    }
+ 
+-    let isRead = false;
+-    if (this.history.has(scenarioName)) {
+-      const bitset = this.history.get(scenarioName)!;
+-      isRead = (bitset[index >> 3] & (1 << (index & 7))) !== 0;
++    let bytes: Uint8Array;
++    if (this.cached?.key === key && this.cached.encoded === encoded) {
++      bytes = this.cached.bytes;
++    } else {
++      bytes = Uint8Array.from(atob(encoded ?? ''), char => char.charCodeAt(0));
++      this.cached = {key, encoded, bytes};
+     }
++    const byteIndex = index >> 3;
++    const bit = 1 << (index & 7);
++    const isRead = (bytes[byteIndex] & bit) !== 0;
+     stageStateManager.setStage('isRead', debugTextReadMode ?? isRead);
+-    if (!isRead) {
+-      this.addReadHistory();
++    if (isRead) return;
++
++    if (byteIndex >= bytes.length) {
++      const larger = new Uint8Array(Math.max(Math.ceil(currentScene.sentenceList.length / 8), byteIndex + 1));
++      larger.set(bytes);
++      bytes = larger;
+     }
++    bytes[byteIndex] |= bit;
++    let binary = '';
++    for (const byte of bytes) binary += String.fromCharCode(byte);
++    const value = btoa(binary);
++    webgalStore.dispatch(setReadHistory({key, value}));
++    this.cached = { key, encoded: value, bytes };
++    setStorage();
+   }
+ }
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index 02db50664455bae8710fc9389a002df590b1d510..8811d790e2abf8618facf016caaa1114a22ef828 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -14,6 +14,8 @@ type Status = { preview: boolean; ready: boolean; message: string; error: string
+ const HASH = /^[a-f0-9]{64}$/;
+ const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+ let pinned: Manifest | undefined;
++let verifiedPaths = new Set<string>();
++let uniqueScenePaths = new Map<string, string | null>();
+ let rootURL = '';
+ let storageEnabled = false;
+ let storageEpoch = 0;
+@@ -76,6 +78,12 @@ export function finishSaveImport(completed: boolean): void {
+ export const getVerifiedConfigText = (): string | undefined => verifiedConfigText;
+ /** Canonical game-relative path; only animation JSON and template JSON/SCSS are retained. */
+ export const getVerifiedBootstrapText = (path: string): string | undefined => bootstrapTexts.get(path);
++export const hasVerifiedFile = (path: string): boolean | undefined => pinned ? verifiedPaths.has(path) : undefined;
++/** A basename-only read-history entry is reusable only for its sole verified scene. */
++export function uniqueLegacyReadHistoryPath(name: string): string | undefined {
++  const path = pinned && uniqueScenePaths.get(name);
++  return path ? encodedPath(path) : undefined;
++}
+ /** Playback may start after bootstrap even if the author has not sealed a version. */
+ export const waitForRuntimeReady = (): Promise<void> => runtimeReady;
+ export function finishRuntimeInitialization(): void {
+@@ -244,6 +252,13 @@ export async function initializeSaveCompatibility(configURL: string, gameKey: st
+       Array.from(bootstrap, ([path, bytes]) => [path, new TextDecoder('utf-8', { fatal: true }).decode(bytes)]),
+     );
+     if (!previewLatched) {
++      verifiedPaths = new Set(manifest.files.map(file => file.path));
++      uniqueScenePaths = new Map();
++      for (const path of verifiedPaths) {
++        if (!path.startsWith('game/scene/') || !path.endsWith('.txt')) continue;
++        const name = path.slice(path.lastIndexOf('/') + 1);
++        uniqueScenePaths.set(name, uniqueScenePaths.has(name) ? null : path);
++      }
+       pinned = manifest;
+       publish({ ready: true, message: '作品版本已核对；存档只在此版本使用。' });
+     }
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+index bed43d865892049c8d5f42fdc735453cd1349ba6..21bbfe05cd9bcf1d95c83a86ff46b16486166cee 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+@@ -37,16 +37,27 @@ const MARKER = /@makenovel-node ([A-Za-z][A-Za-z0-9._:-]{0,95})\s*$/;
+ const MAX_ENTRIES = 2000;
+ const MAX_CHARS = 8 * 1024 * 1024;
+ const queues = new Map<string, Promise<unknown>>();
+-const listeners = new Set<() => void>();
++const listeners = new Set<(fromOtherWindow: boolean) => void>();
++let channel: BroadcastChannel | undefined;
+ 
+-export function subscribeFavorites(listener: () => void) {
++function changesChannel() {
++  if (!channel && typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function') {
++    channel = new window.BroadcastChannel('makenovel-favorites-changes');
++    channel.onmessage = event => {
++      if (event.data === WebGAL.gameKey) notify(true);
++    };
++  }
++  return channel;
++}
++export function subscribeFavorites(listener: (fromOtherWindow: boolean) => void) {
++  changesChannel();
+   listeners.add(listener);
+   return () => { listeners.delete(listener); };
+ }
+-function notify() {
++function notify(fromOtherWindow: boolean) {
+   listeners.forEach(listener => {
+     // A broken subscriber cannot turn an acknowledged storage write into a failure.
+-    try { listener(); } catch { /* Its UI owner handles rendering errors independently. */ }
++    try { listener(fromOtherWindow); } catch { /* Its UI owner handles rendering errors independently. */ }
+   });
+ }
+ function sameMeta(left: SaveCompatibility | undefined, right: SaveCompatibility) {
+@@ -194,7 +205,8 @@ async function write(context: Context, entries: FavoriteEntry[]) {
+   // An already-started storage write cannot be rolled back after a preview/session change.
+   // Never announce success or inject its old context into the new UI session.
+   assertContext(context);
+-  notify();
++  notify(false);
++  changesChannel()?.postMessage(context.namespace);
+   return cloneDeep(entries);
+ }
+ function sourceNodeId(raw: string, sentences: ReturnType<SceneParser['parse']>['sentenceList'], index: number) {
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackup.ts b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+index 3f515a09ae021753ccddc647c96fe16f30c6af1f..8b8a9ecac332f836f71a8ed9c4e315b8303dcbdc 100644
+--- a/packages/webgal/src/Core/controller/storage/saveBackup.ts
++++ b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+@@ -1,4 +1,5 @@
+ import { allowedPlayerKey, playerFieldLayout, type PlayerRecordLayout } from './playerVariableTables';
++import { assertSaveBackupFileSize } from './saveBackupSize';
+ 
+ /**
+  * Lossless, scoped copies of the persisted player data. This module never removes
+@@ -48,6 +49,9 @@ export interface SaveBackupArchive {
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+ const HASH = /^[0-9a-f]{64}$/;
+ const MAX_ARCHIVE_CHARS = 256 * 1024 * 1024;
++// Key order does not change UTF-8 length. The v1 file wraps the signed
++// payload with these ASCII fields and a fixed-width SHA-256 digest.
++const FILE_ENVELOPE_BYTES = JSON.stringify({ checksum: { algorithm: 'SHA-256', value: '0'.repeat(64) } }).length + ',"payload":'.length;
+ const MAX_RECORDS = 10000;
+ const BINARY_KINDS = new Set([
+   'ArrayBuffer',
+@@ -151,10 +155,12 @@ function canonical(value: unknown): string {
+   return JSON.stringify(value);
+ }
+ 
+-async function digest(value: unknown) {
++async function digest(value: unknown, downloadable = false) {
+   const text = canonical(value);
+   if (text.length > MAX_ARCHIVE_CHARS) throw new Error('备份超过本版 256 MiB 字符上限；原数据未修改。');
+-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
++  const bytes = new TextEncoder().encode(text);
++  if (downloadable) assertSaveBackupFileSize(FILE_ENVELOPE_BYTES + bytes.byteLength);
++  const hash = await crypto.subtle.digest('SHA-256', bytes);
+   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+ }
+ 
+@@ -444,10 +450,19 @@ export async function verifySaveBackup(
+  * Two reads detect concurrent writes. This is not a cross-tab database transaction;
+  * startup must await this function before starting any local player-data writers.
+  */
+-export async function captureSaveBackup(
++export function captureSaveBackup(
+   storage: SaveBackupStorage,
+   scope: SaveBackupScope,
+   reason: SaveBackupPayload['reason'] = 'manual-export',
++): Promise<SaveBackupArchive> {
++  return capture(storage, scope, reason, true);
++}
++
++async function capture(
++  storage: SaveBackupStorage,
++  scope: SaveBackupScope,
++  reason: SaveBackupPayload['reason'],
++  downloadable: boolean,
+ ): Promise<SaveBackupArchive> {
+   assertScope(scope);
+   const settingsKey = await isolatedSettingsKey(scope);
+@@ -493,7 +508,7 @@ export async function captureSaveBackup(
+     records,
+     preserved,
+   };
+-  return { payload, checksum: { algorithm: 'SHA-256', value: await digest(payload) } };
++  return { payload, checksum: { algorithm: 'SHA-256', value: await digest(payload, downloadable) } };
+ }
+ 
+ /** Append a verified, immutable pre-write copy. No empty copies or automatic expiry. */
+@@ -501,7 +516,9 @@ export async function preserveBeforeInitialization(
+   storage: SaveBackupStorage,
+   scope: SaveBackupScope,
+ ): Promise<string | null> {
+-  const archive = await captureSaveBackup(storage, scope, 'before-initialization');
++  // An internal recovery copy does not go through the file picker. Preserve
++  // existing local data even when its UTF-8 form is too big to download.
++  const archive = await capture(storage, scope, 'before-initialization', false);
+   if (archive.payload.records.length === 0) return null;
+   // Reopening an unchanged game must not fill the quota with identical copies.
+   // Invalid older copies remain untouched; a new verified copy may still be made.
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackupSize.ts b/packages/webgal/src/Core/controller/storage/saveBackupSize.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9ee2316abfe87b1036ee97c6d1cca0b29f084fa
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/saveBackupSize.ts
+@@ -0,0 +1,5 @@
++const MAX_BACKUP_FILE_BYTES = 256 * 1024 * 1024;
++
++export function assertSaveBackupFileSize(bytes: number): void {
++  if (bytes > MAX_BACKUP_FILE_BYTES) throw new Error('玩家备份文件超过 256 MiB 上限。');
++}
+diff --git a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+index 985a6be39ddebe2fd15d17c7e5389d94496769da..fce7179b83c7a3f632b73fe1ffc32e52169d99cb 100644
+--- a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
++++ b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+@@ -54,3 +54,23 @@ export const assetSetter = (fileName: string, assetType: fileType): string => {
+     return returnFilePath;
+   }
+ };
++
++// Title configuration accepts filenames, but older projects also use local SVG
++// fragments and media fragments. Prefer the exact file when both exist.
++export async function configAssetUrl(
++  fileName: string, type: fileType, hasFile: (path: string) => boolean | undefined,
++): Promise<string> {
++  const url = assetSetter(fileName, type);
++  if (!url.startsWith('./game/') || !fileName.includes('#') || fileName.includes('?')) return url;
++  const literal = url.replace(/#/g, '%23');
++  let path = new URL(literal, 'https://game.invalid/').pathname.slice(1);
++  try { path = decodeURIComponent(path); } catch { /* A legacy filename may contain a literal percent. */ }
++  const exists = hasFile(path);
++  if (exists !== undefined) return exists ? literal : url;
++  // An unsealed preview has no verified file list.
++  try {
++    const response = await fetch(literal, { method: 'HEAD' });
++    if (response.status === 404 || response.status === 410 || response.headers.get('content-type')?.includes('text/html')) return url;
++  } catch { /* Local file playback can lack HEAD support. */ }
++  return literal;
++}
+diff --git a/packages/webgal/src/UI/Favorites/useFavorites.ts b/packages/webgal/src/UI/Favorites/useFavorites.ts
+index 0fac0383e1e97c6e6b91377d79cee69efdcdacde..35d9395ad3505fed40a34994f6a129c806f8e16c 100644
+--- a/packages/webgal/src/UI/Favorites/useFavorites.ts
++++ b/packages/webgal/src/UI/Favorites/useFavorites.ts
+@@ -20,6 +20,7 @@ export function useFavorites(open: boolean) {
+   const [available, setAvailable] = useState(false);
+   const request = useRef(0);
+   const locked = useRef(false);
++  const remoteRefreshPending = useRef(false);
+   const mounted = useRef(false);
+ 
+   const refresh = useCallback(async () => {
+@@ -55,12 +56,14 @@ export function useFavorites(open: boolean) {
+       void refresh();
+     };
+     const unsubscribe = subscribeSaveStatus(checkContext);
+-    const unsubscribeFavorites = subscribeFavorites(() => {
++    const unsubscribeFavorites = subscribeFavorites(fromOtherWindow => {
+       if (!locked.current) void refresh();
++      else if (fromOtherWindow) remoteRefreshPending.current = true;
+     });
+     void refresh();
+     return () => {
+       mounted.current = false;
++      remoteRefreshPending.current = false;
+       ++request.current;
+       unsubscribe();
+       unsubscribeFavorites();
+@@ -89,6 +92,10 @@ export function useFavorites(open: boolean) {
+     } finally {
+       locked.current = false;
+       if (mounted.current) setBusy(false);
++      if (remoteRefreshPending.current) {
++        remoteRefreshPending.current = false;
++        if (mounted.current) void refresh();
++      }
+     }
+   }, []);
+ 
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index cc6449fa25c2c1be219c3bcdf7cc8ce36de194cb..eae86aa7feb1986f1a223e5fa351ed3ca2dfa0c7 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useRef, useState } from 'react';
+ import localforage from 'localforage';
+ import { captureSaveBackup, verifySaveBackup } from '@/Core/controller/storage/saveBackup';
++import { assertSaveBackupFileSize } from '@/Core/controller/storage/saveBackupSize';
+ import {
+   clearSaveError,
+   getSaveStatus,
+@@ -88,7 +89,7 @@ export function SaveDataTools() {
+     setBusy(true);
+     setResult('正在核对备份…');
+     try {
+-      if (file.size > 256 * 1024 * 1024) throw new Error('备份文件过大，无法在本页校验。');
++      assertSaveBackupFileSize(file.size);
+       const archive = await verifySaveBackup(JSON.parse(await file.text()), status.scope);
+       setResult(`备份校验通过：${archive.payload.records.length} 项数据。此操作只校验文件；跨版本恢复仍需专门迁移。`);
+     } catch (error) {
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+index ecb58b58ced0588871fa1936dd60cc1f83cd9b6b..5e41d5488189d04371af406c94550fbcc5898f8c 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
+ import localforage from 'localforage';
+ import { getSaveStatus } from '@/Core/controller/storage/makenovelCompatibility';
+ import { verifySaveBackup } from '@/Core/controller/storage/saveBackup';
++import { assertSaveBackupFileSize } from '@/Core/controller/storage/saveBackupSize';
+ import { commitSaveImport, getCompletedSaveImport, isSaveImportRestartRequired, prepareSaveImport } from '@/Core/controller/storage/saveImport';
+ import { downloadBackup } from './downloadBackup';
+ 
+@@ -83,7 +84,7 @@ export function SaveImportPanel({
+     setFileName(file.name);
+     setMessage('正在检查备份、作品版本和可恢复记录…');
+     try {
+-      if (file.size > 256 * 1024 * 1024) throw new Error('备份文件过大，请选择不超过 256 MiB 的备份。');
++      assertSaveBackupFileSize(file.size);
+       const prepared = await prepareSaveImport(JSON.parse(await file.text()));
+       if (!mounted.current) return;
+       setPlan(prepared);
+diff --git a/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts b/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts
+index d972d50b2d304f13811d611aa3f3e4c057431b00..e048ce835d6959adc1ba7a3812911ec4743c86b9 100644
+--- a/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts
++++ b/packages/webgal/src/UI/SaveDataTools/downloadBackup.ts
+@@ -1,8 +1,11 @@
+ import type { SaveBackupArchive } from '@/Core/controller/storage/saveBackup';
++import { assertSaveBackupFileSize } from '@/Core/controller/storage/saveBackupSize';
+ 
+ /** Download an already verified archive without changing its records. */
+ export function downloadBackup(archive: SaveBackupArchive, prefix = 'makenovel-player-backup') {
+-  const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], { type: 'application/json' }));
++  const file = new Blob([JSON.stringify(archive)], { type: 'application/json' });
++  assertSaveBackupFileSize(file.size);
++  const url = URL.createObjectURL(file);
+   const anchor = document.createElement('a');
+   anchor.href = url;
+   anchor.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+diff --git a/packages/webgal/src/hooks/useConfigData.ts b/packages/webgal/src/hooks/useConfigData.ts
+index 54f875c1b78130deb8a24969457ede8bfb96d5d2..b6f73edb4d25d1efddb1841657dbf513fcfb54ec 100644
+--- a/packages/webgal/src/hooks/useConfigData.ts
++++ b/packages/webgal/src/hooks/useConfigData.ts
+@@ -1,6 +1,6 @@
+-import { getSaveStatus, markPreviewSession, reportSaveError } from '@/Core/controller/storage/makenovelCompatibility';
++import { getSaveStatus, hasVerifiedFile, markPreviewSession, reportSaveError } from '@/Core/controller/storage/makenovelCompatibility';
+ import { setEbg } from '@/Core/gameScripts/changeBg/setEbg';
+-import { assetSetter, fileType } from '@/Core/util/gameAssetsAccess/assetSetter';
++import { configAssetUrl, fileType } from '@/Core/util/gameAssetsAccess/assetSetter';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { setGuiAsset, setLogoImage } from '@/store/GUIReducer';
+ import { RootState, webgalStore } from '@/store/store';
+@@ -11,6 +11,7 @@ const useConfigData = () => {
+   const _map = ['Title_img', 'Game_Logo', 'Title_bgm', 'Game_name', 'Game_key'];
+   const configData = useSelector((state: RootState) => state.userData.globalGameVar);
+   return useEffect(() => {
++    let current = true;
+     // configData发生变化
+     for (let i in configData) {
+       if (!_map.includes(i)) {
+@@ -19,22 +20,26 @@ const useConfigData = () => {
+       const val = configData[i] as string;
+       switch (i) {
+         case 'Title_img': {
+-          const titleUrl = assetSetter(val, fileType.background);
+-          webgalStore.dispatch(setGuiAsset({ asset: 'titleBg', value: titleUrl }));
+-          setEbg(titleUrl);
++          void configAssetUrl(val, fileType.background, hasVerifiedFile).then(titleUrl => {
++            if (!current) return;
++            webgalStore.dispatch(setGuiAsset({ asset: 'titleBg', value: titleUrl }));
++            setEbg(titleUrl);
++          });
+           break;
+         }
+ 
+         case 'Game_Logo': {
+           const logos = val.split('|');
+-          const logoUrlList = logos.map((val) => assetSetter(val, fileType.background));
+-          webgalStore.dispatch(setLogoImage(logoUrlList));
++          void Promise.all(logos.map(name => configAssetUrl(name, fileType.background, hasVerifiedFile))).then(logoUrls => {
++            if (current) webgalStore.dispatch(setLogoImage(logoUrls));
++          });
+           break;
+         }
+ 
+         case 'Title_bgm': {
+-          const bgmUrl = assetSetter(val, fileType.bgm);
+-          webgalStore.dispatch(setGuiAsset({ asset: 'titleBgm', value: bgmUrl }));
++          void configAssetUrl(val, fileType.bgm, hasVerifiedFile).then(bgmUrl => {
++            if (current) webgalStore.dispatch(setGuiAsset({ asset: 'titleBgm', value: bgmUrl }));
++          });
+           break;
+         }
+ 
+@@ -55,7 +60,7 @@ const useConfigData = () => {
+         }
+       }
+     }
+-    return () => {};
++    return () => { current = false; };
+   }, [configData.Game_Logo, configData.Game_key, configData.Game_name, configData.Title_bgm, configData.Title_img]);
+ };
+ export default useConfigData;

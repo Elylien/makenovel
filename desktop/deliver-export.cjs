@@ -3,6 +3,7 @@ const { promises: fs, createReadStream, constants } = require('./physical-fs.cjs
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { isWithin } = require('./import-game.cjs');
+const { projectNamePrefix } = require('./config.cjs');
 const RECEIPT = 'makenovel-export.json';
 const INCOMPLETE = 'MAKENOVEL_DELIVERY_INCOMPLETE.txt';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -75,6 +76,7 @@ async function readReceipt(directory) {
   const receipt = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   if (receipt.schemaVersion !== 1 || receipt.status !== 'success' || !hashPattern.test(receipt.archiveSha256)
     || !hashPattern.test(receipt.manifestHash) || typeof receipt.projectId !== 'string'
+    || (receipt.gameName !== undefined && !safeSegment(receipt.gameName))
     || !Number.isSafeInteger(receipt.verifiedArchiveFiles) || receipt.verifiedArchiveFiles < 1
     || typeof receipt.outputDirectory !== 'string' || !path.isAbsolute(receipt.outputDirectory)
     || path.resolve(receipt.outputDirectory) !== path.resolve(directory)
@@ -90,14 +92,16 @@ async function findLatestExport({ exportRoot, gameName, seal, shellRoot, asar })
   await plainDirectory(exportRoot);
   const candidates = [];
   for (const entry of await fs.readdir(exportRoot, { withFileTypes: true })) {
-    if (!entry.name.startsWith(gameName + '-') || !entry.isDirectory() || entry.isSymbolicLink()) continue;
-    const suffix = entry.name.slice(gameName.length + 1);
-    if (!/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-[a-f0-9]{8}$/.test(suffix)) continue;
+    if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+    const suffix = /-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-[a-f0-9]{8})$/.exec(entry.name);
+    if (!suffix || suffix.index === 0) continue;
+    const stem = entry.name.slice(0, suffix.index);
+    if (!gameName.startsWith(stem)) continue;
     const source = path.join(exportRoot, entry.name);
     let info;
     try { info = await readReceipt(source); } catch { continue; } // incomplete exports have no usable success receipt
-    if (info.receipt.projectId === seal.projectId && info.receipt.manifestHash === seal.manifestHash)
-      candidates.push({ source, suffix, ...info });
+    if ((info.receipt.gameName ?? stem) === gameName && info.receipt.projectId === seal.projectId && info.receipt.manifestHash === seal.manifestHash)
+      candidates.push({ source, suffix: suffix[1], ...info });
   }
   candidates.sort((a, b) => b.suffix.localeCompare(a.suffix));
   const selected = candidates[0];
@@ -146,14 +150,18 @@ async function deliverExport({ verified, parent, logRoot }) {
   if (isWithin(realSource, realParent) || isWithin(realParent, realSource))
     throw new Error('目标文件夹不能是导出包本身、其内部目录或包含导出包的上层目录。');
   sameHashes(await snapshot(source), verified.hashes, '原导出包');
-  const destination = path.join(realParent, `${verified.gameName.slice(0, 80)}-delivery-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
+  // The source receipt includes absolute paths from the author's machine.
+  // Verify it on both source scans, but never ship it to players.
+  const fileHashes = { ...verified.hashes };
+  delete fileHashes[RECEIPT];
+  const destination = path.join(realParent, `${projectNamePrefix(verified.gameName, 80)}-delivery-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
   // Exclusive mkdir and COPYFILE_EXCL: never merge, replace or reuse an output.
   await fs.mkdir(destination);
   const marker = path.join(destination, INCOMPLETE);
   const initial = '交付尚未完成，请勿运行或分发此目录。原始导出包未修改。\n';
   await fs.writeFile(marker, initial, { flag: 'wx' });
   try {
-    for (const [name, hash] of Object.entries(verified.hashes)) {
+    for (const [name, hash] of Object.entries(fileHashes)) {
       await plainDirectory(source); await plainDirectory(destination);
       const input = path.join(source, name), output = path.join(destination, name);
       if (await digest(input, realSource) !== hash) throw new Error(`交付期间源文件已改变：${name}`);
@@ -163,11 +171,11 @@ async function deliverExport({ verified, parent, logRoot }) {
       if (await digest(output, destination) !== hash) throw new Error(`交付副本校验失败：${name}`);
     }
     sameHashes(await snapshot(source), verified.hashes, '原导出包');
-    sameHashes(await snapshot(destination, true), verified.hashes, '交付副本');
+    sameHashes(await snapshot(destination, true), fileHashes, '交付副本');
     const report = { schemaVersion: 1, status: 'success', checkedAt: new Date().toISOString(), source, destination,
       executable: path.join(destination, 'WebGAL.exe'), projectId: verified.receipt.projectId,
-      manifestHash: verified.receipt.manifestHash, fileCount: Object.keys(verified.hashes).length,
-      originalReceiptUnchanged: true, fileHashes: verified.hashes };
+      manifestHash: verified.receipt.manifestHash, fileCount: Object.keys(fileHashes).length,
+      originalReceiptUnchanged: true, fileHashes };
     const reportPath = path.join(logRoot, `delivery-${randomUUID()}.json`);
     await fs.unlink(marker);
     await fs.writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });

@@ -1,0 +1,284 @@
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+index 99269c57a45e490bf00a13c2c08611ba7221a6b6..5f8fdc88acf1e2466dae445035fb1bbe3ffdf423 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+@@ -1,6 +1,6 @@
+ import * as fs from 'fs/promises';
+ import * as os from 'os';
+-import { dirname, join } from 'path';
++import { basename, dirname, join } from 'path';
+ import * as asar from '@electron/asar';
+ import { assertDesktopGameName, desktopFileHashes, exportDesktopGame, SEAL_GUIDANCE, verifyDesktopSeal } from './desktop-export';
+ 
+@@ -21,7 +21,7 @@ describe('desktop Windows export', () => {
+   };
+   const options = () => ({
+     gameName: '中文 作品', sourceRoot, sharedTemplateRoot, shellRoot, exportRoot,
+-    config: { Game_name: '新作品', Description: '说明 $&' },
++    config: { Game_name: '海边 "夜话" $&', Description: '演出片尾 "你好" $& 与 WebGAL' },
+     pack, verifySeal: async () => seal,
+   });
+ 
+@@ -36,7 +36,7 @@ describe('desktop Windows export', () => {
+     await write(join(sourceRoot, 'game/scene/start.txt'), '\ufeff;中文保留\r\nsay:你好;\r\n');
+     await write(join(sourceRoot, 'game/makenovel-manifest.json'), '{"fixture":true}');
+     await write(join(sharedTemplateRoot, 'index.html'), '<html>engine</html>');
+-    await write(join(sharedTemplateRoot, 'manifest.json'), '{"name":"WebGAL","description":"WebGAL DEMO"}');
++    await write(join(sharedTemplateRoot, 'manifest.json'), '{"name":"WebGAL","short_name":"WebGAL","description":"WebGAL DEMO","other":"WebGAL custom"}');
+     await write(join(sharedTemplateRoot, 'assets/main.js'), 'engine();');
+     await write(join(sharedTemplateRoot, 'webgal-serviceworker.js'), 'worker();');
+     await write(join(sharedTemplateRoot, 'game/scene/template.txt'), 'must not export template game');
+@@ -54,14 +54,20 @@ describe('desktop Windows export', () => {
+     await fs.rm(root, { recursive: true, force: true });
+   });
+ 
+-  it('exports exact game bytes and native manifest transform without changing the author project', async () => {
++  it('preserves quotes, dollar tokens and WebGAL in the exported manifest without changing the author project', async () => {
+     const before = await desktopFileHashes(sourceRoot);
+-    const result = await exportDesktopGame(options());
++    const exportOptions = options();
++    const result = await exportDesktopGame(exportOptions);
+     expect(result).toMatchObject({ status: 'success', ...seal });
+     expect(await desktopFileHashes(sourceRoot)).toEqual(before);
+     const archive = join(result.outputDirectory, 'resources/app.asar');
+     expect(asar.extractFile(archive, join('public', 'game', 'scene', 'start.txt'))).toEqual(await fs.readFile(join(sourceRoot, 'game/scene/start.txt')));
+-    expect(asar.extractFile(archive, 'public/manifest.json').toString()).toBe('{"name":"新作品","description":"说明 新作品 DEMO"}');
++    expect(JSON.parse(asar.extractFile(archive, 'public/manifest.json').toString())).toEqual({
++      name: exportOptions.config.Game_name,
++      short_name: exportOptions.config.Game_name,
++      description: exportOptions.config.Description,
++      other: 'WebGAL custom',
++    });
+     expect(asar.listPackage(archive, { isPack: false }).join('\n')).not.toContain('webgal-serviceworker');
+     expect(asar.listPackage(archive, { isPack: false }).join('\n')).not.toContain('template.txt');
+     expect(JSON.parse(await fs.readFile(join(result.outputDirectory, 'makenovel-export.json'), 'utf8'))).toMatchObject(result);
+@@ -75,6 +81,20 @@ describe('desktop Windows export', () => {
+     expect(await fs.readFile(join(first.outputDirectory, 'keep.txt'), 'utf8')).toBe('old export');
+   });
+ 
++  it('exports a long Unicode work directory with room for the timestamp and random suffix', async () => {
++    const gameName = '朝'.repeat(process.platform === 'win32' ? 234 : 80) + '🌊';
++    const longSource = join(root, gameName);
++    await fs.rename(sourceRoot, longSource);
++    const result = await exportDesktopGame({ ...options(), sourceRoot: longSource, gameName });
++    const output = basename(result.outputDirectory);
++    expect(Buffer.byteLength(output)).toBeLessThanOrEqual(255);
++    expect(output).toMatch(/^朝+-\d{4}-.*Z-[a-f0-9]{8}$/u);
++    expect((await fs.stat(result.executable)).isFile()).toBe(true);
++    const receipt = JSON.parse(await fs.readFile(join(result.outputDirectory, 'makenovel-export.json'), 'utf8'));
++    expect(receipt.gameName).toBe(gameName);
++    expect((await fs.stat(longSource)).isDirectory()).toBe(true);
++  });
++
+   it('preserves the configured window icon without allowing icon folders to replace executables', async () => {
+     await write(join(sourceRoot, 'icons/electron/icon.ico'), 'custom icon');
+     await write(join(sourceRoot, 'icons/electron/WebGAL.exe'), 'must never replace shell');
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index 42f9f1b033883e8ed23318d00dc2639873413d72..1b3cfc7f6e1badba3022044d04b8efe44bf4e8dd 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'crypto';
+ import { execFile } from 'child_process';
+ import { promisify } from 'util';
+ import * as asar from '@electron/asar';
+-import { copyPlayerEngine, isAuthorProjectEntry } from './player-engine-files';
++import { buildPlayerManifest, copyPlayerEngine, isAuthorProjectEntry } from './player-engine-files';
+ 
+ type Hashes = Record<string, string>;
+ export const SEAL_GUIDANCE = '请先保存场景，再在创作工具菜单封存当前作品版本。';
+@@ -83,6 +83,7 @@ export async function verifyDesktopSeal(sourceRoot: string, cli = process.env.WE
+ 
+ export interface DesktopExportReceipt {
+   status: 'success';
++  gameName: string;
+   outputDirectory: string;
+   executable: string;
+   projectId: string;
+@@ -118,6 +119,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     throw new Error('作品名称或说明无效。');
+   const manifestText = await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8');
+   if (hash(manifestText) !== engine['manifest.json']) throw new Error('播放器模板在读取时发生变化。');
++  const exportManifest = buildPlayerManifest(manifestText, config);
+   const shell = await desktopFileHashes(shellRoot);
+   const appPrefix = 'resources/app/';
+   for (const required of ['WebGAL.exe', `${appPrefix}main.js`, `${appPrefix}preload.js`, `${appPrefix}package.json`]) {
+@@ -131,7 +133,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+   Object.assign(publicHashes, engine);
+   for (const name of Object.keys(publicHashes)) if (isGame(name) || isAuthorProjectEntry(name)) delete publicHashes[name];
+   delete publicHashes['webgal-serviceworker.js'];
+-  publicHashes['manifest.json'] = hash(manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name));
++  publicHashes['manifest.json'] = hash(exportManifest);
+   for (const [name, value] of Object.entries(source)) if (isGame(name)) publicHashes[name] = value;
+   const expected = Object.fromEntries(Object.entries(shellApp).filter(([name]) => !name.startsWith('public/')));
+   for (const [name, value] of Object.entries(publicHashes)) expected[`public/${name}`] = value;
+@@ -139,7 +141,15 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+   // The parent is user data; a fresh, exclusively-created directory preserves every old export.
+   await plainDirectory(exportRoot);
+   const suffix = new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID().slice(0, 8);
+-  const outputDirectory = path.join(exportRoot, `${options.gameName}-${suffix}`);
++  // Leave space for the unique suffix within one filesystem path component.
++  const available = 255 - Buffer.byteLength(suffix) - 1;
++  let stem = '', bytes = 0;
++  for (const character of options.gameName) {
++    bytes += Buffer.byteLength(character);
++    if (bytes > available) break;
++    stem += character;
++  }
++  const outputDirectory = path.join(exportRoot, `${stem}-${suffix}`);
+   await fs.mkdir(outputDirectory);
+   try {
+     await fs.cp(shellRoot, outputDirectory, { recursive: true, force: false, errorOnExist: true });
+@@ -150,7 +160,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     const appDirectory = path.join(outputDirectory, 'resources/app');
+     const publicDirectory = path.join(appDirectory, 'public');
+     await copyPlayerEngine(engineRoot, publicDirectory);
+-    await fs.writeFile(path.join(publicDirectory, 'manifest.json'), manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name), 'utf8');
++    await fs.writeFile(path.join(publicDirectory, 'manifest.json'), exportManifest, 'utf8');
+     await fs.rm(path.join(publicDirectory, 'webgal-serviceworker.js'), { force: true });
+     await fs.rm(path.join(publicDirectory, 'game'), { recursive: true, force: true });
+     await fs.cp(path.join(sourceRoot, 'game'), path.join(publicDirectory, 'game'), { recursive: true });
+@@ -180,7 +190,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     if (engineRoot !== sourceRoot) assertDesktopHashes(await desktopFileHashes(engineRoot), engineSnapshot, '共享播放器模板');
+     assertDesktopHashes(await desktopFileHashes(shellRoot), shell, 'Windows 播放器模板');
+     const receipt: DesktopExportReceipt = {
+-      status: 'success', outputDirectory, executable: path.join(outputDirectory, 'WebGAL.exe'),
++      status: 'success', gameName: options.gameName, outputDirectory, executable: path.join(outputDirectory, 'WebGAL.exe'),
+       ...seal, archiveSha256, verifiedArchiveFiles: Object.keys(archived).length,
+     };
+     await fs.writeFile(path.join(outputDirectory, 'makenovel-export.json'), JSON.stringify({ schemaVersion: 1, ...receipt }, null, 2) + '\n', { flag: 'wx' });
+diff --git a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+index a101fead3d52aa627079d01eb02c359336cd56d0..52dff8f95990f2ecf51f506d9357bac3f6a2f082 100644
+--- a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+@@ -7,12 +7,12 @@ import { ManageTemplateService } from '../manage-template/manage-template.servic
+ import { UserDataService } from '../user-data/user-data.service';
+ 
+ jest.mock('../../util/open', () => ({ _open: jest.fn() }));
+-jest.mock('./player-engine-files', () => ({ copyPlayerEngine: jest.fn() }));
++jest.mock('./player-engine-files', () => ({ copyPlayerEngine: jest.fn(), writePlayerManifest: jest.fn() }));
+ jest.mock('./desktop-export', () => ({ assertDesktopGameName: jest.fn(), exportDesktopGame: jest.fn() }));
+ 
+ describe('export completion is separate from opening its folder', () => {
+   const mode = process.env.WEBGAL_DESKTOP_MODE;
+-  const receipt = Object.freeze({ status: 'success' as const, outputDirectory: 'C:/export/game', executable: 'C:/export/game/WebGAL.exe', projectId: 'id', manifestHash: 'hash', archiveSha256: 'asar', verifiedArchiveFiles: 2 });
++  const receipt = Object.freeze({ status: 'success' as const, gameName: 'game', outputDirectory: 'C:/export/game', executable: 'C:/export/game/WebGAL.exe', projectId: 'id', manifestHash: 'hash', archiveSha256: 'asar', verifiedArchiveFiles: 2 });
+   let service: ManageGameService;
+   let logger: { log: jest.Mock; error: jest.Mock; warn: jest.Mock };
+   let webFs: any;
+@@ -21,7 +21,7 @@ describe('export completion is separate from opening its folder', () => {
+     process.env.WEBGAL_DESKTOP_MODE = '1';
+     jest.resetAllMocks();
+     logger = { log: jest.fn(), error: jest.fn(), warn: jest.fn() };
+-    webFs = { getPathFromRoot: (p: string) => p, getPath: (p: string) => p, existsDir: jest.fn().mockResolvedValue(false), getDirInfo: jest.fn().mockResolvedValue([]), mkdir: jest.fn(), copy: jest.fn(), replaceTextFile: jest.fn(), deleteFileOrDirectory: jest.fn(), gzipFiles: jest.fn() };
++    webFs = { getPathFromRoot: (p: string) => p, getPath: (p: string) => p, existsDir: jest.fn().mockResolvedValue(false), getDirInfo: jest.fn().mockResolvedValue([]), mkdir: jest.fn(), copy: jest.fn(), deleteFileOrDirectory: jest.fn(), gzipFiles: jest.fn() };
+     service = new ManageGameService(logger as unknown as ConsoleLogger, webFs);
+     jest.spyOn(service, 'getGameConfig').mockResolvedValue({ Game_name: 'Game', Description: '', Game_key: '', Package_name: 'test', Title_img: '' });
+     jest.spyOn(service, 'getIcons').mockResolvedValue({ platforms: [] });
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index 6b13537520be34dd4328763de45b19adcfad2e6c..fd23e35e29c235b1e2ef249fcf151230a46d2504 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -16,7 +16,7 @@ import { execFile } from 'child_process';
+ import { join } from 'path';
+ import { assertDesktopGameName, DesktopExportReceipt, exportDesktopGame } from './desktop-export';
+ import { UserDataService } from '../user-data/user-data.service';
+-import { copyPlayerEngine } from './player-engine-files';
++import { copyPlayerEngine, writePlayerManifest } from './player-engine-files';
+ 
+ @Injectable()
+ export class ManageGameService {
+@@ -406,11 +406,7 @@ export class ManageGameService {
+           );
+           await copyPlayerEngine(engineDir, `${electronExportDir}/resources/app/public/`);
+           // 修改 manifest.json
+-          await this.webgalFs.replaceTextFile(
+-            `${electronExportDir}/resources/app/public/manifest.json`,
+-            ['WebGAL DEMO', 'WebGAL'],
+-            [gameConfig.Description, gameConfig.Game_name],
+-          );
++          await writePlayerManifest(`${electronExportDir}/resources/app/public/manifest.json`, gameConfig);
+           // 删掉 Service Worker
+           await this.webgalFs.deleteFileOrDirectory(
+             `${electronExportDir}/resources/app/public/webgal-serviceworker.js`,
+@@ -469,11 +465,7 @@ export class ManageGameService {
+           );
+           await copyPlayerEngine(engineDir, `${electronExportDir}/resources/app/public/`);
+           // 修改 manifest.json
+-          await this.webgalFs.replaceTextFile(
+-            `${electronExportDir}/resources/app/public/manifest.json`,
+-            ['WebGAL DEMO', 'WebGAL'],
+-            [gameConfig.Description, gameConfig.Game_name],
+-          );
++          await writePlayerManifest(`${electronExportDir}/resources/app/public/manifest.json`, gameConfig);
+           // 删掉 Service Worker
+           await this.webgalFs.deleteFileOrDirectory(
+             `${electronExportDir}/resources/app/public/webgal-serviceworker.js`,
+@@ -516,11 +508,7 @@ export class ManageGameService {
+           );
+           await copyPlayerEngine(engineDir, `${electronExportDir}/Contents/Resources/app/public/`);
+           // 修改 manifest.json
+-          await this.webgalFs.replaceTextFile(
+-            `${electronExportDir}/Contents/Resources/app/public/manifest.json`,
+-            ['WebGAL DEMO', 'WebGAL'],
+-            [gameConfig.Description, gameConfig.Game_name],
+-          );
++          await writePlayerManifest(`${electronExportDir}/Contents/Resources/app/public/manifest.json`, gameConfig);
+           // 删掉 Service Worker
+           await this.webgalFs.deleteFileOrDirectory(
+             `${electronExportDir}/Contents/Resources/app/public/webgal-serviceworker.js`,
+@@ -567,11 +555,7 @@ export class ManageGameService {
+         );
+         await copyPlayerEngine(engineDir, `${androidExportDir}/app/src/main/assets/webgal/`);
+         // 修改 manifest.json
+-        await this.webgalFs.replaceTextFile(
+-          `${androidExportDir}/app/src/main/assets/webgal/manifest.json`,
+-          ['WebGAL DEMO', 'WebGAL'],
+-          [gameConfig.Description, gameConfig.Game_name],
+-        );
++        await writePlayerManifest(`${androidExportDir}/app/src/main/assets/webgal/manifest.json`, gameConfig);
+         // 删掉 Service Worker
+         await this.webgalFs.deleteFileOrDirectory(
+           `${androidExportDir}/app/src/main/assets/webgal/webgal-serviceworker.js`,
+@@ -649,11 +633,7 @@ export class ManageGameService {
+         await this.webgalFs.mkdir(webExportDir, '');
+         await copyPlayerEngine(engineDir, `${webExportDir}/`);
+         // 修改 manifest.json
+-        await this.webgalFs.replaceTextFile(
+-          `${webExportDir}/manifest.json`,
+-          ['WebGAL DEMO', 'WebGAL'],
+-          [gameConfig.Description, gameConfig.Game_name],
+-        );
++        await writePlayerManifest(`${webExportDir}/manifest.json`, gameConfig);
+         // 复制图标
+         const icons = await this.getIcons(gameName);
+         if (icons.platforms.includes('web')) {
+diff --git a/packages/terre2/src/Modules/manage-game/player-engine-files.ts b/packages/terre2/src/Modules/manage-game/player-engine-files.ts
+index a7b8397594aa9a41ad107e6dc0a5b494d6213c6b..c7f1c528e4ed3e8dbf6b4d9ea8972de2470e2fd7 100644
+--- a/packages/terre2/src/Modules/manage-game/player-engine-files.ts
++++ b/packages/terre2/src/Modules/manage-game/player-engine-files.ts
+@@ -1,6 +1,24 @@
+-import { cp, mkdir, readdir, rm } from 'fs/promises';
++import { cp, mkdir, readFile, readdir, rm, writeFile } from 'fs/promises';
+ import { join, relative } from 'path';
+ 
++type PlayerManifestConfig = { Game_name: string; Description: string };
++
++export function buildPlayerManifest(template: string, config: PlayerManifestConfig): string {
++  const manifest = JSON.parse(template.replace(/^\uFEFF/, ''));
++  if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) {
++    throw new Error('播放器模板的 manifest.json 必须是 JSON 对象。');
++  }
++  if (manifest.name === 'WebGAL') manifest.name = config.Game_name;
++  if (manifest.short_name === 'WebGAL') manifest.short_name = config.Game_name;
++  if (manifest.description === 'WebGAL DEMO') manifest.description = config.Description;
++  return JSON.stringify(manifest, null, 2) + '\n';
++}
++
++export async function writePlayerManifest(file: string, config: PlayerManifestConfig): Promise<void> {
++  const template = await readFile(file, 'utf8');
++  await writeFile(file, buildPlayerManifest(template, config), 'utf8');
++}
++
+ // These two project-root entries belong to Studio. Other custom engine files
+ // (including files with the same names inside game/ or assets/) are public.
+ export function isAuthorProjectEntry(name: string): boolean {

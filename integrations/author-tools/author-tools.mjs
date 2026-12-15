@@ -59,8 +59,8 @@ function safeRequestSegment(value) {
   return true;
 }
 function target({ gameName, path = 'game/scene/start.txt' } = {}) {
-  if (!safeRequestSegment(gameName) || typeof path !== 'string' || !path.startsWith('game/scene/')
-      || !path.endsWith('.txt') || path.length > 1024 || !path.split('/').every(safeRequestSegment)) {
+  if (!validLiteralSegment(gameName) || typeof path !== 'string' || !path.startsWith('game/scene/')
+      || !path.endsWith('.txt') || path.length > 1024 || !path.split('/').every(validLiteralSegment)) {
     fail('INVALID_PATH', 'Choose a game directory and a plain game/scene/*.txt relative path.');
   }
   return { gameName, path };
@@ -150,7 +150,7 @@ export function getCapabilities() {
     unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'multi-file source edits', 'asset renaming', 'automatic merge', 'preview or Windows acceptance'],
   };
 }
-const storyInspector = createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative });
+const storyInspector = createStoryInspector({ request, checkedSnapshot, validLiteralSegment, existingGame, target, fail, AuthorToolError, loadNative, sha256 });
 export const { listScenes, inspectStory, searchStory } = storyInspector;
 export const { previewDialogueReplace, prepareDialogueReplace, writeDialogueScene } = createDialogueReplacer({
   withSavedScenes: storyInspector.withSavedScenes, getWorkspace, request, checkedSnapshot, checkedText, target, fail, sha256, loadNative,
@@ -189,6 +189,25 @@ function creationWorkspace(value) {
   if (typeof value !== 'string' || !HASH.test(value)) fail('INVALID_ARGUMENT', 'An observed workspaceId from workspace or source is required.');
   return value;
 }
+function validLiteralSegment(name) {
+  if (!safeSegment(name) || Buffer.from(name).toString('utf8') !== name) return false;
+  // Only path separators and dot traversal have structural meaning in an escaped spelling.
+  // The filesystem always receives the original name, including any literal %20.
+  let checked = name;
+  while (checked.includes('%')) {
+    const decoded = checked.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (decoded === checked) break;
+    if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded)) return false;
+    checked = decoded;
+  }
+  return true;
+}
+function existingGame(gameName) {
+  if (!validLiteralSegment(gameName) || gameName.startsWith('.')) {
+    fail('INVALID_PATH', 'Choose an existing game directory name.');
+  }
+  return gameName;
+}
 function creationGame(gameName) {
   if (!safeRequestSegment(gameName) || gameName.includes('%') || gameName.startsWith('.')) fail('INVALID_PATH', 'Choose a plain new game directory name.');
   return gameName;
@@ -206,7 +225,7 @@ export async function createProject(client, { gameName, title, expectedWorkspace
   return value;
 }
 export async function createScene(client, { gameName, path, text, expectedWorkspaceId } = {}) {
-  const selected = target({ gameName, path }); creationGame(gameName); creationWorkspace(expectedWorkspaceId);
+  const selected = target({ gameName, path }); existingGame(gameName); creationWorkspace(expectedWorkspaceId);
   if (typeof path !== 'string' || path.split('/').some(part => part.startsWith('.') || part.includes('%'))) fail('INVALID_PATH', 'Choose an explicit absent scene path.');
   checkedText(text);
   const diagnosed = await diagnoseScene(text);
@@ -252,7 +271,8 @@ export async function checkConnection(client, { gameName, path } = {}) {
   }
 }
 export async function listAssets(client, { gameName, category = 'all' } = {}) {
-  if (!safeSegment(gameName) || gameName.includes('%') || ![...CATEGORIES, 'all'].includes(category)) fail('INVALID_PATH', 'Choose a plain game name and a supported asset category.');
+  existingGame(gameName);
+  if (![...CATEGORIES, 'all'].includes(category)) fail('INVALID_PATH', 'Choose a plain game name and a supported asset category.');
   const readCatalog = async parts => {
     const route = 'readGameAssets/' + [gameName, 'game', ...parts].map(encodeURIComponent).join('/');
     const value = await request(client, route);
@@ -278,15 +298,15 @@ function validAssetPath(path) {
   if (typeof path !== 'string' || path.length > 1024) return false;
   const parts = path.split('/');
   return parts.length >= 3 && parts[0] === 'game' && CATEGORIES.includes(parts[1])
-    && parts.every(part => safeRequestSegment(part) && !part.startsWith('.') && !part.includes('%'));
+    && parts.every(part => validLiteralSegment(part) && !part.startsWith('.'));
 }
 function assetTarget(gameName, path) {
-  creationGame(gameName);
+  existingGame(gameName);
   if (!validAssetPath(path)) fail('INVALID_PATH', 'Choose a plain game/<category>/<file> path.');
   return { gameName, path };
 }
 export async function listAssetCatalog(client, { gameName, category = 'all' } = {}) {
-  creationGame(gameName);
+  existingGame(gameName);
   if (![...CATEGORIES, 'all'].includes(category)) fail('INVALID_ARGUMENT', 'Unknown asset category.');
   const value = await request(client, 'authorAssets', { gameName, category });
   if (!record(value) || value.gameName !== gameName || !HASH.test(value.workspaceId) || !HASH.test(value.revision)
@@ -304,7 +324,7 @@ export async function listAssetCatalog(client, { gameName, category = 'all' } = 
   return value;
 }
 export async function listAssetReferences(client, { gameName } = {}) {
-  creationGame(gameName);
+  existingGame(gameName);
   const report = await request(client, 'authorAssetReferences', { gameName }, { defaultTimeoutMs: 60000 });
   if (report?.schemaVersion !== 1 || report.gameName !== gameName || typeof report.workspaceId !== 'string' || !HASH.test(report.workspaceId)
       || !Number.isSafeInteger(report.scenesScanned) || report.scenesScanned < 0 || !Array.isArray(report.references)) {
@@ -387,7 +407,7 @@ export function commitAssetChange(client, options) {
   return changeAsset(client, 'commit', options);
 }
 export async function readConfig(client, { gameName } = {}) {
-  creationGame(gameName);
+  existingGame(gameName);
   const value = await request(client, 'authorConfig', { gameName });
   const snapshot = checkedSnapshot(value);
   if (value.gameName !== gameName || value.path !== 'game/config.txt') fail('INVALID_SERVER_RESPONSE', 'The config response selected another target.');
@@ -396,7 +416,7 @@ export async function readConfig(client, { gameName } = {}) {
 }
 export async function updateConfig(client, options = {}) {
   const { gameName, expectedWorkspaceId, expectedRevision, mode } = options;
-  creationGame(gameName); creationWorkspace(expectedWorkspaceId);
+  existingGame(gameName); creationWorkspace(expectedWorkspaceId);
   if (!HASH.test(expectedRevision ?? '') || !['preview', 'commit'].includes(mode)) fail('INVALID_ARGUMENT', 'An observed revision and explicit preview or commit mode are required.');
   const changes = JSON.parse(canonical(options.changes));
   const current = await readConfig(client, { gameName });
@@ -415,16 +435,27 @@ export async function diagnoseScene(text) {
   const native = await loadNative(); checkedText(text);
   return { analysis: nativeJson(native.analyzeScene(text)), nodes: nativeJson(native.inspectSceneIdentity(text, native.parseNative(text)).nodes), executed: false };
 }
-export async function readScene(client, options) {
+export async function readSceneSnapshot(client, options) {
   const selected = target(options);
-  const snapshot = checkedSnapshot(await request(client, 'textSnapshot', selected));
-  return { ...selected, ...snapshot, ...await diagnoseScene(snapshot.text) };
+  return { ...selected, ...checkedSnapshot(await request(client, 'textSnapshot', selected)) };
+}
+export async function readScene(client, options) {
+  const snapshot = await readSceneSnapshot(client, options);
+  return { ...snapshot, ...await diagnoseScene(snapshot.text) };
 }
 function checkedNodeId(value) { if (typeof value !== 'string' || !NODE_ID.test(value) || value.includes('-concat')) fail('INVALID_OPERATION', 'A native stable node ID is required.'); return value; }
 function safeResource(category, value) {
-  if (typeof value !== 'string' || value.length > 1024 || !value.split('/').every(part => safeRequestSegment(part) && !part.startsWith('.'))
-      || value.includes('%') || /[{}]/.test(value)) fail('UNSUPPORTED_STATEMENT', 'Inserted resources must be plain, static relative files within their category.', { category, path: value });
-  return { category, path: value };
+  const invalid = () => fail('UNSUPPORTED_STATEMENT', 'Use a static relative media URL. Encode literal # as %23 and % as %25.', { category, path: value });
+  if (typeof value !== 'string' || value.length > 1024 || /[#{}]/.test(value)) invalid();
+  // Scene arguments are URLs. Catalog lookups and commit prerequisites use
+  // physical names, so decode once and never reinterpret a literal %20.
+  const parts = value.split('/').map(part => {
+    let name;
+    try { name = decodeURIComponent(part); } catch { invalid(); }
+    if (!validLiteralSegment(name) || name.startsWith('.')) invalid();
+    return name;
+  });
+  return { category, path: parts.join('/') };
 }
 function resourcesFor(sentence) {
   const resources = [];
@@ -557,9 +588,12 @@ export async function commitProposal(client, value, { expectedProposalHash } = {
   if (proposal.proposalHash !== expectedProposalHash) fail('REVIEW_HASH_MISMATCH', 'The selected proposal differs from the reviewed digest.');
   const validation = await validateProposal(client, proposal);
   if (!validation.valid) fail('PROPOSAL_VALIDATION_FAILED', 'Resolve proposal diagnostics before committing.', { diagnostics: validation.diagnostics });
-  const saved = checkedSnapshot(await request(client, 'saveTextSnapshot', {
+  const requiredAssets = proposal.resources.map(({ category, path }) => `game/${category}/${path}`);
+  // A service that predates asset-aware commits must not silently ignore these prerequisites.
+  const saved = checkedSnapshot(await request(client, requiredAssets.length ? 'saveSceneWithAssets' : 'saveTextSnapshot', {
     gameName: proposal.gameName, path: proposal.path, text: proposal.proposedText,
     expectedRevision: proposal.baseRevision, expectedWorkspaceId: proposal.workspaceId,
+    ...(requiredAssets.length ? { requiredAssets } : {}),
   }));
   if (saved.workspaceId !== proposal.workspaceId || saved.revision !== proposal.proposedRevision || saved.text !== proposal.proposedText) fail('COMMIT_UNCONFIRMED', 'The save response differs from the proposal. Reread before retry; the server may have written.');
   return { committed: true, gameName: proposal.gameName, path: proposal.path, revision: saved.revision, workspaceId: saved.workspaceId,

@@ -2,7 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
-const { validProjectName } = require('./config.cjs');
+const { validProjectName, validAssetSegment } = require('./config.cjs');
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const validName = name => validProjectName(name) && !name.startsWith('.') && name.length <= 160;
@@ -14,7 +14,7 @@ function planItems(items) {
     const { path: file, revision, anchor } = item || {};
     const parts = typeof file === 'string' ? file.split('/') : [];
     if (parts.length < 3 || parts[0] !== 'game' || parts[1] !== 'figure' || !/\.png$/i.test(file)
-      || !parts.slice(2).every(part => validProjectName(part) && !part.startsWith('.'))
+      || !parts.slice(2).every(validAssetSegment)
       || paths.has(file.toLowerCase()) || typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision)
       || !Number.isSafeInteger(anchor?.x) || anchor.x < 0 || !Number.isSafeInteger(anchor?.y) || anchor.y < 0)
       throw new Error('方案中的立绘路径、版本或锚点无效。');
@@ -23,7 +23,7 @@ function planItems(items) {
   });
 }
 
-function createPlanStore(projectDir, validateSelection) {
+function createPlanStore(projectDir, validateSelection, projectWrites) {
   const dir = path.join(projectDir, 'makenovel-figure-layouts');
   async function directory(create = false) {
     for (const folder of [path.dirname(projectDir), projectDir])
@@ -60,7 +60,7 @@ function createPlanStore(projectDir, validateSelection) {
     if (data?.schemaVersion !== 1) throw new Error('不支持此方案版本。');
     return { name, revision: digest(bytes), items: planItems(data.items) };
   }
-  async function save({name, revision, items}) {
+  async function saveLocked({name, revision, items}) {
     const file = filename(name);
     items = planItems(items);
     await validateSelection(items);
@@ -80,6 +80,7 @@ function createPlanStore(projectDir, validateSelection) {
     } finally { await fs.rm(tmp,{force:true}); }
     return { name, revision: digest(bytes), items };
   }
+  const save = plan => projectWrites.withProjectWrite(path.basename(projectDir), () => saveLocked(plan));
   return { list, load, save };
 }
 module.exports = { createPlanStore };

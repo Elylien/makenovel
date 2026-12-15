@@ -31,7 +31,7 @@ function report(workspaceId = workspace, gameName = game) {
     dialogues: [{ step: 5, path: end, nodeId: 'ending', line: 6, text: '船来啦！', speaker: '摆渡人' }],
     trace: [{ command: 'choose', path: start, line: 15 }, { command: 'end', path: end, line: 8 }], pendingChoice: null,
     omissions: [{ path: start, line: 1, command: 'bgm' }],
-    finalState: { path: end, variables: { trust: 5, player: '夏' }, globals: { unlocked: true }, locals: {}, sentenceId: 5 } };
+    finalState: { path: end, variables: { trust: 5, player: '夏' }, globals: { unlocked: true }, locals: {}, callerFrames: [], sentenceId: 5 } };
 }
 function pending() {
   const r = report();
@@ -89,6 +89,23 @@ test('different cases have separate records; stale updates and deletion do not e
   assert.notEqual(replacement.id, item.id);
   assert.throws(() => second.remove(item.id), /已变更/);
   assert.deepEqual(new Set(second.list().map(entry => entry.id)), new Set([sibling.id, replacement.id]));
+});
+
+test('a previously saved case with only disabled options remains readable but fails its next replay', () => {
+  const storage = storageFixture(), store = open(storage);
+  const oldReport = pending();
+  store.save('旧的待选路线', oldReport);
+  const [key, raw] = storage.data.entries().next().value, record = JSON.parse(raw);
+  for (const option of record.item.expected.pending.options) option.enabled = false;
+  storage.setItem(key, JSON.stringify(record));
+  for (const option of oldReport.pendingChoice.options) option.enabled = false;
+
+  const reopened = open(storage).list()[0];
+  assert.equal(reopened.name, '旧的待选路线');
+  assert.equal(RouteCases.canSave(oldReport), false);
+  assert.throws(() => store.save('新用例', oldReport), /没有可选项/);
+  const blocked = { ...oldReport, status: 'blocked', reason: 'all-choices-disabled', pendingChoice: null };
+  assert.deepEqual(RouteCases.compare(reopened.expected, blocked), ['复跑未到达预期终点：执行受阻（当前可见选项全部被禁用）。']);
 });
 
 test('equivalent behavior survives a new revision, moved physical lines and reordered variable keys', () => {

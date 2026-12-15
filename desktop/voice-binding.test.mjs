@@ -37,6 +37,14 @@ test('binds by identity after a line moves with its standalone marker', () => {
   const moved = '; 另一句台词的前注\n' + source;
   assert.equal(bindSceneVoices(native, moved, scene, rows), moved.replace('吗？', '吗？ -vocal=takes/bird.wav'));
 });
+test('a returned Opus, AAC or WebM take binds to its generated edition path', () => {
+  for (const ext of ['opus', 'aac', 'webm']) {
+    const source = '海:出发 -vocal=旧.' + ext + '; @makenovel-node departure';
+    const [row] = bindings(source, ['departure']);
+    const vocalPath = 'takes/departure.' + ext;
+    assert.equal(bindSceneVoices(native, source, scene, [{ ...row, vocalPath }]), source.replace('旧.' + ext, vocalPath));
+  }
+});
 
 test('retains native folded continuations and their physical indentation', () => {
   const source = [
@@ -61,7 +69,8 @@ test('refuses a take when a changed speaker is inherited or the node belongs to 
 
 test('reports ambiguous duplicate vocal arguments and leaves unselected dialogue untouched', () => {
   const source = '清:旧录音 -a.wav -vocal=b.wav; @makenovel-node old\n清:新录音; @makenovel-node chosen';
-  assert.throws(() => bindSceneVoices(native, source, scene, bindings(source, ['old'])), /第 1 行.*old.*多个配音/);
+  const previous = bindings(source.replace(' -vocal=b.wav', ''), ['old']);
+  assert.throws(() => bindSceneVoices(native, source, scene, previous), /第 1 行.*old.*多个配音/);
   const good = bindings(source, ['chosen']);
   assert.equal(bindSceneVoices(native, source, scene, good), source.replace('新录音;', '新录音 -vocal=takes/chosen.wav;'));
   assert.throws(() => bindSceneVoices(native, source, scene, [...good, ...good]), /重复/);

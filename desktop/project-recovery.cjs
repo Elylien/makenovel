@@ -2,7 +2,7 @@
 const { promises: fs, createReadStream, constants } = require('./physical-fs.cjs');
 const { createHash, randomUUID } = require('node:crypto');
 const path = require('node:path');
-const { validProjectName } = require('./config.cjs');
+const { validProjectName, projectNamePrefix } = require('./config.cjs');
 const { isWithin } = require('./import-game.cjs');
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -120,7 +120,7 @@ function createRecoveryStore({ authorRoot, vaultRoot }) {
     return index;
   }
   async function suggestedName(gameName) {
-    const base = `${gameName.slice(0, 220)}-恢复`;
+    const base = `${projectNamePrefix(gameName, 220)}-恢复`;
     let name = base;
     for (let i = 2; await statIfPresent(gamePath(name)); i++) name = `${base}-${i}`;
     return name;

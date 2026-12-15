@@ -1,4 +1,6 @@
 /** Read-only adapters over saved Terre snapshots and the locked native parser. */
+import { posix } from 'node:path';
+
 export const STORY_INSPECTION_LIMITS = Object.freeze({
   maxDirectories: 256, maxDepth: 16, maxScenes: 512, maxEntries: 10000,
   maxTotalSourceBytes: 16 * 1024 * 1024, maxSourceLines: 100000,
@@ -19,13 +21,9 @@ function makeSearchRow(snapshot, line, lineText, firstColumn) {
     lineLength: lineText.length, excerpt: lineText.slice(start, end), excerptStart: start, ranges: [] };
 }
 
-export function createStoryInspector({ request, checkedSnapshot, safeSegment, target, fail, AuthorToolError, loadNative }) {
+export function createStoryInspector({ request, checkedSnapshot, validLiteralSegment, existingGame, target, fail, AuthorToolError, loadNative, sha256 }) {
   const limits = STORY_INSPECTION_LIMITS;
-  const plainSegment = value => safeSegment(value) && !value.includes('%');
-  const checkGame = gameName => {
-    if (!plainSegment(gameName) || gameName.startsWith('.')) fail('INVALID_PATH', '请选择普通作品目录，不能包含路径或编码转义。');
-    return gameName;
-  };
+  const plainSegment = value => validLiteralSegment(value) && !value.includes('%');
   const checkBudget = context => {
     if (context.signal.aborted) throw context.signal.reason;
   };
@@ -71,7 +69,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
         entries += values.length;
         if (entries > limits.maxEntries) fail('INSPECTION_LIMIT', '场景目录条目超过 10000 个。');
         for (const item of values) {
-          if (!item || typeof item !== 'object' || !plainSegment(item.name) || typeof item.isDir !== 'boolean') fail('INVALID_SERVER_RESPONSE', '场景目录包含无效文件名或条目。');
+          if (!item || typeof item !== 'object' || !validLiteralSegment(item.name) || typeof item.isDir !== 'boolean') fail('INVALID_SERVER_RESPONSE', '场景目录包含无效文件名或条目。');
           const parts = [...segments, item.name], relativePath = parts.join('/');
           const key = relativePath.toLowerCase();
           if (folded.has(key)) fail('INVALID_SERVER_RESPONSE', '场景目录含重复或大小写冲突的条目。');
@@ -93,7 +91,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
     return scenes.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   }
   function listScenes(client, { gameName } = {}, options = {}) {
-    checkGame(gameName);
+    existingGame(gameName);
     return bounded(async context => ({ schemaVersion: 1, gameName, scenes: await catalog(client, gameName, context),
       coverage: 'recursive-saved-scene-catalog', executed: false }), options);
   }
@@ -125,7 +123,7 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
   }
 
   function withSavedScenes(client, gameName, read, options = {}) {
-    checkGame(gameName);
+    existingGame(gameName);
     return bounded(async context => {
       const sources = await readSavedScenes(client, gameName, context);
       const result = await read(sources);
@@ -134,8 +132,8 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
     }, options);
   }
 
-  function searchStory(client, { gameName, query, caseSensitive = false, offset = 0, limit = STORY_SEARCH_LIMITS.defaultPageSize } = {}, options = {}) {
-    checkGame(gameName);
+  function searchStory(client, { gameName, query, caseSensitive = false, offset = 0, limit = STORY_SEARCH_LIMITS.defaultPageSize, expectedSearchRevision } = {}, options = {}) {
+    existingGame(gameName);
     if (typeof query !== 'string' || !query.length || query.length > STORY_SEARCH_LIMITS.maxQueryLength || /[\r\n]/.test(query)) {
       fail('INVALID_ARGUMENT', '请输入 1–256 个 UTF-16 单元的单行查找文字。');
     }
@@ -143,9 +141,17 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
       || !Number.isInteger(limit) || limit < 1 || limit > STORY_SEARCH_LIMITS.maxPageSize) {
       fail('INVALID_ARGUMENT', '大小写选项须为布尔值，offset 须为非负整数，limit 须为 1–100 的整数。');
     }
+    if (expectedSearchRevision !== undefined && (typeof expectedSearchRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedSearchRevision))) {
+      fail('INVALID_ARGUMENT', '查找版本须为上一页返回的 searchRevision。');
+    }
     const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), caseSensitive ? 'gu' : 'giu');
     return bounded(async context => {
       const sources = await readSavedScenes(client, gameName, context);
+      const searchRevision = sha256(JSON.stringify([gameName, sources.workspaceId, query, caseSensitive,
+        sources.snapshots.map(({ path, revision }) => [path, revision])]));
+      if (expectedSearchRevision !== undefined && expectedSearchRevision !== searchRevision) {
+        fail('SEARCH_CHANGED', '作品或查找条件已变化，请重新查找。');
+      }
       const matches = [];
       let totalLines = 0, totalMatches = 0;
       for (const snapshot of sources.snapshots) {
@@ -171,13 +177,13 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
         }
       }
       await recheckSavedScenes(client, gameName, sources, context);
-      return { schemaVersion: 1, workspaceId: sources.workspaceId, gameName, query, caseSensitive, totalLines, totalMatches,
+      return { schemaVersion: 1, workspaceId: sources.workspaceId, gameName, query, caseSensitive, searchRevision, totalLines, totalMatches,
         scannedScenes: sources.snapshots.length, offset, limit, matches };
     }, options);
   }
 
   function inspectStory(client, { gameName, entryPath = 'game/scene/start.txt' } = {}) {
-    checkGame(gameName); target({ gameName, path: entryPath });
+    existingGame(gameName); target({ gameName, path: entryPath });
     return bounded(async context => {
       const native = await loadNative(); checkBudget(context);
       const sources = await readSavedScenes(client, gameName, context);
@@ -243,11 +249,11 @@ export function createStoryInspector({ request, checkedSnapshot, safeSegment, ta
           if (/https?:\/\//i.test(destination)) {
             route.resolution = 'unknown'; addDiagnostic('warning', 'EXTERNAL_SCENE_TARGET', '外部场景链接未请求，无法在当前作品目录验证。', snapshot.path, line); return;
           }
-          // Native assetSetter prefixes game/scene/ to source paths. Only a leading
-          // ./ is harmless; do not reinterpret a stored game/scene/ prefix as an alias.
-          const relativePath = destination.replace(/^\.\//, '');
-          if (!relativePath.endsWith('.txt') || relativePath.split('/').some(part => !plainSegment(part) || part.startsWith('.')) || /[?#]/.test(relativePath)) {
-            route.resolution = 'invalid'; addDiagnostic('error', 'INVALID_SCENE_TARGET', '目标不是作品内可检查的普通 .txt 相对路径；不解析转义、链接或上级目录。', snapshot.path, line); return;
+          // WebGAL resolves every scene URL from game/scene, including calls from nested scenes.
+          const relativePath = posix.normalize(destination);
+          if (!destination.endsWith('.txt') || relativePath.startsWith('../') || /[?#]/.test(destination) ||
+              destination.split('/').some(part => part !== '.' && part !== '..' && (!plainSegment(part) || part.startsWith('.')))) {
+            route.resolution = 'invalid'; addDiagnostic('error', 'INVALID_SCENE_TARGET', '目标必须是场景目录内可检查的本地 .txt 路径。', snapshot.path, line); return;
           }
           route.targetPath = `game/scene/${relativePath}`;
           if (!fileSet.has(route.targetPath)) { route.resolution = 'missing'; addDiagnostic('error', 'SCENE_TARGET_MISSING', `找不到场景文件：${relativePath}。`, snapshot.path, line); }

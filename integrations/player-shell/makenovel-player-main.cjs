@@ -2,8 +2,15 @@
 // Keep app.name and userData unchanged so existing player data remains in place.
 const { app, BrowserWindow, dialog } = require('electron');
 const path = require('node:path');
+const { realpathSync } = require('node:fs');
 
-const packagePath = path.resolve(app.getAppPath());
+function ownPackagePath() {
+  const location = path.resolve(app.getAppPath());
+  try { return realpathSync.native(location); } catch { return location; }
+}
+
+// Each launch resolves only its own package so junction aliases compare equally.
+const packagePath = ownPackagePath();
 const samePath = (left, right) => typeof right === 'string' &&
   (process.platform === 'win32' ? left.toLowerCase() === path.resolve(right).toLowerCase() : left === path.resolve(right));
 
@@ -14,6 +21,28 @@ if (!app.requestSingleInstanceLock({ makenovelPlayerGuard: 1, packagePath })) {
   let pendingActivation = false;
   let pendingConflict = false;
   let showingConflict = false;
+  let savingBeforeQuit = false;
+  let readyToQuit = false;
+
+  function finishPlayerProgress(event) {
+    if (readyToQuit) return;
+    const windows = BrowserWindow.getAllWindows().filter(window => !window.isDestroyed());
+    if (windows.length === 0) return;
+    event.preventDefault();
+    if (savingBeforeQuit) return;
+    savingBeforeQuit = true;
+
+    let deadline;
+    const timeout = new Promise(resolve => { deadline = setTimeout(resolve, 5000); });
+    const saved = Promise.allSettled(windows.map(async window => {
+      await window.webContents.executeJavaScript('window.__makenovelFlushPlayerProgress?.()');
+    }));
+    void Promise.race([saved, timeout]).then(() => {
+      clearTimeout(deadline);
+      readyToQuit = true;
+      app.quit();
+    });
+  }
 
   function activate() {
     if (!pendingActivation) return;
@@ -41,7 +70,9 @@ if (!app.requestSingleInstanceLock({ makenovelPlayerGuard: 1, packagePath })) {
     pendingConflict ||= !data || data.makenovelPlayerGuard !== 1 || !samePath(packagePath, data.packagePath);
     activate();
   });
+  app.on('before-quit', finishPlayerProgress);
   app.on('browser-window-created', (_event, window) => {
+    window.on('close', finishPlayerProgress);
     window.once('ready-to-show', activate);
     window.webContents.once('did-finish-load', activate);
   });

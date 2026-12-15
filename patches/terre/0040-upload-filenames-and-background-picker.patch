@@ -1,0 +1,223 @@
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index 88db196b00df49a5fec07b6c1298eba71829a793..fbf5195dbd6fc1d4a0a54514e152380983225e0e 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -7,6 +7,7 @@ import { api } from "@/api";
+ import { t } from "@lingui/macro";
+ import Assets, { IFile, IFileConfig, IFileFunction } from "@/components/Assets/Assets";
+ import { ReactNode, useCallback, useEffect } from "react";
++import { assetUrlPathParts } from "@/utils/encodeFilePath";
+ import { bundleIcon, DismissFilled, DismissRegular, WarningFilled, WarningRegular } from "@fluentui/react-icons";
+ 
+ const DismissIcon = bundleIcon(DismissFilled, DismissRegular);
+@@ -18,6 +19,7 @@ export interface IChooseFile {
+   basePath?: string[]; // 相对于rootPath的路径
+   button?: ReactNode;
+   selectedFilePath?: string | null; // 默认选中文件路径
++  assetUrl?: boolean; // 调用方将选中文件名写入场景的素材 URL
+   onChange: (choosedFile: IFile | null) => void;
+   extNames?: string[]; // 允许的拓展名
+   hiddenFiles?: string[];
+@@ -40,6 +42,7 @@ export default function ChooseFile(props: IChooseFile) {
+     let match;
+ 
+     while ((match = regex.exec(filePath)) !== null) {
++      if (props.assetUrl && match[0] === '%') continue;
+       const start = match.index;
+       const width = match[0].length;
+ 
+@@ -134,7 +137,7 @@ export default function ChooseFile(props: IChooseFile) {
+     toggleIsCalloutVisible();
+     props.onChange({
+       ...file,
+-      name: fileName,
++      name: props.assetUrl ? fileName.replace(/%/g, '%25') : fileName,
+     });
+   }
+ 
+@@ -168,7 +171,8 @@ export default function ChooseFile(props: IChooseFile) {
+           <Assets
+             rootPath={rootPath}
+             basePath={basePath}
+-            selectedFilePath={props.selectedFilePath?.split('/')}
++            selectedFilePath={props.selectedFilePath == null ? undefined
++              : props.assetUrl ? assetUrlPathParts(props.selectedFilePath) : props.selectedFilePath.split('/')}
+             isProtected
+             fileFunction={fileFunction}
+             fileConfig={fileConfig}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index da1e3b735729a4711a60e10c4e00d412b3b427df..7c2c66055b4e77a838cb8235036de64ba404d436 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -14,6 +14,7 @@ import { EditorPreviewClient } from "@/utils/editorPreviewClient";
+ import { AssetPreview } from "../components/AssetPreview";
+ import { useGlobalEffectEditor } from "@/hooks/useGlobalEffectEditor";
+ import { IgnoreDefaultOption } from "../components/IgnoreDefaultOption";
++import { assetUrlPathParts } from "@/utils/encodeFilePath";
+ 
+ export default function ChangeBg(props: ISentenceEditorProps) {
+   const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+@@ -122,8 +123,9 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions key="1" title={t`背景文件`}>
+         <div className={styles.filePreviewRow}>
+           <AssetPreview basePath="background" file={bgFile.value} />
+-          <span>{bgFile.value}</span>
+-          <ChooseFile title={t`选择背景文件`} basePath={['background']} selectedFilePath={bgFile.value} onChange={(fileDesc) => {
++          <span>{bgFile.value.includes('%') && !/^https?:\/\//i.test(bgFile.value)
++            ? assetUrlPathParts(bgFile.value).join('/') : bgFile.value}</span>
++          <ChooseFile title={t`选择背景文件`} basePath={['background']} assetUrl selectedFilePath={bgFile.value} onChange={(fileDesc) => {
+             bgFile.set(fileDesc?.name ?? "");
+             submit();
+           }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+index 6eb4a784a9eda0cd30d0a0177bc9ec0d464fe80b..e6bfeb30010ec2f5c76e9687375261136c6926a2 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+@@ -443,6 +443,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+               <span className={styles.hint}>选择素材后可继续设置参数；未选素材的项目不能应用。</span>
+               <div className={styles.additionActions}>
+                 <ChooseFile title={`选择${pendingAddition.definition.title}`} basePath={[pendingAddition.definition.basePath]}
++                  assetUrl={pendingAddition.definition.command === 'changeBg'}
+                   selectedFilePath="" extNames={pendingAddition.definition.extensions}
+                   onChange={file => chooseAddition(pendingAddition.token, file?.name)} />
+                 <Button onClick={() => {
+@@ -485,6 +486,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+                 {addition && (!node.sentence.content || node.sentence.content === 'none' || errors[node.nodeId]) && <div className={styles.recoveryPicker}>
+                   <span className={styles.hint}>重新选择素材以显示或播放；其余参数会保留。</span>
+                   <ChooseFile title={`重新选择${addition.title}`} basePath={[addition.basePath]}
++                    assetUrl={addition.command === 'changeBg'}
+                     selectedFilePath="" extNames={addition.extensions} onChange={file => chooseReplacement(node.nodeId, controlEpoch, file?.name)} />
+                 </div>}
+                 {Editor && <Editor key={`${node.nodeId}:${controlEpoch}`} sentence={node.sentence} index={node.startLine} targetPath={targetPath}
+diff --git a/packages/origine2/src/utils/encodeFilePath.ts b/packages/origine2/src/utils/encodeFilePath.ts
+index 461eee18bfed6e98106577964c6f5f39345ecae6..139e1cc1b9d4481f035e04ea621c17d64020d91a 100644
+--- a/packages/origine2/src/utils/encodeFilePath.ts
++++ b/packages/origine2/src/utils/encodeFilePath.ts
+@@ -1,2 +1,8 @@
+ // Encode literal filesystem names for URL paths while preserving directory separators.
+ export const encodeFilePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
++
++export function assetUrlPathParts(url: string) {
++  return url.split(/[?#]/, 1)[0].split('/').map(part => {
++    try { return decodeURIComponent(part); } catch { return part; }
++  });
++}
+diff --git a/packages/terre2/src/Modules/assets/assets.controller.ts b/packages/terre2/src/Modules/assets/assets.controller.ts
+index 787b1cf89fe49fb7f146834c7252d5ea88b0eca8..c4348dca9d09ee920492d0f44955a6328ea3436c 100644
+--- a/packages/terre2/src/Modules/assets/assets.controller.ts
++++ b/packages/terre2/src/Modules/assets/assets.controller.ts
+@@ -27,6 +27,7 @@ import {
+ } from './assets.dto';
+ import { FilesInterceptor } from '@nestjs/platform-express';
+ import { _open } from '../../util/open';
++import { multipartFilename } from '../../util/multipart-filename';
+ 
+ @Controller('api/assets')
+ @ApiTags('Assets')
+@@ -121,7 +122,7 @@ export class AssetsController {
+   @ApiResponse({ status: 400, description: 'Failed to upload files.' })
+   async upload(@UploadedFiles() files, @Body() uploadFilesDto: UploadFilesDto) {
+     const fileInfos: IUploadFileInfo[] = files.map((file) => {
+-      return { fileName: file.originalname, file: file.buffer };
++      return { fileName: multipartFilename(file.originalname), file: file.buffer };
+     });
+     return this.webgalFs.writeFiles(
+       `public/${uploadFilesDto.targetDirectory}`,
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 5f90176a1efdab20ded3748dcaf84bf16939cb76..1f81db3b99846a4abb3d49e275dad854422946ed 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -17,6 +17,7 @@ import {
+ } from '../webgal-fs/webgal-fs.service';
+ import { ManageGameService } from './manage-game.service';
+ import { FilesInterceptor } from '@nestjs/platform-express';
++import { multipartFilename } from '../../util/multipart-filename';
+ import {
+   ApiBody,
+   ApiOperation,
+@@ -421,7 +422,7 @@ export class ManageGameController {
+     @Body() uploadFilesDto: UploadFilesDto,
+   ) {
+     const fileInfos: IUploadFileInfo[] = files.map((file) => {
+-      return { fileName: file.originalname, file: file.buffer };
++      return { fileName: multipartFilename(file.originalname), file: file.buffer };
+     });
+     return this.webgalFs.writeFiles(uploadFilesDto.targetDirectory, fileInfos);
+   }
+diff --git a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+index db1280c53fa36b2375fbc569a4b830c82df4eb2f..0fcfeac5e362797a689e3e577ee50e869196e445 100644
+--- a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+@@ -15,6 +15,8 @@ import { WebgalFsService } from './webgal-fs.service';
+ 
+ jest.mock('trash', () => ({ __esModule: true, default: jest.fn() }));
+ 
++const previewPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
++
+ describe('percent signs in project and asset paths', () => {
+   const names = ['心动100%', '港口%20回忆', '心动%20', '港口 回忆'];
+   const assetPath = 'game/background/cover.jpg';
+@@ -53,12 +55,48 @@ describe('percent signs in project and asset paths', () => {
+     await fs.rm(profile, { recursive: true, force: true });
+   });
+ 
++  it.each(['/api/assets/upload', '/api/manageGame/uploadFiles'])('keeps Unicode multipart filenames on %s', async route => {
++    const gameName = '港口 回忆';
++    const assetDir = 'game/background';
++    const target = `games/${gameName}/${assetDir}`;
++    const directory = route === '/api/assets/upload' ? target : `public/${target}`;
++    const boundary = 'fixture-asset-upload-boundary';
++    const files = [
++      { name: '封面 夜景.png', disposition: Buffer.from('filename="封面 夜景.png"') },
++      { name: 'café 🎨 100%.png', disposition: Buffer.from('filename="café 🎨 100%.png"') },
++      { name: 'cliché.png', disposition: Buffer.from('filename="cliché.png"', 'latin1') },
++      { name: 'décor.png', disposition: Buffer.from("filename*=UTF-8''d%C3%A9cor.png") },
++    ];
++    const http = request(app.getHttpServer());
++    const upload = (parts: typeof files) => {
++      const chunks = [Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="targetDirectory"\r\n\r\n${directory}\r\n`)];
++      for (const { disposition } of parts) {
++        chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="files"; `), disposition,
++          Buffer.from('\r\nContent-Type: image/png\r\n\r\n'), previewPng, Buffer.from('\r\n'));
++      }
++      chunks.push(Buffer.from(`--${boundary}--\r\n`));
++      return http.post(route).set('Content-Type', `multipart/form-data; boundary=${boundary}`).send(Buffer.concat(chunks));
++    };
++
++    await upload(files).expect(201, 'true');
++    const physical = join(profile, target);
++    expect((await fs.readdir(physical)).sort()).toEqual(files.map(file => file.name).sort());
++    for (const { name } of files) {
++      expect(await fs.readFile(join(physical, name))).toEqual(previewPng);
++      const image = await http.get('/' + target.split('/').map(encodeURIComponent).join('/') + '/' + encodeURIComponent(name)).expect(200);
++      expect(image.body).toEqual(previewPng);
++    }
++    await upload([files[0]]).expect(409);
++    const { body: catalog } = await post('authorAssets', { gameName, category: 'background' }).expect(200);
++    expect(catalog.assets.map(item => item.name).sort()).toEqual(files.map(file => file.name).sort());
++  });
++
+   it('keeps multipart filenames literal and includes uploaded and existing files in the same catalog', async () => {
+     const gameName = '港口 回忆';
+     const project = join(profile, 'games', gameName);
+     const directory = 'game/background';
+     const filename = '100% complete.png', literal = 'cover%20night.png', plain = 'cover night.png';
+-    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
++    const image = previewPng;
+     await fs.writeFile(join(project, directory, plain), image);
+     const http = request(app.getHttpServer());
+     for (const name of [filename, literal]) {
+diff --git a/packages/terre2/src/util/multipart-filename.ts b/packages/terre2/src/util/multipart-filename.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..19ab9ec0beefafe829f5f3a62e0e9b244e2e9053
+--- /dev/null
++++ b/packages/terre2/src/util/multipart-filename.ts
+@@ -0,0 +1,8 @@
++/** Multer exposes browser filename= UTF-8 bytes as a Latin-1 string. */
++export function multipartFilename(originalName: string): string {
++  const bytes = Buffer.from(originalName, 'latin1');
++  if (bytes.toString('latin1') !== originalName) return originalName;
++
++  const decoded = bytes.toString('utf8');
++  return Buffer.from(decoded, 'utf8').equals(bytes) ? decoded : originalName;
++}

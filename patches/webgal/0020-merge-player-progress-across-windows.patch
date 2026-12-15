@@ -1,0 +1,288 @@
+diff --git a/packages/webgal/src/Core/controller/storage/mergeUserData.ts b/packages/webgal/src/Core/controller/storage/mergeUserData.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ed95b74004ceb39e23b5752c356f5fd1e772668
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/mergeUserData.ts
+@@ -0,0 +1,82 @@
++import isEqual from 'lodash/isEqual';
++import type { IAppreciationAsset, IUserData } from '@/store/userDataInterface';
++
++// Keep disk-only keys (including fields added by another player version). Map also
++// treats author-defined names such as "prototype" as ordinary keys.
++function mergeFields<T extends object>(base: T, local: T, disk: T): T {
++  const result = new Map(Object.entries(disk));
++  for (const key of Object.keys(base)) {
++    if (!Object.hasOwn(local, key)) result.delete(key);
++  }
++  for (const key of Object.keys(local) as (keyof T & string)[]) {
++    if (!Object.hasOwn(base, key) || !isEqual(base[key], local[key])) result.set(key, local[key]);
++  }
++  return Object.fromEntries(result) as T;
++}
++
++// Native unlocks are identified by URL, script-managed variables by name. Preserve
++// the disk order and leave legacy collection entries without a native ID untouched.
++function mergeList<T>(base: T[], local: T[], disk: T[], id: (item: T) => string | undefined): T[] {
++  if (isEqual(base, local)) return disk;
++  if (isEqual(base, disk)) return local;
++  const before = new Map(base.map(item => [id(item), item]));
++  const after = new Map(local.map(item => [id(item), item]));
++  const changes = new Map([...after].filter(([key, item]) => key !== undefined && !isEqual(item, before.get(key))));
++  const result: T[] = [];
++  for (const item of disk) {
++    const key = id(item);
++    if (key !== undefined && before.has(key) && !after.has(key)) continue;
++    result.push(changes.has(key) ? changes.get(key)! : item);
++    changes.delete(key);
++  }
++  return result.concat([...changes.values()]);
++}
++
++function mergeHistory(base: IUserData['readHistory'], local: typeof base, disk: typeof base) {
++  const result = mergeFields(base, local, disk);
++  for (const [scene, encoded] of Object.entries(local)) {
++    const previous = Object.hasOwn(base, scene) ? base[scene] : '';
++    const latest = Object.hasOwn(disk, scene) ? disk[scene] : '';
++    if (encoded === previous || previous === latest || encoded === latest) continue;
++    // Two windows read different lines of the same scene. Apply only changed bits
++    // so a window left open across Clear All cannot restore its entire old history.
++    const oldBytes = atob(previous), newBytes = atob(encoded), diskBytes = atob(latest);
++    let bytes = '';
++    for (let index = 0; index < Math.max(newBytes.length, diskBytes.length); index++) {
++      const from = oldBytes.charCodeAt(index) | 0;
++      const to = newBytes.charCodeAt(index) | 0;
++      const changed = from ^ to;
++      bytes += String.fromCharCode((diskBytes.charCodeAt(index) & ~changed) | (to & changed));
++    }
++    result[scene] = btoa(bytes);
++  }
++  return result;
++}
++
++export function mergeUserData(base: IUserData, local: IUserData, disk: IUserData): IUserData {
++  if (isEqual(base, local)) return disk;
++  if (isEqual(base, disk)) return local;
++  const assetId = (item: IAppreciationAsset) => item?.url;
++  const appreciationData = mergeFields(base.appreciationData, local.appreciationData, disk.appreciationData);
++  for (const kind of ['cg', 'bgm'] as const) {
++    appreciationData[kind] = mergeList(base.appreciationData[kind], local.appreciationData[kind],
++      disk.appreciationData[kind], assetId);
++  }
++  const globalGameVar = mergeFields(base.globalGameVar, local.globalGameVar, disk.globalGameVar);
++  const managed = new Set(mergeList(base.scriptManagedGlobalVar, local.scriptManagedGlobalVar,
++    disk.scriptManagedGlobalVar, name => name));
++  const localManaged = new Set(local.scriptManagedGlobalVar);
++  for (const [key, value] of Object.entries(local.globalGameVar)) {
++    if (Object.hasOwn(base.globalGameVar, key) && isEqual(value, base.globalGameVar[key])) continue;
++    if (localManaged.has(key)) managed.add(key);
++    // A stale startup config default cannot supersede a script-managed value.
++    else if (managed.has(key) && Object.hasOwn(disk.globalGameVar, key)) globalGameVar[key] = disk.globalGameVar[key];
++  }
++  return {
++    ...mergeFields(base, local, disk),
++    optionData: mergeFields(base.optionData, local.optionData, disk.optionData),
++    gameConfigInit: mergeFields(base.gameConfigInit, local.gameConfigInit, disk.gameConfigInit),
++    globalGameVar, scriptManagedGlobalVar: [...managed], appreciationData,
++    readHistory: mergeHistory(base.readHistory, local.readHistory, disk.readHistory),
++  };
++}
+diff --git a/packages/webgal/src/Core/controller/storage/storageController.ts b/packages/webgal/src/Core/controller/storage/storageController.ts
+index 7404acf6ad2571482f444d19b8da7a99867ab677..3bd8d302d7b3605104f5f68155a25956d08712e3 100644
+--- a/packages/webgal/src/Core/controller/storage/storageController.ts
++++ b/packages/webgal/src/Core/controller/storage/storageController.ts
+@@ -4,16 +4,22 @@ import { logger } from '../../util/logger';
+ import { webgalStore } from '@/store/store';
+ import { initState, resetUserData } from '@/store/userDataReducer';
+ import cloneDeep from 'lodash/cloneDeep';
++import isEqual from 'lodash/isEqual';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { isSaveStorageEnabled, getSaveStorageEpoch, reportSaveError } from './makenovelCompatibility';
+ import { setPlayerStorage } from './playerStorageSession';
++import { mergeUserData } from './mergeUserData';
+ 
+ const writes = new Map<string, Promise<void>>();
+ const versions = new Map<string, number>();
+-const reads = new Map<string, number>();
+ const ACTIVE_NAMESPACE = /^makenovel-(?:v1:[a-f0-9-]{36}:[a-f0-9]{64}|unverified-v1:[a-f0-9]{64})$/;
+ 
+ type StorageContext = { namespace: string; epoch: number };
++type WriteScope = 'changes' | 'reset-options' | 'reset-all';
++let baseline: (StorageContext & { value: IUserData }) | undefined;
++function localBaseline(context: StorageContext) {
++  return baseline?.namespace === context.namespace && baseline.epoch === context.epoch ? baseline.value : undefined;
++}
+ function assertContext(context: StorageContext) {
+   if (
+     !isSaveStorageEnabled() ||
+@@ -36,21 +42,20 @@ function observed<T>(operation: () => Promise<T>): Promise<T> {
+   void promise.catch(reportSaveError);
+   return promise;
+ }
+-function enqueueUserData(context: StorageContext, value: IUserData, commit?: () => void): Promise<void> {
++function enqueue(context: StorageContext, operation: (isLatest: () => boolean) => Promise<void>): Promise<void> {
+   assertContext(context);
+   const key = context.namespace;
+   const version = (versions.get(key) ?? 0) + 1;
+   versions.set(key, version);
+-  reads.set(key, (reads.get(key) ?? 0) + 1);
++  const run = () => {
++    assertContext(context);
++    return operation(() => versions.get(key) === version);
++  };
+   const pending = (writes.get(key) ?? Promise.resolve())
+     .catch(() => {})
+-    .then(async () => {
+-      assertContext(context);
+-      await setPlayerStorage(key, value, () => assertContext(context));
+-      assertContext(context);
+-      if (versions.get(key) === version) commit?.();
+-      logger.info('写入本地存储');
+-    });
++    .then(() => typeof navigator !== 'undefined' && navigator.locks
++      ? navigator.locks.request(`makenovel-user-data:${key}`, run)
++      : run());
+   writes.set(key, pending);
+   void pending
+     .finally(() => {
+@@ -78,9 +83,9 @@ export const setStorage = debouncedStorage(setStorageAsync);
+ export const getStorage = debouncedStorage(getStorageAsync);
+ 
+ /** Persist the current user snapshot without reading an older copy over newer UI state. */
+-export const dumpToStorageFast = () => {
++export const dumpToStorageFast = (scope: WriteScope = 'changes') => {
+   if (!isSaveStorageEnabled()) return;
+-  void setStorageAsync();
++  void setStorageAsync(scope);
+ };
+ 
+ /**
+@@ -137,45 +142,60 @@ function isObject(value: unknown): value is Record<string, any> {
+   return typeof value === 'object' && value !== null && !Array.isArray(value);
+ }
+ 
+-export function setStorageAsync(): Promise<void> {
++export function setStorageAsync(scope: WriteScope = 'changes'): Promise<void> {
+   return observed(async () => {
+     const context = captureContext();
+-    await enqueueUserData(context, cloneDeep(webgalStore.getState().userData));
++    const state = webgalStore.getState().userData;
++    const local = cloneDeep(state);
++    await enqueue(context, async isLatest => {
++      const raw = await localforage.getItem(context.namespace);
++      assertContext(context);
++      const disk = normalizeUserData(raw);
++      let merged: IUserData;
++      if (scope === 'reset-all') {
++        // resetAllData has already restored the game's configured global defaults.
++        merged = { ...disk, ...Object.fromEntries((Object.keys(initState) as (keyof IUserData)[])
++          .map(key => [key, local[key]])) };
++      } else {
++        merged = mergeUserData(localBaseline(context) ?? initState, local, disk);
++        if (scope === 'reset-options') {
++          merged = { ...merged, optionData: { ...merged.optionData, ...initState.optionData } };
++          delete merged.optionData.keyBindings;
++        }
++      }
++      await setPlayerStorage(context.namespace, merged, () => assertContext(context));
++      assertContext(context);
++      // A queued snapshot or a newer UI edit still describes this window's local
++      // state. Comparing it to the merged disk record would turn remote edits into deletions.
++      baseline = { ...context, value: local };
++      if (isLatest() && webgalStore.getState().userData === state && !isEqual(merged, local)) {
++        webgalStore.dispatch(resetUserData(merged));
++        baseline.value = merged;
++      }
++      logger.info('写入本地存储');
++    });
+   });
+ }
+ 
+ export function getStorageAsync(): Promise<void> {
+   return observed(async () => {
+     const context = captureContext();
+-    const key = context.namespace;
+-    const sequence = (reads.get(key) ?? 0) + 1;
+-    reads.set(key, sequence);
+-    const version = versions.get(key) ?? 0;
+-    // A read requested after a queued write must observe that write's outcome.
+-    await writes.get(key);
+-    assertContext(context);
+-    if (reads.get(key) !== sequence || (versions.get(key) ?? 0) !== version) return;
+-    const previousState = webgalStore.getState().userData;
+-    const value = await localforage.getItem(key);
+-    assertContext(context);
+-    if (
+-      reads.get(key) !== sequence ||
+-      (versions.get(key) ?? 0) !== version ||
+-      webgalStore.getState().userData !== previousState
+-    )
+-      return;
+-    if (value === null || value === undefined) {
+-      await enqueueUserData(context, cloneDeep(previousState));
+-      return;
+-    }
+-    const normalized = normalizeUserData(value);
+-    if (!checkUserDataProperty(value)) {
+-      // Normalization is committed only after durable storage acknowledges it.
+-      await enqueueUserData(context, normalized, () => {
+-        if (webgalStore.getState().userData === previousState) webgalStore.dispatch(resetUserData(normalized));
+-      });
+-      return;
+-    }
+-    webgalStore.dispatch(resetUserData(normalized));
++    await enqueue(context, async isLatest => {
++      if (!isLatest()) return;
++      const state = webgalStore.getState().userData;
++      const value = await localforage.getItem(context.namespace);
++      assertContext(context);
++      if (!isLatest() || webgalStore.getState().userData !== state) return;
++      const disk = value == null ? cloneDeep(state) : normalizeUserData(value);
++      if (!checkUserDataProperty(value)) {
++        await setPlayerStorage(context.namespace, disk, () => assertContext(context));
++        assertContext(context);
++        if (!isLatest() || webgalStore.getState().userData !== state) return;
++      }
++      const base = localBaseline(context);
++      const next = base ? mergeUserData(base, state, disk) : disk;
++      baseline = { ...context, value: disk };
++      if (!isEqual(next, state)) webgalStore.dispatch(resetUserData(next));
++    });
+   });
+ }
+diff --git a/packages/webgal/src/UI/Menu/Options/System/System.tsx b/packages/webgal/src/UI/Menu/Options/System/System.tsx
+index 09e660e2a5da7d761ba9f3cdbb68942ad6c4a010..86006cb1427d0fd060885b4fd335a75bed36ff08 100644
+--- a/packages/webgal/src/UI/Menu/Options/System/System.tsx
++++ b/packages/webgal/src/UI/Menu/Options/System/System.tsx
+@@ -149,7 +149,7 @@ export function System() {
+                     rightText: t('$common.no'),
+                     leftFunc: () => {
+                       dispatch(resetOptionSet());
+-                      dumpToStorageFast();
++                      dumpToStorageFast('reset-options');
+                     },
+                     rightFunc: () => {},
+                   });
+@@ -170,7 +170,7 @@ export function System() {
+                           throw new Error('作品会话已改变，没有继续清除玩家数据。');
+                         dispatch(resetAllData());
+                         void WebGAL.flowchartManager.clearProgress().catch(reportSaveError);
+-                        dumpToStorageFast();
++                        dumpToStorageFast('reset-all');
+                         dispatch(saveActions.resetSaves());
+                         void dumpSavesToStorage(0, 200).catch(reportSaveError);
+                         void dumpFastSaveToStorage().catch(reportSaveError);
+diff --git a/packages/webgal/src/store/userDataReducer.ts b/packages/webgal/src/store/userDataReducer.ts
+index 202c80cfc3420638d2e0eff838f2235103e7f04f..3bac0072d30db3d7e8e46f1aa00ad8310fab1099 100644
+--- a/packages/webgal/src/store/userDataReducer.ts
++++ b/packages/webgal/src/store/userDataReducer.ts
+@@ -100,9 +100,7 @@ const userDataSlice = createSlice({
+      * @param state
+      * @param action
+      */
+-    resetUserData: (state, action: PayloadAction<IUserData>) => {
+-      Object.assign(state, action.payload);
+-    },
++    resetUserData: (_state, action: PayloadAction<IUserData>) => action.payload,
+     /**
+      * 设置选项数据
+      * @param state

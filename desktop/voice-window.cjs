@@ -58,17 +58,21 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
       }
       const [tools, loader, script, delivery] = await deps;
       if (action === 'listen' && reviewed) return await delivery.readReviewedRecording(reviewed.dir, reviewed.report, id);
-      const collect = async () => {
+      const readScript = async () => {
         await verifiedAuthorDataRoot();
-        return script.collectVoiceScript({ client: tools.createClient({origin}), gameName, tools, native: await loader.loadNative() });
+        return script.readVoiceScript({ client: tools.createClient({origin}), gameName, tools, native: await loader.loadNative() });
       };
-      if (action === 'scan') return await collect();
+      if (action === 'scan') {
+        const { sheet, verifySource } = await readScript();
+        await verifySource();
+        return sheet;
+      }
       if (action === 'job') {
         const dir = await destination('选择录音任务的存放位置');
         if (!dir) return null;
-        const sheet = await collect();
+        const { sheet, verifySource } = await readScript();
         if (!sheet.rows.length) throw Error('当前作品没有可导出的对白。');
-        const result = await delivery.exportVoiceJob(dir, sheet, script.scriptCsv(sheet.rows));
+        const result = await delivery.exportVoiceJob(dir, sheet, script.scriptCsv(sheet.rows), verifySource);
         lastOutput = result.directory;
         return result;
       }
@@ -76,15 +80,17 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
         const dir = action === 'review' ? await choose('选择含 voice-job.json 的录音任务目录') : reviewed?.dir;
         if (!dir) return null;
         reviewed = null;
-        const current = await collect();
-        const report = await delivery.reviewVoiceJob(dir, current);
-        reviewed = { dir, report, source: { gameName, schemaVersion: current.schemaVersion, workspaceId: current.workspaceId } };
+        const { sheet, verifySource } = await readScript();
+        const report = await delivery.reviewVoiceJob(dir, sheet);
+        await verifySource();
+        reviewed = { dir, report, source: { gameName, schemaVersion: sheet.schemaVersion, workspaceId: sheet.workspaceId } };
         return { ...report, bindableIds: report.rows.filter(delivery.canBindRecording).map(row => row.id) };
       }
       if (action === 'deliver' && reviewed) {
         const dir = await destination('选择核准录音的交付位置');
         if (!dir) return null;
-        const result = await delivery.exportReviewedVoices(dir, reviewed.dir, await collect(), reviewed.report);
+        const { sheet, verifySource } = await readScript();
+        const result = await delivery.exportReviewedVoices(dir, reviewed.dir, sheet, reviewed.report, verifySource);
         lastOutput = result.directory;
         return result;
       }

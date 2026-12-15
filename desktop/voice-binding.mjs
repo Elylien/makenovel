@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { sceneRows } from './voice-script.mjs';
+import { recordingMimeType, sceneRows } from './voice-script.mjs';
 
 function issue(scene, row, message) {
   throw Error(scene + ' · 第 ' + row.line + ' 行（' + row.nodeId + '）：' + message);
@@ -54,12 +54,13 @@ export function bindSceneVoices(native, source, scene, bindings) {
   const edits = [];
   for (const row of bindings) {
     const current = rowsById.get(row.id);
+    if (current?.voiceAmbiguous) issue(scene, current, current.reason);
     if (!current?.stable || ['scene', 'nodeId', 'speaker', 'text', 'voice', 'fingerprint'].some(key => current[key] !== row[key])) {
       issue(scene, row, '台词身份、角色、正文或原配音已改变，请重新核对。');
     }
     const node = nodesById.get(row.nodeId);
     if (targets.has(node.startLine)) issue(scene, row, '同一台词重复提交了录音。');
-    if (!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:wav|mp3|ogg|opus|flac|m4a)$/i.test(row.vocalPath)) {
+    if (!/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+$/.test(row.vocalPath) || !recordingMimeType(row.vocalPath)) {
       issue(scene, row, '录音目标必须为生成的作品相对路径。');
     }
     targets.set(node.startLine, row);

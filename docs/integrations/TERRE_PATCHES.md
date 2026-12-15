@@ -1,6 +1,6 @@
 # Terre 补丁重放
 
-MakeNovel `0.0.31` 的 32 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+MakeNovel `0.0.31` 的 45 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
 
 第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
 
@@ -11,6 +11,30 @@ MakeNovel `0.0.31` 的 32 份 Terre 顺序补丁使用上游提交 `cf73dd58535d
 第 31 份修复 Windows 写锁声明在释放瞬间引发的读取竞态。其他写入者会在原截止时间内重读同一个声明；只有确认进程已退出才能回收他人的声明。[并发重现与回归](../evidence/INTEGRATED_FULL_REGRESSION.md)
 
 第 32 份让模板样式的 `image-set()` 引用参与素材删除预检，并在自带引擎的作品导出时排除作者的素材授权登记和立绘校准方案。[补丁](../../patches/terre/0032-player-exports-and-template-asset-links.patch)
+
+第 33 份让自带引擎作品的标题入口、清单、关联样式表和作者保存的立绘校准方案参与素材替换与删除的影响预览，并在提交时复查。[补丁](../../patches/terre/0033-title-and-figure-plan-asset-impact.patch)
+
+第 34 份让提案的素材复查与场景写入共用作品锁，补齐配音交付格式的素材导入和替换，并修正含 `#` 的标题素材与作品内相对场景路径的识别。[补丁](../../patches/terre/0034-guarded-scene-assets-and-media-paths.patch)
+
+第 35 份按 HTML 文档的基准地址识别自定义标题页的图片与样式引用，供素材替换预览和删除提交复查。依赖锁定 parse5 7.3.0 及 entities 6.0.1。[补丁](../../patches/terre/0035-html-base-asset-references.patch)
+
+第 36 份按 WebM 中声明的轨道类型与编码检查音频和视频素材，Studio 返录核对与 Terre 的导入、原位替换复用相同检查。[补丁](../../patches/terre/0036-verify-webm-media-tracks.patch)
+
+第 37 份将 HTML `<object data>` 的图片纳入素材影响预览，并在编辑器和 Terre 的素材读写中保留已有作品目录名中的字面百分号。[补丁](../../patches/terre/0037-title-object-and-project-names.patch) · [复验](../evidence/REVIEW_OBJECT_PERCENT.md)
+
+第 38 份还原标题页 CSS URL 中的转义字符，并让 Terre 的 M4A 素材检查与 Studio 返录核对共享 MP4 音轨识别。[补丁](../../patches/terre/0038-css-escapes-and-m4a-audio-tracks.patch) · [复验](../evidence/REVIEW_CSS_M4A.md)
+
+第 39 份在素材上传、清单和变更中保留原文件名中的百分号，并按媒体 URL 对应的文件检查剧本引用。[补丁](../../patches/terre/0039-literal-percent-asset-filenames.patch) · [复验](../evidence/REVIEW_PERCENT_ASSETS.md)
+
+第 40 份还原浏览器上传的 UTF-8 文件名，并让背景选择器能将字面百分号写入场景的素材 URL。[补丁](../../patches/terre/0040-upload-filenames-and-background-picker.patch) · [复验](../evidence/REVIEW_UPLOAD_PICKER.md)
+
+第 41 份编码背景文件名中的分号，编辑器转场预设继续使用场景中已有的媒体 URL。[补丁](../../patches/terre/0041-semicolon-backgrounds-and-scene-presets.patch) · [复验](../evidence/REVIEW_SEMICOLON_BACKGROUNDS.md)
+
+第 42 份为立绘选择启用场景媒体 URL 编码，并让变换工具用原始文件名查询尺寸。[补丁](../../patches/terre/0042-figure-assets-and-transform-paths.patch) · [复验](../evidence/REVIEW_FIGURE_RECOVERY.md)
+
+第 43 份修复导出清单中作品名与简介的转义和误替换，并缩短过长的 Windows 导出目录名，在回执记录完整名称。[补丁](../../patches/terre/0043-export-manifest-and-output-name.patch) · [复验](../evidence/REVIEW_EXPORT_AND_PLAYER_START.md)
+
+[第 44 份](../../patches/terre/0044-export-copy-diagnostics-and-file-set.patch)补全 Windows 导出文件集合核验和复制拒绝提示。[第 45 份](../../patches/terre/0045-escape-hash-in-scene-images.patch)修复图形选图和转场预设对文件名中 `#` 的处理。
 
 WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 

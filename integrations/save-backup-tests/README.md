@@ -26,8 +26,8 @@ Pre-initialization copies use fresh `makenovel-backup-v1` UUID keys, are read ba
 
 ## Limits
 
-- Startup must await the pre-write barrier. Two reads detect observed concurrent key/value changes but do not create a cross-tab transaction; pause other instances during export.
+- Startup must await the pre-write barrier. The backup reads values twice and checks the key set again after the final value reads. Pause other windows during export for a consistent snapshot.
 - Quota, permission, serialization and readback failures reject; callers must surface the error and stop subsequent initialization writes. No cleanup is attempted.
 - Browser storage clearing, origin/profile changes and abnormal host failure remain outside this module. Downloaded backups are user-controlled copies; validation alone does not restore play progress.
-- Bounds: 10,000 selected records/copies, 100 encoded nesting levels, 256 MiB of canonical JSON characters. Oversized/unsupported data stays untouched.
+- Download, verification and import use a 256 MiB UTF-8 file limit including the checksum envelope. Internal pre-initialization copies retain the existing canonical character bound. Record and nesting limits are 10,000 selected records/copies and 100 encoded levels.
 - Integration still needs the actual initialization order, real localforage and visible export/download verification. These tests use a boundary double and do not grant those checks automatically.

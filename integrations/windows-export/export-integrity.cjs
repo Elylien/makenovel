@@ -26,7 +26,7 @@ async function listFiles(root, relative = '') {
 }
 
 async function fileHashes(root) {
-  const hashes = {};
+  const hashes = Object.create(null);
   for (const name of await listFiles(root)) hashes[name] = sha256(await fs.readFile(path.join(root, name)));
   return hashes;
 }
@@ -86,20 +86,22 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
 
 function expectedPublicHashes(expectation, config) {
   if (typeof config.Game_name !== 'string' || typeof config.Description !== 'string') throw new Error('Missing native export config');
-  // Match only the two documented native substitutions, including JS replacement
-  // string semantics. Any other mutation or missing replacement is rejected.
-  const manifest = expectation.manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name);
+  const manifest = JSON.parse(expectation.manifestText.replace(/^\uFEFF/, ''));
+  if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error('Engine manifest.json must be a JSON object');
+  if (manifest.name === 'WebGAL') manifest.name = config.Game_name;
+  if (manifest.short_name === 'WebGAL') manifest.short_name = config.Game_name;
+  if (manifest.description === 'WebGAL DEMO') manifest.description = config.Description;
   const hashes = { ...expectation.shellPublicHashes, ...expectation.engineHashes };
   // Native export replaces the entire game directory, including shell leftovers.
   for (const name of Object.keys(hashes)) if (isGame(name) || isAuthorRecord(name)) delete hashes[name];
   delete hashes['webgal-serviceworker.js'];
-  hashes['manifest.json'] = sha256(manifest);
+  hashes['manifest.json'] = sha256(JSON.stringify(manifest, null, 2) + '\n');
   for (const [name, hash] of Object.entries(expectation.sourceHashes)) if (isGame(name)) hashes[name] = hash;
   return hashes;
 }
 
 function verifyFinalArchive({ asar, asarPath, expectation, config }) {
-  const actualPublic = {};
+  const actualPublic = Object.create(null);
   for (const listed of asar.listPackage(asarPath)) {
     const name = listed.replaceAll('\\', '/').replace(/^\/+/, '');
     if (name !== 'public' && !name.startsWith('public/')) continue;

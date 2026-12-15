@@ -17,6 +17,7 @@ export {
   loadFastSaveGame,
   removeFastSaveGameRecord,
   autoFastSaveGame,
+  flushPlayerProgressOnClose,
 } from "../../vendor/WebGAL/packages/webgal/src/Core/controller/storage/fastSaveLoad";
 export { callScene } from "../../vendor/WebGAL/packages/webgal/src/Core/controller/scene/callScene";
 export { changeScene } from "../../vendor/WebGAL/packages/webgal/src/Core/controller/scene/changeScene";

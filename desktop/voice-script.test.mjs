@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { collectVoiceScript, scriptCsv } from './voice-script.mjs';
+import { collectVoiceScript, readVoiceScript, scriptCsv } from './voice-script.mjs';
+import { exportVoiceJob, reviewVoiceJob, exportReviewedVoices } from './voice-delivery.mjs';
 import { loadNative } from '../integrations/author-tools/load-native.mjs';
 
 const native = process.env.MAKENOVEL_VOICE_TEST_NATIVE
@@ -10,16 +15,21 @@ const gameName = '配音样片';
 const workspaceId = '8'.repeat(64);
 const start = 'game/scene/start.txt';
 
-function collect(scripts, workspace = workspaceId) {
+function sourceInputs(scripts, workspace = workspaceId, onRead = () => {}) {
   const tools = {
     getWorkspace: async () => ({ workspaceId }),
     listScenes: async () => ({ scenes: Object.keys(scripts).map(path => ({ path })) }),
-    readScene: async (_client, { gameName: selected, path }) => {
+    readSceneSnapshot: async (_client, { gameName: selected, path }) => {
       assert.equal(selected, gameName);
-      return { workspaceId: workspace, text: scripts[path] };
+      onRead(path);
+      const text = scripts[path];
+      return { workspaceId: workspace, text, revision: createHash('sha256').update(text).digest('hex') };
     },
   };
-  return collectVoiceScript({ client: {}, gameName, tools, native });
+  return { client: {}, gameName, tools, native };
+}
+function collect(scripts, workspace) {
+  return collectVoiceScript(sourceInputs(scripts, workspace));
 }
 
 test('native named, explicit, inherited and narrator lines retain real coordinates and relative vocal targets', async () => {
@@ -72,6 +82,31 @@ test('static collection leaves route-dependent speakers and dynamic text for man
   assert.match(sheet.rows.at(-1).reason, /变量/);
 });
 
+test('literal braces can be recorded and returned while a real interpolation stays in manual review', async t => {
+  const scripts = { [start]: [
+    String.raw`say:请输入左花括号 \{ 继续。 -speaker=林; @makenovel-node brace`,
+    String.raw`say:请写 \{代号\}。 -speaker=林\{老师\}; @makenovel-node pair`,
+    'say:右边是 }。; @makenovel-node inherited',
+    String.raw`say:请写 \{ 后输入 {player}。; @makenovel-node variable`,
+    'end;',
+  ].join('\n') };
+  const sheet = await collect(scripts);
+  assert.deepEqual(sheet.rows.map(row => [row.text, row.speaker, row.stable]), [
+    ['请输入左花括号 { 继续。', '林', true], ['请写 {代号}。', '林{老师}', true],
+    ['右边是 }。', '林{老师}', true], ['请写 { 后输入 {player}。', '林{老师}', false],
+  ]);
+  assert.match(sheet.rows[3].reason, /变量/);
+  const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'voice-literal-brace-'));
+  t.after(() => fs.rm(parent, { recursive: true, force: true }));
+  const { directory } = await exportVoiceJob(parent, sheet, scriptCsv(sheet.rows));
+  assert.match(await fs.readFile(path.join(directory, 'script.csv'), 'utf8'), /"请输入左花括号 \{ 继续。"/);
+  const take = Buffer.from('524946462600000057415645666d74201000000001000100401f0000401f00000100080064617461020000008080', 'hex');
+  await fs.writeFile(path.join(directory, 'recordings', sheet.rows[0].id + '.wav'), take);
+  const review = await reviewVoiceJob(directory, await collect(scripts));
+  assert.equal(review.readyCount, 1);
+  assert.equal(review.rows.find(row => row.id === sheet.rows[0].id).status, 'ready');
+});
+
 test('dynamic, external and unsafe vocal locations never become delivery paths', async () => {
   const values = ['{speaker}/001.wav', '../other.wav', 'C:/take.wav', 'https://host/take.mp3', 'parts/AUX.wav', '%2e%2e/test.wav'];
   // The native parser treats the first colon as the command delimiter and leaves the voice parameter intact.
@@ -86,6 +121,36 @@ test('dynamic, external and unsafe vocal locations never become delivery paths',
 test('an empty scene catalogue retains its workspace and a switch during reading aborts export', async () => {
   assert.deepEqual(await collect({}), { schemaVersion: 1, gameName, workspaceId, rows: [], otherVocalTargets: [] });
   await assert.rejects(collect({[start]: '晴:你好;'}, '4'.repeat(64)), /作品库/);
+});
+
+test('a save to the first scene during the second read cancels the delivery before publication', async t => {
+  const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'voice-scene-change-'));
+  t.after(() => fs.rm(parent, { recursive: true, force: true }));
+  const next = 'game/scene/等待.txt';
+  const scripts = { [start]: '岚:采购车票; @makenovel-node ticket', [next]: '岚:车到了; @makenovel-node bus' };
+  const issued = await collect(scripts);
+  const job = (await exportVoiceJob(parent, issued, scriptCsv(issued.rows))).directory;
+  // Two silent samples, mono 8-bit PCM at 8000 Hz.
+  const take = Buffer.from('524946462600000057415645666d74201000000001000100401f0000401f00000100080064617461020000008080', 'hex');
+  await fs.writeFile(path.join(job, 'recordings', issued.rows[0].id + '.wav'), take);
+  const review = await reviewVoiceJob(job, issued);
+  assert.equal(review.readyCount, 1);
+  const { sheet, verifySource } = await readVoiceScript(sourceInputs(scripts, workspaceId, scene => {
+    if (scene === next) scripts[start] = '岚:放弃车票; @makenovel-node ticket';
+  }));
+  await assert.rejects(exportReviewedVoices(parent, job, sheet, review, verifySource), /start\.txt.*已修改/);
+  assert.deepEqual(await fs.readdir(parent), [path.basename(job)]);
+  assert.equal((await reviewVoiceJob(job, await collect(scripts))).rows[0].status, 'changed');
+});
+
+test('a scene added between issuing the worksheet and publishing it cancels the job', async t => {
+  const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'voice-catalog-change-'));
+  t.after(() => fs.rm(parent, { recursive: true, force: true }));
+  const scripts = { [start]: '岚:在这里; @makenovel-node here' };
+  const { sheet, verifySource } = await readVoiceScript(sourceInputs(scripts));
+  scripts['game/scene/arrival.txt'] = '岚:到了; @makenovel-node arrived';
+  await assert.rejects(exportVoiceJob(parent, sheet, scriptCsv(sheet.rows), verifySource), /场景目录/);
+  assert.deepEqual(await fs.readdir(parent), []);
 });
 
 test('collects static vocal dependencies from effects and noncanonical dialogue paths in other scenes', async () => {

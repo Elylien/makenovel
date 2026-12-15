@@ -72,6 +72,7 @@ await build({ entryPoints: {
   bg: path.join(source,'GraphicalEditor/SentenceEditor/ChangeBg.tsx'),
   animation: path.join(source,'GraphicalEditor/SentenceEditor/SetAnimation.tsx'),
   previewRegistry: path.join(source,'SceneDocument/sceneDocumentRegistry.ts'),
+  transformPaths: path.join(source,'TransformableBox/baseUtils.ts'),
 }, outdir: out, outExtension:{'.js':'.mjs'}, bundle:true, platform:'node',format:'esm',target:'node22',define:{'import.meta.env.DEV':'false'},
 plugins:[{name:'graph-event-boundary',setup(api){
   api.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'mock'}:args.path.endsWith('.scss')?{path:'styles',namespace:'mock'}:undefined);

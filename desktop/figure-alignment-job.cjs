@@ -9,10 +9,14 @@ const { createPlanStore } = require('./figure-plans.cjs');
 async function run({ projectDir, backendRoot, authorToolsRoot, origin, gameName, action, value }) {
   const tools = await import(pathToFileURL(path.join(authorToolsRoot, 'author-tools.mjs')).href);
   const client = tools.createClient({origin, timeoutMs: 60000});
-  const { PNG } = createRequire(path.join(backendRoot, 'package.json'))('pngjs');
+  const requireBackend = createRequire(path.join(backendRoot, 'package.json'));
+  const { PNG } = requireBackend('pngjs');
+  // Use Terre's own cross-process project lock for plans referenced by asset deletion.
+  const { TextFileTransactions } = requireBackend('./dist/src/Modules/webgal-fs/text-file-transaction.js');
   const service = createFigureService({projectDir, PNG,
     readCatalog: () => tools.listAssetCatalog(client,{ gameName, category: 'figure' })});
-  const plans = createPlanStore(projectDir, items => service.validateSelection(items));
+  const plans = createPlanStore(projectDir, items => service.validateSelection(items),
+    new TextFileTransactions(() => path.dirname(projectDir)));
   switch (action) {
     case 'list': {
       const [assets, saved] = await Promise.all([service.list(),plans.list()]);

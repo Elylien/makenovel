@@ -17,6 +17,8 @@ const entries = {
   config: 'pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx',
   assets: 'components/Assets/Assets.tsx',
   file: 'components/Assets/FileElement.tsx',
+  preview: 'pages/editor/ResourceDisplay/ResourceDisplay.tsx',
+  assetPicker: 'pages/editor/ChooseFile/ChooseFile.tsx',
 };
 const entryPaths = new Set(Object.values(entries).map(relative => path.join(source, relative)));
 const importedNames = new Map();
@@ -45,10 +47,11 @@ const mocks = {
   '@fluentui/react-icons': [...(importedNames.get('@fluentui/react-icons') ?? [])].map(name =>
     name === 'bundleIcon' ? `export const bundleIcon=()=> 'Icon';` : `export const ${name}='Icon';`).join('\n'),
   '@/api': `export const api=new Proxy({}, {get:(_,name)=>(...args)=>{globalThis.__authorInputApi.push({name,args});return Promise.resolve({data:{}});}});`,
-  swr: `export default ()=>({data:[]}); export const useSWRConfig=()=>({mutate:()=>{}});`,
+  axios: `export default {post:(...args)=>{globalThis.__authorInputUploads.push(args);return Promise.resolve({data:true});}};`,
+  swr: `export default (key,fetcher)=>{ globalThis.__authorInputFetchers?.set(key,fetcher); return {data:[]}; }; export const useSWRConfig=()=>({mutate:()=>{}});`,
   '@/store/useEditorStore': `export default {use:new Proxy({}, {get:(_,key)=>()=>({viewType:'list',sortBy:'name',sortOrder:'asc',isTrash:false}[key]??(()=>{}))})};`,
   '@/hooks/useTrashFailedToast': `export default ()=>()=>{throw new Error('Unexpected trash operation');};`,
-  '@/utils/getFileIcon': `export const extractExtension=()=>'', getDirIcon=()=>null, getFileIcon=()=>null;`,
+  '@/utils/getFileIcon': `export const extractExtension=name=>name.endsWith('.png')?'image':'unknown', getDirIcon=()=>null, getFileIcon=()=>null;`,
   '@/pages/editor/ChooseFile/chooseFileConfig': `export const extNameMap=new Map([['scene',['.txt']]]);`,
   '../../ChooseFile/chooseFileConfig': `export const extNameMap=new Map([['scene',['.txt']]]);`,
   lodash: `export const cloneDeep=value=>structuredClone(value);`,
@@ -62,7 +65,7 @@ await build({
   plugins: [{ name: 'author-input-boundary', setup(api) {
     api.onResolve({ filter: /.*/ }, args => {
       if (args.kind === 'entry-point') return;
-      if (/\/(useValue|isImeKeyEvent|normalizeFileName|checkFileName)$/.test(args.path)) {
+      if (/\/(useValue|isImeKeyEvent|normalizeFileName|checkFileName|encodeFilePath)$/.test(args.path)) {
         return { path: args.path.startsWith('@/') ? path.join(source, args.path.slice(2) + '.ts') : path.resolve(args.resolveDir, args.path + '.ts') };
       }
       return { path: args.path, namespace: 'mock' };

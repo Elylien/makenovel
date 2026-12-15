@@ -5,7 +5,7 @@ import { loadNative } from './load-native.mjs';
 import { createClient, listAssetCatalog, listAssetReferences, importAsset, previewAssetChange, commitAssetChange, readConfig, updateConfig, getPresets, createPresetOperations,
   createProposal, reviewProposal, validateProposal, computeProposalHash, getSchema } from './author-tools.mjs';
 const hash = value => createHash('sha256').update(value).digest('hex');
-const workspaceId = '1'.repeat(64), gameName = 'fixture';
+const workspaceId = '1'.repeat(64), gameName = '心动100%';
 const original = '\uFEFF; original\r\nGame_name:旧名; comment\r\nGame_key:keep-me;\r\nUnknown: untouched;\r\n';
 const scene = 'say:hello; @makenovel-node first\r\nend; @makenovel-node ending\r\n';
 function fixture(override) {
@@ -39,6 +39,18 @@ test('recursive catalog verifies exact revisions and nested category paths', asy
   assert.equal(catalog.assets[0].path, 'game/background/港口/harbor.png');
   assert.equal(f.requests.length, 1);
   await assert.rejects(listAssetCatalog(fixture(() => ({ assets: [] })).client, { gameName }), { code: 'INVALID_SERVER_RESPONSE' });
+});
+test('recursive catalogs and guarded imports keep percent signs in physical media paths', async () => {
+  const entries = ['cover.png', '100% complete.png', 'cover%20night.png', 'cover night.png'];
+  const assets = entries.map(name => ({ category: 'background', name, path: `game/background/${name}`, size: 5, revision: hash(name) }));
+  const f = fixture(route => route === 'authorAssets' ? { gameName, workspaceId, assets, unavailableCategories: [],
+    revision: hash(JSON.stringify(assets)), coverage: 'recursive-ordinary-files-with-byte-revisions' } : undefined);
+  assert.deepEqual((await listAssetCatalog(f.client, { gameName, category: 'background' })).assets, assets);
+  for (const { path } of assets.slice(1)) {
+    const input = { gameName, path, expectedWorkspaceId: workspaceId, contentBase64: Buffer.from('media').toString('base64') };
+    assert.equal((await importAsset(f.client, input)).path, path);
+    assert.equal(f.requests.at(-1).body.path, path);
+  }
 });
 test('asset reference client preserves source locations and rejects unusable reports', async () => {
   const row = { category: 'vocal', expression: '港口/问候.ogg', path: 'game/vocal/港口/问候.ogg', status: 'missing',

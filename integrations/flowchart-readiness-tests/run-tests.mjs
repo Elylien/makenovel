@@ -46,7 +46,7 @@ await build({
     api.onLoad({ filter: /.*/, namespace: 'boundary' }, args => ({ loader: 'js', contents: {
       'pixi.js': ctx + 'export const INSTALLED=[];export const Sprite=h.Sprite;export const Container=h.Container;export class Renderer {}export class Application {}',
       axios: ctx + 'export default {get:async()=>({data:h.flowchart})};',
-      localforage: ctx + 'export default {getItem:async()=>null,setItem:(...args)=>h.persist(...args),removeItem:async()=>{}};',
+      localforage: ctx + 'export default {getItem:(key)=>h.read(key),setItem:(...args)=>h.persist(...args),removeItem:(key)=>h.remove(key)};',
     }[args.path] ?? mocks[args.path] }));
   } }],
 });

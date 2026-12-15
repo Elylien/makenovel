@@ -1,6 +1,6 @@
 'use strict';
 const el = id => document.getElementById(id);
-const labels = {ready:'可交付',missing:'待录音',unknown:'未识别录音',unstable:'需核对身份',removed:'台词已移除',changed:'台词已修改',dynamic:'动态配音',duplicate:'多份候选',invalid:'录音不可用',conflict:'目标冲突',new:'新增台词'};
+const labels = {ready:'可交付',missing:'待录音',unknown:'未识别录音',unstable:'需核对身份',removed:'台词已移除',changed:'台词已修改',dynamic:'动态配音',ambiguous:'配音参数重复',duplicate:'多份候选',invalid:'录音不可用',conflict:'目标冲突',new:'新增台词'};
 let tab = 'script', sheet, report, busy = false, limit = 80;
 let playbackUrl = '', playbackRequest = 0;
 const editionSelection = new Map();

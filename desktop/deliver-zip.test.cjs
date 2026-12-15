@@ -40,6 +40,19 @@ test('portable ZIP retains a complete folder, exact ASAR bytes and launch instru
   assert.equal((await fs.readdir(f.parent)).filter(name => name.endsWith('.partial')).length, 0);
 });
 
+test('the player ZIP and directory exclude the receipt with the author profile path', async t => {
+  const f = await fixture(t);
+  const file = path.join(f.verified.source, 'makenovel-export.json');
+  const receipt = JSON.stringify({ outputDirectory: f.verified.source });
+  await fs.writeFile(file, receipt);
+  f.verified.hashes = await snapshot(f.verified.source);
+  const result = await deliverZip(f);
+  assert.equal(await verifyZip(result.zip, result.entryHashes, yauzl), 5);
+  assert.ok(!Object.keys(result.entryHashes).some(name => name.endsWith('/makenovel-export.json')));
+  await assert.rejects(fs.stat(path.join(result.directory, 'makenovel-export.json')), { code: 'ENOENT' });
+  assert.equal(await fs.readFile(file, 'utf8'), receipt);
+});
+
 test('repeat ZIP delivery creates separate outputs and never replaces an existing game', async t => {
   const f = await fixture(t);
   const a = await deliverZip(f), b = await deliverZip(f);

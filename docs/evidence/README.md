@@ -4,6 +4,22 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [Windows 交付与素材路径复核](REVIEW_WINDOWS_DELIVERY.md) | 署名、立绘、转场与提案路径，导出拒绝对照、交付收据和完整回归 |
+| [主线合并前 Windows 复核](PRE_MERGE_WINDOWS_REVIEW.md) | 全量自动回归、独立补丁重放、Studio 构建与原生窗口、本机界面导出拒绝 |
+| [独立播放器退出、续玩和重新导出](REVIEW_PLAYER_RESUME.md) | 正常退出保存最近剧情、同封存版本重新导出读档 |
+| [Windows 导出与独立播放器启动](REVIEW_EXPORT_AND_PLAYER_START.md) | 导出清单原文、长作品目录的导出与交付、从目录链接重复打开同一游戏包 |
+| [多窗口备份与流程图进度](REVIEW_BACKUP_KEYSET_AND_FLOWCHART.md) | 玩家备份复读期间的槽位变化、流程图跨窗口解锁与清理 |
+| [剧本查找与不可选分支](REVIEW_STORY_CATALOG_AND_CHOICES.md) | 百分号场景的查找与批改，所有分支隐藏或禁用时的路线状态 |
+| [立绘选择、变换尺寸与封存文件](REVIEW_FIGURE_RECOVERY.md) | 立绘和差分选图、变换工具的素材路径及无法读取的点文件封存 |
+| [分号背景图与转场预设](REVIEW_SEMICOLON_BACKGROUNDS.md) | 含多个分号的背景图保存和重开，以及编码背景 URL 的转场预设 |
+| [中文素材上传与百分号背景选择](REVIEW_UPLOAD_PICKER.md) | 中文素材原名落盘，图形编辑器按原文件区分字面 `%20` 与空格 |
+| [百分号素材文件名](REVIEW_PERCENT_ASSETS.md) | 百分号素材按原名上传、列出和原位替换，剧本中的转义引用保护 |
+| [标题页 CSS 与 M4A 配音](REVIEW_CSS_M4A.md) | CSS 转义背景图的删除与替换、无音轨 MP4 的返录与素材校验 |
+| [标题页嵌入图片与百分号作品名](REVIEW_OBJECT_PERCENT.md) | 标题图替换与删除、含百分号作品的导入和素材访问，以及后续复现的 CSS 引用与 M4A 返录问题 |
+| [立绘方案与 WebM 配音](REVIEW_TWO_FOLLOWUP.md) | 保存方案与删图的双向并发、按真实音轨核对配音，以及新复现的标题页和作品导入问题 |
+| [双窗口 CG、标题页引用与配音台本](REVIEW_THREE_FOLLOWUP.md) | 真实双窗口玩家数据、标题页删图与替换、字面花括号发单和返录，以及新发现的立绘与录音问题 |
+| [六项修复与中文备份边界](REVIEW_SIX_FOLLOWUP.md) | 双窗口收藏、提案与删图、分章已读、标题素材、配音、场景路径及 256 MiB 备份实测，另有三个新问题 |
+| [七项修复与后续排查](REVIEW_SEVEN_FOLLOWUP.md) | 素材影响预览、存档、配音、路线与分页的局部回归，以及新发现的六项问题 |
 | [工作树合并后的九项修复](WORKTREE_REVIEW_FIXES.md) | 素材删除、导出与恢复、对白替换、局部变量、配音、键位、立绘色彩以及全量回归 |
 | [主线合并与全量回归](INTEGRATED_FULL_REGRESSION.md) | 各会话分支集成、完整自动测试、补丁重放、Windows 包和独立玩家 |
 | [FIGURE_ALIGNMENT](FIGURE_ALIGNMENT.md) | 立绘差分校准、具名方案、公共画布输出与换图位置验证 |

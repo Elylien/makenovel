@@ -306,6 +306,8 @@ test('CLI search-story parses literal queries, boolean flags and numeric pages a
   assert.equal(report.totalLines, 3);
   assert.equal(report.totalMatches, 3);
   assert.deepEqual(report.matches.map(row => [row.path, row.line, row.column]), [[scenePath, 4, 5]]);
+  assert.equal(success(await run([...common, '--query', 'LABEL', '--search-revision', report.searchRevision])).totalLines, 3);
+  refusal(await run([...common, '--query', 'LABEL', '--case-sensitive', 'true', '--search-revision', report.searchRevision]), 'SEARCH_CHANGED');
   const none = success(await run([...common, '--query', 'LABEL', '--case-sensitive', 'true']));
   assert.equal(none.totalMatches, 0);
   assert.equal(success(await run([...common, '--query', '--help'])).query, '--help');

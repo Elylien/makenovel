@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const { validAssetSegment } = require('./config.cjs');
 
 const manifestName = 'makenovel-asset-credits.json';
 const categories = new Set(['background', 'figure', 'bgm', 'se', 'vocal', 'animation', 'video']);
@@ -17,7 +18,7 @@ function categoryOf(assetPath) {
   if (typeof assetPath !== 'string') return null;
   const [game, category, ...parts] = assetPath.split('/');
   if (game !== 'game' || !categories.has(category) || !parts.length) return null;
-  if (parts.some(part => !part || part.startsWith('.') || /[<>:"\\|?*%\x00-\x1f\x7f]/u.test(part))) return null;
+  if (!parts.every(validAssetSegment)) return null;
   return category;
 }
 

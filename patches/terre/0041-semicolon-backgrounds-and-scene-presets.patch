@@ -1,0 +1,78 @@
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index fbf5195dbd6fc1d4a0a54514e152380983225e0e..156f0bec99334d07299d1f43ca9f986acfc0c885 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -124,11 +124,9 @@ export default function ChooseFile(props: IChooseFile) {
+   async function onChooseFile(file: IFile, type: 'scene' | 'asset') {
+     const prefix = `${basePath.join('/')}/`;
+     // 移除开头的 basePath/
+-    let fileName = file.path.startsWith(prefix)
++    const fileName = file.path.startsWith(prefix)
+       ? file.path.substring(prefix.length)
+       : file.path;
+-    // 转义;
+-    fileName = fileName.replace(';', '\\;');
+ 
+     if (!checkFilePathValidity(file.path)) {
+       return;
+@@ -137,7 +135,8 @@ export default function ChooseFile(props: IChooseFile) {
+     toggleIsCalloutVisible();
+     props.onChange({
+       ...file,
+-      name: props.assetUrl ? fileName.replace(/%/g, '%25') : fileName,
++      // Media URLs must survive both scene syntax and URL decoding.
++      name: props.assetUrl ? fileName.replace(/[%;]/g, encodeURIComponent) : fileName.replace(';', '\\;'),
+     });
+   }
+ 
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
+index 54aaf06ceae614440b4049a6ffa282f398d389e1..4796d6914c3d9762a5f65eace09d514d00dcfde7 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
+@@ -46,7 +46,7 @@ export function PerformancePresetPicker({ category, target, resource, next, onAp
+       const preset = buildPerformancePreset({
+         presetId: current.id, target, resource, durationMs: Number(duration),
+         ...(isMotion ? { amplitude: Number(amplitude) } : {}), next,
+-      });
++      }, 'scene-url');
+       onApply(preset);
+       setError('');
+       setApplied(`已应用「${current.title}」。保存后从前一句预览可看到完整效果。`);
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts b/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
+index 82ff4125ddc92ba8fa3353ffcca4f8e02c331e0a..e2cca5e733bb9f373316f88b275fb8cdbdfeeb48 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
+@@ -46,9 +46,12 @@ function figureTarget(value: unknown): string {
+       || (value.startsWith('fig-') && !positions.includes(value.slice(4)))) invalid('请指定左/中/右立绘目标或有效的自定义立绘 ID。');
+   return value;
+ }
+-function resourcePath(value: unknown, category: PerformancePresetCategory): string {
+-  if (typeof value !== 'string' || value.length > 1024 || value === 'none' || /[;:<>{}\[\]="'\\?%\u0000-\u001f]/u.test(value)
+-      || value.split('/').some(part => !part || part === '.' || part === '..' || part.trim() !== part || /[. ]$/u.test(part)
++function resourcePath(value: unknown, category: PerformancePresetCategory, sceneUrl: boolean): string {
++  // The editor applies parameters to a saved URL. Allow the escapes emitted
++  // by its picker and the standard escape for a space, retaining their spelling.
++  const path = typeof value === 'string' && sceneUrl ? value.replace(/%(?:25|3b|20)/gi, '_') : value;
++  if (typeof value !== 'string' || typeof path !== 'string' || value.length > 1024 || path === 'none' || /[;:<>{}\[\]="'\\?%\u0000-\u001f]/u.test(path)
++      || path.split('/').some(part => !part || part === '.' || part === '..' || part.trim() !== part || /[. ]$/u.test(part)
+         || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(part))
+       || !(/\.(png|jpe?g|webp|gif|svg)$/iu.test(value) || (category === 'background' && /\.(mp4|webm)$/iu.test(value)))) invalid('请选择作品中已有的背景或静态立绘资源相对路径。');
+   return value;
+@@ -62,7 +65,7 @@ export interface BuiltPerformancePreset {
+   statement: string;
+   warnings: string[];
+ }
+-export function buildPerformancePreset(input: PerformancePresetInput): BuiltPerformancePreset {
++export function buildPerformancePreset(input: PerformancePresetInput, resourceSyntax: 'file-name' | 'scene-url' = 'file-name'): BuiltPerformancePreset {
+   if (!input || typeof input !== 'object' || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))
+       || Reflect.ownKeys(input).some(key => typeof key !== 'string' || !['presetId', 'target', 'resource', 'durationMs', 'amplitude', 'next'].includes(key))
+       || Object.values(Object.getOwnPropertyDescriptors(input)).some(property => !('value' in property) || !property.enumerable)) invalid('预设参数必须是仅含已知字段的普通数据对象。');
+@@ -90,7 +93,7 @@ export function buildPerformancePreset(input: PerformancePresetInput): BuiltPerf
+     warnings.push('先显示目标立绘。相对位置在执行时读取，动作结束或提前结算均回到原位置。');
+   } else {
+     if (input.amplitude !== undefined) invalid('转场预设不接受动作幅度。');
+-    content = resourcePath(input.resource, preset.category);
++    content = resourcePath(input.resource, preset.category, resourceSyntax === 'scene-url');
+     command = preset.category === 'background' ? 'changeBg' : 'changeFigure';
+     if (preset.category === 'background') { if (input.target !== undefined && input.target !== 'bg-main') invalid('背景转场目标固定为 bg-main。'); }
+     else {

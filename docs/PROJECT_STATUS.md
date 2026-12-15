@@ -1,6 +1,6 @@
 # 项目状态
 
-更新于 2026-12-05，开发版本 **0.0.31**。下表描述合并后的主工作区。原创视觉小说《雾线以北》已用 MakeNovel 制作并导出，包含七章和两个结局。[最新全量回归](evidence/WORKTREE_REVIEW_FIXES.md) · [主线合并记录](evidence/INTEGRATED_FULL_REGRESSION.md) · [作品与验收记录](evidence/ROUND35_MISTLINE.md)
+更新于 2026-12-15，开发版本 **0.0.31**。下表描述主工作区。原创视觉小说《雾线以北》已用 MakeNovel 制作并导出，包含七章和两个结局。[最新全量自动回归与 Windows 验收](evidence/REVIEW_WINDOWS_DELIVERY.md) · [播放器续玩定向回归](evidence/REVIEW_PLAYER_RESUME.md) · [作品与验收记录](evidence/ROUND35_MISTLINE.md)
 
 ## 已实现的能力
 
@@ -25,7 +25,7 @@ Studio 的剧本查找页支持跨场景对白批改。作者可按句审阅和�
 | 游戏内 AI 分支 | 图形配置与源码编辑、固定选项、自由表达、澄清和引擎条件校验 | 匹配同场景标签，玩家连接仅在窗口内有效。真实模型的语义表现待验 |
 | 玩家数据 | 精确作品版本门禁、普通/手动快档/自动继续、完整备份与同版本导入 | 无跨版本迁移；不稳定演出或图片未就绪时拒绝保存，不排队也不自动回退 |
 | 玩家收藏和键位 | 在历史中收藏台词，按筛选结果跨页多选、批量移除；在设置中为推进、按住快进、遮屏和全屏设置主键及备用键 | 支持单键绑定。独立玩家实测覆盖冲突提示、改键推进、批量移除与重启保持。[玩家操作](DESKTOP_GUIDE.md#自定义玩家键位) · [独立玩家记录](evidence/INTEGRATED_FULL_REGRESSION.md#桌面包与独立玩家) |
-| Windows 交付 | 作品可封存并导出完整游戏目录、ZIP，独立玩家可脱离 Studio 和本地服务运行 | 本机 Studio 导出目录时遇到 DLL 写入拒绝，同作品经源码工作区的命令行导出成功。交付时须保留完整目录。安装器、签名和干净机器验收待完成。[已知问题与导出命令](KNOWN_ISSUES.md) |
+| Windows 交付 | 作品可封存并导出完整游戏目录和 ZIP，作者本机路径收据仅留在原导出目录。独立玩家可脱离 Studio 和本地服务运行 | 本机退出 360 后 Studio 界面导出通过。开启防护时的兼容性、安装器、签名和干净机器验收待完成。[已知问题与导出命令](KNOWN_ISSUES.md) |
 
 操作与契约分别见[桌面指南](DESKTOP_GUIDE.md)、[AI 作者说明](AI_AUTHORING.md)、[演出预设](PERFORMANCE_PRESETS.md)和[存档说明](SAVE_COMPATIBILITY.md)。
 

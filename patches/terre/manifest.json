@@ -128,6 +128,58 @@
     {
       "file": "0032-player-exports-and-template-asset-links.patch",
       "sha256": "e8c203063bf6c7d3e440184b3f26f3eda3c0e9abcd39bbf2cacb91f89e68464d"
+    },
+    {
+      "file": "0033-title-and-figure-plan-asset-impact.patch",
+      "sha256": "24c8aaa8d0053f671f55c1982377e2fa1fb89e9a94c948af9c5a05ec36a78123"
+    },
+    {
+      "file": "0034-guarded-scene-assets-and-media-paths.patch",
+      "sha256": "43339b5e79b6e7cb93d1d4ec1dccab2c96eb3bca2d476a8c285ad7cbdffc9b51"
+    },
+    {
+      "file": "0035-html-base-asset-references.patch",
+      "sha256": "7aac271d248697c66cf6f946406ba2269824a834e7ea65c6682c0543705451f5"
+    },
+    {
+      "file": "0036-verify-webm-media-tracks.patch",
+      "sha256": "f081a3e1c5040934e5e880d47edc26c7ae5409ca7a363ca21a22935289b171bf"
+    },
+    {
+      "file": "0037-title-object-and-project-names.patch",
+      "sha256": "6901ae96fb0e8f1b858308b05ca531dc9135b34ab5870a71e4a74d17e882e410"
+    },
+    {
+      "file": "0038-css-escapes-and-m4a-audio-tracks.patch",
+      "sha256": "42d48039682e195ea9f67f8ab4bfb21ba4d3603a5831adb8700209c38f3e4f74"
+    },
+    {
+      "file": "0039-literal-percent-asset-filenames.patch",
+      "sha256": "2e57b4311e527892f48ca42aeae9eac68c6583cbf980c6bd12c39c51e2933ac1"
+    },
+    {
+      "file": "0040-upload-filenames-and-background-picker.patch",
+      "sha256": "09a268eee91891c0aaa8e14037d99a5bf956e627713272b168de290cbbeeb46c"
+    },
+    {
+      "file": "0041-semicolon-backgrounds-and-scene-presets.patch",
+      "sha256": "2b071fa97bf632d407f45b4f0d428a5e56198b07b573540a79f1e1d0a4bc367b"
+    },
+    {
+      "file": "0042-figure-assets-and-transform-paths.patch",
+      "sha256": "1483b78bb1b1fc4b881354c4d11f99298fe35f522905a066969ae72552be59e2"
+    },
+    {
+      "file": "0043-export-manifest-and-output-name.patch",
+      "sha256": "18295e9d6dcefe0d9a7659c51dc6a01ddf21952598c8a87a4603390d0252637a"
+    },
+    {
+      "file": "0044-export-copy-diagnostics-and-file-set.patch",
+      "sha256": "687460ea38cb601d2f81635c6a6f260228ea975aca75a6f874027ce79a31105f"
+    },
+    {
+      "file": "0045-escape-hash-in-scene-images.patch",
+      "sha256": "faa3ed371d242441ef26934c7c0f1fe761cc522af477a2f1fc3bd02aad07128e"
     }
   ]
 }

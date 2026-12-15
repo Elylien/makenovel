@@ -87,6 +87,18 @@ test('preview describes disk changes since the checkpoint and restore copies the
   assert.deepEqual(await fs.readdir(path.join(project, '附加资料')), ['空目录']);
 });
 
+test('a suggested recovery name never splits a Unicode character at the length limit', async t => {
+  const { games, store } = await fixture(t);
+  const prefix = 'a'.repeat(219);
+  const original = prefix + '🌊完';
+  await writeGame(path.join(games, original));
+  const point = await store.create(original);
+  const { suggestedName } = await store.preview(point.id);
+  assert.equal(suggestedName, prefix + '-恢复');
+  await store.restore(point.id, suggestedName);
+  assert.deepEqual(await fs.readFile(path.join(games, suggestedName, scenePath)), scene);
+});
+
 test('a checkpoint remains available after the source project disappears', async t => {
   const { root, games, project, store } = await fixture(t);
   const point = await store.create(title);

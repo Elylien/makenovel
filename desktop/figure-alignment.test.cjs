@@ -89,6 +89,19 @@ test('generating copies uses a common canvas, preserves exact RGBA samples and r
   await assert.rejects(service.generate({ folder: '对齐副本', items }));
 });
 
+test('a percent in a figure path does not block listing or creating aligned copies', async t => {
+  const { service, projectDir, add, items } = await fixture(t);
+  const key = 'game/figure/角色100%/站姿%20夜.png';
+  const image = await add(key, png(1, 1, [[0, 0, opaque]]));
+  assert.equal((await service.list()).length, 3);
+  const selected = await service.inspect(image);
+  const result = await service.generate({ folder: '校准100%', items: [items[0], selected] });
+  assert.equal(result.paths[1], 'game/figure/校准100%/角色100%/站姿%20夜.png');
+  const output = PNG.sync.read(await fs.readFile(path.join(projectDir, result.paths[1])));
+  assert.deepEqual(pixel(output, result.anchor.x - 1, result.anchor.y - 1), opaque);
+  await assert.rejects(service.generate({ folder: '非法%252f路径', items }));
+});
+
 test('the common anchor remains on the canvas even when every visible pixel is away from it', () => {
   assert.deepEqual(alignmentLayout([{ bounds: { left: 4, top: 5, right: 6, bottom: 7 }, anchor: { x: 1, y: 2 } }]),
     { width: 5, height: 5, anchor: { x: 0, y: 0 } });

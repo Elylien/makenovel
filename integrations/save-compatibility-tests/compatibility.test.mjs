@@ -144,6 +144,38 @@ test('same version validates native stage, call frames and backlog sources witho
   assert.equal(JSON.stringify(save), original);
 });
 
+test('read history distinguishes same-named chapters, normalizes aliases and adopts only unambiguous old marks', async () => {
+  const f = await fixture();
+  for (const day of ['day1','day2']) {
+    const folder = path.join(f.directory, 'game/scene', day);
+    await fs.mkdir(folder);
+    await fs.writeFile(path.join(folder, 'start.txt'), 'say:车站;');
+  }
+  await f.update(); await f.ready();
+  const { ReadHistoryManager } = await import(pathToFileURL(path.join(bundleRoot, 'history.mjs')));
+  const sceneData = {currentScene:{}, currentSentenceId:0};
+  globalThis.historyTest = {data:{'start.txt':'AQ==','child.txt':'AQ=='}};
+  function visit(manager, sceneUrl, index = 0) {
+    sceneData.currentScene = { sceneName:sceneUrl.split('/').at(-1), sceneUrl, sentenceList:[{},{}] };
+    sceneData.currentSentenceId = index;
+    manager.checkIsRead();
+    return globalThis.historyTest.isRead;
+  }
+  const reader = new ReadHistoryManager({ sceneData });
+  assert.equal(visit(reader, './game/scene/day1/start.txt'), false);
+  assert.equal(visit(reader, './game/scene/day2/start.txt'), false);
+  assert.equal(visit(reader, './game/scene/start.txt'), false);
+  assert.equal(visit(reader, './game/scene/day1/../day2/start.txt'), true);
+  assert.equal(visit(reader, './game/scene/child.txt'), true);
+  assert.equal(visit(reader, './game/scene/child.txt', 1), false);
+  assert.equal(historyTest.data['game/scene/child.txt'], 'Aw==');
+  assert.equal(historyTest.data['start.txt'], 'AQ==');
+  const reopened = new ReadHistoryManager({sceneData});
+  assert.equal(visit(reopened, './game/scene/day1/start.txt'), true);
+  historyTest.data = {};
+  assert.equal(visit(reopened, './game/scene/day1/start.txt'), false);
+});
+
 test('URL encoding preserves spaces, percent, hash and Unicode file names', async () => {
   const f = await fixture(); await f.ready();
   const save = snapshot(f.manifest);
@@ -337,14 +369,28 @@ test('GameVar, currentLocals and frame locals reject invalid values before any f
   }
 });
 
-test('prototype keys, accessors, class instances, cycles and invalid return targets are refused', async () => {
+test('prototype as a variable name is retained in current and historical call frames', async () => {
   const f = await fixture(); await f.ready();
-  for (const key of ['__proto__', 'prototype', 'constructor']) {
+  const save = snapshot(f.manifest);
+  for (const stage of [save.nowStageState, save.backlog[0].currentStageState]) stage.GameVar.prototype = 1;
+  for (const scene of [save.sceneData, save.backlog[0].saveScene]) {
+    scene.currentLocals.prototype = '子场景';
+    scene.sceneStack[0].locals.prototype = [true, 2];
+    scene.sceneStack[0].writeReturnTo = 'prototype';
+  }
+  await runtime.assertCompatibleSnapshot(save);
+  save.nowStageState.extension = { GameVar: { prototype: 2 } };
+  await assert.rejects(runtime.assertCompatibleSnapshot(save), /不安全/u);
+});
+
+test('reserved object keys, accessors, class instances, cycles and invalid return targets are refused', async () => {
+  const f = await fixture(); await f.ready();
+  for (const key of ['__proto__', 'constructor']) {
     const save = snapshot(f.manifest);
     save.nowStageState.GameVar = JSON.parse(`{"${key}":"value"}`);
     await assert.rejects(runtime.assertCompatibleSnapshot(save), /不安全/u);
   }
-  for (const target of [4, {}, ['name'], null, '__proto__', 'constructor', ' prototype ']) {
+  for (const target of [4, {}, ['name'], null, '__proto__', 'constructor', ' constructor ']) {
     const save = snapshot(f.manifest); save.sceneData.sceneStack[0].writeReturnTo = target;
     await assert.rejects(runtime.assertCompatibleSnapshot(save));
   }

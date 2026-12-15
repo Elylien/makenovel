@@ -1,0 +1,382 @@
+diff --git a/packages/terre2/package.json b/packages/terre2/package.json
+index e13141a40a2ed2f3e19272542f51b79857a5678e..202241b2837c1630ae0acff17b89a8bf4bc3a684 100644
+--- a/packages/terre2/package.json
++++ b/packages/terre2/package.json
+@@ -54,6 +54,7 @@
+     "intl-pluralrules": "^2.0.1",
+     "open": "^8.4.0",
+     "original-fs": "^1.2.0",
++    "parse5": "7.3.0",
+     "reflect-metadata": "^0.1.13",
+     "rimraf": "^3.0.2",
+     "rxjs": "^7.2.0",
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index 803c1770f47cd58bd5c34424da024afa805a9290..cad68e70b5eda2ffe30d2ef30c1ccee60af326ef 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -1,7 +1,8 @@
+ import { HttpException } from '@nestjs/common';
+ import { createHash } from 'crypto';
+ import { lstat, readFile, readdir, realpath } from 'fs/promises';
+-import { join, posix, relative } from 'path';
++import { basename, join, posix, relative } from 'path';
++import { DefaultTreeAdapterTypes, html, parse } from 'parse5';
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { safeAuthorResource } from './author-config';
+@@ -92,29 +93,126 @@ function* imageSetUrls(css: string) {
+   }
+ }
+ 
+-function* srcsetUrls(html: string) {
+-  const attributes = /\s(?:srcset|imagesrcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+-  for (const attr of html.matchAll(attributes)) {
+-    const value = attr[1] ?? attr[2] ?? attr[3];
+-    const start = attr.index + attr[0].length - value.length - (attr[3] === undefined ? 1 : 0);
+-    // A comma can occur inside a URL (including data: URLs). The separator
+-    // follows the density/width descriptor or trails a descriptor-less URL.
+-    const candidates = /[\t\n\f\r ,]*([^\t\n\f\r ]+)/gy;
+-    let candidate: RegExpExecArray | null;
+-    while ((candidate = candidates.exec(value))) {
+-      const token = candidate[1], url = token.replace(/,+$/, '');
+-      if (url) yield { value: url, index: start + candidates.lastIndex - token.length };
+-      if (url === token) {
+-        const comma = value.indexOf(',', candidates.lastIndex);
+-        if (comma < 0) break;
+-        candidates.lastIndex = comma + 1;
++function* srcsetUrls(value: string) {
++  // A comma can occur inside a URL (including data: URLs). The separator
++  // follows its descriptor or trails a descriptor-less URL.
++  const candidates = /[\t\n\f\r ,]*([^\t\n\f\r ]+)/gy;
++  let candidate: RegExpExecArray | null;
++  while ((candidate = candidates.exec(value))) {
++    const token = candidate[1], url = token.replace(/,+$/, '');
++    if (url) yield { value: url, index: candidates.lastIndex - token.length };
++    if (url === token) {
++      const comma = value.indexOf(',', candidates.lastIndex);
++      if (comma < 0) break;
++      candidates.lastIndex = comma + 1;
++    }
++  }
++}
++
++const lineBreaks = (text: string) => (text.match(/\r\n|\n|\r/g) || []).length;
++
++function eachLink(text: string, urls: Iterable<{ value: string; index: number }>, line: number, add: (value: string, line: number) => void) {
++  let lastIndex = 0;
++  for (const item of urls) {
++    line += lineBreaks(text.slice(lastIndex, item.index));
++    lastIndex = item.index;
++    add(item.value, line);
++  }
++}
++
++function* styleLinks(cleaned: string, markup: boolean) {
++  const pattern = /(?:url\(\s*|(xlink:href|href|src|poster)\s*=\s*|@(?:import|use)\s+(?!url\())(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
++  for (const match of cleaned.matchAll(pattern)) {
++    if (!match[1] || markup) yield { value: match[2] ?? match[3] ?? match[4], index: match.index };
++  }
++}
++
++function scanStyle(text: string, line: number, add: (value: string, line: number) => void, markup = false) {
++  const comments = markup ? /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g : /\/\*[\s\S]*?\*\//g;
++  const cleaned = text.replace(comments, part => part.replace(/[^\r\n]/g, ' '));
++  eachLink(cleaned, styleLinks(cleaned, markup), line, add);
++  eachLink(cleaned, imageSetUrls(cleaned), line, add);
++}
++
++function* htmlElements(document: DefaultTreeAdapterTypes.Document, includeTemplateContent: boolean) {
++  const stack: DefaultTreeAdapterTypes.Node[] = [document];
++  while (stack.length) {
++    const node = stack.pop();
++    if ('tagName' in node) yield node;
++    if (!('childNodes' in node)) continue;
++    const children = includeTemplateContent && 'content' in node ? node.content.childNodes : node.childNodes;
++    for (let index = children.length - 1; index >= 0; index--) stack.push(children[index]);
++  }
++}
++
++function projectLink(value: string, base: URL, project: URL) {
++  const url = new URL(value, base);
++  // Studio mounts works under /games/<name>/. Also recognize an explicitly
++  // root-relative link in a standalone web export hosted at its own origin.
++  if (url.origin === project.origin && /^[\\/](?![\\/])/.test(value.trim()) && !url.pathname.startsWith('/games/')) {
++    url.pathname = project.pathname + url.pathname.slice(1);
++  }
++  return url;
++}
++
++function htmlLinks(text: string, fallback: URL, project: URL, add: (value: string, line: number, base: URL, possible?: boolean) => void) {
++  const document = parse(text, { sourceCodeLocationInfo: true });
++  let base = fallback, baseOffset = -1, policyMayBlock = false, invalidBase = false;
++  for (const node of htmlElements(document, false)) {
++    if (node.namespaceURI !== html.NS.HTML) continue;
++    if (node.tagName === 'meta' && node.parentNode.nodeName === 'head' &&
++        node.attrs.some(attr => attr.name === 'http-equiv' && attr.value.toLowerCase() === 'content-security-policy')) {
++      const content = node.attrs.find(attr => attr.name === 'content')?.value || '';
++      const policy = content.split(';').map(part => part.trim()).find(part => /^base-uri(?:\s|$)/i.test(part));
++      if (policy) {
++        if (/^base-uri(?:\s+'none')?$/i.test(policy)) break;
++        // Other source lists can depend on the deployment origin. Retain the
++        // document-relative candidate if the browser declines this base URL.
++        policyMayBlock = true;
++      }
++    }
++    if (node.tagName !== 'base') continue;
++    const href = node.attrs.find(attr => attr.name === 'href');
++    if (!href) continue;
++    baseOffset = node.sourceCodeLocation?.startOffset ?? -1;
++    try {
++      const parsed = projectLink(href.value, fallback, project);
++      if (parsed.protocol !== 'data:' && parsed.protocol !== 'javascript:') base = parsed;
++    } catch {
++      // The HTML fallback is the document URL. Chromium can leave a malformed
++      // base unusable, so keep its fallback as a possible use in the preview.
++      invalidBase = true;
++    }
++    break;
++  }
++  for (const node of htmlElements(document, true)) {
++    if (node.tagName === 'base' && node.namespaceURI === html.NS.HTML) continue;
++    const link = (value: string, line: number) => {
++      add(value, line, base, invalidBase || policyMayBlock && base.href !== fallback.href);
++      // Fetches can start as soon as their start tag is parsed, before a
++      // later base element changes the document URL used for subsequent links.
++      if (base.href !== fallback.href && (policyMayBlock || node.sourceCodeLocation?.startOffset < baseOffset)) {
++        add(value, line, fallback, true);
+       }
++    };
++    for (const attr of node.attrs) {
++      const where = node.sourceCodeLocation?.attrs?.[attr.prefix ? attr.prefix + ':' + attr.name : attr.name];
++      if (!where) continue;
++      if (['src', 'href', 'poster'].includes(attr.name)) link(attr.value, where.startLine);
++      if (!['srcset', 'imagesrcset', 'style'].includes(attr.name)) continue;
++      const prefix = /^[^\s=]+\s*=\s*["']?/.exec(text.slice(where.startOffset, where.endOffset));
++      const line = where.startLine + lineBreaks(prefix?.[0] || '');
++      if (attr.name === 'style') scanStyle(attr.value, line, link);
++      else eachLink(attr.value, srcsetUrls(attr.value), line, link);
++    }
++    if (node.tagName === 'style') for (const child of node.childNodes) {
++      if ('value' in child && child.sourceCodeLocation) scanStyle(child.value, child.sourceCodeLocation.startLine, link);
+     }
+   }
+ }
+ 
+ // Keep physical line numbers when a CSS url() or an HTML attribute spans multiple lines.
+-function fileUsages(path: string, text: string, engineSheets: Set<string>, hashFiles?: Set<string>): Usage[] {
++function fileUsages(path: string, text: string, engineSheets: Set<string>, projectUrl: URL, hashFiles?: Set<string>): Usage[] {
+   const uses: Usage[] = [];
+   const lines = text.split(/\r\n|\n|\r/);
+   const base = posix.dirname(path);
+@@ -158,26 +256,28 @@ function fileUsages(path: string, text: string, engineSheets: Set<string>, hashF
+     });
+   } else if (/\.atlas$/i.test(path)) {
+     lines.forEach((line, i) => { if (/\.(?:png|jpe?g|webp|gif|bmp)\s*$/i.test(line)) add(line, i + 1, '图集纹理'); });
+-  } else {
+-    const cleaned = text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, part => part.replace(/[^\r\n]/g, ' '));
+-    const pattern = /(?:url\(\s*|(?:xlink:href|href|src|poster)\s*=\s*|@(?:import|use)\s+(?!url\())(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
+-    let line = 1, lastIndex = 0;
+-    for (const item of cleaned.matchAll(pattern)) {
+-      line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
+-      lastIndex = item.index;
+-      add(item[1] ?? item[2] ?? item[3], line, '素材链接');
+-    }
+-    const sets = [imageSetUrls(cleaned)];
+-    if (/\.html?$/i.test(path)) sets.push(srcsetUrls(cleaned));
+-    for (const urls of sets) {
+-      line = 1;
+-      lastIndex = 0;
+-      for (const item of urls) {
+-        line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
+-        lastIndex = item.index;
+-        add(item.value, line, '素材链接');
++  } else if (/\.html?$/i.test(path) || !path.startsWith('game/') && /\.css$/i.test(path)) {
++    const documentUrl = new URL(path.split('/').map(encodeURIComponent).join('/'), projectUrl);
++    const webLink = (value: string, line: number, relativeTo = documentUrl, possible = false) => {
++      let target: string;
++      try {
++        const url = projectLink(value, relativeTo, projectUrl);
++        if (url.origin !== projectUrl.origin || !url.pathname.startsWith(projectUrl.pathname)) return;
++        target = decodeURIComponent(url.pathname.slice(projectUrl.pathname.length));
++      } catch { return; }
++      const source = location(path, line, lines[line - 1]?.trim().slice(0, 500) || '', '素材链接');
++      if (possible) { source.certainty = 'possible'; source.reason = '素材链接，取决于页面基址生效情况'; }
++      if (dynamic.test(target)) {
++        uses.push(...localUsage(target, '.', source));
++      } else if (safeAuthorResource(target)) {
++        if (resourceTree.test(target)) uses.push({ source, target: key(target) });
++        if (/\.css$/i.test(target) && !target.startsWith('game/')) engineSheets.add(target);
+       }
+-    }
++    };
++    if (/\.html?$/i.test(path)) htmlLinks(text, documentUrl, projectUrl, webLink);
++    else scanStyle(text, 1, webLink);
++  } else {
++    scanStyle(text, 1, (value, line) => add(value, line, '素材链接'), true);
+   }
+   return uses;
+ }
+@@ -197,6 +297,7 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+   const uses: Usage[] = [];
+   const revision = createHash('sha256');
+   const engineSheets = new Set<string>();
++  const projectUrl = new URL('/games/' + encodeURIComponent(basename(gameRoot)) + '/', 'https://project.invalid');
+   const hashFiles = new Set<string>();
+   let configText: string | undefined;
+   let bytes = 0, entries = 0;
+@@ -255,12 +356,12 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+           }
+         });
+       } else {
+-        for (const use of fileUsages(path, text, engineSheets)) uses.push(use);
++        for (const use of fileUsages(path, text, engineSheets, projectUrl)) uses.push(use);
+       }
+     }
+   }
+   await visit('game');
+-  if (configText !== undefined) uses.push(...fileUsages('game/config.txt', configText, engineSheets, hashFiles));
++  if (configText !== undefined) uses.push(...fileUsages('game/config.txt', configText, engineSheets, projectUrl, hashFiles));
+   const rootEntries = await readdir(gameRoot, { withFileTypes: true });
+   const plans = rootEntries.find(entry => entry.name === figurePlans);
+   if (plans?.isDirectory()) await visit(figurePlans);
+@@ -278,7 +379,7 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+       const resolved = await realpath(absolute).catch(error => { if (error.code !== 'ENOENT') throw error; });
+       if (!resolved) continue;
+       if (relative(absolute, resolved)) { linked(path); continue; }
+-      for (const use of fileUsages(path, (await readSource(path)).text, documents)) uses.push(use);
++      for (const use of fileUsages(path, (await readSource(path)).text, documents, projectUrl)) uses.push(use);
+     }
+   }
+   const incoming = new Map<string, AssetImpact[]>();
+@@ -311,7 +412,7 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+   const checkedCategories = new Set<string>();
+   for (let i = 0; i < queue.length; i++) {
+     const { path, possible } = queue[i];
+-    for (const hit of incoming.get(path) || []) included(hit, path, possible);
++    for (const hit of incoming.get(path) || []) included(hit, path, possible || hit.certainty === 'possible');
+     const category = path.split('/')[1];
+     if (checkedCategories.has(category)) continue;
+     for (const use of uncertain) {
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index aa5f18fe85716f3118cf2f30178b4bec4cc09aa3..27112ea6ca6c4f986726cbceaf5f0cfd6511fd14 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -388,6 +388,88 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(await fs.readFile(join(game, background))).toEqual(png);
+     });
+ 
++    it('rechecks a title page base href at deletion and replacement and resolves linked CSS from its own directory', async () => {
++      await asset().expect(200);
++      await fs.mkdir(join(game, 'ui/theme'), { recursive: true });
++      await fs.writeFile(join(game, 'ui/theme/title.css'), '@import "layers.css";');
++      await fs.writeFile(join(game, 'ui/theme/layers.css'), '.cover { background: url("../../' + background + '") }');
++      const page = join(game, 'index.html');
++      const markup = [
++        '<!doctype html><head>',
++        '<!-- <base href="/comments/"> --><script>const sample = \'<base href="/scripts/">\';</script>',
++        '<template><base href="/template/"></template><base target="_self">',
++        '<BASE data-note="a > b" HREF="./game/background/%E6%B8%AF%E5%8F%A3/ignored.html?query#fragment">',
++        '<base href="https://example.org/"><link rel="stylesheet" href="../../../ui/theme/title.css">',
++        '<style>.cover { background: url(清晨.png) }</style></head>',
++        '<img src="&#x6E05;晨.png?title#image">',
++        '<img srcset="other.png 1x,', '  清晨.png 2x">',
++        '<div style="background-image:image-set(&quot;清晨.png&quot; 1x)"></div>',
++      ].join('\r\n');
++      await fs.writeFile(page, markup.replace('./game/background/', './unused/'));
++      const before = await change(background, 'delete').expect(200);
++      await fs.writeFile(page, markup);
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: before.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      const { body } = await change(background, 'delete').expect(200);
++      const expected = [6, 7, 9, 10].map(line => expect.objectContaining({ sourcePath: 'index.html', line, certainty: 'direct' }));
++      expected.push(expect.objectContaining({ sourcePath: 'ui/theme/layers.css', line: 1, certainty: 'direct' }));
++      expect(body).toMatchObject({ canCommit: false, impacts: expected });
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, background))).toEqual(png);
++      const bytes = Buffer.concat([png, Buffer.from('new')]);
++      const candidate = { contentBase64: bytes.toString('base64') };
++      const replacement = await change(background, 'replace', candidate).expect(200);
++      expect(replacement.body).toMatchObject({ canCommit: true, impacts: expected });
++      await change(background, 'replace', { ...candidate, mode: 'commit', expectedPlanHash: replacement.body.planHash }).expect(200);
++      expect(await fs.readFile(join(game, background))).toEqual(bytes);
++      expect(await fs.readFile(page, 'utf8')).toBe(markup);
++    });
++
++    it.each([
++      ['//cdn.example.org/', 'game/background/港口/清晨.png', false],
++      ['https://example.org/game/background/', '港口/清晨.png', false],
++      ['../other/', 'game/background/港口/清晨.png', false],
++      ['./game/background', '港口/清晨.png', false], // A file-like base, without the trailing slash.
++      ['/game/background/', '港口/清晨.png', true],
++      ['./other/../game/background/', '港口/清晨.png', true],
++      ['http://[invalid', 'game/background/港口/清晨.png', true],
++      ['data:text/plain,ignored', 'game/background/港口/清晨.png', true],
++      ['', 'game/background/港口/清晨.png', true],
++    ])('uses the first title base href "%s" with "%s"', async (base, src, used) => {
++      await asset().expect(200);
++      await fs.writeFile(join(game, 'index.html'), '<base href="' + base + '"><base href="/later/">\n<img src="' + src + '">');
++      const { body } = await change(background, 'delete').expect(200);
++      expect(body.canCommit).toBe(!used);
++      const certainty = base === 'http://[invalid' ? 'possible' : 'direct';
++      expect(body.impacts).toEqual(used ? [expect.objectContaining({ sourcePath: 'index.html', line: 2, certainty })] : []);
++    });
++
++    it('keeps the original URLs for early title fetches and a base URL blocked by content policy', async () => {
++      await asset().expect(200);
++      await fs.mkdir(join(game, 'ui'));
++      await fs.writeFile(join(game, 'ui/early.css'), '.cover {background:url("../' + background + '")}');
++      const page = join(game, 'index.html');
++      await fs.writeFile(page, [
++        '<link rel="stylesheet" href="ui/early.css">', '<img src="' + background + '">',
++        '<base href="https://example.org/check/">',
++      ].join('\n'));
++      const early = await change(background, 'delete').expect(200);
++      expect(early.body).toMatchObject({ canCommit: false, impacts: [
++        expect.objectContaining({ sourcePath: 'index.html', line: 2, certainty: 'possible' }),
++        expect.objectContaining({ sourcePath: 'ui/early.css', line: 1 }),
++      ] });
++      await fs.writeFile(page, [
++        '<meta http-equiv="Content-Security-Policy" content="base-uri \'none\'">',
++        '<base href="https://example.org/"><img src="' + background + '">',
++      ].join('\n'));
++      const denied = await change(background, 'delete').expect(200);
++      expect(denied.body).toMatchObject({ canCommit: false, impacts: [
++        expect.objectContaining({ sourcePath: 'index.html', line: 2, certainty: 'direct' }),
++      ] });
++    });
++
+     it('reports the candidate line for a responsive title picture with a different fallback image', async () => {
+       await asset().expect(200);
+       await fs.writeFile(join(game, 'index.html'), [
+diff --git a/yarn.lock b/yarn.lock
+index 2af02ccb2988167ff26c65c500465816b8c0e726..037e7a2bc5150a10c5e8841ecbdff1c2aae26ded 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -7381,6 +7381,11 @@ enhanced-resolve@^5.17.1:
+     graceful-fs "^4.2.4"
+     tapable "^2.3.3"
+ 
++entities@^6.0.0:
++  version "6.0.1"
++  resolved "https://registry.npmjs.org/entities/-/entities-6.0.1.tgz#c28c34a43379ca7f61d074130b2f5f7020a30694"
++  integrity sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==
++
+ error-ex@^1.3.1:
+   version "1.3.4"
+   resolved "https://registry.yarnpkg.com/error-ex/-/error-ex-1.3.4.tgz#b3a8d8bb6f92eecc1629e3e27d3c8607a8a32414"
+@@ -10865,6 +10870,13 @@ parse-url@^9.2.0:
+     "@types/parse-path" "^7.0.0"
+     parse-path "^7.0.0"
+ 
++parse5@7.3.0:
++  version "7.3.0"
++  resolved "https://registry.npmjs.org/parse5/-/parse5-7.3.0.tgz#d7e224fa72399c7a175099f45fc2ad024b05ec05"
++  integrity sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==
++  dependencies:
++    entities "^6.0.0"
++
+ parseurl@~1.3.3:
+   version "1.3.3"
+   resolved "https://registry.yarnpkg.com/parseurl/-/parseurl-1.3.3.tgz#9da19e7bee8d12dff0513ed5b76957793bc2e8d4"

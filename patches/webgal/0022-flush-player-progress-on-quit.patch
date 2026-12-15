@@ -1,0 +1,79 @@
+diff --git a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+index c707d1e7e54fed6ba1c2f33b1af308fb55ef67ed..7f4b08cd1586f15374c1520d9f3a5f37a16058de 100644
+--- a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
++++ b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+@@ -5,6 +5,7 @@ import { generateCurrentStageData } from '@/Core/controller/storage/saveGame';
+ import throttle from 'lodash/throttle';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { writeFastSave, getFastSaveFromStorage } from '@/Core/controller/storage/savesController';
++import { settlePlayerStorageWrites } from './playerStorageSession';
+ 
+ export let fastSaveGameKey = '';
+ export let isFastSaveKey = '';
+@@ -20,6 +21,7 @@ export function initKey() {
+  * 用于紧急回避时的数据存储 & 快速保存
+  */
+ let latestFastSave = 0;
++let flushingOnClose = false;
+ 
+ export async function fastSaveGame(silent = false): Promise<boolean> {
+   const manager = WebGAL.sceneManager;
+@@ -40,9 +42,22 @@ export async function fastSaveGame(silent = false): Promise<boolean> {
+ }
+ 
+ export const autoFastSaveGame = throttle(() => {
+-  void fastSaveGame(true);
++  if (!flushingOnClose) void fastSaveGame(true);
+ }, 1000);
+ 
++/** Electron waits for this promise before unloading the renderer. */
++export async function flushPlayerProgressOnClose() {
++  flushingOnClose = true;
++  autoFastSaveGame.cancel();
++  try {
++    await fastSaveGame(true);
++    await settlePlayerStorageWrites();
++  } finally {
++    autoFastSaveGame.cancel();
++    flushingOnClose = false;
++  }
++}
++
+ export async function hasFastSaveRecord() {
+   if (!captureSaveCompatibility()) return false;
+   try {
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index f94848b48bbfa8515a243b3f4d8dfd40e01e7ec2..ebdb546e8f60539bd1fbf6af6c8a6f03c8d64bf3 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -21,7 +21,7 @@ import { __INFO } from '@/config/info';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { loadTemplate } from '@/Core/util/coreInitialFunction/templateLoader';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+-import { autoFastSaveGame } from './controller/storage/fastSaveLoad';
++import { autoFastSaveGame, flushPlayerProgressOnClose } from './controller/storage/fastSaveLoad';
+ 
+ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是否是 iOS 终端
+ 
+@@ -29,6 +29,9 @@ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是
+  * 引擎初始化函数
+  */
+ export const initializeScript = (): void => {
++  if (window.electronFuncs && window.location.protocol === 'file:') {
++    window.__makenovelFlushPlayerProgress = flushPlayerProgressOnClose;
++  }
+   // 打印初始log信息
+   logger.info(`WebGAL v${__INFO.version}`);
+   logger.info('Github: https://github.com/OpenWebGAL/WebGAL ');
+diff --git a/packages/webgal/src/types/electron.d.ts b/packages/webgal/src/types/electron.d.ts
+index aff48e92690e76ad2c07aa710b8569c9d8e3329a..11e191801f91ec7a626262824a99df7e255a6014 100644
+--- a/packages/webgal/src/types/electron.d.ts
++++ b/packages/webgal/src/types/electron.d.ts
+@@ -2,6 +2,7 @@ export {};
+ 
+ declare global {
+   interface Window {
++    __makenovelFlushPlayerProgress?: () => Promise<void>;
+     __WEBGAL_DEVICE_INFO__?: {
+       isIOS: boolean;
+       isIOSPhone: boolean;

@@ -45,6 +45,7 @@ const commandDefinitions = {
     'case-sensitive': option('Match letter case exactly.', false, { default: 'false', enum: ['true', 'false'] }),
     offset: option('Number of matching lines to skip, zero or more.', false, { default: '0' }),
     limit: option('Maximum matching lines per page, 1–100.', false, { default: '50' }),
+    'search-revision': option('searchRevision from a previous page of the same query. Rejects pagination after a saved source change.'),
   }, 'service-read', 'search-story --origin http://127.0.0.1:3011 --game my-game --query 渡口',
   'Rows are ordered by path and physical line. line and column are one-based. ranges are zero-based UTF-16 intervals within excerpt. totalMatches counts every non-overlapping occurrence; matchCount includes occurrences outside the excerpt.'),
   'run-story': command('runStory', 'Execute bounded native control flow over checked saved snapshots.', { ...network, plan: option('UTF-8 route plan JSON.', true, { schema: 'route-plan' }) }, 'service-read', 'run-story --origin http://127.0.0.1:3011 --plan route-plan.json', 'Exit 0 includes blocked/choice-required/limit-reached. Inspect status, reason and omissions.'),

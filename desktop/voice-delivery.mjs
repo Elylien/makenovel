@@ -1,9 +1,18 @@
 import fs from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import importGame from './import-game.cjs';
+import { recordingMimeType } from './voice-script.mjs';
 
+const require = createRequire(import.meta.url);
+// The desktop distribution ships Terre's compiled service alongside the app.
+const trackModules = existsSync(new URL('../services/terre/package.json', import.meta.url))
+  ? '../services/terre/dist/src/Modules/webgal-fs'
+  : '../vendor/WebGAL_Terre/packages/terre2/src/Modules/webgal-fs';
+const { hasMp4AudioTrack } = require(`${trackModules}/mp4-tracks.cjs`);
+const { hasWebmTrack } = require(`${trackModules}/webm-tracks.cjs`);
 const { isWithin } = importGame;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const json = value => JSON.stringify(value, null, 2) + '\n';
@@ -47,12 +56,13 @@ async function regularBytes(filename, limit) {
   } finally { await handle.close(); }
 }
 
-async function publish(parentDir, label, build) {
+async function publish(parentDir, label, build, verifySource) {
   const parent = await directory(parentDir);
   const staging = await fs.mkdtemp(path.join(parent, '.voice-part-'));
   const destination = path.join(parent, label + '-' + new Date().toISOString().slice(0, 10) + '-' + randomUUID());
   try {
     await build(staging);
+    if (verifySource) await verifySource();
     await fs.rename(staging, destination);
     return destination;
   } catch (error) {
@@ -77,7 +87,7 @@ function indexRows(sheet) {
   return index;
 }
 
-export async function exportVoiceJob(parentDir, sheet, csvText) {
+export async function exportVoiceJob(parentDir, sheet, csvText, verifySource) {
   indexRows(sheet);
   const manifest = json(sheet);
   if (Buffer.byteLength(manifest) > 64 * 1024 * 1024) throw Error('配音任务清单超过 64 MiB。');
@@ -85,7 +95,7 @@ export async function exportVoiceJob(parentDir, sheet, csvText) {
     await fs.mkdir(path.join(staging, 'recordings'));
     await fs.writeFile(path.join(staging, 'script.csv'), csvText, { flag: 'wx' });
     await fs.writeFile(path.join(staging, 'voice-job.json'), manifest, { flag: 'wx' });
-  });
+  }, verifySource);
   return { directory: destination, count: sheet.rows.length };
 }
 
@@ -97,13 +107,16 @@ function validAudio(bytes, extension) {
     case '.ogg': return signature('OggS');
     case '.opus': return signature('OggS') && bytes.subarray(0, 1024).includes(Buffer.from('OpusHead'));
     case '.flac': return signature('fLaC');
-    case '.m4a': return signature('ftyp', 4);
+    case '.m4a': return hasMp4AudioTrack(bytes);
+    case '.aac': return signature('ADIF') || (bytes.length >= 7 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0);
+    case '.webm': return hasWebmTrack(bytes, 'audio');
     default: return false;
   }
 }
 
 function matchTask(old, current) {
   if (!current) return ['removed', '这条台词已移除或换了身份。'];
+  if (current.voiceAmbiguous || old.voiceAmbiguous) return ['ambiguous', '对白含多个配音参数，请在剧本中只保留一个再发单。'];
   if (current.voiceDynamic || old.voiceDynamic) return ['dynamic', '配音路径取决于运行时或不适合直接交付。'];
   if (!old.stable || !current.stable) return ['unstable', current.reason || old.reason || '台词没有可核对的稳定身份。'];
   if (['fingerprint', 'nodeId', 'scene', 'speaker', 'text', 'voice'].some(key => old[key] !== current[key])) {
@@ -132,7 +145,10 @@ async function auditRow(old, current, files, recordings) {
     const ext = path.extname(file.name).toLowerCase();
     const target = targetFor(current, ext);
     const bytes = await regularBytes(path.join(recordings, file.name), maxAudioSize);
-    if (!validAudio(bytes, ext)) throw Error('录音格式不支持，或文件头与扩展名不一致。');
+    if (!validAudio(bytes, ext)) {
+      const container = { '.m4a': 'M4A', '.webm': 'WebM' }[ext];
+      throw Error(container ? `${container} 中未识别到有效音轨。` : '录音格式不支持，或文件头与扩展名不一致。');
+    }
     return { ...row, status: 'ready', reason: '编号、台词版本与文件格式已核对。', target, sha256: hash(bytes), size: bytes.length };
   } catch (error) {
     return { ...row, status: 'invalid', reason: error.message };
@@ -192,7 +208,7 @@ export async function reviewVoiceJob(jobDir, currentSheet) {
     reviewHash: hash(json([root, job.workspaceId, job.gameName, rows])) };
 }
 
-export async function exportReviewedVoices(parentDir, jobDir, currentSheet, review) {
+export async function exportReviewedVoices(parentDir, jobDir, currentSheet, review, verifySource) {
   const parent = await directory(parentDir);
   const root = await directory(jobDir);
   if (isWithin(root, parent)) throw Error('请选择录音任务以外的交付目录。');
@@ -216,7 +232,7 @@ export async function exportReviewedVoices(parentDir, jobDir, currentSheet, revi
     }
     await fs.writeFile(path.join(staging, 'voice-delivery.json'), json({ schemaVersion: 1,
       gameName: currentSheet.gameName, workspaceId: currentSheet.workspaceId, reviewHash: fresh.reviewHash, entries }), { flag: 'wx' });
-  });
+  }, verifySource);
   return { directory: destination, count: ready.length };
 }
 
@@ -232,6 +248,5 @@ export async function readReviewedRecording(jobDir, review, id) {
   const recordings = await directory(path.join(jobDir, 'recordings'));
   const bytes = await regularBytes(path.join(recordings, row.filename), maxAudioSize);
   if (hash(bytes) !== row.sha256) throw Error('录音在核对后已变化，请重新核对再试听。');
-  const types = { '.wav':'audio/wav', '.mp3':'audio/mpeg', '.ogg':'audio/ogg', '.opus':'audio/ogg', '.flac':'audio/flac', '.m4a':'audio/mp4' };
-  return { bytes, type: types[path.extname(row.filename).toLowerCase()] };
+  return { bytes, type: recordingMimeType(row.filename) };
 }

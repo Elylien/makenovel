@@ -36,6 +36,7 @@ test('real conditional choose rendering hides, disables and requests a visible o
   assert.deepEqual(waiting.pendingChoice.options, [{ index: 1, text: '同行', enabled: false }, { index: 2, text: '告别', enabled: true }]);
   const disabled = await run(files, { initialVariables: { trust: 1 }, choices: [1] });
   assert.equal(disabled.status, 'blocked'); assert.equal(disabled.reason, 'invalid-choice'); assert.equal(disabled.dialogues.length, 0);
+  assert.equal(disabled.stop.line, 1);
   const fallback = await run(files, { initialVariables: { trust: 1 }, choices: [2] });
   assert.equal(fallback.status, 'completed'); assert.deepEqual(fallback.dialogues.map(item => item.text), ['汇合']);
   assert.equal(fallback.summary.choicesUsed, 1); assert.equal(fallback.input.choices[0], 2);
@@ -52,6 +53,48 @@ test('a saved route detects a changed local at the same choice before the dialog
   const baseline = library.save('车票', before).expected;
   assert.deepEqual(RouteCases.compare(baseline, before), []);
   assert.deepEqual(RouteCases.compare(baseline, after), ['局部变量 ticket：预期「1」，实际「99」。']);
+  assert.equal((await run(files(99), { choices: [1] })).dialogues.at(-1).text, '票价99');
+});
+
+test('a route blocks at a branch with no visible or enabled choice', async () => {
+  for (const [condition, reason, options] of [
+    ['(trust>=5)', 'no-visible-choice', []],
+    ['[trust>=5]', 'all-choices-disabled', [{ index: 1, text: '同行', enabled: false }, { index: 2, text: '留下', enabled: false }]],
+  ]) {
+    const result = await run({ 'start.txt': 'choose:' + condition + '->同行:join|' + condition
+      + '->留下:join;\nlabel:join;\nsay:汇合;\nend;' }, { initialVariables: { trust: 1 } });
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.reason, reason);
+    assert.equal(result.pendingChoice, null);
+    assert.equal(result.stop.path, 'game/scene/start.txt');
+    assert.equal(result.stop.line, 1);
+    assert.deepEqual(result.stop.options, options);
+    assert.deepEqual(result.choices[0].options, options);
+    assert.equal(result.choices[0].selectedIndex, null);
+    assert.equal(result.summary.choicesUsed, 0);
+    assert.equal(result.dialogues.length, 0);
+    assert.equal(RouteCases.canSave({ ...result, workspaceId: 'a'.repeat(64), gameName: result.input.gameName }), false);
+  }
+});
+
+test('a choice in a nested scene retains the caller locals and return binding in a saved route', async () => {
+  const workspaceId = 'a'.repeat(64), gameName = 'route-test';
+  const files = (price, target = 'answer') => ({
+    'start.txt': `setVar:ticket=${price} -local;\ncallScene:counter.txt -writeReturnTo=${target};\nsay:票价{ticket};\nend;`,
+    'counter.txt': 'callScene:confirm.txt;\nreturn:ticket;',
+    'confirm.txt': 'choose:结账:pay;\nlabel:pay;\nreturn;',
+  });
+  const atChoice = async (price, target) => ({ ...await run(files(price, target)), workspaceId, gameName });
+  const before = await atChoice(1), changed = await atChoice(99, 'receipt');
+  assert.equal(before.status, 'choice-required');
+  assert.deepEqual(before.finalState.locals, {});
+  assert.deepEqual(before.finalState.callerFrames.map(frame => frame.path), ['game/scene/start.txt', 'game/scene/counter.txt']);
+  const store = RouteCases.create({ length: 0, setItem() {} }, workspaceId, gameName);
+  const expected = store.save('售票', before).expected;
+  assert.deepEqual(RouteCases.compare(expected, before), []);
+  const diffs = RouteCases.compare(expected, changed);
+  assert.ok(diffs.some(line => /start\.txt.*局部变量 ticket.*1.*99/.test(line)));
+  assert.ok(diffs.some(line => /start\.txt.*返回变量.*answer.*receipt/.test(line)));
   assert.equal((await run(files(99), { choices: [1] })).dialogues.at(-1).text, '票价99');
 });
 

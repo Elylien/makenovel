@@ -1,0 +1,136 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index fdabe8349ac5a5c38395856a61c76e8c3440ffcf..08d6f457da8a1ef3804880be43a5bdb8dea20973 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -248,7 +248,12 @@ function fileUsages(path: string, text: string, engineSheets: Set<string>, proje
+         if (category) for (const value of entry.args) {
+           const literal = key(posix.join('game', category, value));
+           if (hashFiles?.has(literal)) uses.push({ target: literal, source: location(path, index + 1, line, entry.command) });
+-          else add(value, index + 1, entry.command, 'game/' + category, category);
++          else {
++            if (value.includes('%') && safeAuthorResource(value)) {
++              uses.push({ target: literal, source: location(path, index + 1, line, entry.command) });
++            }
++            add(value, index + 1, entry.command, 'game/' + category, category);
++          }
+         }
+       }
+     });
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-config.ts b/packages/terre2/src/Modules/webgal-fs/author-config.ts
+index 1d2554cb6ffbed9779baafff118cb9d0203feed0..8a58818a097f0ccd391e891a2fef41a8ce06f89e 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-config.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-config.ts
+@@ -20,7 +20,7 @@ function plainSegment(value: unknown): value is string {
+     && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(value)
+     && Buffer.from(value).toString('utf8') === value;
+ }
+-export function safeAuthorGameName(value: unknown): value is string {
++export function safeAuthorSegment(value: unknown): value is string {
+   if (!plainSegment(value)) return false;
+   // Only path separators and dot traversal have structural meaning in an escaped spelling.
+   // The filesystem always receives the original name, including any literal %20.
+@@ -33,9 +33,7 @@ export function safeAuthorGameName(value: unknown): value is string {
+   }
+   return true;
+ }
+-export function safeAuthorSegment(value: unknown): value is string {
+-  return plainSegment(value) && !value.includes('%');
+-}
++export { safeAuthorSegment as safeAuthorGameName };
+ export function safeAuthorResource(value: unknown): value is string {
+   return typeof value === 'string' && value.length <= 1024 && value.split('/').every(safeAuthorSegment);
+ }
+diff --git a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+index 0d330d491481d9502ff8b201a2e063ac080d1941..db1280c53fa36b2375fbc569a4b830c82df4eb2f 100644
+--- a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+@@ -15,7 +15,7 @@ import { WebgalFsService } from './webgal-fs.service';
+ 
+ jest.mock('trash', () => ({ __esModule: true, default: jest.fn() }));
+ 
+-describe('existing projects with percent signs in their directory names', () => {
++describe('percent signs in project and asset paths', () => {
+   const names = ['心动100%', '港口%20回忆', '心动%20', '港口 回忆'];
+   const assetPath = 'game/background/cover.jpg';
+   const prior = Buffer.from([255, 216, 255, 224]);
+@@ -53,6 +53,45 @@ describe('existing projects with percent signs in their directory names', () =>
+     await fs.rm(profile, { recursive: true, force: true });
+   });
+ 
++  it('keeps multipart filenames literal and includes uploaded and existing files in the same catalog', async () => {
++    const gameName = '港口 回忆';
++    const project = join(profile, 'games', gameName);
++    const directory = 'game/background';
++    const filename = '100% complete.png', literal = 'cover%20night.png', plain = 'cover night.png';
++    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
++    await fs.writeFile(join(project, directory, plain), image);
++    const http = request(app.getHttpServer());
++    for (const name of [filename, literal]) {
++      await http.post('/api/assets/upload').field('targetDirectory', `games/${gameName}/${directory}`)
++        .attach('files', image, name).expect(201, 'true');
++      expect(await fs.readFile(join(project, directory, name))).toEqual(image);
++      const preview = await http.get(`/games/${encodeURIComponent(gameName)}/${directory}/${encodeURIComponent(name)}`).expect(200);
++      expect(preview.body).toEqual(image);
++    }
++    const { body: catalog } = await post('authorAssets', { gameName, category: 'background' }).expect(200);
++    expect(catalog.assets.map(item => item.name).sort()).toEqual([filename, literal, plain].sort());
++
++    const scene = join(project, 'game/scene/start.txt');
++    const source = 'changeBg:100%25 complete.png;\nchangeBg:cover%2520night.png;\nchangeBg:cover%20night.png;';
++    await fs.writeFile(scene, source);
++    const { body: refs } = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(refs.references.map(row => [row.path, row.status])).toEqual(
++      [filename, literal, plain].map(name => [`${directory}/${name}`, 'present']));
++
++    const path = `${directory}/${literal}`;
++    const target = { gameName, path, expectedWorkspaceId: catalog.workspaceId };
++    const remove = { ...target, operation: 'delete' };
++    const { body: blocked } = await post('authorAssetChange', { ...remove, mode: 'preview' }).expect(200);
++    expect(blocked).toMatchObject({ canCommit: false, impacts: [expect.objectContaining({ sourcePath: 'game/scene/start.txt', line: 2 })] });
++    const newImage = Buffer.concat([image, Buffer.from('replacement')]);
++    const replace = { ...target, operation: 'replace', contentBase64: newImage.toString('base64') };
++    const { body: plan } = await post('authorAssetChange', { ...replace, mode: 'preview' }).expect(200);
++    await post('authorAssetChange', { ...replace, mode: 'commit', expectedPlanHash: plan.planHash }).expect(200);
++    expect(await fs.readFile(join(project, directory, literal))).toEqual(newImage);
++    expect(await fs.readFile(join(project, directory, plain))).toEqual(image);
++    expect(await fs.readFile(scene, 'utf8')).toBe(source);
++  });
++
+   it.each(names.slice(0, -1))('keeps %s literal across JSON, URL reads, guarded changes and trash', async gameName => {
+     const http = request(app.getHttpServer());
+     const selected = join(profile, 'games', gameName, assetPath);
+diff --git a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+index 8e8ac217b6754dd092ac20b0963a3da79a7ea047..7ba93501359edfb324b59250c18b803d55843621 100644
+--- a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
++++ b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+@@ -75,10 +75,15 @@ export async function* sceneAssetReferences(
+         const parts = expression.replace(/\\([{}])/g, '$1').split('/');
+         const local = category === 'scene' && parts.every(part => part === '.' || part === '..' || safeAuthorResource(part))
+           ? posix.normalize(parts.join('/')) : parts.filter((part, index) => part !== '.' || index === parts.length - 1).join('/');
+-        const candidate = `game/${category}/${local}`;
++        let candidate = 'game/' + category + '/' + local;
+         if (!safeAuthorResource(candidate) || local.includes('#')) status = 'unresolved';
+         else {
+-          status = await fileStatus(candidate);
++          // Media arguments are URLs in saved scenes. Catalog and write paths
++          // carry physical filenames instead, so those never decode a segment.
++          if (category !== 'scene' && local.includes('%')) {
++            try { candidate = decodeURIComponent(candidate); } catch { /* Keep the author's literal percent. */ }
++          }
++          status = safeAuthorResource(candidate) ? await fileStatus(candidate) : 'unresolved';
+           if (status !== 'unresolved') path = candidate;
+         }
+       }
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index daed216c3bccdd5955d71e49dd33f3cded5d8020..59e801752baf3512869c98c07b363f1c244278fc 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -662,7 +662,7 @@ export class WebgalFsService {
+         const uploads = [];
+         const protectedTargets = new Set<string>();
+         for (const file of fileList) {
+-          const name = decodeURI(file.fileName);
++          const name = file.fileName;
+           if (!name || name === '.' || name === '..' || !WebgalFsService.checkFileName(name)) {
+             throw new BadRequestException('请选择有效的文件名。');
+           }

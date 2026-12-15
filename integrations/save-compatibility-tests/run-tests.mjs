@@ -35,6 +35,22 @@ await build({
   outExtension: { '.js': '.mjs' },
   bundle: true, platform: 'node', format: 'esm', target: 'node22',
 });
+// Share the actual verified-manifest instance above. Substitute only the
+// live Redux stage and storage callbacks around the production read tracker.
+const historyBoundaries = {
+  '@/store/store': 'export const webgalStore={getState:()=>({userData:{readHistory:globalThis.historyTest.data}}),dispatch:({key,value})=>globalThis.historyTest.data[key]=value};',
+  '@/store/userDataReducer': 'export const setReadHistory=value=>value;',
+  '../controller/storage/storageController': 'export const setStorage=()=>{};',
+  '@/Core/Modules/stage/stageStateManager': 'export const stageStateManager={setStage:(_,value)=>{globalThis.historyTest.isRead=value}};',
+};
+await build({
+  entryPoints: [path.join(sourceRoot, 'Core/Modules/readHistory.ts')], outfile: path.join(bundleRoot,'history.mjs'),
+  bundle: true, platform: 'node', format: 'esm', target: 'node22', plugins: [{ name: 'read-history', setup(api) {
+    api.onResolve({filter: /makenovelCompatibility$/}, () => ({path:'./compatibility.mjs',external:true}));
+    api.onResolve({filter: /.*/}, args => Object.hasOwn(historyBoundaries,args.path) ? {path:args.path, namespace:'history'} : undefined);
+    api.onLoad({filter: /.*/,namespace:'history'}, args => ({contents:historyBoundaries[args.path]}));
+  }}],
+});
 const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./compatibility.test.mjs', import.meta.url))], {
   stdio: 'inherit', env: { ...process.env, SAVE_COMPATIBILITY_TEST_BUNDLE: bundleRoot },
 });

@@ -42,14 +42,14 @@ Reports have `schemaVersion:1`, `executed:true`, `coverage:"headless-native-cont
 | Field | Meaning |
 | --- | --- |
 | `status` | `completed`, `completed-with-omissions`, `choice-required`, `blocked`, or `limit-reached` |
-| `reason` | `end`, `scene-exhausted`, `choice-required`, `step-limit`, or an explicit refusal reason such as `invalid-choice`, `missing-scene`, `missing-label`, `unknown-statement`, `invalid-source`, `unsupported-command`, `unsupported-presentation`, `unsupported-state-access`, `runtime-error`, `runtime-stalled` |
+| `reason` | `end`, `scene-exhausted`, `choice-required`, `step-limit`, or an explicit refusal reason such as `invalid-choice`, `no-visible-choice`, `all-choices-disabled`, `missing-scene`, `missing-label`, `unknown-statement`, `invalid-source`, `unsupported-command`, `unsupported-presentation`, `unsupported-state-access`, `runtime-error`, `runtime-stalled` |
 | `summary` | `steps`, `dialogues`, `choicesUsed`, `omissions`, `sourceScenes`, `maxDepth` counts |
 | `trace` | Executor visits with `step`, exact scene `path`, physical one-based `line/endLine`, existing `nodeId` or null, `command` and content. An entry records a visit; false-condition commands are not thereby claimed executed. Executed handler content uses the production interpolation. |
 | `dialogues` | Actual production text-state results with `step/path/line/endLine/nodeId/text/speaker`; includes native speaker inheritance and concat behavior, without drawing text |
 | `choices` | Each encountered choice with location, `options:[{index,text,enabled}]` and selectedIndex or null |
 | `pendingChoice` | Null, or location/`sequenceIndex`/visible options when another choice is needed |
 | `omissions` | Exact location, command and reason for every deliberately omitted presentation operation |
-| `finalState` | Worker-only `variables`, `globals`, current `locals`, `stackDepth`, scene `path` and next `sentenceId` |
+| `finalState` | Worker-only `variables`, `globals`, current `locals`, `stackDepth`, scene `path` and next `sentenceId`. `callerFrames` lists suspended callers from outermost to innermost, with their scene `path`, `locals` and optional return destination (`writeReturnTo` is null when absent). |
 | `diagnostics`, `stop`, `boundaries` | Bounded runtime warnings, stopping details and explicit host limitations |
 | `unusedChoices` | Number of supplied selections not consumed before stopping |
 

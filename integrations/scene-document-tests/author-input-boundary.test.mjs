@@ -6,8 +6,9 @@ import path from 'node:path';
 const bundle = process.env.AUTHOR_INPUT_TEST_BUNDLE;
 if (!bundle) throw new Error('Run run-author-input-tests.mjs first');
 const load = name => import(pathToFileURL(path.join(bundle, `${name}.mjs`)));
-const [{ default: Sidebar }, { ChooseTargetDialog }, { GameConfigEditor }, { default: Assets }, { default: FileElement }] =
-  await Promise.all(['sidebar', 'choose', 'config', 'assets', 'file'].map(load));
+const [{ default: Sidebar }, { ChooseTargetDialog }, { GameConfigEditor }, { default: Assets }, { default: FileElement },
+  { default: ResourceDisplay, ResourceType }, { default: ChooseFile }] =
+  await Promise.all(['sidebar', 'choose', 'config', 'assets', 'file', 'preview', 'assetPicker'].map(load));
 
 class Hooks {
   slots = []; cursor = 0;
@@ -32,6 +33,29 @@ const first = (tree, predicate) => {
 const type = name => node => node.type === name;
 const input = (tree, placeholder) => first(tree, node => node.type === 'Input' && node.props.placeholder === placeholder);
 const noop = () => {};
+
+test('background picker encodes literal percent signs and semicolons and reopens at the physical path', async () => {
+  const received = [];
+  for (const [stored, selectedPath, submitted] of [
+    ['100% complete.png', ['100% complete.png'], '100%25 complete.png'],
+    ['chapters%20/cover%20night.png', ['chapters%20', 'cover%20night.png'], 'chapters%2520/cover%2520night.png'],
+    ['cover night.png', ['cover night.png'], 'cover night.png'],
+    ['scene;night;final.png', ['scene;night;final.png'], 'scene%3Bnight%3Bfinal.png'],
+    ['场景#1/夜#景.png', ['场景#1', '夜#景.png'], '场景%231/夜%23景.png'],
+  ]) {
+    // Existing source may already use %20 for a space. New selections can keep the space literal.
+    const existingUrl = stored === 'cover night.png' ? 'cover%20night.png' : submitted;
+    const tree = new Hooks().render(ChooseFile, { basePath: ['background'], assetUrl: true,
+      selectedFilePath: existingUrl, onChange: file => received.push(file.name) });
+    const picker = first(tree, node => node.props?.fileFunction?.open);
+    assert.deepEqual(picker.props.selectedFilePath, selectedPath);
+    await picker.props.fileFunction.open({ path: 'background/' + stored }, 'asset');
+    assert.equal(received.at(-1), submitted);
+  }
+  const scenePicker = first(new Hooks().render(ChooseFile, { basePath: ['scene'], onChange: assert.fail }),
+    node => node.props?.fileFunction?.open);
+  await scenePicker.props.fileFunction.open({ path: 'scene/100%.txt' }, 'scene');
+});
 const event = (flags = {}, value = '中文名称') => ({
   key: 'Enter', target: { value }, nativeEvent: {}, defaultPrevented: false,
   preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...flags,
@@ -41,6 +65,51 @@ const variants = [
   ['native keyCode 229 fallback', { nativeEvent: { isComposing: false, keyCode: 229 } }],
   ['synthetic keyCode 229 fallback', { keyCode: 229 }],
 ];
+
+test('asset upload retains original percent names and previews address each file separately', async t => {
+  const uploads = [];
+  globalThis.__authorInputUploads = uploads;
+  t.after(() => { delete globalThis.__authorInputUploads; });
+  const rootPath = ['games', '封面测试', 'game'];
+  const names = ['100% complete.png', 'cover%20night.png', 'cover night.png'];
+  const files = names.map(name => new File(['sample'], name, { type: 'image/png' }));
+  const panel = new Hooks().render(Assets, { rootPath, basePath: ['background'] });
+  await first(panel, node => typeof node.props.onUpload === 'function').props.onUpload(files);
+  assert.equal(uploads.length, 1);
+  const [[route, form]] = uploads;
+  assert.equal(route, '/api/assets/upload');
+  assert.equal(form.get('targetDirectory'), [...rootPath, 'background'].join('/'));
+  assert.deepEqual(form.getAll('files').map(file => file.name), names);
+
+  for (const name of names) {
+    const file = { name, path: 'background/' + name, extName: '.png', isDir: false, lastModified: 42 };
+    const row = new Hooks().render(FileElement, { rootPath, file, type: 'grid', checkHasFile: () => false });
+    const thumbnail = first(row, node => node.type === 'img' && node.props.draggable === 'false');
+    const expected = [...rootPath, 'background', name].map(encodeURIComponent).join('/');
+    assert.equal(thumbnail.props.src, expected + '?v=42');
+    const preview = ResourceDisplay({ resourceType: ResourceType.Image, resourceUrl: [...rootPath, file.path].join('/') });
+    assert.equal(preview.props.children.type().props.src, expected);
+  }
+});
+
+test('asset panel reads and opens the selected directory under a literal percent project name', async t => {
+  const fetchers = new Map();
+  globalThis.__authorInputFetchers = fetchers;
+  t.after(() => { delete globalThis.__authorInputFetchers; });
+  for (const name of ['心动100%', '心动%20版', '心动 版']) {
+    const rootPath = ['games', name, 'game'], basePath = ['background', '港口%20号'];
+    const parts = [...rootPath, ...basePath];
+    globalThis.__authorInputApi = [];
+    const tree = new Hooks().render(Assets, { rootPath, basePath });
+    await fetchers.get(parts.join('/'))();
+    await first(tree, node => node.type === 'MenuItem' && node.props.children === '在文件管理器中打开').props.onClick();
+    const encoded = parts.map(encodeURIComponent).join('/');
+    assert.deepEqual(globalThis.__authorInputApi, [
+      { name: 'assetsControllerReadAssets', args: [encoded] },
+      { name: 'assetsControllerOpenDict', args: [encoded] },
+    ]);
+  }
+});
 
 // These are callback boundary tests, not proof of an actual Windows IME session.
 for (const [variant, flags] of variants) {

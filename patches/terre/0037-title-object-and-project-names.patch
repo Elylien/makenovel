@@ -1,0 +1,983 @@
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index 04a0401c1d5f5daf3d420a686c61ab11d48c1e96..8bd74996c462ca3af8f813282836f9e06e6cc884 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -1,3 +1,4 @@
++import { encodeFilePath } from '@/utils/encodeFilePath';
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+ import { getAssetEditorBridge } from '@/utils/desktopBridge';
+ import { api } from '@/api';
+@@ -185,7 +186,7 @@ export default function Assets({
+   };
+ 
+   const assetsFetcher = async () => {
+-    const res = await api.assetsControllerReadAssets(currentFullPath.join('/'));
++    const res = await api.assetsControllerReadAssets(encodeFilePath(directoryKey));
+     const data = res.data as unknown as IAssetsReadResponse;
+     const path = currentPath.value;
+     if (Array.isArray(data.dirInfo)) {
+@@ -281,7 +282,7 @@ export default function Assets({
+     }
+     mutate(swrKey);
+   };
+-  const handleOpenFolder = () => api.assetsControllerOpenDict(currentFullPath.join('/'));
++  const handleOpenFolder = () => api.assetsControllerOpenDict(encodeFilePath(directoryKey));
+   const manageAsset = async (path: string) => {
+     const bridge = getAssetEditorBridge(gameName);
+     if (!bridge?.openAssetManager) {
+diff --git a/packages/origine2/src/components/Assets/FileElement.tsx b/packages/origine2/src/components/Assets/FileElement.tsx
+index dc5f4a665e87449820d588116ddc221a074fc009..6226b515fdd8b7a309312b8557398415446c55c8 100644
+--- a/packages/origine2/src/components/Assets/FileElement.tsx
++++ b/packages/origine2/src/components/Assets/FileElement.tsx
+@@ -1,3 +1,4 @@
++import { encodeFilePath } from '@/utils/encodeFilePath';
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+ import { checkFileName } from '@/utils/checkFileName';
+ import { extractExtension, getDirIcon, getFileIcon } from '@/utils/getFileIcon';
+@@ -66,7 +67,7 @@ export default function FileElement({
+   const showTooltip = useValue(false);
+ 
+   const filePath = [...rootPath, file.path].join('/');
+-  const thumbnailUrl = filePath.split('/').map(encodeURIComponent).join('/') + (file.lastModified ? `?v=${file.lastModified}` : '');
++  const thumbnailUrl = encodeFilePath(filePath) + (file.lastModified ? `?v=${file.lastModified}` : '');
+ 
+   const is_picture = (extName: string) => (extractExtension(extName) === 'image' ? true : false);
+ 
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index 69d8963fab63475b26296b86eabecb6ece961ddb..faea84280401eb9080da14276a7f33b18d9e056f 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -79,7 +79,7 @@ export default function GameElement(props: IGameElementProps) {
+   const toastTrashFailed = useTrashFailedToast();
+ 
+   const openInFileExplorer = () => {
+-    api.manageGameControllerOpenGameDict(props.gameInfo.dir);
++    api.manageGameControllerOpenGameDict(encodeURIComponent(props.gameInfo.dir));
+   };
+ 
+   const previewInNewTab = () => {
+diff --git a/packages/origine2/src/pages/dashboard/TemplateElement.tsx b/packages/origine2/src/pages/dashboard/TemplateElement.tsx
+index 31daab81df8926a0898bd83ba5366f6098c69223..cbe1e0d28c3fb1747573bd2525aed91a0df99849 100644
+--- a/packages/origine2/src/pages/dashboard/TemplateElement.tsx
++++ b/packages/origine2/src/pages/dashboard/TemplateElement.tsx
+@@ -79,7 +79,7 @@ export default function TemplateElement(props: ITemplateElementProps) {
+   const toastTrashFailed = useTrashFailedToast();
+ 
+   const openInFileExplorer = () => {
+-    api.assetsControllerOpenDict(`templates/${props.templateInfo.dir}`);
++    api.assetsControllerOpenDict(`templates/${encodeURIComponent(props.templateInfo.dir)}`);
+   };
+ 
+   const previewInNewTab = () => {
+diff --git a/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx b/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx
+index 4253f5ed045311ed21dc0fdf40e7b994cd9cda45..3d8b49e68a8f006da33812289639174041dd40c5 100644
+--- a/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx
++++ b/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx
+@@ -79,7 +79,7 @@ function FlowchartEditorContent() {
+ 
+   const loadFlowchart = async () => {
+     try {
+-      const response = await api.manageGameControllerGetFlowchart(gameDir);
++      const response = await api.manageGameControllerGetFlowchart(encodeURIComponent(gameDir));
+       const dataString = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+       const data: IFlowchartData = JSON.parse(dataString);
+ 
+@@ -164,7 +164,7 @@ function FlowchartEditorContent() {
+     };
+ 
+     try {
+-      await api.manageGameControllerSetFlowchart(gameDir, {
++      await api.manageGameControllerSetFlowchart(encodeURIComponent(gameDir), {
+         flowchartContent: JSON.stringify(data, null, 2)
+       });
+       console.log('Flowchart saved successfully');
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index 9dfd7f62b4d5465ba684c3a14add6617040ec8aa..cae6a98774c7c8fc86569082c30cf9459eea2d0f 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -163,7 +163,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+   useEffect(() => {
+     if (figureFile.value.includes('json')) {
+       console.log('loading JSON file to get motion and expression');
+-      axios.get(`/games/${gameDir}/game/figure/${figureFile.value}`).then(resp => {
++      axios.get(`/games/${encodeURIComponent(gameDir)}/game/figure/${figureFile.value}`).then(resp => {
+         const data = resp.data;
+ 
+         // 检测是否为 Spine JSON 格式
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AssetPreview.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AssetPreview.tsx
+index 8ebef6df5ddd75134420649618f462009c734662..c12f01999155aac0a42e1182aaf90adbe3ba2f93 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AssetPreview.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AssetPreview.tsx
+@@ -7,7 +7,7 @@ export function AssetPreview({ basePath, file }: { basePath: "background" | "fig
+   const assetFile = file.split("?")[0];
+   const assetType = extractExtension(assetFile);
+   if (!assetFile || assetFile === "none" || (assetType !== "image" && assetType !== "video")) return null;
+-  const src = `/games/${gameDir}/game/${basePath}/${assetFile}`;
++  const src = `/games/${encodeURIComponent(gameDir)}/game/${basePath}/${assetFile}`;
+   return assetType === "image"
+     ? <img className={styles.assetPreview} src={src} draggable={false} />
+     : <video className={styles.assetPreview} src={src} muted />;
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx
+index 2af68f74f0b269ae3d9c97931c70e9f8f145ba47..5ab07b0b959c29a9e333d7c8db4b994b37622ef3 100644
+--- a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx
+@@ -1,13 +1,14 @@
+ import React, {useEffect, useMemo, useRef, useState} from 'react';
+ import useSWR from 'swr';
+ import axios from 'axios';
++import { encodeFilePath } from '@/utils/encodeFilePath';
+ import { api } from '@/api';
+ import useEditorStore from '@/store/useEditorStore';
+ 
+ export function JsonResourceDisplay(props: { url: string }) {
+   const { url } = props;
+   const fileResp = useSWR(`json-${url}`, async () => {
+-    const resp = await axios.get(url, { responseType: 'text', transformResponse: [(data) => data] });
++    const resp = await axios.get(encodeFilePath(url), { responseType: 'text', transformResponse: [(data) => data] });
+     return resp.data as string;
+   });
+ 
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx b/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx
+index 8dc7af9232d469049fa7f1397f3958435e44106c..7b1d626c855a7e2f8b92693f8ab038e38b1db125 100644
+--- a/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx
+@@ -1,3 +1,4 @@
++import { encodeFilePath } from '@/utils/encodeFilePath';
+ import React from "react";
+ import styles from "./resourceDisplay.module.scss";
+ import {JsonResourceDisplay} from "@/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay";
+@@ -16,7 +17,7 @@ export interface IResourceDisplayProps {
+ }
+ 
+ function getComponent(resourceType: ResourceType, resourceUrl: string) {
+-  const url = resourceUrl;
++  const url = encodeFilePath(resourceUrl);
+ 
+   switch (resourceType) {
+   case ResourceType.Image:
+@@ -36,7 +37,7 @@ function getComponent(resourceType: ResourceType, resourceUrl: string) {
+       </audio>
+     );
+   case ResourceType.Animation:
+-    return () => <JsonResourceDisplay url={url} />;
++    return () => <JsonResourceDisplay url={resourceUrl} />;
+   default:
+     return () => <div>Invalid resource type</div>;
+   }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index bfb96d9718b1722fe88214eddec816ba0cbb581f..2532589c0856792c87d650fe5216ec6fab42663c 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -82,7 +82,7 @@ export function ExportTab() {
+             onClick={() => {
+               startExport();
+               api
+-                .manageGameControllerEjectGameAsWeb(gameDir)
++                .manageGameControllerEjectGameAsWeb(encodeURIComponent(gameDir))
+                 .then(() => notify())
+                 .catch(() => notify('error'));
+             }}
+@@ -94,7 +94,7 @@ export function ExportTab() {
+               onClick={() => {
+                 startExport();
+                 api
+-                  .manageGameControllerEjectGameAsExe(gameDir)
++                .manageGameControllerEjectGameAsExe(encodeURIComponent(gameDir))
+                   .then((response) => {
+                     const result = response.data as unknown as { outputDirectory?: unknown; directoryOpenWarning?: unknown };
+                     notify('success', <>
+@@ -116,7 +116,7 @@ export function ExportTab() {
+             onClick={() => {
+               startExport();
+               api
+-                .manageGameControllerEjectGameAsAndroid(gameDir)
++                .manageGameControllerEjectGameAsAndroid(encodeURIComponent(gameDir))
+                 .then(() => notify())
+                 .catch(() => notify('error'));
+             }}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index 45f62485d247cf928b15a4fc1800e8a52c722f38..4206e4416de076a96f195318024351a5b9f43e2e 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -112,7 +112,7 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+   const { data: templateList } = useSWR('template-list', async () => (await api.manageTemplateControllerGetTemplateList()).data);
+ 
+   const currentTemplateResp = useSWR(`game-${gameDir}-template-config`, async () => {
+-    const resp = await axios.get(`/games/${gameDir}/game/template/template.json`);
++    const resp = await axios.get(`/games/${encodeURIComponent(gameDir)}/game/template/template.json`);
+     return resp.data as TemplateConfigDto;
+   });
+ 
+diff --git a/packages/origine2/src/pages/editor/TransformableBox/TransformableBox.tsx b/packages/origine2/src/pages/editor/TransformableBox/TransformableBox.tsx
+index 283e43a3c9029d62415aa27b2b80edf04958b602..05066c2b9f4b841a27cf8263b4a780afadf9502a 100644
+--- a/packages/origine2/src/pages/editor/TransformableBox/TransformableBox.tsx
++++ b/packages/origine2/src/pages/editor/TransformableBox/TransformableBox.tsx
+@@ -1,6 +1,7 @@
+ import React, { useRef, useState, useEffect, useCallback, useLayoutEffect } from 'react';
+ import Moveable from 'react-moveable';
+ import { eventBus } from '@/utils/eventBus';
++import { encodeFilePath } from '@/utils/encodeFilePath';
+ import { api } from '@/api';
+ import {
+   calculateScaledImageSize,
+@@ -589,7 +590,7 @@ const getSize = async (directory: string, fileName: string, scenePath: string) =
+   let size: [number, number];
+   if (!fileName.endsWith('.json')) {
+     const filePath = convertCommandPathToFilePath(directory, fileName, scenePath) || ''; // 提取图片路径
+-    const res = await api.assetsControllerGetImageDimensions(filePath);
++    const res = await api.assetsControllerGetImageDimensions(encodeFilePath(filePath));
+     size = [res.data.width, res.data.height];
+   } else {
+     const { width, height } = await getLive2dSize();
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
+index 8f1e6c70f6c012aacdd3be6c1a5473d137fb8e38..4c4257cec115ea637d82a9e2557ba2ca922fd838 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
+@@ -210,7 +210,7 @@ const TemplateActions = ({ templateConfig, onTemplateConfigUpdated }: TemplateAc
+                         <div style={{display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '0.5rem'}}>
+                           <div style={{width: '4rem', aspectRatio: '16 / 9', overflow: 'hidden'}}>
+                             <img
+-                              src={`/games/${game.dir}/game/background/${game.cover}`}
++                              src={`/games/${encodeURIComponent(game.dir)}/game/background/${game.cover}`}
+                               alt={game.name}
+                               style={{width: '100%', height: '100%', objectFit: 'cover'}}
+                             />
+diff --git a/packages/origine2/src/utils/encodeFilePath.ts b/packages/origine2/src/utils/encodeFilePath.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..461eee18bfed6e98106577964c6f5f39345ecae6
+--- /dev/null
++++ b/packages/origine2/src/utils/encodeFilePath.ts
+@@ -0,0 +1,2 @@
++// Encode literal filesystem names for URL paths while preserving directory separators.
++export const encodeFilePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+diff --git a/packages/terre2/src/Modules/assets/assets.controller.ts b/packages/terre2/src/Modules/assets/assets.controller.ts
+index 03bd692eb9f27b7079e433c4cc768e32c7e9c48d..787b1cf89fe49fb7f146834c7252d5ea88b0eca8 100644
+--- a/packages/terre2/src/Modules/assets/assets.controller.ts
++++ b/packages/terre2/src/Modules/assets/assets.controller.ts
+@@ -59,8 +59,8 @@ export class AssetsController {
+       'Path of the directory to read assets from, including subdirectories.',
+   })
+   async readAssets(@Param('readDirPath') readDirPath: string) {
+-    readDirPath = decodeURI(`public/${readDirPath}`);
+-    const dirPath = this.webgalFs.getPathFromRoot(`${readDirPath}`);
++    readDirPath = `public/${readDirPath}`;
++    const dirPath = this.webgalFs.getPathFromRoot(readDirPath);
+     const dirInfo = await this.webgalFs.getDirInfo(dirPath);
+     return { readDirPath, dirPath, dirInfo };
+   }
+@@ -77,7 +77,7 @@ export class AssetsController {
+     description: 'Directory path to open.',
+   })
+   async openDict(@Param('dirPath') dirPath: string) {
+-    dirPath = decodeURI(`public/${dirPath}`); // Optionally decode the URI if necessary
++    dirPath = `public/${dirPath}`;
+     const path = this.webgalFs.getPathFromRoot(dirPath);
+     await _open(path);
+   }
+diff --git a/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts b/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts
+index 1967a95eea85c11a00d563c404581ead1dda7fec..fb6fc96c04dc5212d4bcee6b557c3e48375f9d59 100644
+--- a/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts
++++ b/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts
+@@ -27,7 +27,7 @@ const fsService = new WebgalFsService(new ConsoleLogger());
+ 
+ function getPathFromSubdir(basePath: string, subdir: string, content: string) {
+   const path = `public/${basePath}/${subdir}/${content}`;
+-  return fsService.getPathFromRoot(decodeURI(path));
++  return fsService.getPathFromRoot(path);
+ }
+ 
+ function filterFiles(files: IFileInfo[]) {
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index d1864385b080cbe5dae61c586f7d84e54ed6f93a..5f90176a1efdab20ded3748dcaf84bf16939cb76 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -183,7 +183,6 @@ export class ManageGameController {
+   }) // <-- Swagger description for the route parameter
+   async openGameDict(@Param('gameName') gameName: string) {
+     // <-- Use @Param decorator to fetch the gameName
+-    gameName = decodeURI(gameName); // Optionally decode the URI if necessary
+     await this.manageGame.openGameDictionary(gameName);
+   }
+ 
+@@ -218,7 +217,6 @@ export class ManageGameController {
+     @Param('gameName') gameName: string,
+     @Query('subFolder') subFolder: string,
+   ) {
+-    gameName = decodeURI(gameName); // Optionally decode the URI if necessary
+     await this.manageGame.openAssetsDictionary(gameName, subFolder);
+   }
+ 
+@@ -235,7 +233,6 @@ export class ManageGameController {
+   }) // Swagger description for the route parameter
+   async ejectGameAsWeb(@Param('gameName') gameName: string) {
+     // Fetch gameName using @Param decorator
+-    gameName = decodeURI(gameName); // Optionally decode the URI
+     const result = await this.manageGame.exportGame(gameName, 'web');
+     result && this.logger.log(`${gameName} exported as web app`);
+   }
+@@ -252,7 +249,6 @@ export class ManageGameController {
+     description: 'Name of the game to be exported as EXE.',
+   })
+   async ejectGameAsExe(@Param('gameName') gameName: string) {
+-    gameName = decodeURI(gameName);
+     const result = await this.manageGame.exportGame(
+       gameName,
+       'electron-windows',
+@@ -273,7 +269,6 @@ export class ManageGameController {
+     description: 'Name of the game to be exported as an Android app.',
+   })
+   async ejectGameAsAndroid(@Param('gameName') gameName: string) {
+-    gameName = decodeURI(gameName);
+     const result = await this.manageGame.exportGame(gameName, 'android');
+     result && this.logger.log(`${gameName} export as android`);
+   }
+@@ -291,7 +286,6 @@ export class ManageGameController {
+       'Path of the game directory to read assets from, including subdirectories.',
+   })
+   async readGameAssets(@Param('readDirPath') readDirPath: string) {
+-    readDirPath = decodeURI(readDirPath);
+     const dirPath = this.webgalFs.getPathFromRoot(
+       `public/games/${readDirPath}`,
+     );
+@@ -392,7 +386,7 @@ export class ManageGameController {
+   })
+   async getGameConfig(@Param('gameName') gameName: string) {
+     const configFilePath = this.webgalFs.getPathFromRoot(
+-      `/public/games/${decodeURI(gameName)}/game/config.txt`,
++      `/public/games/${gameName}/game/config.txt`,
+     );
+     return this.webgalFs.readTextFile(configFilePath);
+   }
+@@ -524,7 +518,7 @@ export class ManageGameController {
+   })
+   async getFlowchart(@Param('gameName') gameName: string) {
+     const flowchartPath = this.webgalFs.getPathFromRoot(
+-      `/public/games/${decodeURI(gameName)}/game/flowchart.json`,
++      `/public/games/${gameName}/game/flowchart.json`,
+     );
+     if (await this.webgalFs.exists(flowchartPath)) {
+       const content = await this.webgalFs.readTextFile(flowchartPath);
+@@ -555,7 +549,7 @@ export class ManageGameController {
+     @Body() flowchartData: SetFlowchartDto,
+   ) {
+     const flowchartPath = this.webgalFs.getPathFromRoot(
+-      `/public/games/${decodeURI(gameName)}/game/flowchart.json`,
++      `/public/games/${gameName}/game/flowchart.json`,
+     );
+     return this.webgalFs.updateTextFile(
+       flowchartPath,
+diff --git a/packages/terre2/src/Modules/user-data/logical-static.controller.ts b/packages/terre2/src/Modules/user-data/logical-static.controller.ts
+index 59ba0dcb41dc64bf0768e0b14f0e465f18b2f58e..014c3e55bf67234eae884c711f87f2513fa7c330 100644
+--- a/packages/terre2/src/Modules/user-data/logical-static.controller.ts
++++ b/packages/terre2/src/Modules/user-data/logical-static.controller.ts
+@@ -105,11 +105,10 @@ export class LogicalStaticController {
+   }
+ 
+   private async sendGameFile(
+-    rawGameName: string,
++    gameName: string,
+     rawFilePath: string,
+     res: Response,
+   ) {
+-    const gameName = decodeURI(rawGameName);
+     const filePath = this.normalizeRequestPath(rawFilePath);
+     const requestPath = filePath === '' ? 'index.html' : filePath;
+     const gameRoot = UserDataService.getGameRoot(gameName);
+@@ -211,7 +210,7 @@ export class LogicalStaticController {
+   }
+ 
+   private normalizeRequestPath(rawPath: string) {
+-    return decodeURI(rawPath ?? '')
++    return (rawPath ?? '')
+       .replace(/\\/g, '/')
+       .replace(/^\/+/, '');
+   }
+diff --git a/packages/terre2/src/Modules/user-data/user-data.service.ts b/packages/terre2/src/Modules/user-data/user-data.service.ts
+index 38e797b31f8d04b58e63832b9a1a32c648235dc8..ad697c6e00c0506d9677e0d9addee5a597831552 100644
+--- a/packages/terre2/src/Modules/user-data/user-data.service.ts
++++ b/packages/terre2/src/Modules/user-data/user-data.service.ts
+@@ -154,8 +154,8 @@ export class UserDataService {
+   }
+ 
+   static resolveLogicalPath(rawPath: string) {
+-    const decodedPath = decodeURI(rawPath).replace(/\\/g, '/');
+-    const normalizedPath = decodedPath.replace(/^\/+/, '').replace(/\/+$/, '');
++    const logicalPath = rawPath.replace(/\\/g, '/');
++    const normalizedPath = logicalPath.replace(/^\/+/, '').replace(/\/+$/, '');
+     const state = this.getOptionalState();
+     if (!state) return this.safeResolve(process.cwd(), normalizedPath);
+ 
+@@ -310,7 +310,7 @@ export class UserDataService {
+       );
+     }
+ 
+-    const targetPath = path.resolve(decodeURI(userDataPath));
++    const targetPath = path.resolve(userDataPath);
+     const currentPath = state.activeUserDataRoot;
+     if (
+       UserDataService.getIsolatedProfileRoot() &&
+@@ -714,7 +714,7 @@ export class UserDataService {
+ 
+   private static safeResolve(root: string, relativePath = '') {
+     const resolvedRoot = path.resolve(root);
+-    const resolvedPath = path.resolve(resolvedRoot, decodeURI(relativePath));
++    const resolvedPath = path.resolve(resolvedRoot, relativePath);
+     if (!this.isPathInside(resolvedRoot, resolvedPath)) {
+       throw new Error(`Path is outside allowed root: ${relativePath}`);
+     }
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index cad68e70b5eda2ffe30d2ef30c1ccee60af326ef..229d385b82cb48a40a42819d0ea553c0c0d26db8 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -198,7 +198,10 @@ function htmlLinks(text: string, fallback: URL, project: URL, add: (value: strin
+     for (const attr of node.attrs) {
+       const where = node.sourceCodeLocation?.attrs?.[attr.prefix ? attr.prefix + ':' + attr.name : attr.name];
+       if (!where) continue;
+-      if (['src', 'href', 'poster'].includes(attr.name)) link(attr.value, where.startLine);
++      if (['src', 'href', 'poster'].includes(attr.name) ||
++          (attr.name === 'data' && node.tagName === 'object' && node.namespaceURI === html.NS.HTML)) {
++        link(attr.value, where.startLine);
++      }
+       if (!['srcset', 'imagesrcset', 'style'].includes(attr.name)) continue;
+       const prefix = /^[^\s=]+\s*=\s*["']?/.exec(text.slice(where.startOffset, where.endOffset));
+       const line = where.startLine + lineBreaks(prefix?.[0] || '');
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 37779521e2f92b97d70600ffbb5e4effb43033d9..5a6293c148f5f75384d18d951a339c4db6d31703 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -404,6 +404,39 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(await fs.readFile(join(game, background))).toEqual(png);
+     });
+ 
++    it('protects title images embedded by HTML object data and ignores unrelated data attributes', async () => {
++      await asset().expect(200);
++      const page = join(game, 'index.html');
++      const url = encodeURIComponent('清晨.png') + '?title#cover';
++      const initial = [
++        '<base href="./game/background/港口/">',
++        '<div data="' + url + '"></div>',
++        '<svg><object data="' + url + '"></object></svg>',
++        '<object data-image="' + url + '" data="https://example.org/cover.png"></object>',
++      ].join('\r\n');
++      await fs.writeFile(page, initial);
++      const before = await change(background, 'delete').expect(200);
++      expect(before.body).toMatchObject({ canCommit: true, impacts: [] });
++      const markup = initial + '\r\n<OBJECT type="image/png"\r\n DATA="' + url + '">封面</OBJECT>';
++      await fs.writeFile(page, markup);
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: before.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      const expected = [expect.objectContaining({ sourcePath: 'index.html', line: 6, certainty: 'direct' })];
++      const deletion = await change(background, 'delete').expect(200);
++      expect(deletion.body).toMatchObject({ canCommit: false, impacts: expected });
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: deletion.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, background))).toEqual(png);
++      const bytes = Buffer.concat([png, Buffer.from('new')]);
++      const candidate = { contentBase64: bytes.toString('base64') };
++      const replacement = await change(background, 'replace', candidate).expect(200);
++      expect(replacement.body).toMatchObject({ canCommit: true, impacts: expected });
++      await change(background, 'replace', { ...candidate, mode: 'commit', expectedPlanHash: replacement.body.planHash }).expect(200);
++      expect(await fs.readFile(join(game, background))).toEqual(bytes);
++      expect(await fs.readFile(page, 'utf8')).toBe(markup);
++    });
++
+     it('rechecks a title page base href at deletion and replacement and resolves linked CSS from its own directory', async () => {
+       await asset().expect(200);
+       await fs.mkdir(join(game, 'ui/theme'), { recursive: true });
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index 1279ef7472b202e404b6cdec8f480af5361a7c94..8111eec97fc930b5b6a1688cde8403e3a31b1e09 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'crypto';
+ import { createReadStream } from 'fs';
+ import * as fs from 'fs/promises';
+ import { dirname, extname, join, resolve } from 'path';
+-import { safeAuthorResource, safeAuthorSegment } from './author-config';
++import { safeAuthorGameName, safeAuthorResource, safeAuthorSegment } from './author-config';
+ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { SceneIdentityError } from '../scene-identity/scene-identity';
+ import { TextFileTransactions } from './text-file-transaction';
+@@ -67,7 +67,7 @@ export class AuthorAssets {
+     if (!entry.isDirectory() || entry.isSymbolicLink() || !samePath(await fs.realpath(path), path)) fail(403, 'UNSAFE_PATH', 'Only ordinary author directories are supported.');
+   }
+   private async context(gameName: unknown, expected?: unknown) {
+-    if (!safeAuthorSegment(gameName)) fail(400, 'INVALID_PATH', 'Choose a safe existing game directory.');
++    if (!safeAuthorGameName(gameName)) fail(400, 'INVALID_PATH', 'Choose a safe existing game directory.');
+     const root = resolve(this.getGamesRoot());
+     await this.directory(root);
+     const canonical = await fs.realpath(root);
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-config.ts b/packages/terre2/src/Modules/webgal-fs/author-config.ts
+index de7bf262443f4c40a2ffe1d0686e62ef6231d0bb..1d2554cb6ffbed9779baafff118cb9d0203feed0 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-config.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-config.ts
+@@ -14,12 +14,28 @@ const failure = (code: string, message: string) => { throw Object.assign(new Err
+ const plain = (value: unknown): value is Record<string, any> => value !== null && typeof value === 'object' && !Array.isArray(value)
+   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+ 
+-export function safeAuthorSegment(value: unknown): value is string {
++function plainSegment(value: unknown): value is string {
+   return typeof value === 'string' && value.length > 0 && value.length <= 255 && !value.startsWith('.')
+-    && !/[<>:"/\\|?*%\u0000-\u001f\u007f]/u.test(value) && !/[. ]$/u.test(value)
++    && !/[<>:"/\\|?*\u0000-\u001f\u007f]/u.test(value) && !/[. ]$/u.test(value)
+     && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(value)
+     && Buffer.from(value).toString('utf8') === value;
+ }
++export function safeAuthorGameName(value: unknown): value is string {
++  if (!plainSegment(value)) return false;
++  // Only path separators and dot traversal have structural meaning in an escaped spelling.
++  // The filesystem always receives the original name, including any literal %20.
++  let checked = value;
++  while (checked.includes('%')) {
++    const decoded = checked.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
++    if (decoded === checked) break;
++    if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded)) return false;
++    checked = decoded;
++  }
++  return true;
++}
++export function safeAuthorSegment(value: unknown): value is string {
++  return plainSegment(value) && !value.includes('%');
++}
+ export function safeAuthorResource(value: unknown): value is string {
+   return typeof value === 'string' && value.length <= 1024 && value.split('/').every(safeAuthorSegment);
+ }
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-creation.ts b/packages/terre2/src/Modules/webgal-fs/author-creation.ts
+index dd8e075ec6a205e96597ea640bf0c6c5bddd41a8..af6d960fd90bec4968774515c643833dc00938a1 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-creation.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-creation.ts
+@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'crypto';
+ import * as fs from 'fs/promises';
+ import { basename, dirname, join, relative, resolve, sep } from 'path';
+ import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/scene-analysis';
++import { safeAuthorGameName } from './author-config';
+ 
+ const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+ const failure = (status: number, code: string, message: string, details = {}) =>
+@@ -114,7 +115,7 @@ export class AuthorCreation {
+   async createScene(request: any) {
+     this.requireWorkspace(request?.expectedWorkspaceId);
+     const { gameName, path, text } = request;
+-    if (!segment(gameName) || typeof path !== 'string' || path.length > 1024 || !path.startsWith('game/scene/')
++    if (!safeAuthorGameName(gameName) || typeof path !== 'string' || path.length > 1024 || !path.startsWith('game/scene/')
+         || !path.endsWith('.txt') || !path.split('/').every(segment) || request.expectedRevision !== null) {
+       throw failure(400, 'INVALID_PATH', 'Use a plain game/scene/*.txt path and expectedRevision:null for an absent file.');
+     }
+diff --git a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d330d491481d9502ff8b201a2e063ac080d1941
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+@@ -0,0 +1,100 @@
++import { ConsoleLogger, INestApplication } from '@nestjs/common';
++import { Test } from '@nestjs/testing';
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++import request = require('supertest');
++import trash from 'trash';
++import { AssetsController } from '../assets/assets.controller';
++import { AssetsService } from '../assets/assets.service';
++import { ManageGameController } from '../manage-game/manage-game.controller';
++import { ManageGameService } from '../manage-game/manage-game.service';
++import { LogicalStaticController } from '../user-data/logical-static.controller';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from './webgal-fs.service';
++
++jest.mock('trash', () => ({ __esModule: true, default: jest.fn() }));
++
++describe('existing projects with percent signs in their directory names', () => {
++  const names = ['心动100%', '港口%20回忆', '心动%20', '港口 回忆'];
++  const assetPath = 'game/background/cover.jpg';
++  const prior = Buffer.from([255, 216, 255, 224]);
++  const replacement = Buffer.from([255, 216, 255, 225]);
++  const originalProfile = process.env.WEBGAL_USER_DATA_ROOT;
++  let profile: string, app: INestApplication;
++  const post = (route: string, body: object) => request(app.getHttpServer()).post('/api/manageGame/' + route).send(body);
++
++  beforeEach(async () => {
++    profile = await fs.mkdtemp(join(tmpdir(), 'makenovel-percent-'));
++    process.env.WEBGAL_USER_DATA_ROOT = profile;
++    await UserDataService.initialize();
++    for (const name of names) {
++      const dir = join(profile, 'games', name, 'game');
++      await fs.mkdir(join(dir, 'scene'), { recursive: true });
++      await fs.mkdir(join(dir, 'background'));
++      await fs.writeFile(join(dir, 'scene/start.txt'), 'say:' + name + ';');
++      await fs.writeFile(join(dir, 'config.txt'), 'Game_name:' + name + ';\nGame_key:fixture;');
++    }
++    const module = await Test.createTestingModule({
++      controllers: [ManageGameController, AssetsController, LogicalStaticController],
++      providers: [ConsoleLogger, WebgalFsService, ManageGameService, AssetsService],
++    }).compile();
++    app = module.createNestApplication();
++    await app.init();
++  });
++
++  afterEach(async () => {
++    await app?.close();
++    if (originalProfile === undefined) delete process.env.WEBGAL_USER_DATA_ROOT;
++    else process.env.WEBGAL_USER_DATA_ROOT = originalProfile;
++    (UserDataService as any).state = null;
++    jest.restoreAllMocks();
++    jest.clearAllMocks();
++    await fs.rm(profile, { recursive: true, force: true });
++  });
++
++  it.each(names.slice(0, -1))('keeps %s literal across JSON, URL reads, guarded changes and trash', async gameName => {
++    const http = request(app.getHttpServer());
++    const selected = join(profile, 'games', gameName, assetPath);
++    const sibling = join(profile, 'games', '港口 回忆', assetPath);
++    await fs.writeFile(sibling, 'sibling cover');
++    const gameSegment = encodeURIComponent(gameName);
++    const list = await http.get('/api/manageGame/gameList').expect(200);
++    expect(list.body.map(game => [game.dir, game.name]).sort()).toEqual(names.map(name => [name, name]).sort());
++    await http.get('/api/manageGame/getGameConfig/' + gameSegment).expect(200, 'Game_name:' + gameName + ';\nGame_key:fixture;');
++    const config = await post('authorConfig', { gameName }).expect(200);
++    const expectedWorkspaceId = config.body.workspaceId;
++    expect(config.body.fields.Game_name).toBe(gameName);
++    const snapshot = await post('textSnapshot', { gameName, path: 'game/scene/start.txt' }).expect(200);
++    expect(snapshot.body.text).toBe('say:' + gameName + ';');
++    await post('importAuthorAsset', { gameName, path: assetPath, expectedWorkspaceId, expectedRevision: null, contentBase64: prior.toString('base64') }).expect(200);
++    const catalog = await post('authorAssets', { gameName, category: 'background' }).expect(200);
++    expect(catalog.body.assets.map(entry => entry.path)).toEqual([assetPath]);
++    const refs = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(refs.body.scenesScanned).toBe(1);
++    for (const prefix of ['/api/manageGame/readGameAssets/', '/api/assets/readAssets/games/']) {
++      const result = await http.get(prefix + gameSegment + '/game/background').expect(200);
++      expect(result.body.dirInfo.map(entry => entry.path)).toEqual([selected]);
++    }
++    const previewImage = await http.get('/games/' + gameSegment + '/' + assetPath).expect(200);
++    expect(previewImage.body).toEqual(prior);
++
++    const change = { gameName, path: assetPath, expectedWorkspaceId };
++    const replace = { ...change, operation: 'replace', contentBase64: replacement.toString('base64') };
++    const plan = await post('authorAssetChange', { ...replace, mode: 'preview' }).expect(200);
++    await post('authorAssetChange', { ...replace, mode: 'commit', expectedPlanHash: plan.body.planHash }).expect(200);
++    expect(await fs.readFile(selected)).toEqual(replacement);
++
++    // Exercise the real path-handling method up to the OS trash adapter.
++    // The adapter moves the selected fixture into this test's temporary profile.
++    jest.spyOn(app.get(WebgalFsService), 'exists').mockResolvedValue(false);
++    (trash as jest.Mock).mockImplementation(async target => fs.rename(target, join(profile, 'discarded.jpg')));
++    const remove = { ...change, operation: 'delete' };
++    const deletion = await post('authorAssetChange', { ...remove, mode: 'preview' }).expect(200);
++    await post('authorAssetChange', { ...remove, mode: 'commit', expectedPlanHash: deletion.body.planHash }).expect(200);
++    expect(trash).toHaveBeenCalledWith(selected, { glob: false });
++    expect(await fs.readFile(join(profile, 'discarded.jpg'))).toEqual(replacement);
++    await expect(fs.stat(selected)).rejects.toMatchObject({ code: 'ENOENT' });
++    expect(await fs.readFile(sibling, 'utf8')).toBe('sibling cover');
++  });
++});
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index ceb371d41d009ad413b43e6a10ad98809a7bbc95..daed216c3bccdd5955d71e49dd33f3cded5d8020 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -14,7 +14,7 @@ import { createHash } from 'crypto';
+ import { AuthorCreation } from './author-creation';
+ import { AuthorAssets } from './author-assets';
+ import { managedAssetLocation } from './asset-management-path';
+-import { inspectAuthorConfig, patchAuthorConfig, safeAuthorSegment } from './author-config';
++import { inspectAuthorConfig, patchAuthorConfig, safeAuthorGameName } from './author-config';
+ 
+ const pExecFile = promisify(execFile);
+ const pGzip = promisify(gzip);
+@@ -70,7 +70,7 @@ export class WebgalFsService {
+   }
+ 
+   async readAuthorConfig(request: any) {
+-    if (!safeAuthorSegment(request?.gameName)) throw new BadRequestException({ code: 'INVALID_PATH', message: 'Choose an existing game directory.' });
++    if (!safeAuthorGameName(request?.gameName)) throw new BadRequestException({ code: 'INVALID_PATH', message: 'Choose an existing game directory.' });
+     const snapshot = await this.readTextSnapshot(request.gameName, 'game/config.txt');
+     try {
+       return { schemaVersion: 1, gameName: request.gameName, path: 'game/config.txt', ...snapshot, ...inspectAuthorConfig(snapshot.text), readOnly: true };
+@@ -83,7 +83,7 @@ export class WebgalFsService {
+   }
+ 
+   private async applyAuthorConfig(request: any) {
+-    if (!safeAuthorSegment(request?.gameName) || !['preview', 'commit'].includes(request?.mode)
++    if (!safeAuthorGameName(request?.gameName) || !['preview', 'commit'].includes(request?.mode)
+         || !/^[a-f0-9]{64}$/.test(request?.expectedRevision ?? '') || !/^[a-f0-9]{64}$/.test(request?.expectedWorkspaceId ?? '')) {
+       throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Game, expected revision/workspace and explicit preview or commit mode are required.' });
+     }
+@@ -268,10 +268,8 @@ export class WebgalFsService {
+     return UserDataService.isPathInsideAllowedRoots(pathToCheck);
+   }
+ 
+-  private normalizeFsPath(_path: string): string {
+-    const decodedPath = decodeURI(_path);
+-    if (isAbsolute(decodedPath)) return decodedPath;
+-    return this.getPathFromRoot(decodedPath);
++  private normalizeFsPath(path: string): string {
++    return isAbsolute(path) ? path : this.getPathFromRoot(path);
+   }
+ 
+   private hasUnsafeZipEntryPath(entryPath: string): boolean {
+@@ -321,12 +319,12 @@ export class WebgalFsService {
+    */
+   async copy(src: string, dest: string): Promise<boolean> {
+     try {
+-      this.logger.log(`复制: ${decodeURI(src)} -> ${decodeURI(dest)}`);
+-      await fs.cp(decodeURI(src), decodeURI(dest), { recursive: true });
++      this.logger.log(`复制: ${src} -> ${dest}`);
++      await fs.cp(src, dest, { recursive: true });
+       return true;
+     } catch (error) {
+       this.logger.error(
+-        `复制失败: ${decodeURI(src)} -> ${decodeURI(dest)}, ${String(error)}`,
++        `复制失败: ${src} -> ${dest}, ${String(error)}`,
+       );
+       return false;
+     }
+@@ -347,11 +345,8 @@ export class WebgalFsService {
+    */
+   async mkdir(src, dirName) {
+     if (!WebgalFsService.checkFileName(dirName)) return false;
+-    const decodedSrc = decodeURI(src);
+-    const normalizedSrc = isAbsolute(decodedSrc)
+-      ? decodedSrc
+-      : this.getPathFromRoot(decodedSrc);
+-    const dirPath = join(normalizedSrc, decodeURI(dirName));
++    const normalizedSrc = this.normalizeFsPath(src);
++    const dirPath = join(normalizedSrc, dirName);
+ 
+     return await fs
+       .mkdir(dirPath)
+@@ -367,8 +362,7 @@ export class WebgalFsService {
+    * 将字符串路径解析
+    * @param rawPath 字符串路径
+    */
+-  getPath(_rawPath: string) {
+-    const rawPath = decodeURI(_rawPath);
++  getPath(rawPath: string) {
+     if (rawPath[0] === '/') {
+       return join('/', ...rawPath.split('/'));
+     }
+@@ -380,18 +374,9 @@ export class WebgalFsService {
+    * @param path 文件原路径
+    * @param newName 新文件名
+    */
+-  async renameFile(path: string, newName: string) {
+-    if (!WebgalFsService.checkFileName(newName) || !WebgalFsService.checkFileName(decodeURI(newName))) return false;
+-    // 取出旧文件的路径
+-    const rawOldPath = decodeURI(path);
+-    let oldPath = join(...rawOldPath.split(/[\/\\]/g));
+-    const pathAsArray = path.split(/[\/\\]/g);
+-    const newPathAsArray = pathAsArray.slice(0, pathAsArray.length - 1);
+-    let newPath = join(...newPathAsArray, decodeURI(newName));
+-    if (rawOldPath.startsWith('/')) {
+-      newPath = '/' + newPath;
+-      oldPath = '/' + oldPath;
+-    }
++  async renameFile(oldPath: string, newName: string) {
++    if (!WebgalFsService.checkFileName(newName)) return false;
++    const newPath = join(dirname(oldPath), newName);
+ 
+     return this.withLegacyPathWrite(oldPath, async () => {
+       if (relative(oldPath, newPath) !== '' && await this.isManagedMedia(newPath) && await this.exists(newPath)) this.assetPlanRequired();
+@@ -410,8 +395,7 @@ export class WebgalFsService {
+    * 删除文件
+    * @param path 文件路径
+    */
+-  async deleteFile(path: string) {
+-    const target = decodeURI(path);
++  async deleteFile(target: string) {
+     return this.withLegacyPathWrite(target, async () => {
+       if (await this.isManagedMedia(target)) this.assetPlanRequired();
+       try {
+@@ -429,9 +413,8 @@ export class WebgalFsService {
+    * 删除文件或目录
+    * @param path
+    */
+-  async deleteFileOrDirectory(_path: string): Promise<boolean> {
++  async deleteFileOrDirectory(path: string): Promise<boolean> {
+     try {
+-      const path = decodeURI(_path);
+ 
+       const stat = await fs.stat(path);
+ 
+@@ -451,7 +434,7 @@ export class WebgalFsService {
+       }
+       return true;
+     } catch (error) {
+-      this.logger.error(`删除失败: ${decodeURI(_path)}, ${String(error)}`);
++      this.logger.error(`删除失败: ${path}, ${String(error)}`);
+       return false;
+     }
+   }
+@@ -462,22 +445,20 @@ export class WebgalFsService {
+    * @param newName
+    */
+   async renameFileOrDirectory(
+-    _path: string,
++    path: string,
+     newName: string,
+   ): Promise<boolean> {
+     if (!WebgalFsService.checkFileName(newName)) return false;
+     try {
+-      const path = decodeURI(_path);
+ 
+-      const dir = path.substr(0, path.lastIndexOf('/') + 1);
+-      const newPath = dir + decodeURI(newName);
++      const newPath = join(dirname(path), newName);
+ 
+       await fs.rename(path, newPath);
+       this.logger.log(`重命名: ${path} -> ${newPath}`);
+ 
+       return true;
+     } catch (error) {
+-      this.logger.error(`重命名失败: ${decodeURI(_path)}, ${String(error)}`);
++      this.logger.error(`重命名失败: ${path}, ${String(error)}`);
+       return false;
+     }
+   }
+@@ -486,9 +467,8 @@ export class WebgalFsService {
+    * 丢弃文件或目录(回收站)
+    * @param path
+    */
+-  async trashFileOrDirectory(_path: string): Promise<boolean> {
++  async trashFileOrDirectory(path: string): Promise<boolean> {
+     try {
+-      const path = decodeURI(_path);
+       const stat = await fs.stat(path);
+ 
+       if (stat.isDirectory()) {
+@@ -519,7 +499,7 @@ export class WebgalFsService {
+ 
+       return true;
+     } catch (error) {
+-      this.logger.error(`丢弃失败: ${decodeURI(_path)}, ${String(error)}`);
++      this.logger.error(`丢弃失败: ${path}, ${String(error)}`);
+       return false;
+     }
+   }
+@@ -554,24 +534,23 @@ export class WebgalFsService {
+    * @param path 文件路径
+    */
+   async createEmptyFile(path: string) {
+-    const decodedPath = decodeURI(path);
+-    if (await this.isActiveScenePath(decodedPath) && await this.exists(decodedPath)) this.sceneRevisionRequired();
++    if (await this.isActiveScenePath(path) && await this.exists(path)) this.sceneRevisionRequired();
+     try {
+-      if (!this.isPathInsideAllowedRoots(decodedPath)) {
++      if (!this.isPathInsideAllowedRoots(path)) {
+         throw new Error('Path is out of allowed roots');
+       }
+-      if (WebgalFsService.hasInvalidPathSegments(decodedPath)) {
++      if (WebgalFsService.hasInvalidPathSegments(path)) {
+         throw new Error('There are unexpected marks in path');
+       }
+-      const directory = dirname(decodedPath);
++      const directory = dirname(path);
+ 
+       if (!(await this.existsDir(directory))) {
+         await fs.mkdir(directory, { recursive: true });
+         this.logger.log(`创建目录: ${directory}`);
+       }
+ 
+-      await fs.writeFile(decodedPath, '', { flag: 'wx' });
+-      this.logger.log(`创建空文件: ${decodedPath}`);
++      await fs.writeFile(path, '', { flag: 'wx' });
++      this.logger.log(`创建空文件: ${path}`);
+       return 'created';
+     } catch (error) {
+       this.logger.error(`创建文件失败: ${String(error)}`);
+@@ -584,8 +563,7 @@ export class WebgalFsService {
+    * @param path 要更新的文本的路径
+    * @param content 文本内容
+    */
+-  async updateTextFile(path: string, content: string) {
+-    const target = decodeURI(path);
++  async updateTextFile(target: string, content: string) {
+     if (await this.isActiveScenePath(target)) this.sceneRevisionRequired();
+     if (await this.isManagedMedia(target)) this.assetPlanRequired();
+     return this.withLegacyPathWrite(target, async () => {
+@@ -606,11 +584,10 @@ export class WebgalFsService {
+    * @param newText 替换后的文本
+    */
+   async replaceTextFile(
+-    _path: string,
++    target: string,
+     text: RegExp | string | RegExp[] | string[],
+     newText: string | string[],
+   ) {
+-    const target = decodeURI(_path);
+     if (await this.isActiveScenePath(target)) this.sceneRevisionRequired();
+     if (await this.isManagedMedia(target)) this.assetPlanRequired();
+     return this.withLegacyPathWrite(target, () => this.replaceTextContents(target, text, newText));
+@@ -666,18 +643,17 @@ export class WebgalFsService {
+    */
+   async readTextFile(path: string) {
+     return await new Promise((resolve) => {
+-      fs.readFile(decodeURI(path))
++      fs.readFile(path)
+         .then((r) => resolve(r.toString()))
+         .catch(() => resolve('file not exist'));
+     });
+   }
+ 
+   async writeFiles(
+-    _targetDirectory: string,
++    targetDirectory: string,
+     fileList: FileList[],
+   ): Promise<boolean> {
+     try {
+-      const targetDirectory = decodeURI(_targetDirectory);
+       const targetPath = this.normalizeFsPath(targetDirectory);
+       if (!this.isPathInsideAllowedRoots(targetPath)) {
+         throw new Error('Path is out of allowed roots');
+@@ -791,18 +767,16 @@ export class WebgalFsService {
+     format: archiver.Format = 'zip',
+   ): Promise<boolean> {
+     try {
+-      const decodedSourceDir = decodeURI(sourceDir);
+-      const decodedOutPath = decodeURI(outPath);
+       if (
+-        !this.isPathInsideAllowedRoots(decodedSourceDir) ||
+-        !this.isPathInsideAllowedRoots(decodedOutPath)
++        !this.isPathInsideAllowedRoots(sourceDir) ||
++        !this.isPathInsideAllowedRoots(outPath)
+       ) {
+         throw new Error('Path is out of allowed roots');
+       }
+ 
+-      const dir = dirname(decodedOutPath);
++      const dir = dirname(outPath);
+       await fs.mkdir(dir, { recursive: true });
+-      const fileHandle = await fs.open(decodedOutPath, 'w');
++      const fileHandle = await fs.open(outPath, 'w');
+       const output = fileHandle.createWriteStream();
+       const archive = archiver.create(format, {
+         zlib: { level: 9 },
+@@ -834,7 +808,7 @@ export class WebgalFsService {
+           finish(true);
+         });
+         archive.pipe(output);
+-        archive.directory(decodedSourceDir, false);
++        archive.directory(sourceDir, false);
+         archive.finalize().catch((err) => {
+           this.logger.error(`压缩目录失败: ${String(err)}`);
+           finish(false);
+@@ -854,8 +828,7 @@ export class WebgalFsService {
+     targetDir: string,
+   ): Promise<boolean> {
+     try {
+-      const decodedTargetDir = decodeURI(targetDir);
+-      if (!this.isPathInsideAllowedRoots(decodedTargetDir)) {
++      if (!this.isPathInsideAllowedRoots(targetDir)) {
+         throw new Error('Path is out of allowed roots');
+       }
+ 
+@@ -868,10 +841,10 @@ export class WebgalFsService {
+         throw new Error('Zip contains unsafe entry path');
+       }
+ 
+-      await fs.mkdir(decodedTargetDir, { recursive: true });
++      await fs.mkdir(targetDir, { recursive: true });
+ 
+       return await new Promise<boolean>((resolve) => {
+-        zip.extractAllToAsync(decodedTargetDir, true, true, (err) => {
++        zip.extractAllToAsync(targetDir, true, true, (err) => {
+           if (err) {
+             this.logger.error(`解压缩失败: ${String(err)}`);
+             resolve(false);

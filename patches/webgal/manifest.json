@@ -68,6 +68,26 @@
     {
       "file": "0017-solo-control-shortcuts.patch",
       "sha256": "efa58ae8124136f9c9972603367e7b0f9f2b5842adf69fee1e72a92f1be6fb93"
+    },
+    {
+      "file": "0018-player-variable-backup-roundtrip.patch",
+      "sha256": "d5db6c0fdc1097f32cba461a4b8d7853716adaa787da7eb2972b7ad6e04bde4c"
+    },
+    {
+      "file": "0019-player-history-title-and-backup.patch",
+      "sha256": "d9b9d357fc59f05cc71e81190058a7d360ce15a555881f15cedb265cd37b4dca"
+    },
+    {
+      "file": "0020-merge-player-progress-across-windows.patch",
+      "sha256": "c5b6ac1376574ccdf0b142826832ad5ba70d9c795d40b6291924daa28ce05455"
+    },
+    {
+      "file": "0021-backup-keyset-and-flowchart-progress.patch",
+      "sha256": "e12f216ef0b27251e9b53304d612a7aa3ca651a97feb0e4d2a60ed69f50b6b02"
+    },
+    {
+      "file": "0022-flush-player-progress-on-quit.patch",
+      "sha256": "8bb89cbb93c2ee7be6edb0f2f022634aa4fc5b684a63efe06b7c9097230bc139"
     }
   ]
 }

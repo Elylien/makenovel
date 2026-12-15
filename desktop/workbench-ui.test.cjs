@@ -92,7 +92,7 @@ function referenceReport(gameName) {
 
 function searchReport(input) {
   const excerpt = 'say:回忆与回忆;';
-  return { ...input, workspaceId: 'f'.repeat(64), scannedScenes: 2, totalLines: 1, totalMatches: 2,
+  return { ...input, workspaceId: 'f'.repeat(64), searchRevision: 'd'.repeat(64), scannedScenes: 2, totalLines: 1, totalMatches: 2,
     matches: [{ path: nestedPath, revision: 'a'.repeat(64), line: 3, column: 5, matchCount: 2,
       excerpt, excerptStart: 0, lineLength: excerpt.length, ranges: [{ start: 4, end: 6 }, { start: 7, end: 9 }] }] };
 }
@@ -298,7 +298,7 @@ test('search pages retain literal whitespace and case and reject a late page aft
   await f.get('story-search-submit').click();
   assert.equal(f.get('story-search-list').children.length, 50);
   await f.get('story-search-next').click();
-  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', query: ' Say ', caseSensitive: true, offset: 50, limit: 50 });
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', query: ' Say ', caseSensitive: true, offset: 50, limit: 50, expectedSearchRevision: 'd'.repeat(64) });
   assert.match(f.get('story-search-page').textContent, /2 \/ 2/);
   assert.equal(f.get('story-search-list').children.length, 2);
   assert.equal(f.get('story-search-next').disabled, true);
@@ -308,6 +308,23 @@ test('search pages retain literal whitespace and case and reject a late page aft
   assert.equal(f.get('story-search-list').children.length, 0);
   assert.equal(field.value, ''); assert.equal(f.get('story-case').checked, false);
   f.assertSerialized();
+});
+
+test('navigating back to the first page also detects a changed saved search', async () => {
+  let revision = 'a'.repeat(64);
+  const f = await fixture({ search(input) {
+    return { ...searchReport(input), totalLines: 52, totalMatches: 52, searchRevision: revision };
+  } });
+  f.openSearch(); f.get('story-query').value = '约定'; f.get('story-query').oninput();
+  await f.get('story-search-submit').click();
+  await f.get('story-search-next').click();
+  revision = 'b'.repeat(64);
+  await f.get('story-search-prev').click();
+  assert.equal(f.calls.at(-1).value.expectedSearchRevision, 'a'.repeat(64));
+  assert.equal(f.get('story-search-list').children.length, 0);
+  assert.match(f.get('status').textContent, /重新查找/);
+  await f.get('story-search-submit').click();
+  assert.equal(f.get('story-search-list').children.length, 1);
 });
 
 const replaceScope = { workspaceId: 'f'.repeat(64), gameName: 'alpha' };
@@ -716,6 +733,24 @@ test('pending route choice rejects disabled options and replays with the previou
   assert.equal(f.get('route-sequence').value, '1'); assert.equal(f.get('route-variables').value, '{"trust":8}');
 });
 
+test('a branch without an available option is shown as blocked instead of awaiting a choice', async () => {
+  const f = await fixture();
+  for (const [reason, message] of [
+    ['no-visible-choice', /当前条件下没有可见选项/],
+    ['all-choices-disabled', /当前可见选项全部被禁用/],
+  ]) {
+    const hold = f.defer('run-story'), running = f.get('run-story').click(); await hold.entered.promise;
+    const input = f.calls.filter(item => item.action === 'run-story').at(-1).value;
+    hold.result.resolve(routeResult(input, { status: 'blocked', reason, pendingChoice: null }));
+    await running;
+    assert.match(f.get('route-state').textContent, /本次路线在此停下/);
+    assert.match(f.get('route-state').textContent, message);
+    assert.equal(f.get('route-pending').hidden, true);
+    assert.equal(f.get('route-choices').children.length, 0);
+    assert.equal(f.get('case-save').disabled, true);
+  }
+});
+
 test('invalid route inputs do not reach IPC and changing project ignores a late route result', async () => {
   const f = await fixture();
   for (const value of ['{"nested":{}}', '{"empty":null}', '{"infinite":1e400}']) {
@@ -851,7 +886,7 @@ test('branch map invalidates the report when the origin of a cross-scene link ch
 function caseReport(input, ending = '天亮了') {
   return routeResult(input, { gameName: input.gameName, status: 'completed', reason: 'end', pendingChoice: null,
     dialogues: [{ path: input.entryPath, line: 1, speaker: '我', text: ending, nodeId: 'final' }],
-    finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {}, locals: {} } });
+    finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {}, locals: {}, callerFrames: [] } });
 }
 async function saveRouteCase(f, name) {
   await f.get('run-story').click();
@@ -904,6 +939,30 @@ test('an old route case is readable and adopts local expectations only after the
   ticket = 99;
   await caseAction(f, 'run').click();
   assert.match(f.get('case-list').textContent, /局部变量 ticket.*1.*99/);
+});
+
+test('route cases from before caller frames can explicitly adopt the stack after a matching replay', async () => {
+  const storage = storageFixture();
+  const caller = { path: firstPath, writeReturnTo: null, locals: { ticket: 1 } };
+  const runStory = input => {
+    const result = caseReport(input);
+    result.finalState.callerFrames = [structuredClone(caller)];
+    return result;
+  };
+  const original = await fixture({ storage, runStory });
+  await saveRouteCase(original, '子场景');
+  const key = [...storage.data.keys()].find(key => key.startsWith('makenovel.route-cases.'));
+  const legacy = JSON.parse(storage.getItem(key));
+  delete legacy.item.expected.callerFrames;
+  storage.setItem(key, JSON.stringify(legacy));
+  const reopened = await fixture({ storage, runStory });
+  await caseAction(reopened, 'run').click();
+  assert.match(reopened.get('case-list').textContent, /没有记录调用场景/);
+  assert.equal(storage.getItem(key), JSON.stringify(legacy));
+  await caseAction(reopened, 'update').click();
+  caller.locals.ticket = 99;
+  await caseAction(reopened, 'run').click();
+  assert.match(reopened.get('case-list').textContent, /start\.txt.*ticket.*1.*99/);
 });
 
 test('route case batch continues after a failed request and can stop queued cases', async () => {

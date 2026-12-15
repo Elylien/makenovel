@@ -1,0 +1,308 @@
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index b39bb1053b7f615505b4f9bd426f1a8c2e74b5ed..69d8963fab63475b26296b86eabecb6ece961ddb 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -54,7 +54,9 @@ const RenameIcon = bundleIcon(Rename24Filled, Rename24Regular);
+ const DeleteIcon = bundleIcon(Delete24Filled, Delete24Regular);
+ 
+ export default function GameElement(props: IGameElementProps) {
+-  const sourceBase = 'background';
++  const cover = props.gameInfo.cover ?? '';
++  const coverUrl = /^https?:\/\//i.test(cover) ? cover : `/games/${encodeURIComponent(props.gameInfo.dir)}/game/background/${cover}`;
++  const literalCover = !/^https?:\/\//i.test(cover) && !cover.includes('?') ? coverUrl.replace(/#/g, '%23') : coverUrl;
+ 
+   let className = styles.gameElement_main;
+   if (props.checked) {
+@@ -112,7 +114,10 @@ export default function GameElement(props: IGameElementProps) {
+     <>
+       <div onClick={props.onClick} className={className} id={props.gameInfo.dir}>
+         <img
+-          src={`/games/${encodeURIComponent(props.gameInfo.dir)}/game/${sourceBase}/${props.gameInfo.cover}`}
++          src={literalCover}
++          onError={({ currentTarget }) => {
++            if (literalCover !== coverUrl && currentTarget.getAttribute('src') === literalCover) currentTarget.src = coverUrl;
++          }}
+           alt={props.gameInfo.name}
+           className={styles.gameElement_cover}
+         />
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 260013e03f680e57e3589a9657bae67821397578..d1864385b080cbe5dae61c586f7d84e54ed6f93a 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -43,6 +43,7 @@ import {
+   TrashDto,
+   ReadTextSnapshotDto,
+   SaveTextSnapshotDto,
++  SaveSceneWithAssetsDto,
+   TextSnapshotDto,
+   ValidateSceneSnapshotDto,
+ } from './manage-game.dto';
+@@ -132,6 +133,18 @@ export class ManageGameController {
+     );
+   }
+ 
++  @Post('saveSceneWithAssets')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Check the reviewed assets and save a scene within the same project write' })
++  async saveSceneWithAssets(@Body() body: SaveSceneWithAssetsDto) {
++    if (typeof body?.path !== 'string' || !body.path.startsWith('game/scene/') || !body.path.endsWith('.txt')
++        || !/^[a-f0-9]{64}$/.test(body.expectedWorkspaceId ?? '') || !Array.isArray(body.requiredAssets)
++        || !body.requiredAssets.length || body.requiredAssets.some(path => typeof path !== 'string')) {
++      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'A scene, author workspace and required asset paths are needed.' });
++    }
++    return this.webgalFs.saveTextSnapshot(body.gameName, body.path, body.text, body.expectedRevision, body.expectedWorkspaceId, body.requiredAssets);
++  }
++
+   @Get('gameList')
+   @Get('gameList')
+   @ApiOperation({ summary: 'Retrieve game list' })
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.dto.ts b/packages/terre2/src/Modules/manage-game/manage-game.dto.ts
+index 9799efea9ea7edcbc9fa4e424ed016a7c6bf7157..d36f08d5369da3abf8b473cf25606bc5077033fc 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.dto.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.dto.ts
+@@ -88,6 +88,11 @@ export class SaveTextSnapshotDto extends ReadTextSnapshotDto {
+   expectedRevision: string;
+ }
+ 
++export class SaveSceneWithAssetsDto extends SaveTextSnapshotDto {
++  @ApiProperty({ type: [String], description: 'Files required by the reviewed proposal, e.g. game/background/room.png' })
++  requiredAssets: string[];
++}
++
+ export class ValidateSceneSnapshotDto {
+   @ApiProperty({ description: 'Scene draft to analyze without applying or executing it' })
+   text: string;
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index 132442b86b505a15894f279adb081f4ddb131203..803c1770f47cd58bd5c34424da024afa805a9290 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -114,7 +114,7 @@ function* srcsetUrls(html: string) {
+ }
+ 
+ // Keep physical line numbers when a CSS url() or an HTML attribute spans multiple lines.
+-function fileUsages(path: string, text: string, engineSheets: Set<string>): Usage[] {
++function fileUsages(path: string, text: string, engineSheets: Set<string>, hashFiles?: Set<string>): Usage[] {
+   const uses: Usage[] = [];
+   const lines = text.split(/\r\n|\n|\r/);
+   const base = posix.dirname(path);
+@@ -132,7 +132,11 @@ function fileUsages(path: string, text: string, engineSheets: Set<string>): Usag
+     lines.forEach((line, index) => {
+       for (const entry of configParser.parseConfig(line.replace(/^\uFEFF/, ''))) {
+         const category = titleCategories.get(entry.command);
+-        if (category) for (const value of entry.args) add(value, index + 1, entry.command, 'game/' + category, category);
++        if (category) for (const value of entry.args) {
++          const literal = key(posix.join('game', category, value));
++          if (hashFiles?.has(literal)) uses.push({ target: literal, source: location(path, index + 1, line, entry.command) });
++          else add(value, index + 1, entry.command, 'game/' + category, category);
++        }
+       }
+     });
+     return uses;
+@@ -193,6 +197,8 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+   const uses: Usage[] = [];
+   const revision = createHash('sha256');
+   const engineSheets = new Set<string>();
++  const hashFiles = new Set<string>();
++  let configText: string | undefined;
+   let bytes = 0, entries = 0;
+   const limit = (name: string): never => {
+     throw new HttpException({ code: 'INSPECTION_LIMIT', message: '作品超过素材影响预览的扫描上限。', path: name }, 413);
+@@ -225,6 +231,7 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+       }
+       if (entry.isDirectory()) { await visit(path); continue; }
+       if (!entry.isFile()) continue;
++      if (path.includes('#')) hashFiles.add(key(path));
+       if (name === figurePlans) { uses.push(...figurePlanUsages(path, (await readSource(path)).text)); continue; }
+       if (/^game\/figure\/.+\.(?:skel|json)$/i.test(path)) {
+         uses.push({ source: location(path, null, '', 'Spine 同名图集'), target: key(path.replace(/\.[^.]+$/, '.atlas')) });
+@@ -232,6 +239,7 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+       const scene = /^game\/scene\/.+\.txt$/i.test(path);
+       if (!scene && path !== 'game/config.txt' && !descriptor.test(path) && !codeFile.test(path)) continue;
+       const { text, digest } = await readSource(path, scene);
++      if (path === 'game/config.txt') { configText = text; continue; }
+       if (scene) {
+         // This index records dependencies by path, including ones missing on disk.
+         // Resolving every referenced media file is only needed by the separate diagnostics report.
+@@ -252,6 +260,7 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+     }
+   }
+   await visit('game');
++  if (configText !== undefined) uses.push(...fileUsages('game/config.txt', configText, engineSheets, hashFiles));
+   const rootEntries = await readdir(gameRoot, { withFileTypes: true });
+   const plans = rootEntries.find(entry => entry.name === figurePlans);
+   if (plans?.isDirectory()) await visit(figurePlans);
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index c3eb0289cb728e38e9c7e57407652b23739224b3..aa5f18fe85716f3118cf2f30178b4bec4cc09aa3 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -13,6 +13,7 @@ import { ManageGameService } from '../manage-game/manage-game.service';
+ import { UserDataService } from '../user-data/user-data.service';
+ import { WebgalFsService } from './webgal-fs.service';
+ import { AUTHOR_ASSET_LIMITS } from './author-assets';
++import { TextFileTransactions } from './text-file-transaction';
+ 
+ const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+@@ -36,6 +37,24 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+   const asset = (extra = {}) => post('importAuthorAsset', { gameName, path: 'game/background/港口/清晨.png', contentBase64: png.toString('base64'),
+     expectedWorkspaceId: workspaceId, expectedRevision: null, ...extra });
+ 
++  it('locates normalized in-project scene references in the saved asset report', async () => {
++    await fs.writeFile(join(game, 'game/scene/start.txt'), 'changeScene:chapters/../ending.txt;\ncallScene:chapters/../../outside.txt;');
++    await fs.writeFile(join(game, 'game/scene/ending.txt'), 'end;');
++    const { body } = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(body.references.map(({ path, status }) => [path, status])).toEqual([
++      ['game/scene/ending.txt', 'present'], [null, 'unresolved'],
++    ]);
++  });
++
++  it('protects the literal hash filename used by the title and logo', async () => {
++    const name = '港口/夜景#2.png', target = 'game/background/' + name;
++    await asset({ path: target }).expect(200);
++    await config({ changes: { Title_img: name, Game_Logo: [name] }, mode: 'commit' }).expect(200);
++    const { body } = await post('authorAssetChange', { gameName, path: target, operation: 'delete', mode: 'preview', expectedWorkspaceId: workspaceId }).expect(200);
++    expect(body.canCommit).toBe(false);
++    expect(body.impacts.map(hit => hit.reason).sort()).toEqual(['Game_Logo', 'Title_img']);
++  });
++
+   it('reads exact config bytes with native fields and protected identity', async () => {
+     const result = await post('authorConfig', { gameName }).expect(200);
+     expect(result.body).toMatchObject({ text: original, revision: hash(original), readOnly: true, fields: { Game_name: '旧名', Game_key: 'identity-keep' }, unknownFields: ['Mystery'] });
+@@ -242,6 +261,56 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+     });
+     afterEach(() => trash.mockRestore());
+ 
++    it.each([
++      ['opus', Buffer.concat([Buffer.from('OggS'), Buffer.alloc(24), Buffer.from('OpusHead')])],
++      ['aac', Buffer.from([0xff, 0xf1, 0x50, 0x80, 0x01, 0x7f, 0xfc, 0x22])],
++      ['webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d])],
++    ] as const)('imports delivered .%s vocals and replaces them at their original path', async (ext, bytes) => {
++      const path = 'game/vocal/对白/开场.' + ext;
++      await asset({ path, contentBase64: png.toString('base64') }).expect(422);
++      await asset({ path, contentBase64: bytes.toString('base64') }).expect(200);
++      const next = Buffer.concat([bytes, Buffer.from('take two')]), contentBase64 = next.toString('base64');
++      const preview = await change(path, 'replace', { contentBase64 }).expect(200);
++      await change(path, 'replace', { contentBase64, mode: 'commit', expectedPlanHash: preview.body.planHash }).expect(200);
++      expect(await fs.readFile(join(game, path))).toEqual(next);
++    });
++
++    it('keeps the proposal asset check inside the project lock while an earlier delete is awaiting the recycle bin', async () => {
++      await asset().expect(200);
++      const old = 'say:原稿;', text = 'changeBg:港口/清晨.png;\n' + old;
++      await fs.writeFile(join(game, scene), old);
++      const proposal = { gameName, path: scene, expectedWorkspaceId: workspaceId, expectedRevision: hash(old), requiredAssets: [background], text };
++      const preview = await change(background, 'delete').expect(200);
++      let enteredDelete: () => void, releaseDelete: () => void, queuedSave: () => void;
++      const trashing = new Promise<void>(resolve => { enteredDelete = resolve; });
++      const release = new Promise<void>(resolve => { releaseDelete = resolve; });
++      const queued = new Promise<void>(resolve => { queuedSave = resolve; });
++      trash.mockImplementationOnce(async path => {
++        enteredDelete(); await release; await fs.rename(path, join(root, 'recycled-asset')); return true;
++      });
++      const deletion = change(background, 'delete', { mode: 'commit', expectedPlanHash: preview.body.planHash }).expect(200).then();
++      await trashing;
++      const lock = TextFileTransactions.prototype.withProjectWrite;
++      const queue = jest.spyOn(TextFileTransactions.prototype, 'withProjectWrite').mockImplementation(function (name, work) {
++        queuedSave(); return lock.call(this, name, work);
++      });
++      try {
++        const write = post('saveSceneWithAssets', proposal).then();
++        await Promise.race([queued, write.then(() => { throw Error('Scene write finished without taking the project lock'); })]);
++        releaseDelete();
++        const [, refused] = await Promise.all([deletion, write]);
++        expect(refused.status).toBe(422);
++        expect(refused.body).toMatchObject({ code: 'MISSING_RESOURCE', path: background });
++        expect(await fs.readFile(join(game, scene), 'utf8')).toBe(old);
++      } finally { releaseDelete(); queue.mockRestore(); }
++      // The opposite order permits the proposal and invalidates the old deletion plan.
++      await asset().expect(200);
++      const secondPreview = await change(background, 'delete').expect(200);
++      await post('saveSceneWithAssets', proposal).expect(200);
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: secondPreview.body.planHash }).expect(409);
++      expect(await fs.readFile(join(game, background))).toEqual(png);
++    });
++
+     it('blocks deletion for scene, dynamic, title-screen and template image uses with physical locations', async () => {
+       await asset().expect(200);
+       await fs.writeFile(join(game, scene), 'changeBg:港口/清晨.png;\r\nchangeBg:港口/{天气}.png;\r\n');
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index 4b2195ce78a6893129290a69c64b3c9a70087898..c61fcc1e0bcdda72f4a6eec553648fe5ba149e39 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -13,7 +13,7 @@ import sax = require('sax');
+ export const AUTHOR_ASSET_LIMITS = { importBytes: 16 * 1024 * 1024, catalogFiles: 4096, catalogDirectories: 256, catalogDepth: 16,
+   catalogBytes: 512 * 1024 * 1024, catalogFileBytes: 128 * 1024 * 1024 };
+ const images = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'];
+-const audio = ['.mp3', '.wav', '.ogg', '.flac', '.m4a'];
++const audio = ['.mp3', '.wav', '.ogg', '.opus', '.flac', '.m4a', '.aac', '.webm'];
+ export const AUTHOR_ASSET_TYPES = { background: images, figure: images, bgm: audio, se: audio, vocal: audio, video: ['.mp4', '.webm'] };
+ const categories = [...Object.keys(AUTHOR_ASSET_TYPES), 'animation', 'scene'];
+ const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+@@ -31,6 +31,8 @@ function validSignature(bytes: Buffer, ext: string) {
+   if (ext === '.bmp') return bytes.toString('ascii', 0, 2) === 'BM';
+   if (ext === '.mp3') return bytes.toString('ascii', 0, 3) === 'ID3' || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0);
+   if (ext === '.ogg') return bytes.toString('ascii', 0, 4) === 'OggS';
++  if (ext === '.opus') return bytes.subarray(0, 4).equals(Buffer.from('OggS')) && bytes.subarray(0, 1024).includes(Buffer.from('OpusHead'));
++  if (ext === '.aac') return bytes.subarray(0, 4).equals(Buffer.from('ADIF')) || (bytes.length >= 7 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0);
+   if (ext === '.flac') return bytes.toString('ascii', 0, 4) === 'fLaC';
+   if (ext === '.m4a' || ext === '.mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
+   if (ext === '.webm') return bytes.subarray(0, 4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]));
+@@ -91,7 +93,7 @@ export class AuthorAssets {
+     const context = await this.context(gameName, workspaceId);
+     for (const resource of resources) {
+       try { await this.regular(context.root, resource.path); }
+-      catch (error) { if (error.code === 'ENOENT') fail(422, 'MISSING_RESOURCE', 'A selected config resource is missing.', { path: resource.path }); throw error; }
++      catch (error) { if (error.code === 'ENOENT') fail(422, 'MISSING_RESOURCE', `素材已不存在，请重新核对后再提交：${resource.path}`, { path: resource.path }); throw error; }
+     }
+     await context.check();
+   }
+diff --git a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+index 6ecff3215289dbda85ab565f57ffd9139f96478c..8e8ac217b6754dd092ac20b0963a3da79a7ea047 100644
+--- a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
++++ b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+@@ -1,6 +1,7 @@
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ import { inspectSceneIdentity } from '../scene-identity/scene-identity';
+ import { safeAuthorResource } from './author-config';
++import { posix } from 'path';
+ 
+ const commands = SCRIPT_CONFIG.filter(item => !['chooseLabel', 'if'].includes(item.scriptString));
+ const parser = new SceneParser(undefined, name => name, [], commands);
+@@ -72,7 +73,8 @@ export async function* sceneAssetReferences(
+       else if (/^https?:\/\//.test(expression)) status = 'external';
+       else {
+         const parts = expression.replace(/\\([{}])/g, '$1').split('/');
+-        const local = parts.filter((part, index) => part !== '.' || index === parts.length - 1).join('/');
++        const local = category === 'scene' && parts.every(part => part === '.' || part === '..' || safeAuthorResource(part))
++          ? posix.normalize(parts.join('/')) : parts.filter((part, index) => part !== '.' || index === parts.length - 1).join('/');
+         const candidate = `game/${category}/${local}`;
+         if (!safeAuthorResource(candidate) || local.includes('#')) status = 'unresolved';
+         else {
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index b606a28976dcb02eb0618225e63f7f9bdeda14d8..ceb371d41d009ad413b43e6a10ad98809a7bbc95 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -143,6 +143,7 @@ export class WebgalFsService {
+     text: string,
+     expectedRevision: string,
+     expectedWorkspaceId?: string,
++    requiredAssets?: string[],
+   ) {
+     if (typeof text !== 'string' || typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)) {
+       throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Text and a SHA256 expectedRevision are required.' });
+@@ -178,9 +179,12 @@ export class WebgalFsService {
+         }, 422);
+       }
+     }
+-    return context.transactions.withProjectWrite(gameName, async () => ({
+-      ...await context.transactions.save(gameName, path, text, expectedRevision), workspaceId: context.workspaceId,
+-    }));
++    return context.transactions.withProjectWrite(gameName, async () => {
++      if (requiredAssets) {
++        await this.authorAssets().checkResources(gameName, requiredAssets.map(path => ({ path })), context.workspaceId);
++      }
++      return { ...await context.transactions.save(gameName, path, text, expectedRevision), workspaceId: context.workspaceId };
++    });
+   }
+ 
+   private sceneRevisionRequired(): never {

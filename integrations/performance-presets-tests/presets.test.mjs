@@ -74,6 +74,28 @@ test('resource names with internal spaces survive native parsing exactly', () =>
   assert.equal(parse(built.statement)[0].content, '夏日 清晨/港口 夜色.webp');
 });
 
+test('a literal hash in a preset filename is not interpreted as a URL fragment', () => {
+  const input = { presetId: 'background-fade', resource: '章节#2/夜#景.png' };
+  const saved = buildPerformancePreset(input);
+  const url = parse(saved.statement)[0].content;
+  assert.equal(url, '章节%232/夜%23景.png');
+  assert.equal(buildPerformancePreset({ ...input, resource: url }, 'scene-url').content, url);
+});
+
+test('editing a scene preset preserves its encoded background URL', () => {
+  for (const resource of ['scene%3Bnight%3Bfinal.png', '100%25 complete.png', 'cover%2520night.png', 'cover%20night.png']) {
+    const input = { presetId: 'background-fade', resource };
+    const built = buildPerformancePreset(input, 'scene-url');
+    assert.equal(parse(built.statement)[0].content, resource);
+    assert.ok(built.args.some(arg => arg.key === 'enter'));
+    assert.throws(() => buildPerformancePreset(input), { code: 'INVALID_PRESET_INPUT' });
+  }
+  for (const resource of ['scene;night.png', 'scene%night.png', '%2e%2e/night.png', 'night%2Fscene.png']) {
+    assert.throws(() => buildPerformancePreset({ presetId: 'background-fade', resource }, 'scene-url'),
+      { code: 'INVALID_PRESET_INPUT' });
+  }
+});
+
 for (const id of ['motion-jump', 'motion-sway', 'motion-nod', 'motion-shake']) test(`${id} uses actual runtime frames relative to current layout and repeatedly returns to the same state`, () => {
   h.calculation.effects.push({ target: 'hero', transform: structuredClone(layout) });
   const original = structuredClone(layout);

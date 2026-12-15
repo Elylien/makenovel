@@ -70,9 +70,7 @@ for (const [command, collection] of [['bgm', 'bgm'], ['changeBg', 'cg'], ['unloc
     const { ctx, unlocks } = await unlockFixture();
     unlocks[command](sentence);
     await tick();
-    assert.equal(ctx.calls.length, 1);
-    assert.equal(ctx.calls[0][0], 'set');
-    assert.equal(ctx.calls[0][1], A);
+    assert.deepEqual(ctx.calls.map(c => c.slice(0, 2)), [['get', A], ['set', A]]);
     assert.deepEqual(ctx.db.get(A).appreciationData[collection], ctx.state.userData.appreciationData[collection]);
     assert.equal(ctx.state.userData.appreciationData[collection][0].name, 'Native unlock');
   });
@@ -234,12 +232,14 @@ test('null user store is initialized only inside the new namespace after enabled
 });
 
 test('old user-data read cannot overwrite newer user write or current UI state', async () => {
-  const { ctx, user } = await fixture(); const read = deferred(); ctx.read = () => read.promise;
+  const { ctx, user } = await fixture(); const read = deferred();
+  ctx.db.set(A, { ...ctx.defaults, oldRead: true }); ctx.read = () => read.promise;
   const loading = user.getStorageAsync(); await tick();
   ctx.state.userData = { ...ctx.state.userData, liveChange: 'new' };
-  await user.setStorageAsync(); read.resolve({ ...ctx.defaults, oldRead: true }); await loading;
-  assert.equal(ctx.state.userData.liveChange, 'new'); assert.equal(ctx.state.userData.oldRead, undefined);
-  assert.deepEqual(ctx.actions, []);
+  const saving = user.setStorageAsync();
+  delete ctx.read; read.resolve({ ...ctx.defaults, staleRead: true }); await Promise.all([saving, loading]);
+  assert.equal(ctx.state.userData.liveChange, 'new'); assert.equal(ctx.state.userData.staleRead, undefined);
+  assert.deepEqual(ctx.db.get(A), { ...ctx.defaults, oldRead: true, liveChange: 'new' });
 });
 
 test('normalization finishing after a new local UI change cannot reset that change', async () => {
@@ -255,8 +255,51 @@ test('user writes are serialized and snapshot state at invocation', async () => 
   ctx.state.userData = { ...ctx.state.userData, sequence: 1 };
   const first = user.setStorageAsync(); ctx.state.userData.sequence = 99;
   ctx.state.userData = { ...ctx.state.userData, sequence: 2 }; const second = user.setStorageAsync();
-  await tick(); assert.equal(ctx.calls.length, 1); write.resolve(); await Promise.all([first, second]);
-  assert.deepEqual(ctx.calls.map(c => c[2].sequence), [1, 2]); assert.equal(ctx.db.get(A).sequence, 2);
+  await tick(); assert.equal(ctx.calls.length, 2); write.resolve(); await Promise.all([first, second]);
+  assert.deepEqual(ctx.calls.filter(c => c[0] === 'set').map(c => c[2].sequence), [1, 2]);
+  assert.equal(ctx.db.get(A).sequence, 2);
+});
+
+test('failed user merge can retry against newer settings without losing local or remote changes', async () => {
+  const { ctx, user } = await fixture();
+  ctx.db.set(A, { ...ctx.defaults, legacy: { extra: 1 } });
+  await user.getStorageAsync();
+  ctx.state.userData = { ...ctx.state.userData, optionData: { ...ctx.state.userData.optionData, speed: 42 } };
+  const external = { ...ctx.db.get(A), legacy: { extra: 2 }, globalGameVar: { platform: 3 },
+    appreciationData: { cg: ['opaque legacy item'], bgm: [] } };
+  ctx.db.set(A, external);
+  ctx.write = async () => { throw Error('quota'); };
+  await assert.rejects(user.setStorageAsync(), /quota/);
+  assert.deepEqual(ctx.db.get(A), external);
+  delete ctx.write;
+  ctx.db.set(A, { ...external, optionData: { ...external.optionData, language: 'en' } });
+  await user.setStorageAsync();
+  assert.deepEqual(ctx.state.userData, { ...external, optionData: { speed: 42, language: 'en' } });
+  assert.deepEqual(ctx.db.get(A), ctx.state.userData);
+});
+
+test('a stale reader marks only new bits and re-registers a changed script variable after another window resets', async () => {
+  const { ctx, user } = await fixture();
+  ctx.db.set(A, { ...ctx.defaults, scriptManagedGlobalVar: ['chapter', 'old'],
+    globalGameVar: { chapter: 1, old: 42 }, readHistory: { scene: 'Aw==', former: 'AQ==' } });
+  await user.getStorageAsync();
+  ctx.db.set(A, structuredClone(ctx.defaults));
+  ctx.state.userData = { ...ctx.state.userData, globalGameVar: { chapter: 2, old: 42 },
+    readHistory: { scene: 'Bw==', former: 'AQ==' } };
+  await user.setStorageAsync();
+  assert.deepEqual(ctx.db.get(A), { ...ctx.defaults, globalGameVar: { chapter: 2 },
+    scriptManagedGlobalVar: ['chapter'], readHistory: { scene: 'BA==' } });
+});
+
+test('menu refresh keeps pending unsaved changes and subsequent save preserves remote edits', async () => {
+  const { ctx, user } = await fixture(); await user.getStorageAsync();
+  ctx.state.userData = { ...ctx.state.userData, optionData: { ...ctx.state.userData.optionData, speed: 75 } };
+  ctx.db.set(A, { ...ctx.defaults, optionData: { ...ctx.defaults.optionData, language: 'en' } });
+  await user.getStorageAsync();
+  assert.deepEqual(ctx.state.userData.optionData, { speed: 75, language: 'en' });
+  assert.equal(ctx.db.get(A).optionData.speed, 50);
+  await user.setStorageAsync();
+  assert.deepEqual(ctx.db.get(A).optionData, { speed: 75, language: 'en' });
 });
 
 test('background immediate and debounced failures are reported without unhandled rejections', async () => {
