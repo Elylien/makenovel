@@ -1,0 +1,335 @@
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 3f397c6..80622f9 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -76,6 +76,11 @@ export class ManageGameController {
+   @ApiOperation({ summary: 'Read recursive ordinary asset files and byte revisions without decoding media' })
+   authorAssets(@Body() request: unknown) { return this.webgalFs.getAuthorAssets(request); }
+ 
++  @Post('authorAssetReferences')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Locate native asset references across saved scene source' })
++  authorAssetReferences(@Body() request: unknown) { return this.webgalFs.getAuthorAssetReferences(request); }
++
+   @Post('importAuthorAsset')
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Import an absent bounded media asset with an explicit workspace; never overwrite' })
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index f4f0c27..67d9246 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -153,6 +153,81 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+     expect(first.body.unavailableCategories).toContain('figure'); expect(first.body.decoded).toBe(false);
+     await post('authorAssets', { gameName, category: 'unknown' }).expect(400);
+   });
++  it('indexes shared assets, voice shorthand and dynamic targets at exact saved source locations', async () => {
++    const startPath = 'game/scene/start.txt', dockPath = 'game/scene/章节/渡口.txt';
++    const background = 'game/background/港口/清晨.png';
++    const start = '\uFEFFchangeBg:港口/清晨.png; @makenovel-node dawn\r\n; 作者注释\r\n阿舟:到港了\r\n  -缺失.ogg;\r\nchoose:留下:留在港口|出港:章节/渡口.txt|随潮:{下一站};\r\n';
++    const dock = 'changeBg:./港口/./清晨.png;\nbgm:{天气}/夜.ogg;\nchangeFigure:none;\nplayVideo:https://example.com/clip.mp4;\nchangeBg:../未知.png;\n';
++    await asset().expect(200);
++    await fs.mkdir(join(game, 'game/scene/章节'));
++    await fs.writeFile(join(game, startPath), start);
++    await fs.writeFile(join(game, dockPath), dock);
++    await fs.writeFile(join(game, 'game/scene/.草稿.txt'), 'bgm:隐藏.ogg;');
++    const readMedia = jest.spyOn(fs, 'readFile');
++    let report;
++    try {
++      report = (await post('authorAssetReferences', { gameName }).expect(200)).body;
++      expect(readMedia.mock.calls.every(([path]) => !String(path).endsWith('.png'))).toBe(true);
++    } finally { readMedia.mockRestore(); }
++    expect(report).toMatchObject({ schemaVersion: 1, workspaceId, gameName, scenesScanned: 2 });
++    expect(report.references).toEqual([
++      expect.objectContaining({ scenePath: startPath, line: 1, endLine: 1, nodeId: 'dawn', raw: 'changeBg:港口/清晨.png; @makenovel-node dawn',
++        category: 'background', status: 'present', path: background, sceneRevision: hash(start) }),
++      expect.objectContaining({ scenePath: startPath, line: 3, endLine: 4, nodeId: null, command: 'say', raw: '阿舟:到港了\r\n  -缺失.ogg;',
++        category: 'vocal', status: 'missing', path: 'game/vocal/缺失.ogg' }),
++      expect.objectContaining({ scenePath: startPath, line: 5, category: 'scene', expression: '章节/渡口.txt', status: 'present', path: dockPath }),
++      expect.objectContaining({ scenePath: startPath, line: 5, category: 'scene', expression: '{下一站}', status: 'dynamic', path: null }),
++      expect.objectContaining({ scenePath: dockPath, line: 1, expression: './港口/./清晨.png', status: 'present', path: background, sceneRevision: hash(dock) }),
++      expect.objectContaining({ scenePath: dockPath, line: 2, category: 'bgm', status: 'dynamic', expression: '{天气}/夜.ogg', path: null }),
++      expect.objectContaining({ scenePath: dockPath, line: 4, category: 'video', status: 'external', path: null }),
++      expect.objectContaining({ scenePath: dockPath, line: 5, status: 'unresolved', path: null }),
++    ]);
++    expect(await fs.readFile(join(game, startPath), 'utf8')).toBe(start);
++    expect(await fs.readFile(join(game, dockPath), 'utf8')).toBe(dock);
++    expect(await fs.readFile(join(game, background))).toEqual(png);
++    expect((await fs.readdir(join(game, 'game/scene'))).sort()).toEqual(['.草稿.txt', 'start.txt', '章节']);
++  });
++  it('uses the author scene catalog extension and returns an empty report for projects without saved scenes', async () => {
++    const scan = () => post('authorAssetReferences', { gameName }).expect(200)
++      .expect(({ body }) => expect(body).toMatchObject({ gameName, workspaceId, scenesScanned: 0, references: [] }));
++    const sceneDir = join(game, 'game/scene');
++    await scan();
++    await fs.writeFile(join(sceneDir, 'notes.TXT'), 'changeBg:missing.png;');
++    await scan();
++    await fs.unlink(join(sceneDir, 'notes.TXT'));
++    await fs.rmdir(sceneDir);
++    await scan();
++  });
++  it('resolves effects, gallery, figure variants and scene calls with the runtime category and path rules', async () => {
++    await fs.mkdir(join(game, 'game/vocal'));
++    await fs.writeFile(join(game, 'game/vocal/wave.ogg'), 'fixture');
++    const scene = [
++      'say:潮声 -vocal=wave.ogg;', 'playEffect:wave.ogg;', 'unlockBgm:tide.ogg;', 'unlockCg:coast.png;',
++      'changeFigure:hero.png -mouthHalfOpen=mouth.png;', 'changeFigureDiff:smile.png -eyesClose=blink.png;',
++      'miniAvatar:avatar.png;', 'callScene:nested/a.txt;', 'changeScene:b.txt;', 'changeBg:literal\\{sky\\}.png;',
++    ];
++    await fs.writeFile(join(game, 'game/scene/start.txt'), scene.join('\n'));
++    const { body } = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(body.references.map(ref => [ref.line, ref.path, ref.status])).toEqual([
++      [1, 'game/vocal/wave.ogg', 'present'], [2, 'game/vocal/wave.ogg', 'present'],
++      [3, 'game/bgm/tide.ogg', 'missing'], [4, 'game/background/coast.png', 'missing'],
++      [5, 'game/figure/hero.png', 'missing'], [5, 'game/figure/mouth.png', 'missing'],
++      [6, 'game/figure/smile.png', 'missing'], [6, 'game/figure/blink.png', 'missing'],
++      [7, 'game/figure/avatar.png', 'missing'], [8, 'game/scene/nested/a.txt', 'missing'],
++      [9, 'game/scene/b.txt', 'missing'], [10, 'game/background/literal{sky}.png', 'missing'],
++    ]);
++  });
++  it('never follows linked media or scene directories while checking references', async () => {
++    const outside = join(root, 'outside'); await fs.mkdir(outside);
++    await fs.writeFile(join(outside, 'kept.png'), png);
++    await fs.symlink(outside, join(game, 'game/background'), 'junction');
++    await fs.writeFile(join(game, 'game/scene/start.txt'), 'changeBg:kept.png;');
++    const { body } = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(body.references).toEqual([expect.objectContaining({ expression: 'kept.png', status: 'unresolved', path: null })]);
++    await fs.symlink(outside, join(game, 'game/scene/linked'), 'junction');
++    await post('authorAssetReferences', { gameName }).expect(403);
++    await post('authorAssetReferences', { gameName: '..' }).expect(400);
++  });
+   it('rejects linked directories for import, catalog and config resource selection', async () => {
+     const outside = join(root, 'outside'); await fs.mkdir(outside); await fs.writeFile(join(outside, 'linked.png'), png);
+     await fs.symlink(outside, join(game, 'game/background'), 'junction');
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index b7e818e..e2476b7 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -4,6 +4,9 @@ import { createReadStream } from 'fs';
+ import * as fs from 'fs/promises';
+ import { dirname, extname, join, resolve } from 'path';
+ import { safeAuthorResource, safeAuthorSegment } from './author-config';
++import { AssetReference, sceneAssetReferences } from './scene-asset-references';
++import { SceneIdentityError } from '../scene-identity/scene-identity';
++import { TextFileTransactions } from './text-file-transaction';
+ 
+ export const AUTHOR_ASSET_LIMITS = { importBytes: 16 * 1024 * 1024, catalogFiles: 4096, catalogDirectories: 256, catalogDepth: 16,
+   catalogBytes: 512 * 1024 * 1024, catalogFileBytes: 128 * 1024 * 1024 };
+@@ -69,24 +72,39 @@ export class AuthorAssets {
+     }
+     await context.check();
+   }
++  private async *files(gameRoot: string, path: string, budget: { directories: number }, depth = 0):
++      AsyncGenerator<{ path: string; name: string; before: import('fs').Stats }> {
++    if (depth > AUTHOR_ASSET_LIMITS.catalogDepth || ++budget.directories > AUTHOR_ASSET_LIMITS.catalogDirectories) fail(413, 'CATALOG_TOO_LARGE', 'Asset catalog exceeds the directory count/depth limit.');
++    const directory = join(gameRoot, path);
++    await this.directory(directory);
++    const visibleNames = async () => (await fs.readdir(directory)).filter(name => !name.startsWith('.')).sort();
++    const names = await visibleNames();
++    if (names.length > AUTHOR_ASSET_LIMITS.catalogFiles + AUTHOR_ASSET_LIMITS.catalogDirectories) fail(413, 'CATALOG_TOO_LARGE', 'Too many asset entries in one directory.');
++    for (const name of names) {
++      if (!safeAuthorSegment(name)) fail(403, 'UNSAFE_PATH', 'Asset catalog contains an unsupported name.');
++      const relativePath = `${path}/${name}`, before = await fs.lstat(join(directory, name));
++      if (before.isSymbolicLink()) fail(403, 'UNSAFE_PATH', 'Linked assets are refused.');
++      if (before.isDirectory()) yield* this.files(gameRoot, relativePath, budget, depth + 1);
++      else if (before.isFile()) yield { path: relativePath, name, before };
++      else fail(403, 'UNSAFE_PATH', 'Asset catalog contains a non-regular file.');
++    }
++    await this.directory(directory);
++    if (JSON.stringify(await visibleNames()) !== JSON.stringify(names)) fail(409, 'ASSET_CHANGED', 'Asset directory changed during inspection.');
++  }
++  private async categoryExists(gameRoot: string, category: string) {
++    try { await fs.lstat(join(gameRoot, 'game', category)); return true; }
++    catch (error) { if (error.code === 'ENOENT') return false; throw error; }
++  }
+   async catalog(request: any) {
+     const { gameName, category = 'all' } = request ?? {};
+     if (category !== 'all' && !categories.includes(category)) fail(400, 'INVALID_ARGUMENT', 'Unknown asset category.');
+     const context = await this.context(gameName);
+     const assets = [], unavailableCategories = [];
+-    let bytes = 0, directories = 0;
+-    const walk = async (path: string, depth: number) => {
+-      if (depth > AUTHOR_ASSET_LIMITS.catalogDepth || ++directories > AUTHOR_ASSET_LIMITS.catalogDirectories) fail(413, 'CATALOG_TOO_LARGE', 'Asset catalog exceeds the directory count/depth limit.');
+-      const directory = join(context.root, path);
+-      await this.directory(directory);
+-      const names = (await fs.readdir(directory)).filter(name => !name.startsWith('.')).sort();
+-      if (names.length > AUTHOR_ASSET_LIMITS.catalogFiles + AUTHOR_ASSET_LIMITS.catalogDirectories) fail(413, 'CATALOG_TOO_LARGE', 'Too many asset entries in one directory.');
+-      for (const name of names) {
+-        if (!safeAuthorSegment(name)) fail(403, 'UNSAFE_PATH', 'Asset catalog contains an unsupported name.');
+-        const relativePath = `${path}/${name}`, filename = join(directory, name), before = await fs.lstat(filename);
+-        if (before.isSymbolicLink()) fail(403, 'UNSAFE_PATH', 'Linked assets are refused.');
+-        if (before.isDirectory()) { await walk(relativePath, depth + 1); continue; }
+-        if (!before.isFile()) fail(403, 'UNSAFE_PATH', 'Asset catalog contains a non-regular file.');
++    const budget = { directories: 0 };
++    let bytes = 0;
++    for (const selected of category === 'all' ? categories : [category]) {
++      if (!await this.categoryExists(context.root, selected)) { unavailableCategories.push(selected); continue; }
++      for await (const { name, path: relativePath, before } of this.files(context.root, `game/${selected}`, budget)) {
+         if (assets.length >= AUTHOR_ASSET_LIMITS.catalogFiles || before.size > AUTHOR_ASSET_LIMITS.catalogFileBytes
+             || (bytes += before.size) > AUTHOR_ASSET_LIMITS.catalogBytes) fail(413, 'CATALOG_TOO_LARGE', 'Asset catalog exceeds its file/byte limits; select one category.');
+         const file = await this.regular(context.root, relativePath), digest = createHash('sha256');
+@@ -100,13 +118,6 @@ export class AuthorAssets {
+         if (readBytes !== before.size || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs || before.size !== after.size) fail(409, 'ASSET_CHANGED', 'An asset changed during inspection.');
+         assets.push({ category: relativePath.split('/')[1], name, path: relativePath, size: readBytes, revision: digest.digest('hex') });
+       }
+-      await this.directory(directory);
+-      if (JSON.stringify((await fs.readdir(directory)).filter(name => !name.startsWith('.')).sort()) !== JSON.stringify(names)) fail(409, 'ASSET_CHANGED', 'Asset directory changed during inspection.');
+-    };
+-    for (const selected of category === 'all' ? categories : [category]) {
+-      try { await fs.lstat(join(context.root, 'game', selected)); }
+-      catch (error) { if (error.code === 'ENOENT') { unavailableCategories.push(selected); continue; } throw error; }
+-      await walk(`game/${selected}`, 0);
+     }
+     await context.check();
+     assets.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+@@ -114,6 +125,46 @@ export class AuthorAssets {
+       revision: hash(JSON.stringify(assets)), coverage: 'recursive-ordinary-files-with-byte-revisions', consistency: 'per-file-and-directory-rechecked-not-atomic',
+       importTypes: AUTHOR_ASSET_TYPES, limits: AUTHOR_ASSET_LIMITS, decoded: false };
+   }
++  async references(request: any) {
++    const gameName = request?.gameName;
++    const context = await this.context(gameName);
++    const transactions = new TextFileTransactions(() => dirname(context.root));
++    const statuses = new Map<string, 'present' | 'missing' | 'unresolved'>();
++    const fileStatus = async (path: string) => {
++      if (!statuses.has(path)) {
++        try { await this.regular(context.root, path); statuses.set(path, 'present'); }
++        catch (error) {
++          if (error.code === 'ENOENT') statuses.set(path, 'missing');
++          else if (error instanceof HttpException && error.getStatus() === 403) statuses.set(path, 'unresolved');
++          else throw error;
++        }
++      }
++      return statuses.get(path);
++    };
++    const references: AssetReference[] = [];
++    let scenesScanned = 0, sourceBytes = 0, reportBytes = 0;
++    const files = await this.categoryExists(context.root, 'scene') ? this.files(context.root, 'game/scene', { directories: 0 }) : [];
++    for await (const { path, before } of files) {
++      if (!path.endsWith('.txt')) continue;
++      if (++scenesScanned > 512 || before.size > 2 * 1024 * 1024 || (sourceBytes += before.size) > 16 * 1024 * 1024) {
++        fail(413, 'INSPECTION_LIMIT', 'Scene inspection exceeds 512 scenes, 2 MiB per scene or 16 MiB in total.', { path });
++      }
++      const snapshot = await transactions.read(gameName, path);
++      if (Buffer.byteLength(snapshot.text) !== before.size) fail(409, 'ASSET_CHANGED', 'Scene changed during inspection.', { path });
++      try {
++        for await (const reference of sceneAssetReferences(path, snapshot.revision, snapshot.text, fileStatus)) {
++          reportBytes += Buffer.byteLength(JSON.stringify(reference)) + 1;
++          if (reportBytes > 12 * 1024 * 1024) fail(413, 'INSPECTION_LIMIT', 'Reference report exceeds 12 MiB.');
++          references.push(reference);
++        }
++      } catch (error) {
++        if (error instanceof SceneIdentityError) fail(422, error.code, error.message, { path, ...error.details });
++        throw error;
++      }
++    }
++    await context.check();
++    return { schemaVersion: 1, gameName, workspaceId: context.workspaceId, scenesScanned, references };
++  }
+   async importAsset(request: any) {
+     const { gameName, path, contentBase64, expectedWorkspaceId, expectedRevision } = request ?? {};
+     if (typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId) || expectedRevision !== null) fail(400, 'INVALID_REQUEST', 'An observed workspace and expectedRevision:null are required.');
+diff --git a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+new file mode 100644
+index 0000000..6ecff32
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+@@ -0,0 +1,87 @@
++import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
++import { inspectSceneIdentity } from '../scene-identity/scene-identity';
++import { safeAuthorResource } from './author-config';
++
++const commands = SCRIPT_CONFIG.filter(item => !['chooseLabel', 'if'].includes(item.scriptString));
++const parser = new SceneParser(undefined, name => name, [], commands);
++const commandNames = new Map(commands.map(item => [item.scriptType, item.scriptString]));
++const contentCategory = new Map(Object.entries({
++  changeBg: 'background', unlockCg: 'background',
++  changeFigure: 'figure', changeFigureDiff: 'figure', miniAvatar: 'figure',
++  bgm: 'bgm', unlockBgm: 'bgm', playEffect: 'vocal', playVideo: 'video',
++  callScene: 'scene', changeScene: 'scene',
++}));
++const figureArguments = ['mouthOpen', 'mouthClose', 'mouthHalfOpen', 'eyesOpen', 'eyesClose'];
++const interpolation = /(?<!\\)\{.*?\}/;
++type Sentence = ReturnType<SceneParser['parse']>['sentenceList'][number];
++
++function* resources(sentence: Sentence, command: string) {
++  const category = contentCategory.get(command);
++  if (category && sentence.content) yield { category, expression: sentence.content };
++
++  if (command === 'choose') {
++    for (const option of sentence.content.split(/(?<!\\)\|/)) {
++      const destination = option.split(/(?<!\\):/)[1];
++      if (destination && (/(?<!\\)\./.test(destination) || interpolation.test(destination))) {
++        yield { category: 'scene', expression: destination };
++      }
++    }
++  }
++  const args = command === 'say' ? ['vocal']
++    : command === 'changeFigure' || command === 'changeFigureDiff' ? figureArguments : [];
++  for (const key of args) {
++    const arg = sentence.args.find(item => item.key === key);
++    if (arg && arg.value !== '') {
++      yield { category: key === 'vocal' ? 'vocal' : 'figure', expression: String(arg.value) };
++    }
++  }
++}
++
++export type ReferenceStatus = 'present' | 'missing' | 'dynamic' | 'external' | 'unresolved';
++export interface AssetReference {
++  category: string;
++  expression: string;
++  path: string | null;
++  status: ReferenceStatus;
++  scenePath: string;
++  sceneRevision: string;
++  command: string;
++  line: number;
++  endLine: number;
++  nodeId: string | null;
++  raw: string;
++}
++
++/** Parse the saved text once, keeping the runtime's folding, voice shorthand and physical source spans. */
++export async function* sceneAssetReferences(
++  scenePath: string, sceneRevision: string, text: string,
++  fileStatus: (path: string) => Promise<'present' | 'missing' | 'unresolved'>,
++): AsyncGenerator<AssetReference> {
++  const sentences = parser.parse(text.replace(/^\uFEFF/, ''), scenePath, scenePath).sentenceList;
++  const { nodes, diagnostics } = inspectSceneIdentity(text, sentences);
++  const invalidIds = new Set(diagnostics.filter(item => item.severity === 'error').map(item => item.nodeId));
++  for (const node of nodes) {
++    const sentence = sentences[node.startLine];
++    const command = commandNames.get(sentence.command);
++    if (!command) continue;
++    const raw = text.slice(node.start, node.end);
++    for (const { category, expression } of resources(sentence, command)) {
++      let path: string | null = null;
++      let status: ReferenceStatus;
++      if (interpolation.test(expression)) status = 'dynamic';
++      else if (/^https?:\/\//.test(expression)) status = 'external';
++      else {
++        const parts = expression.replace(/\\([{}])/g, '$1').split('/');
++        const local = parts.filter((part, index) => part !== '.' || index === parts.length - 1).join('/');
++        const candidate = `game/${category}/${local}`;
++        if (!safeAuthorResource(candidate) || local.includes('#')) status = 'unresolved';
++        else {
++          status = await fileStatus(candidate);
++          if (status !== 'unresolved') path = candidate;
++        }
++      }
++      yield { scenePath, sceneRevision, nodeId: node.nodeId && !invalidIds.has(node.nodeId) ? node.nodeId : null,
++        line: node.startLine + 1, endLine: node.endLine + 1, command, raw, category, expression, path, status };
++    }
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index 4199cce..a71acb6 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -54,6 +54,7 @@ export class WebgalFsService {
+ 
+   private authorAssets() { return new AuthorAssets(() => UserDataService.getGameRoot()); }
+   getAuthorAssets(request: unknown) { return this.authorAssets().catalog(request); }
++  getAuthorAssetReferences(request: unknown) { return this.authorAssets().references(request); }
+   importAuthorAsset(request: unknown) { return this.authorAssets().importAsset(request); }
+ 
+   async readAuthorConfig(request: any) {

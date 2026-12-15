@@ -8,7 +8,7 @@ const { SceneDocument } = await load('sceneDocument');
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
 const original = '\uFEFF; header\r\nsay:原文; author  \r\n';
-const api = { KeyMod: { CtrlCmd: 2048, Shift: 1024 }, KeyCode: { KeyZ: 56, KeyY: 55, KeyS: 49 }, editor: { CursorChangeReason: { Explicit: 3 } } };
+const api = { KeyMod: { CtrlCmd: 2048, Shift: 1024 }, KeyCode: { KeyZ: 56, KeyY: 55, KeyS: 49, Enter: 3 }, editor: { CursorChangeReason: { Explicit: 3 } } };
 function emitter() {
   const listeners = new Set();
   return { subscribe: fn => { listeners.add(fn); return { dispose: () => listeners.delete(fn) }; }, fire: value => { for (const fn of [...listeners]) fn(value); }, count: () => listeners.size };
@@ -52,14 +52,14 @@ function fakeEditor() {
 }
 function range(line, start, end) { return { startLineNumber: line, startColumn: start, endLineNumber: line, endColumn: end }; }
 function edit(h, text, start = 5, end = 5) { h.fake.apply([{ range: range(2, start, end), text }]); }
-async function harness(initial = original) {
+async function harness(initial = original, onSaveAndPreview) {
   let stored = null;
   const calls = [];
   const transport = { read: async () => ({ text: initial, revision: A }), save: async text => { calls.push(text); return { text, revision: B }; } };
   const document = new SceneDocument(transport, { read: () => stored, write: text => { stored = text; }, clear: () => { stored = null; } });
   await document.load();
   const fake = fakeEditor();
-  const binding = bindSourceEditor(fake.editor, api, document);
+  const binding = bindSourceEditor(fake.editor, api, document, onSaveAndPreview);
   return { document, fake, binding, calls, transport, stored: () => stored };
 }
 
@@ -259,4 +259,20 @@ test('selected text replacement and a one-character drop each stay separate from
   h.document.undo();
   assert.equal(h.document.getSnapshot().text, original.replace('say:', 'say:A'));
   h.binding.dispose();
+});
+
+test('save-and-preview source shortcut, context action and composition stay within editor scope', async () => {
+  let calls = 0; const h = await harness(original, async () => { calls++; return true; });
+  const event = h.fake.fireDom('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true });
+  assert.equal(event.prevented, true); assert.equal(event.stopped, true); assert.equal(calls, 1);
+  await h.fake.actions.get('makenovel.saveAndPreview').run(); assert.equal(calls, 2);
+  h.fake.fireDom('keydown', { key: 'Enter', shiftKey: true }); assert.equal(calls, 2);
+  h.fake.fireDom('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, altKey: true }); assert.equal(calls, 2);
+  h.fake.events.onDidCompositionStart.fire();
+  const composing = h.fake.fireDom('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true, isComposing: true });
+  assert.equal(composing.prevented, true); assert.equal(composing.stopped, true);
+  await h.fake.actions.get('makenovel.saveAndPreview').run(); assert.equal(calls, 2);
+  h.fake.events.onDidCompositionEnd.fire(); await Promise.resolve();
+  h.binding.dispose(); assert.equal(h.fake.actions.has('makenovel.saveAndPreview'), false);
+  h.fake.fireDom('keydown', { key: 'Enter', ctrlKey: true, shiftKey: true }); assert.equal(calls, 2);
 });

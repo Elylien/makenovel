@@ -28,6 +28,36 @@ function find(node,predicate){if(node==null||typeof node!=='object')return; if(A
 }
 const input=tree=>find(tree,x=>x.type==='textarea');
 const sentence=tree=>find(tree,x=>x.type==='sentence-editor');
+
+test('a free-expression form keeps its draft bound to the opened choice and releases preview on cancel', async () => {
+  const h = await harness();
+  const source = 'choose:留:stay|走:leave;\nlabel:stay;\nlabel:leave;';
+  h.document.edit(source);
+  const holds = new Set();
+  globalThis.__aiPreviewHold = path => { holds.add(path); return () => holds.delete(path); };
+  const render = () => { const tree = h.render(); h.graph.commit(); return tree; };
+  const form = tree => find(tree, node => node.type === 'ai-branch-editor');
+  try {
+    find(render(), node => node.type === 'button' && node.props.children === '添加自由表达').props.onClick();
+    const opened = form(render());
+    assert.deepEqual(opened.props.model.choices.map(choice => choice.target), ['stay', 'leave']);
+    assert.equal(holds.size, 1);
+    const newer = '; 外部编辑后行号变化\n' + source;
+    h.document.edit(newer);
+    opened.props.onApply(null);
+    const stale = form(render());
+    assert.match(stale.props.error, /场景已变化/);
+    assert.equal(h.document.getSnapshot().text, newer);
+    stale.props.onClose();
+    assert.equal(form(render()), undefined);
+    assert.equal(holds.size, 0);
+  } finally {
+    h.say.unmount();
+    h.graph.unmount();
+    delete globalThis.__aiPreviewHold;
+  }
+});
+
 async function harness(){
   const transport={read:async()=>({text:'say:原文 -clear; @makenovel-node test-say',revision:A}),save:async text=>({text,revision:B})};
   const document=new SceneDocument(transport,{read:()=>null,write:()=>{},clear:()=>{}});await document.load();
@@ -169,4 +199,29 @@ test('registered-node batch resync remounts controls and rejects a real Say stal
   assert.equal(input(tree).props.value,'导演已应用');fresh.unmount();
   h.document.undo();assert.equal(h.document.getSnapshot().text,'say:原文 -clear; @makenovel-node test-say');
   assert.equal(h.document.getSnapshot().canUndo,false);h.graph.unmount();
+});
+
+test('graph save-and-preview shortcut flushes pending fields before invoking preview and does not escape', async () => {
+  const h=await harness(), received=[];
+  globalThis.__graphSavePreview=async()=>{received.push(h.document.getSnapshot().text);return true;};
+  const active=new globalThis.HTMLTextAreaElement();
+  active.blur=()=>{h.props.onSubmit('say:快捷键前落定 -clear;');};
+  let prevented=0,stopped=0;
+  h.tree.props.onKeyDownCapture({key:'Enter',ctrlKey:true,shiftKey:true,nativeEvent:{isComposing:false},target:active,
+    preventDefault(){prevented++;},stopPropagation(){stopped++;}});
+  assert.equal(received.length,0);await Promise.resolve();
+  assert.equal(prevented,1);assert.equal(stopped,1);assert.match(received[0],/快捷键前落定/);
+  const bar=find(h.tree,node=>node.type==='document-bar');await bar.props.onSaveAndPreview();assert.equal(received.length,2);
+  delete globalThis.__graphSavePreview;h.say.unmount();h.graph.unmount();
+});
+
+test('graph save-and-preview shortcut never commits or jumps during IME composition', async () => {
+  const h=await harness();let called=0,blurred=0,prevented=0;
+  globalThis.__graphSavePreview=async()=>{called++;return true;};
+  const active=new globalThis.HTMLTextAreaElement();active.blur=()=>{blurred++;};
+  h.document.setComposing(true);
+  h.tree.props.onKeyDownCapture({key:'Enter',ctrlKey:true,shiftKey:true,nativeEvent:{isComposing:true},target:active,
+    preventDefault(){prevented++;},stopPropagation(){}});
+  await Promise.resolve();assert.equal(called,0);assert.equal(blurred,0);assert.equal(prevented,1);
+  h.document.setComposing(false);delete globalThis.__graphSavePreview;h.say.unmount();h.graph.unmount();
 });

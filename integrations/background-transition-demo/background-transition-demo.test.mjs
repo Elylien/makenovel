@@ -17,7 +17,7 @@ async function loadTypeScript(relative) {
   const { code } = await transform(source, { loader: 'ts', format: 'esm' });
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
-const { assetSetter } = await loadTypeScript('vendor/WebGAL/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts');
+const { assetSetter, configAssetUrl, fileType } = await loadTypeScript('vendor/WebGAL/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts');
 const { inspectSceneIdentity } = await loadTypeScript('vendor/WebGAL_Terre/packages/terre2/src/Modules/scene-identity/scene-identity.ts');
 const parser = new native.default(() => {}, assetSetter, native.ADD_NEXT_ARG_LIST, native.SCRIPT_CONFIG);
 const types = Object.fromEntries(native.SCRIPT_CONFIG.map(({ scriptString, scriptType }) => [scriptString, scriptType]));
@@ -25,6 +25,22 @@ const parse = (text, name) => parser.parse(text, name, `./game/scene/${name}.txt
 const statements = result => result.sentenceList.filter(item => item.commandRaw !== 'comment');
 const arg = (sentence, key) => sentence.args.find(entry => entry.key === key)?.value;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('title configuration prefers an exact media filename and preserves existing URL fragments', async t => {
+  const files = new Set(['game/background/章#1/夜景#2.png', 'game/bgm/晚#风.ogg', 'game/background/title.svg']);
+  const has = path => files.has(path);
+  assert.equal(await configAssetUrl('./章#1/夜景#2.png', fileType.background, has), './game/background/./章%231/夜景%232.png');
+  assert.equal(await configAssetUrl('晚#风.ogg', fileType.bgm, has), './game/bgm/晚%23风.ogg');
+  assert.equal(await configAssetUrl('title.svg#moon', fileType.background, has), './game/background/title.svg#moon');
+  assert.equal(await configAssetUrl('https://example.org/title.svg#moon', fileType.background, has), 'https://example.org/title.svg#moon');
+  assert.equal(await configAssetUrl('夜景%232.png', fileType.background, has), './game/background/夜景%232.png');
+  t.mock.method(globalThis, 'fetch', async (url, { method }) => {
+    assert.equal(method, 'HEAD');
+    return new Response(null, { status: url.endsWith('夜景%232.png') ? 200 : 404 });
+  });
+  assert.equal(await configAssetUrl('夜景#2.png', fileType.background, () => undefined), './game/background/夜景%232.png');
+  assert.equal(await configAssetUrl('title.svg#moon', fileType.background, () => undefined), './game/background/title.svg#moon');
+});
 
 test('native backgrounds preserve next modes, duration precedence inputs, future exit settings and mixed identities', () => {
   const raw = transitionSceneSource(), physical = raw.split('\r\n');

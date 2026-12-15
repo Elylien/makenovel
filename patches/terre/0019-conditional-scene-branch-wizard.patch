@@ -1,0 +1,916 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 3b5d732..077965c 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -614,6 +614,9 @@ msgstr "User data will be migrated back to the default directory. This may take
+ msgid "厚度"
+ msgstr "Thickness"
+ 
++msgid "原有条件："
++msgstr ""
++
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "Original style->new style, separate multiple entries with commas"
+ 
+@@ -1226,6 +1229,9 @@ msgstr "Operation"
+ msgid "操作失败"
+ msgstr "Operation failed"
+ 
++msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
++msgstr ""
++
+ msgid "故障电影滤镜"
+ msgstr "Glitch film filter"
+ 
+@@ -1592,6 +1598,9 @@ msgstr "Multiply"
+ msgid "此指令将结束游戏"
+ msgstr "This command will end the game"
+ 
++msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
++msgstr ""
++
+ msgid "每个流程图只能有一个根节点"
+ msgstr "Each flowchart can only have one root node"
+ 
+@@ -2381,6 +2390,12 @@ msgstr "Select Color"
+ msgid "选项"
+ msgstr "Option"
+ 
++msgid "选项 {0} 名称"
++msgstr ""
++
++msgid "选项 {0} 条件"
++msgstr ""
++
+ msgid "选项列表"
+ msgstr "Selection List"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index f4c4859..a509b74 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -614,6 +614,9 @@ msgstr "ユーザーデータを既定のディレクトリへ戻します。フ
+ msgid "厚度"
+ msgstr "厚さ"
+ 
++msgid "原有条件："
++msgstr ""
++
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "元のスタイル->新しいスタイル、複数はカンマで区切る"
+ 
+@@ -1226,6 +1229,9 @@ msgstr "操作"
+ msgid "操作失败"
+ msgstr "操作に失敗しました"
+ 
++msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
++msgstr ""
++
+ msgid "故障电影滤镜"
+ msgstr "グリッチ映画"
+ 
+@@ -1592,6 +1598,9 @@ msgstr "乗算"
+ msgid "此指令将结束游戏"
+ msgstr "このコマンドはすべてのゲームが終わるときに使用"
+ 
++msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
++msgstr ""
++
+ msgid "每个流程图只能有一个根节点"
+ msgstr "各フローチャートに設定できるルートノードは 1 つだけです"
+ 
+@@ -2381,6 +2390,12 @@ msgstr "色を選ぶ"
+ msgid "选项"
+ msgstr "選択肢を設定"
+ 
++msgid "选项 {0} 名称"
++msgstr ""
++
++msgid "选项 {0} 条件"
++msgstr ""
++
+ msgid "选项列表"
+ msgstr "選択肢リスト"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 663fc0f..a2e91a2 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -614,6 +614,9 @@ msgstr "사용자 데이터를 기본 목록으로 되돌립니다. 파일이 
+ msgid "厚度"
+ msgstr "두께"
+ 
++msgid "原有条件："
++msgstr ""
++
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "기존 스타일->새 스타일, 여러 개는 쉼표로 구분"
+ 
+@@ -1226,6 +1229,9 @@ msgstr "조작"
+ msgid "操作失败"
+ msgstr "조작 실패"
+ 
++msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
++msgstr ""
++
+ msgid "故障电影滤镜"
+ msgstr "글리치 영화 필터"
+ 
+@@ -1592,6 +1598,9 @@ msgstr "곱하기"
+ msgid "此指令将结束游戏"
+ msgstr "이 명령어는 게임을 종료시킵니다."
+ 
++msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
++msgstr ""
++
+ msgid "每个流程图只能有一个根节点"
+ msgstr "각 플로차트에는 루트 노드를 하나만 둘 수 있습니다"
+ 
+@@ -2381,6 +2390,12 @@ msgstr "색상 선택"
+ msgid "选项"
+ msgstr "옵션"
+ 
++msgid "选项 {0} 名称"
++msgstr ""
++
++msgid "选项 {0} 条件"
++msgstr ""
++
+ msgid "选项列表"
+ msgstr "옵션 목록"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index b659565..e39177b 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -614,6 +614,9 @@ msgstr "即将把用户数据迁移回默认目录。文件较多时可能需要
+ msgid "厚度"
+ msgstr "厚度"
+ 
++msgid "原有条件："
++msgstr "原有条件："
++
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "原样式->新样式，多个用逗号分隔"
+ 
+@@ -1226,6 +1229,9 @@ msgstr "操作"
+ msgid "操作失败"
+ msgstr "操作失败"
+ 
++msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
++msgstr "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
++
+ msgid "故障电影滤镜"
+ msgstr "故障电影滤镜"
+ 
+@@ -1592,6 +1598,9 @@ msgstr "正片叠底"
+ msgid "此指令将结束游戏"
+ msgstr "此指令将结束游戏"
+ 
++msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
++msgstr "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
++
+ msgid "每个流程图只能有一个根节点"
+ msgstr "每个流程图只能有一个根节点"
+ 
+@@ -2381,6 +2390,12 @@ msgstr "选择颜色"
+ msgid "选项"
+ msgstr "选项"
+ 
++msgid "选项 {0} 名称"
++msgstr "选项 {0} 名称"
++
++msgid "选项 {0} 条件"
++msgstr "选项 {0} 条件"
++
+ msgid "选项列表"
+ msgstr "选项列表"
+ 
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+index 74089d7..7f8e84a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+@@ -44,6 +44,22 @@ const getInitialDefaultChoose = (value: string | boolean | number): number => {
+ 
+ type ChooseTargetType = "scene" | "label";
+ 
++interface ChooseItem {
++  conditionPrefix: string;
++  parts: string[];
++  advanced: boolean;
++}
++
++const parseChooseItem = (source: string): ChooseItem => {
++  const arrow = source.indexOf("->");
++  // Keep native condition syntax byte-for-byte, including combined conditions and spacing.
++  const conditionPrefix = arrow < 0 ? "" : source.slice(0, arrow + 2);
++  const body = source.slice(conditionPrefix.length);
++  return { conditionPrefix, parts: body.split(/(?<!\\):/), advanced: body.includes("->") };
++};
++
++const serializeChooseItem = (item: ChooseItem) => item.conditionPrefix + item.parts.join(":");
++
+ const getChooseTargetType = (target: string, sceneLabels: string[]): ChooseTargetType => {
+   const targetValue = target.trim();
+   if (sceneLabels.includes(targetValue)) {
+@@ -150,12 +166,12 @@ function ChooseTargetDisplay(props: { target: string; sceneLabels: string[] }) {
+ }
+ 
+ export default function Choose(props: ISentenceEditorProps) {
+-  const chooseItems = useValue(props.sentence.content.split("|").map(e => e.split(":")));
++  const chooseItems = useValue(props.sentence.content.split(/(?<!\\)\|/).map(parseChooseItem));
+   const defaultChoose = useValue(getInitialDefaultChoose(getArgByKey(props.sentence, "defaultChoose")));
+   const sceneLabels = props.sceneLabels ?? [];
+ 
+   const submit = () => {
+-    const chooseItemsStr = chooseItems.value.map(e => e.join(":"));
++    const chooseItemsStr = chooseItems.value.map(serializeChooseItem);
+     const contentStr = chooseItemsStr.join("|");
+     const submitString = combineSubmitString(
+       props.sentence.commandRaw,
+@@ -170,8 +186,19 @@ export default function Choose(props: ISentenceEditorProps) {
+   };
+ 
+   const chooseList = chooseItems.value.map((item, i) => {
+-    const target = item[1] ?? "";
++    // The native runtime only reads the first arrow. Do not reinterpret ambiguous older content.
++    if (item.advanced) return <div className={styles.chooseBranchItem} key={i}>
++      <div className={styles.chooseConditionNote}>
++        <span>{t`此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。`}</span>
++        <code className={styles.chooseAdvancedSource}>{serializeChooseItem(item)}</code>
++      </div>
++    </div>;
++    const target = item.parts[1] ?? "";
+     return <div className={styles.chooseBranchItem} key={i}>
++      {item.conditionPrefix && <div className={styles.chooseConditionNote} aria-label={t`选项 ${i + 1} 条件`}>
++        <span>{t`原有条件：`}<code>{item.conditionPrefix.slice(0, -2)}</code></span>
++        <small>{t`改名或修改跳转目标会保留条件；修改条件请使用源码模式。`}</small>
++      </div>}
+       <Button
+         appearance="subtle"
+         icon={<DeleteIcon />}
+@@ -188,16 +215,17 @@ export default function Choose(props: ISentenceEditorProps) {
+           submit();
+         }}
+       />
+-      <input value={item[0]}
++      <input value={item.parts[0]}
+         onChange={(ev) => {
+           const newValue = ev.target.value;
+           const newList = cloneDeep(chooseItems.value);
+-          newList[i][0] = newValue;
++          newList[i].parts[0] = newValue;
+           chooseItems.set(newList);
+         }}
+         onBlur={submit}
+         className={`${styles.sayInput} ${styles.chooseOptionInput}`}
+         placeholder={t`选项名称`}
++        aria-label={t`选项 ${i + 1} 名称`}
+       />
+       <span className={styles.chooseTargetArrow} aria-hidden="true">
+         <ArrowRightIcon />
+@@ -208,7 +236,7 @@ export default function Choose(props: ISentenceEditorProps) {
+         sceneLabels={sceneLabels}
+         onSelect={(newValue) => {
+           const newList = cloneDeep(chooseItems.value);
+-          newList[i][1] = newValue;
++          newList[i].parts[1] = newValue;
+           chooseItems.set(newList);
+           submit();
+         }}
+@@ -234,7 +262,7 @@ export default function Choose(props: ISentenceEditorProps) {
+         aria-label={t`添加语句`}
+         onClick={() => {
+           const newList = cloneDeep(chooseItems.value);
+-          newList.push([t`选项`,t`选择场景文件`]);
++          newList.push({ conditionPrefix: "", parts: [t`选项`, t`选择场景文件`], advanced: false });
+           chooseItems.set(newList);
+           submit();
+         }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+index 1a3c743..1b9ae13 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+@@ -98,6 +98,19 @@
+   max-width: 440px;
+ }
+ 
++.chooseConditionNote {
++  display: flex;
++  flex-direction: column;
++  flex-basis: 100%;
++  min-width: 0;
++  gap: 4px;
++  overflow-wrap: anywhere;
++}
++
++.chooseAdvancedSource {
++  white-space: pre-wrap;
++}
++
+ .sceneArgItem {
+   display: flex;
+   width: 100%;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+index 30210e8..48d01d2 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+@@ -1,6 +1,7 @@
+ import { useLayoutEffect, useRef, useState } from 'react';
+ import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from '@fluentui/react-components';
+-import { commitBranchSession, MAX_BRANCH_DIALOGUES, type BranchDialogueInput, type BranchInput, type BranchSession } from '../../SceneDocument/branchAuthoring';
++import { commitBranchSession, MAX_BRANCH_DIALOGUES, validateBranchInput, validateBranchSceneReferences, type BranchDialogueInput, type BranchInput, type BranchSession } from '../../SceneDocument/branchAuthoring';
++import { readBranchSceneCatalog } from '../../SceneDocument/branchSceneCatalog';
+ import type { SceneDocument } from '../../SceneDocument/sceneDocument';
+ import { holdScenePreview } from '../../SceneDocument/sceneDocumentRegistry';
+ import styles from './branchWizard.module.scss';
+@@ -13,7 +14,18 @@ interface BranchWizardProps {
+ }
+ 
+ interface FormDialogue extends BranchDialogueInput { id: string }
+-interface FormOption { id: string; text: string; dialogues: FormDialogue[] }
++type ConditionOperator = '==' | '!=' | '>' | '>=' | '<' | '<=';
++interface FormOption {
++  id: string;
++  text: string;
++  dialogues: FormDialogue[];
++  conditionMode: 'always' | 'hide' | 'disable';
++  variable: string;
++  operator: ConditionOperator;
++  value: string;
++  destination: 'merge' | 'changeScene' | 'callScene';
++  scene: string;
++}
+ interface FormInput { options: FormOption[]; mergeDialogues: FormDialogue[] }
+ interface LineFocus { id: string; field: 'speaker' | 'dialogue'; start: number | null; end: number | null }
+ 
+@@ -23,7 +35,8 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+   const sessionRef = useRef(session);
+   const nextId = useRef(0);
+   const blankLine = (): FormDialogue => ({ id: `branch-line-${nextId.current++}`, speaker: '', dialogue: '' });
+-  const blankOption = (): FormOption => ({ id: `branch-option-${nextId.current++}`, text: '', dialogues: [blankLine()] });
++  const blankOption = (): FormOption => ({ id: `branch-option-${nextId.current++}`, text: '', dialogues: [blankLine()],
++    conditionMode: 'always', variable: '', operator: '>=', value: '1', destination: 'merge', scene: '' });
+   const [input, setInput] = useState<FormInput>(() => ({ options: [blankOption(), blankOption()], mergeDialogues: [] }));
+   const inputRef = useRef(input);
+   const [message, setMessage] = useState('');
+@@ -31,6 +44,13 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+   const composing = useRef(false);
+   const closed = useRef(false);
+   const applying = useRef(false);
++  const [isApplying, setIsApplying] = useState(false);
++  const binding = useRef({ targetPath, document });
++  const lifecycle = useRef(0);
++  const catalogRequest = useRef(0);
++  const [sceneCatalog, setSceneCatalog] = useState<string[]>([]);
++  const [catalogLoading, setCatalogLoading] = useState(false);
++  const [catalogError, setCatalogError] = useState('');
+   const releasePreview = useRef<() => void>(() => {});
+   const surface = useRef<HTMLDivElement>(null);
+   const lastLineFocus = useRef<LineFocus | null>(null);
+@@ -51,15 +71,37 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     if (next.start !== null && next.end !== null) field.setSelectionRange(next.start, next.end);
+   }, [input]);
+ 
++  const bindingIsCurrent = () => binding.current.targetPath === targetPath && binding.current.document === document;
++  const refreshScenes = async () => {
++    if (closed.current || !bindingIsCurrent()) return;
++    const request = ++catalogRequest.current;
++    const epoch = lifecycle.current;
++    setCatalogLoading(true);
++    setCatalogError('');
++    try {
++      const scenes = await readBranchSceneCatalog(targetPath);
++      if (closed.current || epoch !== lifecycle.current || request !== catalogRequest.current) return;
++      setSceneCatalog(scenes);
++    } catch (error) {
++      if (closed.current || epoch !== lifecycle.current || request !== catalogRequest.current) return;
++      setCatalogError(error instanceof Error ? error.message : '无法读取场景列表，请重试。');
++    } finally {
++      if (!closed.current && epoch === lifecycle.current && request === catalogRequest.current) setCatalogLoading(false);
++    }
++  };
++
+   useLayoutEffect(() => {
+-    closed.current = false;
++    lifecycle.current++;
++    closed.current = !bindingIsCurrent();
++    if (closed.current) return;
+     const release = holdScenePreview(targetPath);
+     releasePreview.current = release;
+-    return () => { closed.current = true; release(); };
+-  }, [targetPath]);
++    void refreshScenes();
++    return () => { closed.current = true; lifecycle.current++; catalogRequest.current++; release(); };
++  }, [targetPath, document]);
+ 
+   const update = (next: FormInput) => {
+-    if (closed.current) return;
++    if (closed.current || applying.current) return;
+     inputRef.current = next;
+     setInput(next);
+     setMessage('');
+@@ -67,6 +109,9 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+   const updateOptionText = (id: string, value: string) => {
+     update({ ...inputRef.current, options: inputRef.current.options.map(option => option.id === id ? { ...option, text: value } : option) });
+   };
++  const updateOption = (id: string, patch: Partial<FormOption>) => {
++    update({ ...inputRef.current, options: inputRef.current.options.map(option => option.id === id ? { ...option, ...patch } : option) });
++  };
+   const getLines = (optionId: string | null) => optionId === null ? inputRef.current.mergeDialogues
+     : inputRef.current.options.find(option => option.id === optionId)?.dialogues;
+   const updateLines = (optionId: string | null, dialogues: FormDialogue[]) => {
+@@ -78,7 +123,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     if (lines) updateLines(optionId, lines.map(line => line.id === lineId ? { ...line, [field]: value } : line));
+   };
+   const canChangeStructure = () => {
+-    if (closed.current) return false;
++    if (closed.current || applying.current) return false;
+     if (composing.current || document.getSnapshot().isComposing) {
+       setMessage('请先完成或取消中文候选输入，再增删或移动对白。'); return false;
+     }
+@@ -127,6 +172,8 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+   };
+   const close = () => {
+     closed.current = true;
++    lifecycle.current++;
++    catalogRequest.current++;
+     releasePreview.current();
+     onClose();
+   };
+@@ -136,36 +183,75 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     close();
+   };
+   const apply = () => {
+-    if (closed.current || applying.current) return;
++    if (closed.current || applying.current || !bindingIsCurrent()) return;
+     if (composing.current || document.getSnapshot().isComposing) {
+       setMessage('请先完成中文候选输入，再创建分支。'); return;
+     }
+     applying.current = true;
++    setIsApplying(true);
++    const epoch = lifecycle.current;
+     const active = globalThis.document.activeElement;
+     if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
+-    queueMicrotask(() => queueMicrotask(() => {
+-      applying.current = false;
+-      if (closed.current) return;
++    queueMicrotask(() => queueMicrotask(() => { void (async () => {
++      if (closed.current || epoch !== lifecycle.current) return;
+       const current = document.getSnapshot();
+-      if (composing.current || current.isComposing) { setMessage('请先完成中文候选输入，再创建分支。'); return; }
+-      if (!current.revision || ['loading', 'saving', 'conflict'].includes(current.status)) {
+-        setMessage('场景正在读取、保存或存在冲突。向导内容已保留，请处理后重试。'); return;
+-      }
+       try {
++        if (composing.current || current.isComposing) throw new Error('请先完成中文候选输入，再创建分支。');
++        if (!current.revision || ['loading', 'saving', 'conflict'].includes(current.status)) {
++          throw new Error('场景正在读取、保存或存在冲突。向导内容已保留，请处理后重试。');
++        }
+         const form = inputRef.current;
+         const payload: BranchInput = {
+-          options: form.options.map(option => ({ text: option.text, dialogues: option.dialogues.map(({ speaker, dialogue }) => ({ speaker, dialogue })) })),
++          options: form.options.map((option, index) => {
++            if (option.conditionMode !== 'always' && (!option.value.trim() || !Number.isFinite(Number(option.value)))) {
++              throw new Error(`请为选项 ${index + 1} 填写有效的条件数值。`);
++            }
++            return {
++              text: option.text,
++              dialogues: option.dialogues.map(({ speaker, dialogue }) => ({ speaker, dialogue })),
++              condition: option.conditionMode === 'always' ? undefined : {
++                variable: option.variable, operator: option.operator, value: Number(option.value), mode: option.conditionMode,
++              },
++              destination: option.destination === 'merge' ? { mode: 'merge' } : { mode: option.destination, scene: option.scene },
++            };
++          }),
+           mergeDialogues: form.mergeDialogues.map(({ speaker, dialogue }) => ({ speaker, dialogue })),
+         };
+-        const result = commitBranchSession(current.text, current.historyVersion, sessionRef.current, payload);
++        validateBranchInput(payload);
++        if (form.options.some(option => option.destination !== 'merge')) {
++          const request = ++catalogRequest.current;
++          setCatalogLoading(true);
++          setCatalogError('');
++          try {
++            const scenes = await readBranchSceneCatalog(targetPath);
++            if (closed.current || epoch !== lifecycle.current) return;
++            // Preserve the selected value, but show its missing state and the new choices on failure.
++            setSceneCatalog(scenes);
++            validateBranchSceneReferences(payload, scenes);
++          } finally {
++            if (!closed.current && epoch === lifecycle.current && request === catalogRequest.current) setCatalogLoading(false);
++          }
++        }
++        if (closed.current || epoch !== lifecycle.current) return;
++        const latest = document.getSnapshot();
++        if (composing.current || latest.isComposing) throw new Error('请先完成中文候选输入，再创建分支。');
++        if (!latest.revision || ['loading', 'saving', 'conflict'].includes(latest.status)) {
++          throw new Error('场景正在读取、保存或存在冲突。向导内容已保留，请处理后重试。');
++        }
++        const result = commitBranchSession(latest.text, latest.historyVersion, sessionRef.current, payload);
+         document.edit(result.source, { resyncControls: true });
+         const dialogueCount = form.options.reduce((total, option) => total + option.dialogues.length, form.mergeDialogues.length);
+-        document.reportMessage(`已创建 ${form.options.length} 个选择分支及汇合，共 ${dialogueCount} 句对白，整批进入草稿，可一次撤销。保存后再预览。`);
++        document.reportMessage(`已创建 ${form.options.length} 个选择分支，共 ${dialogueCount} 句对白，整批进入草稿，可一次撤销。保存后再预览。`);
+         close();
+       } catch (error) {
+-        setMessage(error instanceof Error ? error.message : '无法创建分支，原草稿未更改。');
++        if (!closed.current && epoch === lifecycle.current) setMessage(error instanceof Error ? error.message : '无法创建分支，原草稿未更改。');
++      } finally {
++        if (!closed.current && epoch === lifecycle.current) {
++          applying.current = false;
++          setIsApplying(false);
++        }
+       }
+-    }));
++    })(); }));
+   };
+ 
+   const dialogueList = (lines: FormDialogue[], optionId: string | null, title: string) => <div className={styles.dialogueList}>
+@@ -220,12 +306,13 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+       }}>
+       <DialogBody className={styles.body}>
+         <DialogTitle>创建选择分支</DialogTitle>
+-        <p className={styles.intro}>填写玩家看到的选项和各自的对白。每条路线支持多句对白，按列表顺序播放，结束后自动汇合。</p>
++        <p className={styles.intro}>填写选项、出现条件和路线对白，再决定汇合或进入其他场景。至少保留一个始终可选的选项。</p>
+         <DialogContent className={styles.content}>
+           <label className={styles.field}>
+             <span>插入位置</span>
+-            <select aria-label="分支插入位置" value={session.beforeLine === null ? 'end' : String(session.beforeLine)}
++            <select aria-label="分支插入位置" disabled={isApplying || isComposing} value={session.beforeLine === null ? 'end' : String(session.beforeLine)}
+               onChange={event => {
++                if (closed.current || applying.current || composing.current) return;
+                 const next = { ...sessionRef.current, beforeLine: event.target.value === 'end' ? null : Number(event.target.value) };
+                 sessionRef.current = next; setSession(next); setMessage('');
+               }}>
+@@ -235,41 +322,96 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+           {!session.emptyScene && session.beforeLine === null && <p className={styles.notice}>已选择场景末尾。如果原剧情先结束或跳走，新分支可能不会出现；可改为某句之前。</p>}
+           {session.emptyScene && <p className={styles.hint}>空场景会在汇合后结束游戏。添加完成后，可在图形编辑器继续扩写每条路线。</p>}
+           <div className={styles.options}>
+-            {input.options.map((option, index) => <fieldset className={styles.option} key={option.id}>
++            {input.options.map((option, index) => <fieldset className={styles.option} key={option.id} disabled={isApplying}>
+               <legend>选项 {index + 1}</legend>
+               <label className={styles.field}>
+                 <span>选项文字</span>
+                 <input aria-label={`选项 ${index + 1} 文字`} maxLength={100} value={option.text} placeholder={index === 0 ? '例如：去窗边看看' : '例如：留在桌旁'}
+                   onChange={event => updateOptionText(option.id, event.target.value)} />
+               </label>
++              <label className={styles.field}>
++                <span>选项条件</span>
++                <select aria-label={`选项 ${index + 1} 条件模式`} value={option.conditionMode} disabled={isComposing}
++                  onChange={event => { if (canChangeStructure()) updateOption(option.id, { conditionMode: event.target.value as FormOption['conditionMode'] }); }}>
++                  <option value="always">始终可选</option>
++                  <option value="hide">满足条件时显示</option>
++                  <option value="disable">满足条件时可选</option>
++                </select>
++              </label>
++              {option.conditionMode !== 'always' && <div className={styles.conditionFields}>
++                <label className={styles.field}><span>变量名</span>
++                  <input aria-label={`选项 ${index + 1} 条件变量`} maxLength={64} value={option.variable} placeholder="例如：affection"
++                    onChange={event => updateOption(option.id, { variable: event.target.value })} />
++                </label>
++                <label className={styles.field}><span>比较</span>
++                  <select aria-label={`选项 ${index + 1} 条件比较`} value={option.operator} disabled={isComposing}
++                    onChange={event => { if (canChangeStructure()) updateOption(option.id, { operator: event.target.value as ConditionOperator }); }}>
++                    <option value=">=">大于等于</option><option value=">">大于</option><option value="==">等于</option>
++                    <option value="!=">不等于</option><option value="<=">小于等于</option><option value="<">小于</option>
++                  </select>
++                </label>
++                <label className={styles.field}><span>数值</span>
++                  <input aria-label={`选项 ${index + 1} 条件数值`} inputMode="decimal" value={option.value} maxLength={80} placeholder="例如：5"
++                    onChange={event => updateOption(option.id, { value: event.target.value })} />
++                </label>
++              </div>}
++              {option.conditionMode !== 'always' && <p className={styles.hint}>变量名使用英文字母、数字和下划线；请在此前剧情中设置数值。{option.conditionMode === 'hide' ? '条件不满足时隐藏此选项。' : '条件不满足时显示但不可选择。'}</p>}
+               {dialogueList(option.dialogues, option.id, `选项 ${index + 1} `)}
++              <div className={styles.destination}>
++                <label className={styles.field}><span>对白结束后</span>
++                  <select aria-label={`选项 ${index + 1} 路线后续`} value={option.destination} disabled={isComposing}
++                    onChange={event => { if (canChangeStructure()) updateOption(option.id, { destination: event.target.value as FormOption['destination'] }); }}>
++                    <option value="merge">进入公共汇合</option>
++                    <option value="changeScene">切换到其他场景</option>
++                    <option value="callScene">调用场景，返回后汇合</option>
++                  </select>
++                </label>
++                {option.destination !== 'merge' && <>
++                  <label className={styles.field}><span>目标场景</span>
++                    <select aria-label={`选项 ${index + 1} 目标场景`} value={option.scene} disabled={catalogLoading || isComposing}
++                      onChange={event => { if (canChangeStructure()) updateOption(option.id, { scene: event.target.value }); }}>
++                      <option value="">请选择场景</option>
++                      {option.scene && !sceneCatalog.includes(option.scene) && <option value={option.scene}>{option.scene}（当前列表中不存在）</option>}
++                      {sceneCatalog.map(scene => <option key={scene} value={scene}>{scene}</option>)}
++                    </select>
++                  </label>
++                  <p className={styles.hint}>{option.destination === 'callScene'
++                    ? '目标场景自然结束或执行“场景返回”后，回到公共汇合；目标场景的“结束游戏”会直接结束游玩。'
++                    : '目标场景替换当前场景，这条路线不再进入本处公共汇合。'}</p>
++                </>}
++              </div>
+             </fieldset>)}
+           </div>
++          {input.options.some(option => option.destination !== 'merge') && <div className={styles.catalogStatus}>
++            <Button size="small" disabled={catalogLoading || isApplying || isComposing} onClick={() => { if (canChangeStructure()) void refreshScenes(); }}>刷新场景列表</Button>
++            <span className={styles.hint} role="status">{catalogLoading ? '正在读取场景列表…' : catalogError || `找到 ${sceneCatalog.length} 个场景；应用前会再次检查目标。`}</span>
++          </div>}
+           <div className={styles.countActions}>
+-            <Button size="small" disabled={input.options.length >= 4 || isComposing} onClick={() => {
++            <Button size="small" disabled={input.options.length >= 4 || isComposing || isApplying} onClick={() => {
+               if (canChangeStructure() && inputRef.current.options.length < 4) update({ ...inputRef.current, options: [...inputRef.current.options, blankOption()] });
+             }}>增加选项</Button>
+-            <Button size="small" disabled={input.options.length <= 2 || isComposing} onClick={() => {
++            <Button size="small" disabled={input.options.length <= 2 || isComposing || isApplying} onClick={() => {
+               if (canChangeStructure() && inputRef.current.options.length > 2) update({ ...inputRef.current, options: inputRef.current.options.slice(0, -1) });
+             }}>移除最后一个选项</Button>
+             <span className={styles.hint}>支持 2–4 个选项</span>
+           </div>
+-          <fieldset className={styles.merge}>
++          <fieldset className={styles.merge} disabled={isApplying}>
+             <legend>路线汇合</legend>
+-            <p className={styles.hint}>所有选项都会来到这里。可添加最多 8 句共同对白，也可不添加，直接继续原剧情。</p>
++            <p className={styles.hint}>进入汇合或调用后返回的路线会来到这里；切换场景的路线不会。可添加最多 8 句共同对白，也可直接继续原剧情。</p>
+             {dialogueList(input.mergeDialogues, null, '汇合')}
+           </fieldset>
+           <div className={styles.flow} aria-label="分支结构预览">
+             <span>玩家选择</span><span aria-hidden="true">→</span>
+-            <div>{input.options.map((option, index) => <span key={option.id}>{option.text.trim() || `选项 ${index + 1}`} → {option.dialogues.length} 句对白</span>)}</div>
++            <div>{input.options.map((option, index) => <span key={option.id}>{option.text.trim() || `选项 ${index + 1}`}{option.conditionMode !== 'always' ? '（有条件）' : ''} → {option.dialogues.length} 句对白 → {option.destination === 'merge' ? '公共汇合' : `${option.destination === 'callScene' ? '调用' : '切换'} ${option.scene || '待选场景'}${option.destination === 'callScene' ? '后汇合' : ''}`}</span>)}</div>
+             <span aria-hidden="true">→</span><span>汇合{input.mergeDialogues.length ? `（${input.mergeDialogues.length} 句）` : ''}{session.emptyScene ? '并结束游戏' : '后继续原剧情'}</span>
+           </div>
+           {message && <p className={styles.error} role="alert">{message}</p>}
++          {isApplying && <p className={styles.hint} role="status">正在检查目标场景，请稍候；可取消并保留原草稿。</p>}
+         </DialogContent>
+         <p className={styles.hint}>创建只进入场景草稿，可一次撤销；保存后才能预览。Ctrl+S 也只应用到草稿。</p>
+         <DialogActions>
+           <Button onClick={cancel} disabled={isComposing}>取消</Button>
+-          <Button appearance="primary" onClick={apply} disabled={isComposing}>创建并加入草稿</Button>
++          <Button appearance="primary" onClick={apply} disabled={isComposing || isApplying}>创建并加入草稿</Button>
+         </DialogActions>
+       </DialogBody>
+     </DialogSurface>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+index 9c54c29..0a2e607 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+@@ -11,6 +11,11 @@
+ .field small { font-weight: 400; color: var(--text-sub); margin-left: 5px; }
+ .field input, .field textarea, .field select { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 9px; border: var(--border-md); border-radius: 4px; background: var(--bg-card); color: var(--text); font: inherit; }
+ .field textarea { resize: vertical; }
++.conditionFields { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr); gap: 6px; }
++.conditionFields .field { margin-bottom: 4px; }
++.destination { margin-top: 12px; padding-top: 10px; border-top: var(--border-md); }
++.catalogStatus { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
++.option:disabled, .merge:disabled { opacity: .75; }
+ .field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+ .countActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+ .hint { margin: 5px 0; font-size: 12px; color: var(--text-sub); }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+index 2097012..d1e6a9d 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+@@ -3,12 +3,22 @@ import { analyzeScene, inspectSceneIdentity, insertSceneStatement } from './scen
+ import { freshNodeId, nativeRanges } from './graphicalSourceEdits';
+ 
+ export interface BranchDialogueInput { speaker: string; dialogue: string }
++export interface BranchConditionInput {
++  variable: string;
++  operator: '==' | '!=' | '>' | '>=' | '<' | '<=';
++  value: number;
++  mode: 'hide' | 'disable';
++}
++export type BranchDestinationInput = { mode: 'merge' }
++  | { mode: 'changeScene' | 'callScene'; scene: string };
+ export interface BranchOptionInput {
+   text: string;
+   /** The single-line fields remain accepted by existing callers. */
+   speaker?: string;
+   dialogue?: string;
+   dialogues?: BranchDialogueInput[];
++  condition?: BranchConditionInput;
++  destination?: BranchDestinationInput;
+ }
+ export interface BranchInput {
+   options: BranchOptionInput[];
+@@ -17,7 +27,7 @@ export interface BranchInput {
+   mergeDialogues?: BranchDialogueInput[];
+ }
+ export interface NormalizedBranchInput extends BranchInput {
+-  options: (BranchOptionInput & { speaker: string; dialogue: string; dialogues: BranchDialogueInput[] })[];
++  options: (BranchOptionInput & { speaker: string; dialogue: string; dialogues: BranchDialogueInput[]; destination: BranchDestinationInput })[];
+   mergeSpeaker: string;
+   mergeDialogue: string;
+   mergeDialogues: BranchDialogueInput[];
+@@ -38,6 +48,67 @@ const commandNames: Record<string, string> = {
+ };
+ const unsupportedControl = /[\u0000-\u001f\u007f\uFEFF\u2028\u2029]/;
+ 
++function conditionInput(value: unknown): BranchConditionInput | undefined {
++  if (value === undefined) return undefined;
++  if (!value || typeof value !== 'object') throw new Error('选项条件内容无效。');
++  const condition = value as BranchConditionInput;
++  // whenChecker only resolves tokens containing an ASCII letter as variables.
++  if (typeof condition.variable !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(condition.variable)
++      || !/[A-Za-z]/.test(condition.variable) || ['true', 'false', 'null', 'undefined', '__proto__', 'prototype', 'constructor'].includes(condition.variable)) {
++    throw new Error('条件变量需为 1–64 位英文字母、数字或下划线，以字母或下划线开头，至少含一个英文字母，且不能使用常量或对象保留名称。');
++  }
++  if (!['==', '!=', '>', '>=', '<', '<='].includes(condition.operator)
++      || !['hide', 'disable'].includes(condition.mode) || typeof condition.value !== 'number' || !Number.isFinite(condition.value)) {
++    throw new Error('请选择有效的比较方式、未满足时的行为，并填写有限数字条件值。');
++  }
++  return { variable: condition.variable, operator: condition.operator, value: condition.value, mode: condition.mode };
++}
++
++/** A relative scene path must survive both the script parser and URL/file lookup unchanged. */
++export function validateBranchScenePath(value: unknown): string {
++  if (typeof value !== 'string' || !value || value.length > 240 || unsupportedControl.test(value)
++      || /[:|;\\{}<>?#%&*"']/.test(value) || value.includes(' -') || !/\.txt$/.test(value)) {
++    throw new Error('目标场景需为作品内的相对路径，扩展名必须为小写 .txt，不能含脚本分隔符、参数、链接或路径转义。');
++  }
++  const parts = value.split('/');
++  if (parts.some(part => !part || part === '.' || part === '..' || part !== part.trim() || part.endsWith('.')
++      || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
++    throw new Error('目标场景路径不能含空目录、上级目录或 Windows 不支持的名称。');
++  }
++  return value;
++}
++
++function destinationInput(value: unknown): BranchDestinationInput {
++  if (value === undefined) return { mode: 'merge' };
++  if (!value || typeof value !== 'object') throw new Error('路线结束后的去向无效。');
++  const destination = value as BranchDestinationInput;
++  if (destination.mode === 'merge') return { mode: 'merge' };
++  if (destination.mode !== 'changeScene' && destination.mode !== 'callScene') throw new Error('请选择有效的路线去向。');
++  return { mode: destination.mode, scene: validateBranchScenePath(destination.scene) };
++}
++
++// Exponents contain "e", which the native condition evaluator would treat as a variable.
++function decimalLiteral(value: number): string {
++  const literal = String(value);
++  if (!/[eE]/.test(literal)) return literal;
++  const [coefficient, power] = literal.split(/[eE]/);
++  const sign = coefficient.startsWith('-') ? '-' : '';
++  const unsigned = coefficient.replace(/^-/, '');
++  const [whole, fraction = ''] = unsigned.split('.');
++  const digits = whole + fraction;
++  const point = whole.length + Number(power);
++  return sign + (point <= 0 ? `0.${'0'.repeat(-point)}${digits}`
++    : point >= digits.length ? digits + '0'.repeat(point - digits.length)
++      : `${digits.slice(0, point)}.${digits.slice(point)}`);
++}
++
++function optionStatementText(option: NormalizedBranchInput['options'][number]): string {
++  if (!option.condition) return option.text;
++  const { variable, operator, value, mode } = option.condition;
++  const expression = `${variable}${operator}${decimalLiteral(value)}`;
++  return `${mode === 'hide' ? `(${expression})` : `[${expression}]`}->${option.text}`;
++}
++
+ function textField(value: unknown, title: string, max: number, optional = false): string {
+   if (typeof value !== 'string' || value.length > max || unsupportedControl.test(value)) {
+     throw new Error(`${title}需为不超过 ${max} 字的单行文字。`);
+@@ -87,9 +158,12 @@ export function validateBranchInput(input: BranchInput): NormalizedBranchInput {
+     }
+     const dialogues = dialogueLines(option.dialogues === undefined
+       ? [{ speaker: option.speaker, dialogue: option.dialogue }] : option.dialogues, `选项 ${index + 1}`, 1);
+-    return { text, speaker: dialogues[0].speaker, dialogue: dialogues[0].dialogue, dialogues };
++    const condition = conditionInput(option.condition);
++    const destination = destinationInput(option.destination);
++    return { text, speaker: dialogues[0].speaker, dialogue: dialogues[0].dialogue, dialogues, condition, destination };
+   });
+   if (new Set(options.map(option => option.text)).size !== options.length) throw new Error('选项文字不能重复，请让每个选择易于区分。');
++  if (options.every(option => option.condition)) throw new Error('请至少保留一个始终显示且可选择的无条件选项，避免玩家无法继续。');
+   let mergeDialogues: BranchDialogueInput[];
+   if (input.mergeDialogues !== undefined) {
+     mergeDialogues = dialogueLines(input.mergeDialogues, '汇合', 0);
+@@ -102,6 +176,20 @@ export function validateBranchInput(input: BranchInput): NormalizedBranchInput {
+   return { options, mergeSpeaker: mergeDialogues[0]?.speaker ?? '', mergeDialogue: mergeDialogues[0]?.dialogue ?? '', mergeDialogues };
+ }
+ 
++/** Call with a freshly read catalog before applying a cross-scene wizard to the draft. */
++export function validateBranchSceneReferences(input: BranchInput, availableScenes: string[]): void {
++  const normalized = validateBranchInput(input);
++  if (!Array.isArray(availableScenes) || availableScenes.some(scene => typeof scene !== 'string')) {
++    throw new Error('场景列表无效，请重新读取作品场景。');
++  }
++  const scenes = new Set(availableScenes);
++  normalized.options.forEach((option, index) => {
++    if (option.destination.mode !== 'merge' && !scenes.has(option.destination.scene)) {
++      throw new Error(`选项 ${index + 1} 的目标场景不存在或已移动：${option.destination.scene}。请重新选择。`);
++    }
++  });
++}
++
+ /** Snapshot-bound wizard; unrelated source is never normalized or registered. */
+ export function createBranchSession(source: string, historyVersion: number, preferredLine?: number): BranchSession {
+   const analysis = analyzeScene(source);
+@@ -143,9 +231,29 @@ export function commitBranchSession(
+   if (!prefix) throw new Error('无法生成互不冲突的分支标签，请重试。');
+   const labels = normalized.options.map((_, index) => `${prefix}_${index + 1}`);
+   const mergeLabel = `${prefix}_merge`;
+-  const statements = [`choose:${normalized.options.map((option, index) => `${option.text}:${labels[index]}`).join('|')};`];
++  const choiceContent = normalized.options.map((option, index) => `${optionStatementText(option)}:${labels[index]}`).join('|');
++  const choiceStatement = `choose:${choiceContent};`;
++  const parsedChoice = nativeRanges(choiceStatement).filter(sentence => !sentence.isLineBreakHolder);
++  if (parsedChoice.length !== 1 || parsedChoice[0].command !== commandType.choose
++      || parsedChoice[0].content !== choiceContent || parsedChoice[0].args.length !== 0) {
++    throw new Error('选项条件无法原样生成，原草稿未更改。');
++  }
++  const statements = [choiceStatement];
+   normalized.options.forEach((option, index) => {
+-    statements.push(`label:${labels[index]};`, ...option.dialogues.map(line => dialogueStatement(line.dialogue, line.speaker)), `jumpLabel:${mergeLabel};`);
++    statements.push(`label:${labels[index]};`, ...option.dialogues.map(line => dialogueStatement(line.dialogue, line.speaker)));
++    if (option.destination.mode !== 'merge') {
++      const statement = `${option.destination.mode}:${option.destination.scene};`;
++      const parsed = nativeRanges(statement).filter(sentence => !sentence.isLineBreakHolder);
++      if (parsed.length !== 1 || parsed[0].commandRaw !== option.destination.mode
++          || parsed[0].content !== option.destination.scene || parsed[0].args.length !== 0) {
++        throw new Error('目标场景路径无法原样生成，原草稿未更改。');
++      }
++      statements.push(statement);
++    }
++    // Successful changeScene replaces this scene, so this jump is unreachable.
++    // If loading fails, the native runtime stays here: keep the next advance
++    // inside the selected route instead of falling into another option's text.
++    statements.push(`jumpLabel:${mergeLabel};`);
+   });
+   statements.push(`label:${mergeLabel};`);
+   statements.push(...normalized.mergeDialogues.map(line => dialogueStatement(line.dialogue, line.speaker)));
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts b/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts
+new file mode 100644
+index 0000000..db5ecc8
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts
+@@ -0,0 +1,74 @@
++import axios from 'axios';
++import { validateBranchScenePath } from './branchAuthoring';
++
++interface DirectoryEntry { name: string; isDir: boolean }
++const MAX_DIRECTORIES = 256;
++const MAX_SCENES = 2048;
++const MAX_ENTRIES = 10000;
++
++function isPlainSegment(value: string) {
++  return value.length > 0 && value.length <= 255 && value !== '.' && value !== '..'
++    && !/[\\/\u0000-\u001f\u007f%?#]/.test(value);
++}
++
++/** Read only this work's scene directory. The caller still owns draft/revision checks. */
++export async function readBranchSceneCatalog(targetPath: string): Promise<string[]> {
++  const parts = targetPath.replace(/^\//, '').split('/');
++  if (parts.length < 5 || parts[0] !== 'games' || parts[2] !== 'game' || parts[3] !== 'scene'
++      || parts.some(part => !isPlainSegment(part))) {
++    throw new Error('无法识别当前作品的场景目录，请重新打开场景。');
++  }
++  const root = parts.slice(0, 4);
++  const queue: string[][] = [[]];
++  const scenes = new Set<string>();
++  const controller = new AbortController();
++  const timer = setTimeout(() => controller.abort(), 10000);
++  let directories = 0;
++  let entries = 0;
++  try {
++    while (queue.length) {
++      const batch = queue.splice(0, 4);
++      directories += batch.length;
++      if (directories > MAX_DIRECTORIES) throw new Error('场景目录过多，请整理后重试（最多 256 个目录）。');
++      const responses = await Promise.all(batch.map(async relative => {
++        const url = `/api/assets/readAssets/${[...root, ...relative].map(encodeURIComponent).join('/')}`;
++        const response = await axios.get(url, { signal: controller.signal, timeout: 10000 });
++        const data = response.data as { dirInfo?: unknown } | null;
++        if (!data || !Array.isArray(data.dirInfo)) throw new Error('场景目录响应无效，请刷新场景列表。');
++        return { relative, files: data.dirInfo as unknown[] };
++      }));
++      for (const { relative, files } of responses) {
++        entries += files.length;
++        if (entries > MAX_ENTRIES) throw new Error('场景目录内容过多，请整理后重试。');
++        const names = new Set<string>();
++        for (const value of files) {
++          const item = value as Partial<DirectoryEntry> | null;
++          if (!item || typeof item.name !== 'string' || typeof item.isDir !== 'boolean'
++              || !isPlainSegment(item.name) || names.has(item.name)) {
++            throw new Error('场景目录包含无效条目，请检查文件名后刷新。');
++          }
++          names.add(item.name);
++          if (item.name.startsWith('.')) continue;
++          const path = [...relative, item.name];
++          if (item.isDir) {
++            if (path.length > 16) throw new Error('场景目录层级过深，请整理后重试。');
++            queue.push(path);
++          } else if (item.name.endsWith('.txt')) {
++            const scene = path.join('/');
++            // Unsupported script delimiters are not offered as valid destinations.
++            try { validateBranchScenePath(scene); } catch { continue; }
++            scenes.add(scene);
++            if (scenes.size > MAX_SCENES) throw new Error('场景数量过多，请整理后重试（最多 2048 个）。');
++          }
++        }
++      }
++    }
++    return [...scenes].sort();
++  } catch (error) {
++    controller.abort();
++    if (axios.isAxiosError(error)) throw new Error('无法读取场景列表，请确认编辑器服务可用后重试。');
++    throw error;
++  } finally {
++    clearTimeout(timer);
++  }
++}

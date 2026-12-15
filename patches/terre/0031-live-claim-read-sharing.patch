@@ -1,0 +1,54 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+index d37bc6979a9e375ab1e5b5fb3eb3aa1ca1f0123b..73191a62d02651f4ec91bbfe20154123153d920d 100644
+--- a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
++++ b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+@@ -309,7 +309,7 @@ export class TextFileTransactions {
+     };
+     const release = async () => {
+       if (registered) {
+-        await this.claimIo(() => fs.unlink(claimPath), process.pid, Date.now() + 500, true).catch((error: NodeJS.ErrnoException) => {
++        await this.claimIo(() => fs.unlink(claimPath), Date.now() + 500).catch((error: NodeJS.ErrnoException) => {
+           if (error.code !== 'ENOENT') throw error;
+         });
+         registered = false;
+@@ -381,17 +381,16 @@ export class TextFileTransactions {
+     catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
+   }
+ 
+-  private async claimIo<T>(operation: () => Promise<T>, pid: number, deadline: number, owned = false): Promise<T> {
++  private async claimIo<T>(operation: () => Promise<T>, deadline: number, deadOwnerPid?: number): Promise<T> {
+     while (true) {
+       try { return await operation(); }
+       catch (error) {
+-        // Windows can briefly report access denied while a second reclaimer
+-        // still has this exact dead claim open/delete-pending. Retry only that
+-        // immutable path or our own release path, never another live/unknown
+-        // owner. Own cleanup has its own short deadline after lock wait expiry.
++        // Windows can deny reads on a delete-pending claim while its owner is
++        // still alive. Retry the same path without skipping it. Only deletion
++        // of another owner's claim requires rechecking that its PID is dead.
+         if (process.platform !== 'win32' ||
+           !['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code) ||
+-          (!owned && this.lockOwnerAlive(pid)) || Date.now() >= deadline) throw error;
++          (deadOwnerPid !== undefined && this.lockOwnerAlive(deadOwnerPid)) || Date.now() >= deadline) throw error;
+         await new Promise((done) => setTimeout(done, 25));
+       }
+     }
+@@ -412,7 +411,7 @@ export class TextFileTransactions {
+           const stat = await fs.lstat(claimPath);
+           if (!stat.isFile() || stat.isSymbolicLink()) throw this.failure(409, 'WRITE_LOCKED', 'Invalid write-lock record.');
+           return await fs.readFile(claimPath, 'utf8');
+-        }, pid, deadline);
++        }, deadline);
+       } catch (error) {
+         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+         throw error;
+@@ -428,7 +427,7 @@ export class TextFileTransactions {
+         // Only this immutable PID+UUID path is removed. A concurrent reclaimer
+         // cannot delete a later writer's claim (no fixed-name unlink/ABA race).
+         // A reused or inaccessible live PID is deliberately never reclaimed.
+-        await this.claimIo(() => fs.unlink(claimPath), pid, deadline).catch((error: NodeJS.ErrnoException) => {
++        await this.claimIo(() => fs.unlink(claimPath), deadline, pid).catch((error: NodeJS.ErrnoException) => {
+           if (error.code !== 'ENOENT') throw error;
+         });
+         continue;

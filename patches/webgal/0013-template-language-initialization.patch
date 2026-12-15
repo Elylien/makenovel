@@ -1,0 +1,22 @@
+diff --git a/packages/webgal/src/UI/Translation/Translation.tsx b/packages/webgal/src/UI/Translation/Translation.tsx
+index a348961..f49adc0 100644
+--- a/packages/webgal/src/UI/Translation/Translation.tsx
++++ b/packages/webgal/src/UI/Translation/Translation.tsx
+@@ -4,6 +4,7 @@ import s from './translation.module.scss';
+ import languages, { language } from '@/config/language';
+ import { useSelector } from 'react-redux';
+ import { RootState } from '@/store/store';
++import { getTemplatePreviewSessionId } from '@/Core/util/coreInitialFunction/templatePreviewMode';
+ 
+ export default function Translation() {
+   const setLanguage = useLanguage();
+@@ -18,6 +19,9 @@ export default function Translation() {
+   };
+ 
+   useEffect(() => {
++    // Template samples use the in-memory default language. The player onboarding
++    // layer must not cover them or read/write the player's shared language choice.
++    if (getTemplatePreviewSessionId(window.location.href)) return;
+     const lang = window?.localStorage.getItem('lang');
+     if (!lang) {
+       setIsShowSelectLanguage(true);

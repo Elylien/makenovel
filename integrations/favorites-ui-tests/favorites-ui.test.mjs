@@ -85,6 +85,19 @@ test('collection hook updates only after durable acknowledgement and locks doubl
   const h=new Hooks();const render=()=>h.render(()=>useFavorites(true));render();await tick();const c=render();
   const pending=c.toggle({id:'x'});void c.toggle({id:'x'});assert.equal(calls,1);assert.equal(render().entries.length,0);
   d.resolve([entry('x')]);await pending;assert.equal(render().entries.length,1);assert.match(render().notice,/已收藏/);h.unmount();});
+test('a peer notification during a local edit refreshes the open panel after the edit returns', async()=>{
+  const s=fixture(), pending=deferred(), h=new Hooks();
+  const render=()=>h.render(()=>useFavorites(true));
+  render();await tick();
+  s.add=()=>pending.promise;
+  const edit=render().toggle({id:'mine'});
+  s.load=async()=>[entry('mine'),entry('other')];
+  s.listeners.forEach(listener=>listener(true));
+  pending.resolve([entry('mine')]);
+  await edit;await tick();
+  assert.deepEqual(render().entries.map(row=>row.id),['mine','other']);
+  h.unmount();
+});
 test('failed writes retain existing favorites with visible error',async()=>{const s=fixture([entry('old')]);s.remove=async()=>{throw Error('quota');};const h=new Hooks();
   const render=()=>h.render(()=>useFavorites(true));render();await tick();await render().remove('old');const next=render();assert.equal(next.entries[0].id,'old');assert.equal(next.error,'quota');h.unmount();});
 test('corrupt load is unavailable rather than a successful empty list',async()=>{const s=fixture();s.load=async()=>{throw Error('损坏数据');};const h=new Hooks();const render=()=>h.render(()=>useFavorites(true));
@@ -104,6 +117,26 @@ function panelFixture(controller){const s=fixture();const handlers=new Map(),win
   globalThis.document={hidden:false,getElementById:()=>vocal,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers.set(name,fn),removeEventListener:name=>handlers.delete(name)};
   const h=new Hooks();const render=(active=true)=>h.render(()=>Favorites({controller,active}));return{s,h,render,handlers,windowHandlers,audios,released,vocal};}
 const controller=(entries=[])=>({entries,loading:false,busy:false,error:'',notice:'',available:true,refresh:async()=>{},remove:async()=>{}});
+test('batch management confirms all matching favorites including the next page', async () => {
+  const matches = Array.from({length: 43}, (_, index) => entry('line-' + index));
+  const c = controller([...matches, entry('other', {speaker: '岚', text: '其他台词'})]);
+  const calls = [];
+  c.removeSelected = async ids => { calls.push(ids); return true; };
+  const panel = panelFixture(c);
+  find(panel.render(), n => n.props.type === 'search').props.onChange({target: {value: '雨后'}});
+  button(panel.render(), '批量管理').props.onClick();
+  button(panel.render(), '选中全部匹配项（43）').props.onClick();
+  button(panel.render(), '移除所选…').props.onClick();
+  button(panel.render(), '返回选择').props.onClick();
+  assert.deepEqual(calls, []);
+  button(panel.render(), '移除所选…').props.onClick();
+  button(panel.render(), '确认移除').props.onClick();
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(new Set(calls[0]), new Set(matches.map(item => item.id)));
+  assert.ok(button(panel.render(), '批量管理'));
+  panel.h.unmount();
+});
 test('favorites list has accessible search, filter, sort, voice controls and no story jump',()=>{const c=controller([entry('a',{voice:'a.wav'})]);const h=panelFixture(c);const tree=h.render();
   assert.ok(find(tree,n=>n.type==='input'&&n.props.type==='search'));assert.ok(find(tree,n=>n.type==='select'));assert.ok(button(tree,'试听语音'));assert.ok(button(tree,'取消收藏'));
   assert.equal(h.s.jumps,0);assert.equal(find(tree,n=>n.props.onDoubleClick&&n.type==='article'),undefined);h.h.unmount();});
@@ -143,9 +176,12 @@ test('history collection and tab keyboard path blocks game shortcuts but permits
   assert.equal(s.actions.length,0);
   for(const input of [true,false]){root.props.onKeyDown({key:'Escape',nativeEvent:{isComposing:input},target:{closest:()=>input?{}:null},stopPropagation(){},preventDefault(){}});}
   assert.deepEqual(s.actions,[{component:'showBacklog',visibility:false},{component:'showTextBox',visibility:true}]);h.unmount();});
+test('reset settings explicitly replaces only the persisted options',async()=>{const s=fixture();const h=new Hooks();const tree=h.render(System);
+  const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.resetSettings'));
+  reset.props.functionList[1]();s.dialog.leftFunc();assert.equal(s.actions[0].type,'resetOptions');assert.equal(s.userResetScope,'reset-options');h.unmount();});
 test('clear-all waits for collection persistence before clearing native data',async()=>{const s=fixture();const d=deferred();s.clear=()=>d.promise;const h=new Hooks();const tree=h.render(System);
   const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.clearAll'));
-  reset.props.functionList[2]();s.dialog.leftFunc();assert.equal(s.actions.length,0);d.resolve([]);await tick();assert.equal(s.actions[0].type,'resetAll');assert.equal(s.writes,4);h.unmount();});
+  reset.props.functionList[2]();s.dialog.leftFunc();assert.equal(s.actions.length,0);d.resolve([]);await tick();assert.equal(s.actions[0].type,'resetAll');assert.equal(s.userResetScope,'reset-all');assert.equal(s.writes,4);h.unmount();});
 test('failed collection clear stops native clear and reports failure',async()=>{const s=fixture();s.clear=async()=>{throw Error('损坏数据');};const h=new Hooks();const tree=h.render(System);
   const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.clearAll'));
   reset.props.functionList[2]();s.dialog.leftFunc();await tick();assert.equal(s.actions.length,0);assert.equal(s.writes,0);assert.deepEqual(s.errors,['损坏数据']);h.unmount();});

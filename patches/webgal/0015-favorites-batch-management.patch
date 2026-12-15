@@ -1,0 +1,187 @@
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+index 0d5782f..bed43d8 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+@@ -258,12 +258,18 @@ export function favoriteBacklog(item: IBacklogItem): Promise<FavoriteEntry[]> {
+   });
+ }
+ export function removeFavorite(id: string): Promise<FavoriteEntry[]> {
++  return removeFavorites([id]);
++}
++export function removeFavorites(ids: readonly string[]): Promise<FavoriteEntry[]> {
+   return observed(async () => {
+     const context = captureContext();
+-    if (typeof id !== 'string' || !HASH.test(id)) throw new Error('收藏条目标识无效。');
++    const selected = new Set(ids);
++    for (const id of selected) {
++      if (typeof id !== 'string' || !HASH.test(id)) throw new Error('收藏条目标识无效。');
++    }
+     return enqueue(context, async () => {
+       const entries = await read(context);
+-      const remaining = entries.filter(entry => entry.id !== id);
++      const remaining = entries.filter(entry => !selected.has(entry.id));
+       return remaining.length === entries.length ? entries : write(context, remaining);
+     });
+   });
+diff --git a/packages/webgal/src/UI/Favorites/Favorites.tsx b/packages/webgal/src/UI/Favorites/Favorites.tsx
+index c4b84a7..ec67a5e 100644
+--- a/packages/webgal/src/UI/Favorites/Favorites.tsx
++++ b/packages/webgal/src/UI/Favorites/Favorites.tsx
+@@ -26,6 +26,8 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+   const [voiced, setVoiced] = useState(false);
+   const [oldest, setOldest] = useState(false);
+   const [limit, setLimit] = useState(40);
++  const [selection, setSelection] = useState<Set<string> | null>(null);
++  const [confirming, setConfirming] = useState(false);
+   const [playing, setPlaying] = useState('');
+   const [checking, setChecking] = useState('');
+   const [voiceError, setVoiceError] = useState('');
+@@ -37,6 +39,19 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+   const voiceContext = useRef<() => string>(() => '');
+   const shown = useMemo(() => selectFavorites(controller.entries, query, voiced, oldest),
+     [controller.entries, query, voiced, oldest]);
++  const selected = selection ? shown.filter(entry => selection.has(entry.id)) : [];
++  const busy = controller.loading || controller.busy;
++  const endSelection = () => { setSelection(null); setConfirming(false); };
++  const toggleEntry = (id: string) => setSelection(previous => {
++    const next = new Set(previous);
++    if (next.has(id)) next.delete(id);
++    else next.add(id);
++    return next;
++  });
++  const removeSelected = async () => {
++    if (await controller.removeSelected(selected.map(entry => entry.id))) endSelection();
++    else setConfirming(false);
++  };
+ 
+   useEffect(() => {
+     let mounted = true;
+@@ -105,6 +120,9 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+     }
+   }, [shown, playing, checking]);
+   useEffect(() => { setLimit(40); }, [query, voiced, oldest]);
++  useEffect(() => {
++    if (!active || !controller.available) endSelection();
++  }, [active, controller.available]);
+ 
+   const audition = async (entry: FavoriteEntry) => {
+     const request = ++auditionRequest.current;
+@@ -134,16 +152,31 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+     <div className={styles.tools}>
+       <label className={styles.search}>搜索收藏
+         <input type="search" value={query} placeholder="台词、角色或场景"
+-          onChange={(event) => setQuery(event.target.value)} />
++          disabled={confirming} onChange={(event) => { endSelection(); setQuery(event.target.value); }} />
+       </label>
+       <label className={styles.filter}><input type="checkbox" checked={voiced}
+-        onChange={(event) => setVoiced(event.target.checked)} />仅有语音</label>
++        disabled={confirming} onChange={(event) => { endSelection(); setVoiced(event.target.checked); }} />仅有语音</label>
+       <label className={styles.sort}>排列
+         <select value={oldest ? 'oldest' : 'newest'} onChange={(event) => setOldest(event.target.value === 'oldest')}>
+           <option value="newest">最近收藏优先</option><option value="oldest">最早收藏优先</option>
+         </select>
+       </label>
+     </div>
++    {controller.available && (selection || shown.length > 0) && <div className={styles.manage}>
++      {selection === null ? <button type="button" disabled={busy} onClick={() => setSelection(new Set())}>批量管理</button> :
++        confirming ? <>
++          <span role="status">从收藏列表移除选中的 {selected.length} 条台词？</span>
++          <button type="button" disabled={busy} onClick={() => setConfirming(false)}>返回选择</button>
++          <button type="button" disabled={busy || !selected.length} onClick={() => void removeSelected()}>确认移除</button>
++        </> : <>
++          <span role="status">已选 {selected.length} 条</span>
++          <button type="button" disabled={busy || selected.length === shown.length}
++            onClick={() => setSelection(new Set(shown.map(entry => entry.id)))}>选中全部匹配项（{shown.length}）</button>
++          <button type="button" disabled={busy || !selected.length} onClick={() => setSelection(new Set())}>清除选择</button>
++          <button type="button" disabled={busy || !selected.length} onClick={() => setConfirming(true)}>移除所选…</button>
++          <button type="button" disabled={busy} onClick={endSelection}>退出管理</button>
++        </>}
++    </div>}
+     <div className={styles.description}>收藏保留当前版本的台词与语音，不随读档回退。试听期间剧情语音静音并继续播放，停止后恢复声音。</div>
+     <div className={styles.status} role="status" aria-live="polite">
+       {controller.loading ? '正在读取收藏…' : controller.busy ? '正在保存…' : !controller.available ? '收藏暂时不可用' : controller.notice || `共 ${shown.length} 条收藏`}
+@@ -156,6 +189,9 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+       {controller.available && !controller.loading && shown.length === 0 &&
+         <div className={styles.empty}>{query || voiced ? '没有符合筛选条件的收藏。' : '还没有收藏。在历史记录中点击“收藏”即可保存喜欢的台词。'}</div>}
+       {controller.available && shown.slice(0, limit).map((entry) => <article key={entry.id} className={styles.card}>
++        {selection && <label className={styles.pick}><input type="checkbox" checked={selection.has(entry.id)}
++          disabled={busy || confirming} onChange={() => toggleEntry(entry.id)}
++          aria-label={`选择收藏：${entry.speaker || '旁白'}，${entry.text}`} />选择此条</label>}
+         <header><strong><Snapshot text={entry.speaker || '旁白'} /></strong><span>{entry.sceneName}</span></header>
+         <div className={styles.text}><Snapshot text={entry.text} /></div>
+         {entry.voiceUnavailable && <div className={styles.description}>{entry.voiceUnavailable}</div>}
+@@ -167,8 +203,8 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+             {entry.voice && <button type="button" disabled={!active || controller.busy || controller.loading}
+               aria-pressed={playing === entry.id} onClick={() => void audition(entry)}>
+               {playing === entry.id ? '停止试听' : checking === entry.id ? '取消载入' : '试听语音'}</button>}
+-            <button type="button" disabled={controller.busy || controller.loading}
+-              onClick={() => void controller.remove(entry.id)} aria-label={`取消收藏：${entry.speaker || '旁白'}`}>取消收藏</button>
++            {!selection && <button type="button" disabled={controller.busy || controller.loading}
++              onClick={() => void controller.remove(entry.id)} aria-label={`取消收藏：${entry.speaker || '旁白'}`}>取消收藏</button>}
+           </div>
+         </footer>
+       </article>)}
+diff --git a/packages/webgal/src/UI/Favorites/favorites.module.scss b/packages/webgal/src/UI/Favorites/favorites.module.scss
+index 2b79095..2d5dd92 100644
+--- a/packages/webgal/src/UI/Favorites/favorites.module.scss
++++ b/packages/webgal/src/UI/Favorites/favorites.module.scss
+@@ -47,6 +47,9 @@
+ .text { padding: .7em 0 1em; line-height: 1.6; overflow-wrap: anywhere; }
+ .actions { display: flex; gap: .5em; font-size: .8em; }
+ .more { display: block; margin: .5em auto; }
++.manage, .pick { display: flex; align-items: center; flex-wrap: wrap; gap: .5em; font-size: .8em; }
++.pick { margin-bottom: .5em; }
++.pick input { width: 1.1em; height: 1.1em; accent-color: #a5d4e4; }
+ @media (max-width: 800px) {
+   .panel { inset-inline: 3%; font-size: 125%; }
+   .tools { gap: .6em; }
+diff --git a/packages/webgal/src/UI/Favorites/useFavorites.ts b/packages/webgal/src/UI/Favorites/useFavorites.ts
+index af5258d..0fac038 100644
+--- a/packages/webgal/src/UI/Favorites/useFavorites.ts
++++ b/packages/webgal/src/UI/Favorites/useFavorites.ts
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import type { IBacklogItem } from '@/Core/Modules/backlog';
+ import {
+-  favoriteBacklog, favoriteIdForBacklog, loadFavorites, removeFavorite, subscribeFavorites,
++  favoriteBacklog, favoriteIdForBacklog, loadFavorites, removeFavorite, removeFavorites, subscribeFavorites,
+   type FavoriteEntry,
+ } from '@/Core/controller/storage/makenovelFavorites';
+ import {
+@@ -68,7 +68,7 @@ export function useFavorites(open: boolean) {
+   }, [open, refresh]);
+ 
+   const mutate = useCallback(async (operation: () => Promise<FavoriteEntry[]>, message: string) => {
+-    if (!mounted.current || locked.current) return;
++    if (!mounted.current || locked.current) return false;
+     locked.current = true;
+     setBusy(true);
+     setError('');
+@@ -77,13 +77,15 @@ export function useFavorites(open: boolean) {
+     const context = favoriteContext();
+     try {
+       const next = await operation();
+-      if (!mounted.current || token !== request.current || context !== favoriteContext()) return;
++      if (!mounted.current || token !== request.current || context !== favoriteContext()) return false;
+       setEntries(next);
+       setAvailable(true);
+       setNotice(message);
++      return true;
+     } catch (cause) {
+-      if (!mounted.current || token !== request.current || context !== favoriteContext()) return;
++      if (!mounted.current || token !== request.current || context !== favoriteContext()) return false;
+       setError(cause instanceof Error ? cause.message : '收藏保存失败；原数据未被替换。');
++      return false;
+     } finally {
+       locked.current = false;
+       if (mounted.current) setBusy(false);
+@@ -96,7 +98,8 @@ export function useFavorites(open: boolean) {
+   };
+   const remove = (id: string) => mutate(() => removeFavorite(id), '已取消收藏。');
+   const preview = getSaveStatus().preview;
+-  return { entries, loading, busy, error, notice, available: available && !preview, refresh, toggle, remove };
++  const removeSelected = (ids: string[]) => mutate(() => removeFavorites(ids), '已移除所选收藏。');
++  return { entries, loading, busy, error, notice, available: available && !preview, refresh, toggle, remove, removeSelected };
+ }
+ 
+ export type FavoritesController = ReturnType<typeof useFavorites>;

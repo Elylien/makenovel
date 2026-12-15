@@ -1,0 +1,314 @@
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+index ac4b8583e8833795bae4582a86f52fb52caded8d..99269c57a45e490bf00a13c2c08611ba7221a6b6 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+@@ -150,6 +150,25 @@ describe('desktop Windows export', () => {
+     expect(asar.extractFile(join(result.outputDirectory, 'resources/app.asar'), 'public/index.html').toString()).toBe('own engine');
+   });
+ 
++  it('excludes Studio records from the player ASAR while preserving custom engine files and the author originals', async () => {
++    await write(join(sourceRoot, 'index.html'), 'own engine');
++    await write(join(sourceRoot, 'manifest.json'), '{"name":"WebGAL"}');
++    const privateFiles = [
++      'makenovel-asset-credits.json', 'makenovel-figure-layouts/nested/layout.json',
++      '.makenovel-asset-credits.json.c40ea80b-5237-4a01-8f0a-d0f67946733a.tmp',
++    ];
++    for (const name of privateFiles) await write(join(sourceRoot, name), 'internal author data');
++    const publicFiles = ['assets/makenovel-asset-credits.json', 'game/makenovel-figure-layouts/skin.json', 'credits.txt'];
++    for (const name of publicFiles) await write(join(sourceRoot, name), 'player content');
++    const before = await desktopFileHashes(sourceRoot);
++    const result = await exportDesktopGame(options());
++    const archive = join(result.outputDirectory, 'resources/app.asar');
++    const members = asar.listPackage(archive, { isPack: false }).map(name => name.replace(/\\/g, '/'));
++    for (const name of [...privateFiles, 'makenovel-figure-layouts']) expect(members).not.toContain('/public/' + name);
++    for (const name of publicFiles) expect(asar.extractFile(archive, join('public', name)).toString()).toBe('player content');
++    expect(await desktopFileHashes(sourceRoot)).toEqual(before);
++  });
++
+   it('rejects linked source directories', async () => {
+     await fs.symlink(sharedTemplateRoot, join(sourceRoot, 'linked'), 'junction');
+     await expect(exportDesktopGame(options())).rejects.toThrow('链接');
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index 17980e4e3807f889b2e3a3ea6321aa2f9ff01741..42f9f1b033883e8ed23318d00dc2639873413d72 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'crypto';
+ import { execFile } from 'child_process';
+ import { promisify } from 'util';
+ import * as asar from '@electron/asar';
++import { copyPlayerEngine, isAuthorProjectEntry } from './player-engine-files';
+ 
+ type Hashes = Record<string, string>;
+ export const SEAL_GUIDANCE = '请先保存场景，再在创作工具菜单封存当前作品版本。';
+@@ -111,7 +112,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+   const seal = await (options.verifySeal ?? verifyDesktopSeal)(sourceRoot);
+   const engineRoot = has(source, 'index.html') ? sourceRoot : sharedTemplateRoot;
+   const engineSnapshot = engineRoot === sourceRoot ? source : await desktopFileHashes(engineRoot);
+-  const engine = Object.fromEntries(Object.entries(engineSnapshot).filter(([name]) => !isGame(name)));
++  const engine = Object.fromEntries(Object.entries(engineSnapshot).filter(([name]) => !isGame(name) && !isAuthorProjectEntry(name)));
+   if (!has(engine, 'index.html') || !has(engine, 'manifest.json')) throw new Error('播放器模板缺少入口或 manifest.json。');
+   if (typeof config.Game_name !== 'string' || typeof config.Description !== 'string')
+     throw new Error('作品名称或说明无效。');
+@@ -128,7 +129,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+   const publicHashes = Object.fromEntries(Object.entries(shellApp).filter(([name]) => name.startsWith('public/'))
+     .map(([name, value]) => [name.slice(7), value]));
+   Object.assign(publicHashes, engine);
+-  for (const name of Object.keys(publicHashes)) if (isGame(name)) delete publicHashes[name];
++  for (const name of Object.keys(publicHashes)) if (isGame(name) || isAuthorProjectEntry(name)) delete publicHashes[name];
+   delete publicHashes['webgal-serviceworker.js'];
+   publicHashes['manifest.json'] = hash(manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name));
+   for (const [name, value] of Object.entries(source)) if (isGame(name)) publicHashes[name] = value;
+@@ -148,7 +149,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     if (customIcon) await fs.copyFile(path.join(sourceRoot, 'icons/electron/icon.ico'), path.join(outputDirectory, 'icon.ico'));
+     const appDirectory = path.join(outputDirectory, 'resources/app');
+     const publicDirectory = path.join(appDirectory, 'public');
+-    await fs.cp(engineRoot, publicDirectory, { recursive: true });
++    await copyPlayerEngine(engineRoot, publicDirectory);
+     await fs.writeFile(path.join(publicDirectory, 'manifest.json'), manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name), 'utf8');
+     await fs.rm(path.join(publicDirectory, 'webgal-serviceworker.js'), { force: true });
+     await fs.rm(path.join(publicDirectory, 'game'), { recursive: true, force: true });
+diff --git a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+index a01ca38719871c1accc166b0dbd05b1da2de8f16..a101fead3d52aa627079d01eb02c359336cd56d0 100644
+--- a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+@@ -7,6 +7,7 @@ import { ManageTemplateService } from '../manage-template/manage-template.servic
+ import { UserDataService } from '../user-data/user-data.service';
+ 
+ jest.mock('../../util/open', () => ({ _open: jest.fn() }));
++jest.mock('./player-engine-files', () => ({ copyPlayerEngine: jest.fn() }));
+ jest.mock('./desktop-export', () => ({ assertDesktopGameName: jest.fn(), exportDesktopGame: jest.fn() }));
+ 
+ describe('export completion is separate from opening its folder', () => {
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index 2b516077f40d24faec44ff29e6e7f756b25d5940..6b13537520be34dd4328763de45b19adcfad2e6c 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -16,6 +16,7 @@ import { execFile } from 'child_process';
+ import { join } from 'path';
+ import { assertDesktopGameName, DesktopExportReceipt, exportDesktopGame } from './desktop-export';
+ import { UserDataService } from '../user-data/user-data.service';
++import { copyPlayerEngine } from './player-engine-files';
+ 
+ @Injectable()
+ export class ManageGameService {
+@@ -356,7 +357,9 @@ export class ManageGameService {
+         return !!dirInfo.find((e) => e.name === 'index.html');
+       };
+ 
+-      const isEngineTemplateExist = await checkIsEngineTemplateExist();
++      const engineDir = this.webgalFs.getPathFromRoot(
++        await checkIsEngineTemplateExist() ? gameRootDir : '/assets/templates/WebGAL_Template',
++      );
+ 
+       // 根据 GameName 找到游戏所在目录
+       const gameDir = this.webgalFs.getPathFromRoot(
+@@ -401,18 +404,7 @@ export class ManageGameService {
+             ),
+             `${electronExportDir}/`,
+           );
+-          if (!isEngineTemplateExist)
+-            await this.webgalFs.copy(
+-              this.webgalFs.getPathFromRoot(
+-                '/assets/templates/WebGAL_Template',
+-              ),
+-              `${electronExportDir}/resources/app/public/`,
+-            );
+-          else
+-            await this.webgalFs.copy(
+-              this.webgalFs.getPathFromRoot(gameRootDir),
+-              `${electronExportDir}/resources/app/public/`,
+-            );
++          await copyPlayerEngine(engineDir, `${electronExportDir}/resources/app/public/`);
+           // 修改 manifest.json
+           await this.webgalFs.replaceTextFile(
+             `${electronExportDir}/resources/app/public/manifest.json`,
+@@ -475,18 +467,7 @@ export class ManageGameService {
+             ),
+             `${electronExportDir}/`,
+           );
+-          if (!isEngineTemplateExist)
+-            await this.webgalFs.copy(
+-              this.webgalFs.getPathFromRoot(
+-                '/assets/templates/WebGAL_Template',
+-              ),
+-              `${electronExportDir}/resources/app/public/`,
+-            );
+-          else
+-            await this.webgalFs.copy(
+-              this.webgalFs.getPathFromRoot(gameRootDir),
+-              `${electronExportDir}/resources/app/public/`,
+-            );
++          await copyPlayerEngine(engineDir, `${electronExportDir}/resources/app/public/`);
+           // 修改 manifest.json
+           await this.webgalFs.replaceTextFile(
+             `${electronExportDir}/resources/app/public/manifest.json`,
+@@ -533,18 +514,7 @@ export class ManageGameService {
+             ),
+             `${electronExportDir}/`,
+           );
+-          if (!isEngineTemplateExist)
+-            await this.webgalFs.copy(
+-              this.webgalFs.getPathFromRoot(
+-                '/assets/templates/WebGAL_Template',
+-              ),
+-              `${electronExportDir}/Contents/Resources/app/public/`,
+-            );
+-          else
+-            await this.webgalFs.copy(
+-              this.webgalFs.getPathFromRoot(gameRootDir),
+-              `${electronExportDir}/Contents/Resources/app/public/`,
+-            );
++          await copyPlayerEngine(engineDir, `${electronExportDir}/Contents/Resources/app/public/`);
+           // 修改 manifest.json
+           await this.webgalFs.replaceTextFile(
+             `${electronExportDir}/Contents/Resources/app/public/manifest.json`,
+@@ -595,16 +565,7 @@ export class ManageGameService {
+           ),
+           `${androidExportDir}/`,
+         );
+-        if (!isEngineTemplateExist)
+-          await this.webgalFs.copy(
+-            this.webgalFs.getPathFromRoot('/assets/templates/WebGAL_Template'),
+-            `${androidExportDir}/app/src/main/assets/webgal/`,
+-          );
+-        else
+-          await this.webgalFs.copy(
+-            this.webgalFs.getPathFromRoot(gameRootDir),
+-            `${androidExportDir}/app/src/main/assets/webgal/`,
+-          );
++        await copyPlayerEngine(engineDir, `${androidExportDir}/app/src/main/assets/webgal/`);
+         // 修改 manifest.json
+         await this.webgalFs.replaceTextFile(
+           `${androidExportDir}/app/src/main/assets/webgal/manifest.json`,
+@@ -686,16 +647,7 @@ export class ManageGameService {
+       if (ejectPlatform === 'web') {
+         const webExportDir = this.webgalFs.getPath(`${exportDir}/web`);
+         await this.webgalFs.mkdir(webExportDir, '');
+-        if (!isEngineTemplateExist)
+-          await this.webgalFs.copy(
+-            this.webgalFs.getPathFromRoot('/assets/templates/WebGAL_Template'),
+-            `${webExportDir}/`,
+-          );
+-        else
+-          await this.webgalFs.copy(
+-            this.webgalFs.getPathFromRoot(gameRootDir),
+-            `${webExportDir}/`,
+-          );
++        await copyPlayerEngine(engineDir, `${webExportDir}/`);
+         // 修改 manifest.json
+         await this.webgalFs.replaceTextFile(
+           `${webExportDir}/manifest.json`,
+diff --git a/packages/terre2/src/Modules/manage-game/player-engine-files.ts b/packages/terre2/src/Modules/manage-game/player-engine-files.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7b8397594aa9a41ad107e6dc0a5b494d6213c6b
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/player-engine-files.ts
+@@ -0,0 +1,19 @@
++import { cp, mkdir, readdir, rm } from 'fs/promises';
++import { join, relative } from 'path';
++
++// These two project-root entries belong to Studio. Other custom engine files
++// (including files with the same names inside game/ or assets/) are public.
++export function isAuthorProjectEntry(name: string): boolean {
++  const root = name.split(/[\\/]/, 1)[0].toLowerCase();
++  return root === 'makenovel-asset-credits.json' || root === 'makenovel-figure-layouts'
++    || /^\.makenovel-asset-credits\.json\.[\da-f-]{36}\.tmp$/.test(root);
++}
++
++export async function copyPlayerEngine(source: string, destination: string): Promise<void> {
++  await mkdir(destination, { recursive: true });
++  // Older exports may already contain these entries when a destination is reused.
++  for (const name of await readdir(destination)) {
++    if (isAuthorProjectEntry(name)) await rm(join(destination, name), { recursive: true, force: true });
++  }
++  await cp(source, destination, { recursive: true, filter: file => !isAuthorProjectEntry(relative(source, file)) });
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index e69cc1142b750a730ddc6f3eefa9e465599d3caf..117d55d71d0bbf39875a7a8547a38a8a0ba32810 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -69,6 +69,27 @@ function nativeUsage(ref: AssetReference): Usage[] {
+     : localUsage(ref.expression, 'game/' + ref.category, source, ref.category);
+ }
+ 
++// Only direct strings in image-set() are image URLs. Nested functions can
++// contain strings with other meanings, such as type("image/png").
++function* imageSetUrls(css: string) {
++  if (!/image-set\(/i.test(css)) return;
++  const functions: boolean[] = [];
++  const tokens = /([\w-]*)\(|[\w-]+|\)|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g;
++  for (const token of css.matchAll(tokens)) {
++    if (token[1] !== undefined) functions.push(/^(?:-webkit-)?image-set$/i.test(token[1]));
++    else if (token[0] === ')') functions.pop();
++    else if (functions[functions.length - 1] && /^["']/.test(token[0])) {
++      const value = token[0].slice(1, -1).replace(/\\(?:\r\n|[\r\n\f])|\\([\da-f]{1,6})[ \t\r\n\f]?|\\([\s\S])/gi,
++        (_, hex, literal) => {
++          if (!hex) return literal ?? '';
++          const code = parseInt(hex, 16);
++          return code && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '\ufffd';
++        });
++      yield { value, index: token.index };
++    }
++  }
++}
++
+ // Keep physical line numbers when a CSS url() or an HTML attribute spans multiple lines.
+ function fileUsages(path: string, text: string): Usage[] {
+   const uses: Usage[] = [];
+@@ -110,6 +131,13 @@ function fileUsages(path: string, text: string): Usage[] {
+       lastIndex = item.index;
+       add(item[1] ?? item[2] ?? item[3], line, '素材链接');
+     }
++    line = 1;
++    lastIndex = 0;
++    for (const item of imageSetUrls(cleaned)) {
++      line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
++      lastIndex = item.index;
++      add(item.value, line, '素材链接');
++    }
+   }
+   return uses;
+ }
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index ea2806dd6fe1fb076a0543e37a5958ef90cbaecb..696807eb5db59ce3423feaf285141a6d388556ad 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -262,6 +262,38 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(await fs.readFile(join(game, background))).toEqual(png);
+     });
+ 
++    it.each([
++      ['image-set("./game/background/banner.png" 1x)', 2],
++      ["-webkit-image-set(url(other.png) 1x,\r\n  './game/background/banner.png' type('image/png') 2x)", 3],
++    ])('blocks deletion of a title background in %s', async (imageSet, line) => {
++      const target = 'game/background/banner.png';
++      const title = 'game/template/UI/Title/title.scss';
++      await fs.mkdir(join(game, 'game/background'));
++      await fs.writeFile(join(game, target), png);
++      await fs.mkdir(join(game, 'game/template/UI/Title'), { recursive: true });
++      await fs.writeFile(join(game, title), '.Title_main {\r\n  background-image: ' + imageSet + ';\r\n}');
++      const { body } = await change(target, 'delete').expect(200);
++      expect(body.canCommit).toBe(false);
++      expect(body.impacts).toEqual([expect.objectContaining({ sourcePath: title, kind: 'template', certainty: 'direct', line })]);
++      await change(target, 'delete', { mode: 'commit', expectedPlanHash: body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, target))).toEqual(png);
++    });
++
++    it('ignores unrelated strings and comments around image-set URLs', async () => {
++      await asset().expect(200);
++      await fs.mkdir(join(game, 'game/template'));
++      const url = './' + background;
++      await fs.writeFile(join(game, 'game/template/main.css'), [
++        '/* image-set("' + url + '" 1x) */',
++        ".label::after { content: 'image-set(\"" + url + "\" 1x)' }",
++        '.title { background-image: image-set("other.png" type("' + url + '") 1x) }',
++      ].join('\n'));
++      const { body } = await change(background, 'delete').expect(200);
++      expect(body).toMatchObject({ impacts: [], canCommit: true });
++    });
++
+     it('traces a texture through its model descriptor to the scene that places the model', async () => {
+       const texture = 'game/figure/阿舟/textures/body.png';
+       const model = 'game/figure/阿舟/舟.model3.json';

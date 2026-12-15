@@ -36,9 +36,17 @@ try {
                 # Reject missing/stale runtime output before upstream's build
                 # replaces the default template with its npm engine dependency.
                 & (Join-Path $PSScriptRoot 'Sync-Runtime.ps1') -Action Check
+                # Lingui extraction updates tracked PO inputs; stabilize them
+                # before capture. The normal build repeats extraction, and any
+                # further input change still invalidates the resulting receipt.
+                Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-origine-2', 'exact-i18n')
+                Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-origine-2', 'compile-i18n')
+                $editorBuildInput = Join-Path $projectRoot ('.local/runtime-sync/editor-build-input-' + [Guid]::NewGuid().ToString('N') + '.json')
+                Invoke-Checked 'node' @((Join-Path $PSScriptRoot 'desktop/editor-build-receipt.mjs'), 'capture', $editorBuildInput)
                 Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-origine-2', 'build')
                 Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-terre-2', 'build')
                 & (Join-Path $PSScriptRoot 'Sync-Runtime.ps1') -Action Sync
+                Invoke-Checked 'node' @((Join-Path $PSScriptRoot 'desktop/editor-build-receipt.mjs'), 'record', $editorBuildInput)
             }
         }
         Test {

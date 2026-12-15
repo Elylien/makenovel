@@ -22,6 +22,7 @@ const mocks = {
   '@/Core/controller/storage/makenovelFavorites': `const s=()=>globalThis.__favoriteUI;
     export const loadFavorites=()=>s().load(); export const favoriteBacklog=x=>s().add(x);
     export const removeFavorite=id=>s().remove(id); export const clearFavorites=()=>s().clear();
+    export const removeFavorites=ids=>s().removeSelected(ids);
     export const verifyFavoriteVoice=entry=>s().verifyVoice(entry);
     export const subscribeFavorites=f=>s().subscribeFavorites(f);
     export const favoriteIdForBacklog=(item,entries)=>entries.find(e=>e.id===item.id)?.id;`,
@@ -41,7 +42,8 @@ const mocks = {
   '@/store/GUIReducer': `export const setVisibility=x=>x;`,
   '@/store/userDataReducer': `export const resetAllData=()=>({type:'resetAll'}); export const resetOptionSet=()=>({type:'resetOptions'}); export const setOptionData=x=>x;`,
   '@/store/savesReducer': `export const saveActions={resetSaves:()=>({type:'resetSaves'})};`,
-  '@/Core/controller/storage/storageController': `export const setStorage=()=>{}; export const dumpToStorageFast=()=>globalThis.__favoriteUI.writes++;`,
+  '@/Core/controller/storage/storageController': `export const setStorage=()=>{};
+    export const dumpToStorageFast=scope=>{const ui=globalThis.__favoriteUI; ui.writes++; ui.userResetScope=scope;};`,
   '@/Core/controller/storage/savesController': `export const dumpSavesToStorage=async()=>{globalThis.__favoriteUI.writes++;}; export const dumpFastSaveToStorage=async()=>{globalThis.__favoriteUI.writes++;};`,
   '@/UI/GlobalDialog/GlobalDialog': `export const showGlogalDialog=options=>{globalThis.__favoriteUI.dialog=options;};`,
   '@/UI/Menu/Options/NormalOption': `export const NormalOption='NormalOption';`,

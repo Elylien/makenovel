@@ -92,14 +92,17 @@ function Get-VerifiedSource {
     Assert-LockedCheckout $runtimeRoot $runtimeLock
     $review = @(& (Join-Path $PSScriptRoot 'Apply-Patches.ps1') -Target WebGAL -Check)
     if (($review -join ' ') -notmatch '^Already applied:') { throw 'Apply all reviewed runtime patches before building or syncing.' }
-    $paths = @(& git -C $runtimeRoot -c core.quotepath=false ls-files)
+    # Reviewed patches can add source files without staging the vendor index.
+    # The exact-tree patch check above rejects unknown additions. Include those
+    # reviewed untracked inputs as well as tracked files in the build receipt.
+    $paths = @(& git -C $runtimeRoot -c core.quotepath=false ls-files --cached --others --exclude-standard --deduplicate)
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate the runtime source.' }
     $generatedInput = 'packages/webgal/src/Core/util/pixiPerformManager/initRegister.ts'
     if (Test-Path -LiteralPath (Join-Path $runtimeRoot $generatedInput)) { $paths += $generatedInput }
     $hashes = [ordered]@{}
     # Recheck parents on every source snapshot, but only once within that scan.
     $checkedPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($relative in $paths | Sort-Object) {
+    foreach ($relative in $paths | Sort-Object -Unique) {
         $path = Join-Path $runtimeRoot $relative
         Assert-WorkspacePath $path $checkedPaths
         if ($relative -eq 'packages/webgal/public/webgal-engine.json') {

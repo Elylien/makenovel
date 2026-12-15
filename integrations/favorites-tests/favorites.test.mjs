@@ -31,6 +31,21 @@ async function harness(options={}) {
 }
 const add=async h=>(await h.api.favoriteBacklog(h.item()))[0];
 
+test('batch removal preserves later additions and writes the reviewed IDs once', async () => {
+  const h = await harness();
+  const first = await add(h);
+  const item = h.item();
+  item.currentStageState.showText = '第二条对白';
+  const [, second] = await h.api.favoriteBacklog(item);
+  item.currentStageState.showText = '选中以后才新增的对白';
+  const [, , later] = await h.api.favoriteBacklog(item);
+  const writes = h.writes.length;
+  const ids = [first.id, second.id];
+  assert.deepEqual(await h.api.removeFavorites(ids), [later]);
+  assert.deepEqual(await h.api.removeFavorites(ids), [later]);
+  assert.equal(h.writes.length, writes + 1);
+});
+
 test('empty load is read-only; does not normalize old keys or write save/user state',async()=>{
   const h=await harness();h.values.set('test-game',{preserve:true});
   assert.deepEqual(await h.api.loadFavorites(),[]);assert.equal(h.writes.length,0);

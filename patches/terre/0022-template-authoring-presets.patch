@@ -1,0 +1,1866 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index e5a85b8..79576be 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -146,8 +146,8 @@ msgstr "setAnimation: Choose a file of animation;"
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+-msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
+-msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
++msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
++msgstr ""
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -275,9 +275,6 @@ msgstr "Apply the special effect for stage"
+ msgid "为立绘或背景图片设置单段动画效果"
+ msgstr "Set single animation for figure or background"
+ 
+-msgid "为立绘或背景图片设置多段动画效果"
+-msgstr "Set multiple animations for figure or background"
+-
+ msgid "为立绘或背景图片调用动画效果"
+ msgstr "Call animation for figure or background"
+ 
+@@ -800,9 +797,6 @@ msgstr "Outer Text"
+ msgid "外边距"
+ msgstr "Margin"
+ 
+-msgid "多段动画"
+-msgstr "Multiple animations"
+-
+ msgid "大"
+ msgstr "Large"
+ 
+@@ -1892,6 +1886,9 @@ msgstr "Figure ID (optional)"
+ msgid "立绘位置"
+ msgstr "Figure position"
+ 
++msgid "立绘动作与多段动画"
++msgstr ""
++
+ msgid "立绘插图的ID"
+ msgstr "ID of figure illustration"
+ 
+@@ -2369,6 +2366,9 @@ msgstr "Choose voice file"
+ msgid "选择调用参数"
+ msgstr "Select call parameter"
+ 
++msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
++msgstr ""
++
+ msgid "选择跳转目标"
+ msgstr "Select jump target"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index b9842b3..d9474fb 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -146,8 +146,8 @@ msgstr "setAnimation: アニメーションを選択;"
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+-msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
+-msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
++msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
++msgstr ""
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -275,9 +275,6 @@ msgstr "現在のステージに特殊効果を追加する"
+ msgid "为立绘或背景图片设置单段动画效果"
+ msgstr "立ち絵や背景画像に単一のアニメーション効果を設定する"
+ 
+-msgid "为立绘或背景图片设置多段动画效果"
+-msgstr "立ち絵や背景画像に複数のアニメーション効果を設定する"
+-
+ msgid "为立绘或背景图片调用动画效果"
+ msgstr "立ち絵や背景画像にアニメーション効果を適用する"
+ 
+@@ -800,9 +797,6 @@ msgstr "外側テキスト"
+ msgid "外边距"
+ msgstr "マージン"
+ 
+-msgid "多段动画"
+-msgstr "複数のアニメーション"
+-
+ msgid "大"
+ msgstr "大きい"
+ 
+@@ -1892,6 +1886,9 @@ msgstr "立ち絵ID(オプション)"
+ msgid "立绘位置"
+ msgstr "描画位置"
+ 
++msgid "立绘动作与多段动画"
++msgstr ""
++
+ msgid "立绘插图的ID"
+ msgstr "関連する立ち絵のID"
+ 
+@@ -2369,6 +2366,9 @@ msgstr "音声ファイルを選択"
+ msgid "选择调用参数"
+ msgstr "呼び出しパラメータを選択"
+ 
++msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
++msgstr ""
++
+ msgid "选择跳转目标"
+ msgstr "ジャンプ先を選択"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index b4aac3b..21be777 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -146,8 +146,8 @@ msgstr "setAnimation:애니메이션 파일 선택;"
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+-msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
+-msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
++msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
++msgstr ""
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -275,9 +275,6 @@ msgstr "현재 스테이지에 이펙트 추가"
+ msgid "为立绘或背景图片设置单段动画效果"
+ msgstr "스탠딩 또는 배경 이미지에 단일 구간 애니메이션 이펙트 설정"
+ 
+-msgid "为立绘或背景图片设置多段动画效果"
+-msgstr "스탠딩 또는 배경 이미지에 다중 구간 애니메이션 이펙트 설정"
+-
+ msgid "为立绘或背景图片调用动画效果"
+ msgstr "스탠딩 또는 배경 이미지에 애니메이션 불러오기 이펙트를 적용"
+ 
+@@ -800,9 +797,6 @@ msgstr "외부 텍스트"
+ msgid "外边距"
+ msgstr "바깥 여백"
+ 
+-msgid "多段动画"
+-msgstr "다중 구간 애니메이션"
+-
+ msgid "大"
+ msgstr "대"
+ 
+@@ -1892,6 +1886,9 @@ msgstr "스탠딩 ID(선택 사항)"
+ msgid "立绘位置"
+ msgstr "스탠딩 위치"
+ 
++msgid "立绘动作与多段动画"
++msgstr ""
++
+ msgid "立绘插图的ID"
+ msgstr "스탠딩 일러스트 ID"
+ 
+@@ -2369,6 +2366,9 @@ msgstr "음성 파일 선택"
+ msgid "选择调用参数"
+ msgstr "호출 매개변수 선택"
+ 
++msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
++msgstr ""
++
+ msgid "选择跳转目标"
+ msgstr "점프 대상 선택"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index 5b281f4..c801a80 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -146,8 +146,8 @@ msgstr "setAnimation:选择动画文件;"
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+-msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
+-msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}];"
++msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
++msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -275,9 +275,6 @@ msgstr "为当前的舞台添加特殊效果"
+ msgid "为立绘或背景图片设置单段动画效果"
+ msgstr "为立绘或背景图片设置单段动画效果"
+ 
+-msgid "为立绘或背景图片设置多段动画效果"
+-msgstr "为立绘或背景图片设置多段动画效果"
+-
+ msgid "为立绘或背景图片调用动画效果"
+ msgstr "为立绘或背景图片调用动画效果"
+ 
+@@ -800,9 +797,6 @@ msgstr "外层文本"
+ msgid "外边距"
+ msgstr "外边距"
+ 
+-msgid "多段动画"
+-msgstr "多段动画"
+-
+ msgid "大"
+ msgstr "大"
+ 
+@@ -1892,6 +1886,9 @@ msgstr "立绘ID（可选）"
+ msgid "立绘位置"
+ msgstr "立绘位置"
+ 
++msgid "立绘动作与多段动画"
++msgstr "立绘动作与多段动画"
++
+ msgid "立绘插图的ID"
+ msgstr "立绘插图的ID"
+ 
+@@ -2369,6 +2366,9 @@ msgstr "选择语音文件"
+ msgid "选择调用参数"
+ msgstr "选择调用参数"
+ 
++msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
++msgstr "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
++
+ msgid "选择跳转目标"
+ msgstr "选择跳转目标"
+ 
+diff --git a/packages/origine2/src/pages/dashboard/TemplateElement.tsx b/packages/origine2/src/pages/dashboard/TemplateElement.tsx
+index 125f2ba..31daab8 100644
+--- a/packages/origine2/src/pages/dashboard/TemplateElement.tsx
++++ b/packages/origine2/src/pages/dashboard/TemplateElement.tsx
+@@ -40,6 +40,8 @@ import { localStorageRename } from '@/utils/localStorageRename';
+ import { TemplateInfoDto } from '@/api/Api';
+ import useEditorStore from '@/store/useEditorStore';
+ import useTrashFailedToast from '@/hooks/useTrashFailedToast';
++import { createId } from '@/utils/createId';
++import { templatePreviewUrl } from '@/pages/templateEditor/templatePreviewSession';
+ 
+ interface ITemplateElementProps {
+   templateInfo: TemplateInfoDto;
+@@ -81,7 +83,7 @@ export default function TemplateElement(props: ITemplateElementProps) {
+   };
+ 
+   const previewInNewTab = () => {
+-    window.open(`/template-preview/${props.templateInfo.dir}`, '_blank');
++    window.open(templatePreviewUrl(props.templateInfo.dir, createId()), '_blank');
+   };
+ 
+   const renameThisTemplate = async (templateName: string, newTemplateName: string) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index 070be16..da1e3b7 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -1,4 +1,5 @@
+ import CommonOptions from "../components/CommonOption";
++import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import {ISentenceEditorProps} from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import ChooseFile from "../../ChooseFile/ChooseFile";
+@@ -101,6 +102,13 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+   };
+ 
+   return <div className={styles.sentenceEditorContent}>
++    {!isNoFile && !props.disableEffectEditor && <PerformancePresetPicker category="background" resource={bgFile.value} next={isGoNext.value} onApply={preset => {
++      const values = { duration, enterDuration, exitDuration, enter: enterAnimation, exit: exitAnimation };
++      for (const arg of preset.args) {
++        if (arg.key in values) values[arg.key as keyof typeof values].set(arg.value as never);
++      }
++      submit();
++    }} />}
+     <div className={styles.editItem}>
+       <CommonOptions key="isNoDialog" title={t`背景显示状态`}>
+         <TerreToggle title="" onChange={(newValue) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index 01fc196..9dfd7f6 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -1,4 +1,5 @@
+ import CommonOptions from "../components/CommonOption";
++import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import ChooseFile from "../../ChooseFile/ChooseFile";
+@@ -450,6 +451,13 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+   };
+ 
+   return <div className={styles.sentenceEditorContent}>
++    {!isNoFile && !props.disableEffectEditor && <PerformancePresetPicker category="figure" resource={figureFile.value} target={id.value || `fig-${figurePosition.value || 'center'}`}  next={isGoNext.value} onApply={preset => {
++      const values = { duration, enterDuration, exitDuration, enter: enterAnimation, exit: exitAnimation };
++      for (const arg of preset.args) {
++        if (arg.key in values) values[arg.key as keyof typeof values].set(arg.value as never);
++      }
++      submit();
++    }} />}
+     <div className={styles.editItem}>
+       <CommonOptions key="isNoDialog" title={t`清除立绘`}>
+         <TerreToggle title="" onChange={(newValue) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
+index d953c89..4b3a89a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
+@@ -13,6 +13,7 @@ import { useEaseTypeOptions } from "@/hooks/useEaseTypeOptions";
+ import { CloseSmall, Down, More, Plus, Up } from "@icon-park/react";
+ import { useGlobalEffectEditor } from "@/hooks/useGlobalEffectEditor";
+ import { useRef } from "react";
++import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import { getTransformFromArgs, isTransformFromDefault, TransformFromOption } from "../components/TransformFromOption";
+ import { usePresetTargetOptions } from "@/hooks/usePresetTargetOptions";
+ 
+@@ -33,6 +34,7 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+   const isFromDefault = useValue(isTransformFromDefault(props.sentence));
+   const keep = useValue(getArgByKey(props.sentence, 'keep') === true);
+   const parallel = useValue(getArgByKey(props.sentence, 'parallel') === true);
++  const relative = useValue(getArgByKey(props.sentence, 'relative') === true);
+   const easeTypeOptions = useEaseTypeOptions();
+ 
+   const submit = () => {
+@@ -42,6 +44,7 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+       props.sentence.args,
+       [
+         {key: "target", value: target.value},
++        {key: "relative", value: relative.value},
+         ...getTransformFromArgs(isFromDefault.value),
+         {key: "keep", value: keep.value},
+         {key: "parallel", value: parallel.value},
+@@ -216,6 +219,12 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+ 
+ 
+   return <div className={styles.sentenceEditorContent}>
++    <PerformancePresetPicker category="motion" target={target.value} next={isGoNext.value} onApply={preset => {
++      content.set(preset.content);
++      animationFrameArray.set(initTransformArray(preset.content));
++      relative.set(true); isFromDefault.set(false); keep.set(false); parallel.set(false);
++      submit();
++    }} />
+     <div className={styles.editItem}>
+       <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "4px", width: "100%" }}>
+         {animationFrameArray.value.map((_, index) => animationFrameElement(index))}
+@@ -256,10 +265,14 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+           style={{ width: "100%" }}
+         />
+       </CommonOptions>}
+-      <TransformFromOption value={isFromDefault.value} onChange={(value) => {
++      <CommonOptions title="相对当前位置">
++        <TerreToggle title="" isChecked={relative.value} onText="位置帧作为相对偏移" offText="位置帧作为绝对偏移"
++          onChange={value => { relative.set(value); if (value) isFromDefault.set(false); submit(); }} />
++      </CommonOptions>
++      {relative.value ? <Text>相对动作始终基于当前位置，只修改位置偏移，保留缩放与旋转。</Text> : <TransformFromOption value={isFromDefault.value} onChange={(value) => {
+         isFromDefault.set(value);
+         submit();
+-      }} />
++      }} />}
+       <CommonOptions key="keep" title={t`跨语句动画`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           keep.set(newValue);
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+index 87950b7..15ac1a6 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+@@ -364,10 +364,10 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   },
+   {
+     type: commandType.setTempAnimation,
+-    title: () => t`多段动画`,
+-    initialText: () => t`setTempAnimation:[{"duration":0},{"duration":500}];`,
++    title: () => t`立绘动作与多段动画`,
++    initialText: () => t`setTempAnimation:[{"duration":0},{"duration":500}] -target=fig-center -next;`,
+     component: SetTempAnimation,
+     icon: <TrendingUp theme="multi-color" className={styles.iconSvg} size="24"/>,
+-    descText: () => t`为立绘或背景图片设置多段动画效果`
++    descText: () => t`选择跳跃、晃动等立绘预设，或逐帧编辑动画`
+   },
+ ];
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
+new file mode 100644
+index 0000000..e94ff18
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/PerformancePresetPicker.tsx
+@@ -0,0 +1,56 @@
++import { useId, useState } from 'react';
++import { Button } from '@fluentui/react-components';
++import { buildPerformancePreset, PERFORMANCE_PRESETS, type BuiltPerformancePreset, type PerformancePresetCategory } from '../../SceneDocument/performancePresets';
++import styles from './performancePresetPicker.module.scss';
++
++interface Props {
++  category: PerformancePresetCategory;
++  target?: string;
++  resource?: string;
++  next: boolean;
++  onApply: (preset: BuiltPerformancePreset) => void;
++}
++/** Selection is local until Apply. A single parent submit keeps undo and source identity intact. */
++export function PerformancePresetPicker({ category, target, resource, next, onApply }: Props) {
++  const presets = PERFORMANCE_PRESETS.filter(preset => preset.category === category);
++  const [selected, setSelected] = useState(presets[0].id);
++  const [duration, setDuration] = useState(String(presets[0].defaultDurationMs));
++  const [amplitude, setAmplitude] = useState(String(presets[0].defaultAmplitude ?? 32));
++  const [error, setError] = useState('');
++  const [applied, setApplied] = useState('');
++  const id = useId();
++  const current = presets.find(preset => preset.id === selected) ?? presets[0];
++  const choose = (presetId: string) => {
++    const preset = presets.find(item => item.id === presetId);
++    if (!preset) return;
++    setSelected(presetId); setDuration(String(preset.defaultDurationMs));
++    setAmplitude(String(preset.defaultAmplitude ?? 32)); setError(''); setApplied('');
++  };
++  const apply = () => {
++    try {
++      if (!/^\d+$/u.test(duration) || (category === 'motion' && !/^\d+$/u.test(amplitude))) throw new Error('时长与幅度请输入整数，不接受空值或小数。');
++      const preset = buildPerformancePreset({ presetId: current.id, target, resource,
++        durationMs: Number(duration), ...(category === 'motion' ? { amplitude: Number(amplitude) } : {}), next });
++      onApply(preset); setError(''); setApplied(`已应用「${current.title}」，保存后从前一句游玩可观察完整效果。`);
++    } catch (failure) { setError(failure instanceof Error ? failure.message : '预设未能应用。'); }
++  };
++  return <section className={styles.panel} aria-label={category === 'motion' ? '立绘动作预设' : '入场与切换预设'}>
++    <div className={styles.heading}><strong>{category === 'motion' ? '立绘动作预设' : '入场与切换预设'}</strong><span>一键套用 · 可继续微调</span></div>
++    <p>{current.description}</p>
++    <div className={styles.controls}>
++      <label htmlFor={`${id}-preset`}>效果<select id={`${id}-preset`} aria-label="演出预设" value={current.id} onChange={event => choose(event.target.value)}>
++        {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.title}</option>)}
++      </select></label>
++      <label htmlFor={`${id}-duration`}>时长（毫秒）<input id={`${id}-duration`} aria-label="预设时长" inputMode="numeric" value={duration}
++        disabled={current.id === 'background-cut'} onChange={event => { setDuration(event.target.value); setApplied(''); }} /></label>
++      {category === 'motion' && <label htmlFor={`${id}-amplitude`}>幅度（画布像素）<input id={`${id}-amplitude`} aria-label="预设幅度" inputMode="numeric" value={amplitude}
++        onChange={event => { setAmplitude(event.target.value); setApplied(''); }} /></label>}
++      <Button appearance="primary" onClick={apply}>应用预设</Button>
++    </div>
++    <small>{category === 'motion' ? '先设置下方目标。位置相对当前布局，动作结束回位；会替换本句帧，不改其他语句。'
++      : '只替换本句入场与下次退场配置，保留资源、位置和其他参数。旧画面的退场由旧语句决定。'}</small>
++    <small>时长 100–10000 毫秒；「直接出现」为 0。动作幅度 8–240。应用前可以取消选择，应用后可用编辑器撤销。</small>
++    {error && <p className={styles.error} role="alert">{error}</p>}
++    {applied && <p role="status">{applied}</p>}
++  </section>;
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
+new file mode 100644
+index 0000000..5a4dff7
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
+@@ -0,0 +1,16 @@
++.panel {
++  width: 100%; box-sizing: border-box; margin: 6px 0 14px; padding: 14px 16px;
++  border: 1px solid var(--black-10pct); border-radius: 10px; background: var(--bg);
++  color: var(--text); min-width: 0;
++  p { margin: 8px 0; line-height: 1.6; }
++  small { display: block; color: var(--text-sub); line-height: 1.6; margin-top: 8px; }
++}
++.heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; span { color: var(--text-sub); font-size: 12px; } }
++.controls {
++  display: flex; flex-wrap: wrap; align-items: end; gap: 10px;
++  label { display: flex; flex: 1 1 130px; flex-direction: column; gap: 5px; font-size: 12px; }
++  select, input { box-sizing: border-box; width: 100%; min-height: 34px; border: 1px solid var(--black-10pct); border-radius: 5px; padding: 5px 8px; color: var(--text); background: var(--bg-card, var(--bg)); }
++  select:focus-visible, input:focus-visible { outline: 2px solid var(--colorBrandStroke1, #6b78d6); outline-offset: 2px; }
++  input:disabled { opacity: .65; }
++}
++.error { color: var(--colorPaletteRedForeground1, #b52626); }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts b/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
+new file mode 100644
+index 0000000..82ff412
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts
+@@ -0,0 +1,115 @@
++/** One preset contract for the graphical editor and the packaged author CLI. */
++export type PerformancePresetCategory = 'motion' | 'background' | 'figure';
++export type PerformancePresetArgument = { key: string; value: string | number | boolean };
++export interface PerformancePresetInput {
++  presetId: string;
++  target?: string;
++  resource?: string;
++  durationMs?: number;
++  amplitude?: number;
++  next?: boolean;
++}
++export interface PerformancePresetDescriptor {
++  id: string;
++  category: PerformancePresetCategory;
++  title: string;
++  description: string;
++  defaultDurationMs: number;
++  defaultAmplitude?: number;
++  targets: string[];
++}
++const descriptors: PerformancePresetDescriptor[] = [
++  { id: 'motion-jump', category: 'motion', title: '跳一下', description: '从当前位置向上轻跳，再回到原位。', defaultDurationMs: 600, defaultAmplitude: 60, targets: ['figure'] },
++  { id: 'motion-sway', category: 'motion', title: '左右晃动', description: '左右摆动两次，结束时保持原来的布局。', defaultDurationMs: 800, defaultAmplitude: 32, targets: ['figure'] },
++  { id: 'motion-nod', category: 'motion', title: '轻轻点头', description: '整幅立绘轻轻下移后回位，适合回应或致意。', defaultDurationMs: 500, defaultAmplitude: 18, targets: ['figure'] },
++  { id: 'motion-shake', category: 'motion', title: '短促震动', description: '短促、小幅的左右震动，适合惊讶或受击。', defaultDurationMs: 400, defaultAmplitude: 14, targets: ['figure'] },
++  { id: 'background-fade', category: 'background', title: '柔和淡入', description: '新背景从透明淡入；旧背景按它原有的退场设置退出。', defaultDurationMs: 1000, targets: ['background'] },
++  { id: 'background-slide-left', category: 'background', title: '从左滑入', description: '新背景由左侧轻移并淡入，适合地点转换。', defaultDurationMs: 900, targets: ['background'] },
++  { id: 'background-soft-focus', category: 'background', title: '柔焦显现', description: '新背景由模糊变清晰并淡入，适合回忆或梦境。', defaultDurationMs: 1400, targets: ['background'] },
++  { id: 'background-cut', category: 'background', title: '直接出现', description: '新背景立即出现；旧背景的退场仍由旧语句决定。', defaultDurationMs: 0, targets: ['background'] },
++  { id: 'figure-fade', category: 'figure', title: '立绘淡入', description: '保留立绘位置和变换，柔和进入画面。', defaultDurationMs: 600, targets: ['figure'] },
++  { id: 'figure-slide-left', category: 'figure', title: '立绘从左入场', description: '从目标位置左侧滑入，最终保持所设布局。', defaultDurationMs: 650, targets: ['figure'] },
++  { id: 'figure-slide-right', category: 'figure', title: '立绘从右入场', description: '从目标位置右侧滑入，最终保持所设布局。', defaultDurationMs: 650, targets: ['figure'] },
++];
++export const PERFORMANCE_PRESETS: readonly PerformancePresetDescriptor[] = Object.freeze(descriptors.map(value => Object.freeze({ ...value, targets: Object.freeze([...value.targets]) as unknown as string[] })));
++export const PERFORMANCE_PRESET_LIMITS = Object.freeze({ durationMin: 100, durationMax: 10000, amplitudeMin: 8, amplitudeMax: 240, inlineFrameMax: 32 });
++export function listPerformancePresets() { return PERFORMANCE_PRESETS.map(preset => ({ ...preset, targets: [...preset.targets] })); }
++function invalid(message: string): never { throw Object.assign(new Error(message), { code: 'INVALID_PRESET_INPUT' }); }
++function integer(value: unknown, min: number, max: number, name: string): number {
++  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) invalid(`${name} 必须为 ${min}–${max} 的整数。`);
++  return value;
++}
++const positions = ['left', 'center', 'right', 'left13', 'right13', 'left14', 'right14'];
++function figureTarget(value: unknown): string {
++  if (typeof value !== 'string' || !value || value.length > 96 || /[\s;:<>{}\[\]="'\\/\u0000-\u001f]/u.test(value)
++      || value === 'none' || value.startsWith('bg-') || value.startsWith('stage-') || ['__proto__', 'prototype', 'constructor'].includes(value)
++      || (value.startsWith('fig-') && !positions.includes(value.slice(4)))) invalid('请指定左/中/右立绘目标或有效的自定义立绘 ID。');
++  return value;
++}
++function resourcePath(value: unknown, category: PerformancePresetCategory): string {
++  if (typeof value !== 'string' || value.length > 1024 || value === 'none' || /[;:<>{}\[\]="'\\?%\u0000-\u001f]/u.test(value)
++      || value.split('/').some(part => !part || part === '.' || part === '..' || part.trim() !== part || /[. ]$/u.test(part)
++        || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(part))
++      || !(/\.(png|jpe?g|webp|gif|svg)$/iu.test(value) || (category === 'background' && /\.(mp4|webm)$/iu.test(value)))) invalid('请选择作品中已有的背景或静态立绘资源相对路径。');
++  return value;
++}
++type Frame = { duration: number; ease: string; position?: { x?: number; y?: number }; alpha?: number; blur?: number };
++export interface BuiltPerformancePreset {
++  presetId: string;
++  command: 'setTempAnimation' | 'changeBg' | 'changeFigure';
++  content: string;
++  args: PerformancePresetArgument[];
++  statement: string;
++  warnings: string[];
++}
++export function buildPerformancePreset(input: PerformancePresetInput): BuiltPerformancePreset {
++  if (!input || typeof input !== 'object' || Array.isArray(input) || ![Object.prototype, null].includes(Object.getPrototypeOf(input))
++      || Reflect.ownKeys(input).some(key => typeof key !== 'string' || !['presetId', 'target', 'resource', 'durationMs', 'amplitude', 'next'].includes(key))
++      || Object.values(Object.getOwnPropertyDescriptors(input)).some(property => !('value' in property) || !property.enumerable)) invalid('预设参数必须是仅含已知字段的普通数据对象。');
++  const preset = PERFORMANCE_PRESETS.find(item => item.id === input.presetId);
++  if (!preset) invalid('未知演出预设。');
++  if (input.next !== undefined && typeof input.next !== 'boolean') invalid('next 必须为布尔值。');
++  const next = input.next ?? true;
++  const cut = preset.id === 'background-cut';
++  const duration = input.durationMs === undefined ? preset.defaultDurationMs : integer(input.durationMs, cut ? 0 : 100, cut ? 0 : 10000, '时长');
++  let command: BuiltPerformancePreset['command']; let content: string; const args: PerformancePresetArgument[] = [];
++  const warnings: string[] = [next ? '立即继续会使效果与后续对白重叠。' : '效果结束后仍需按原生玩家方式推进下一句。'];
++  if (preset.category === 'motion') {
++    if (input.resource !== undefined) invalid('立绘动作不需要资源参数。');
++    const target = figureTarget(input.target);
++    const amplitude = input.amplitude === undefined ? preset.defaultAmplitude! : integer(input.amplitude, 8, 240, '幅度');
++    const offsets = preset.id === 'motion-jump' ? [[0, 0], [0, -1], [0, 0]]
++      : preset.id === 'motion-nod' ? [[0, 0], [0, 1], [0, 0]]
++        : preset.id === 'motion-sway' ? [[0, 0], [-1, 0], [1, 0], [-0.5, 0], [0, 0]]
++          : [[0, 0], [-1, 0], [1, 0], [-1, 0], [1, 0], [0, 0]];
++    const portions = offsets.length - 1;
++    const frames: Frame[] = offsets.map(([x, y], index) => ({ position: { x: x * amplitude, y: y * amplitude },
++      duration: index === 0 ? 0 : Math.round(duration * index / portions) - Math.round(duration * (index - 1) / portions), ease: 'easeInOut' }));
++    command = 'setTempAnimation'; content = JSON.stringify(frames);
++    args.push({ key: 'target', value: target }, { key: 'relative', value: true }, { key: 'transformFrom', value: 'current' }, { key: 'keep', value: false }, { key: 'parallel', value: false });
++    warnings.push('先显示目标立绘。相对位置在执行时读取，动作结束或提前结算均回到原位置。');
++  } else {
++    if (input.amplitude !== undefined) invalid('转场预设不接受动作幅度。');
++    content = resourcePath(input.resource, preset.category);
++    command = preset.category === 'background' ? 'changeBg' : 'changeFigure';
++    if (preset.category === 'background') { if (input.target !== undefined && input.target !== 'bg-main') invalid('背景转场目标固定为 bg-main。'); }
++    else {
++      const target = figureTarget(input.target ?? 'fig-center');
++      if (target.startsWith('fig-')) { if (target !== 'fig-center') args.push({ key: target.slice(4), value: true }); }
++      else args.push({ key: 'id', value: target });
++    }
++    const enter: Frame[] = [{ alpha: 0, duration: 0, ease: 'easeInOut' }, { alpha: 1, duration, ease: 'easeInOut' }];
++    if (preset.id.includes('slide-')) {
++      enter[0].position = { x: preset.id.endsWith('right') ? 160 : -160 };
++      enter[1].position = { x: 0 };
++    }
++    if (preset.id.endsWith('soft-focus')) { enter[0].blur = 18; enter[1].blur = 0; }
++    const exit = [{ alpha: 1, duration: 0, ease: 'easeInOut' }, { alpha: 0, duration: cut ? 0 : Math.min(duration, 600), ease: 'easeInOut' }];
++    args.push({ key: 'duration', value: duration }, { key: 'enterDuration', value: duration }, { key: 'exitDuration', value: exit[1].duration },
++      { key: 'enter', value: JSON.stringify(enter) }, { key: 'exit', value: JSON.stringify(exit) });
++    warnings.push('切换为不同图片或关闭后重显才会重新入场；旧对象使用它此前配置的退场。');
++  }
++  args.push({ key: 'next', value: next });
++  const statement = `${command}:${content}${args.map(arg => ` -${arg.key}=${arg.value}`).join('')};`;
++  return { presetId: preset.id, command, content, args, statement, warnings };
++}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index 935952f..a407fd5 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -2,8 +2,8 @@ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+ import styles from "../topbarTabs.module.scss";
+ import dialogStyles from './gameConfigDialog.module.scss';
+ import {useValue} from "../../../../../hooks/useValue";
+-import {ReactNode, useEffect, useRef, useState} from "react";
+-import {cloneDeep} from "lodash";
++import {ReactNode, useEffect, useMemo, useRef, useState} from "react";
++import {createConfigEditSession} from './configEditing';
+ import ChooseFile from "../../../ChooseFile/ChooseFile";
+ import TagTitleWrapper from "@/components/TagTitleWrapper/TagTitleWrapper";
+ import {WebgalConfig} from "webgal-parser/build/es/configParser/configParser";
+@@ -49,6 +49,9 @@ import { extNameMap } from "@/pages/editor/ChooseFile/chooseFileConfig";
+ const IconsIcon = bundleIcon(IconsFilled, IconsRegular);
+ const AddIcon = bundleIcon(AddFilled, AddRegular);
+ const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
++// Quick/full configuration views share a window-local draft. Closing and
++// reopening the dialog must not erase a rejected write or start a stale writer.
++const configSessions = new Map<string, ReturnType<typeof createConfigEditSession>>();
+ 
+ interface GameConfigProps {
+   mode?: 'quick' | 'full';
+@@ -60,15 +63,40 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+ 
+   // 拿到游戏配置
+   const gameConfig = useValue<WebgalConfig>([]);
+-  console.log(gameConfig);
+-  const getGameConfig = () => {
+-    api.manageGameControllerGetGameConfig(gameDir)
+-      .then((r: any) => parseAndSetGameConfigState(r.data));
++  const configSession = useMemo(() => {
++    const key = `${window.location.origin}/${gameDir.toLowerCase()}`;
++    let session = configSessions.get(key);
++    if (!session) {
++      session = createConfigEditSession({
++        read: async () => (await axios.post('/api/manageGame/textSnapshot', {gameName: gameDir, path: 'game/config.txt'})).data,
++        save: async data => (await axios.post('/api/manageGame/saveTextSnapshot', {gameName: gameDir, path: 'game/config.txt', ...data})).data,
++      });
++      configSessions.set(key, session);
++    }
++    return session;
++  }, [gameDir]);
++  const [configState, setConfigState] = useState(configSession.state);
++  const getGameConfig = async (discardPending = false) => {
++    const loaded = await configSession.load(discardPending);
++    // Preserve the existing empty-key initialization policy, now through the
++    // same guarded revision transaction instead of an unconditional rewrite.
++    if (loaded && configSession.state.snapshot) {
++      const parsed = WebgalParser.parseConfig(configSession.state.snapshot.text.replace(/^\uFEFF/, ''));
++      if ((parsed.find(item => item.command === 'Game_key')?.args.join('') ?? '') === '') {
++        await configSession.setField('Game_key', [(Math.random() * 100000).toString(16).replace('.', 'd')]);
++      }
++    }
+   };
+ 
+   useEffect(() => {
+-    getGameConfig();
+-  }, []);
++    const unsubscribe = configSession.subscribe(state => {
++      setConfigState(state);
++      const source = state.pendingText ?? state.snapshot?.text;
++      gameConfig.set(source === undefined ? [] : WebgalParser.parseConfig(source.replace(/^\uFEFF/, '')));
++    });
++    void getGameConfig();
++    return unsubscribe;
++  }, [configSession]);
+ 
+   const { data: templateList } = useSWR('template-list', async () => (await api.manageTemplateControllerGetTemplateList()).data);
+ 
+@@ -100,11 +128,6 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+     }
+   }
+ 
+-  function updateGameConfig() {
+-    const newConfig = WebgalParser.stringifyConfig(gameConfig.value);
+-    api.manageGameControllerSetGameConfig({gameName: gameDir, newConfig}).then(getGameConfig);
+-  }
+-
+   function getConfigContentAsString(key: string) {
+     return gameConfig.value.find(e => e.command === key)?.args?.join('') ?? '';
+   }
+@@ -114,39 +137,11 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   }
+ 
+   function updateGameConfigSimpleByKey(key: string, value: string) {
+-    const newConfig = cloneDeep(gameConfig.value);
+-    const index = newConfig.findIndex(e => e.command === key);
+-    if (index >= 0) {
+-      newConfig[index].args = [value];
+-    } else {
+-      newConfig.push({command: key, args: [value], options: []});
+-    }
+-    gameConfig.set(newConfig);
+-    updateGameConfig();
++    return configSession.setField(key, [value]);
+   }
+ 
+   function updateGameConfigArrayByKey(key: string, value: string[]) {
+-    const newConfig = cloneDeep(gameConfig.value);
+-    const index = newConfig.findIndex(e => e.command === key);
+-
+-    if (index >= 0) {
+-      newConfig[index].args = value;
+-    } else {
+-      newConfig.push({command: key, args: value, options: []});
+-    }
+-
+-    gameConfig.set(newConfig);
+-    updateGameConfig();
+-  }
+-
+-  function parseAndSetGameConfigState(data: string) {
+-    console.log(data);
+-    gameConfig.set(WebgalParser.parseConfig(data));
+-    if (getConfigContentAsString('Game_key') === '') {
+-      // 设置默认识别码
+-      const randomCode = (Math.random() * 100000).toString(16).replace(".", "d");
+-      updateGameConfigSimpleByKey("Game_key", randomCode);
+-    }
++    return configSession.setField(key, value);
+   }
+ 
+   const renderConfigItem = (title: string, children: ReactNode, wide = false) => {
+@@ -162,7 +157,16 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   };
+ 
+   return (
+-    <div className={mode === 'full' ? dialogStyles.configGrid : dialogStyles.quickContent}>
++    <div className={compact ? dialogStyles.quickContent : undefined}>
++      <div className={dialogStyles.configStatus} role="status">
++        <span>{configState.busy ? '正在读取或保存配置…' : configState.error || '配置按保存版本编辑；AI 修改后请刷新。'}</span>
++        <Button size="small" disabled={configState.busy} onClick={() => {
++          if (configSession.state.pendingText !== null && !window.confirm('载入磁盘版本将替换本窗口的待保存配置。请先复制下方副本；是否继续载入？')) return;
++          void getGameConfig(true);
++        }}>{configState.pendingText !== null ? '保留副本后载入磁盘' : '刷新配置'}</Button>
++        {configState.pendingText !== null && configState.error && <textarea className={dialogStyles.configDraft} aria-label="待保存配置副本" readOnly value={configState.pendingText} rows={4} />}
++      </div>
++      <fieldset disabled={configState.busy || !configState.snapshot} className={`${dialogStyles.configFields} ${mode === 'full' ? dialogStyles.configGrid : dialogStyles.quickContent}`}>
+       {renderConfigItem(t`游戏名称`,
+         <GameConfigEditor key="gameName" value={getConfigContentAsString('Game_name')}
+           compact={compact}
+@@ -333,6 +337,7 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+           ]}
+           onChange={(e: string) => updateGameConfigSimpleByKey('Default_Language', e)}/>,
+       )}
++      </fieldset>
+     </div>
+   );
+ }
+@@ -391,6 +396,13 @@ interface IGameConfigEditorMulti {
+ 
+ function GameConfigEditor(props: IGameConfigEditor) {
+   const showEditBox = useValue(false);
++  const submitting = useRef(false);
++  const submit = async (value: string) => {
++    if (submitting.current) return;
++    submitting.current = true;
++    try { if (await props.onChange(value) !== false) showEditBox.set(false); }
++    finally { submitting.current = false; }
++  };
+ 
+   return <div className={styles.textEditArea} style={props.compact ? {maxWidth: 200} : undefined}>
+     {!showEditBox.value && props.value}
+@@ -403,14 +415,12 @@ function GameConfigEditor(props: IGameConfigEditor) {
+         autoFocus
+         defaultValue={props.value}
+         onBlur={(event) => {
+-          props.onChange(event.target.value);
+-          showEditBox.set(false);
++          void submit(event.target.value);
+         }}
+         onKeyDown={(event) => {
+           if (event.key === 'Enter' && !isImeKeyEvent(event)) {
+             const inputElement = event.target as HTMLInputElement;
+-            props.onChange(inputElement.value);
+-            showEditBox.set(false);
++            void submit(inputElement.value);
+           }
+         }}
+       />}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+new file mode 100644
+index 0000000..08e00a5
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+@@ -0,0 +1,65 @@
++import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
++const parser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
++export type ConfigSnapshot = { text: string; revision: string; workspaceId: string };
++export type ConfigEditState = { snapshot: ConfigSnapshot | null; pendingText: string | null; busy: boolean; error: string };
++const fail = (message: string): never => { throw new Error(message); };
++
++/** GUI config changes are value-span edits, never stringify/rewrite the whole document. */
++export function patchConfigField(text: string, key: string, values: string[]) {
++  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(key) || !Array.isArray(values) || values.some(value => typeof value !== 'string'
++    || /[;|\r\n\u0000-\u001f\u007f]/u.test(value) || value.includes(' -') || value.trim() !== value || /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(value))) fail('配置值不能含换行、分号、竖线或指令参数；请保留输入后修正。');
++  const previous = parser.parseConfig(text.replace(/^\uFEFF/, '')).filter(entry => entry.command === key);
++  if (previous.length > 1 || previous.some(entry => entry.options.length)) fail('该配置有重复字段或高级参数，请先保留副本并在源码中检查。');
++  const matches = [...text.matchAll(new RegExp(`(^|[\\r\\n]|^\\uFEFF)(${key}:)([^;\\r\\n]*)(;[^\\r\\n]*|$)`, 'g'))];
++  if (matches.length !== previous.length || matches.length > 1) fail('该配置格式需要源码检查，未自动改写。');
++  const value = values.join('|');
++  if (matches.length) {
++    const match = matches[0], start = match.index! + match[1].length + match[2].length;
++    return text.slice(0, start) + value + text.slice(start + match[3].length);
++  }
++  const newline = text.match(/\r\n|\n|\r/)?.[0] ?? '\n';
++  return text + (text && !/[\r\n]$/.test(text) ? newline : '') + `${key}:${value};${newline}`;
++}
++function snapshot(value: ConfigSnapshot) {
++  if (!value || typeof value.text !== 'string' || !/^[a-f0-9]{64}$/.test(value.revision) || !/^[a-f0-9]{64}$/.test(value.workspaceId)) fail('配置读取响应缺少可靠版本；请重新读取。');
++  return { text: value.text, revision: value.revision, workspaceId: value.workspaceId };
++}
++export function createConfigEditSession(transport: {
++  read: () => Promise<ConfigSnapshot>;
++  save: (data: { text: string; expectedRevision: string; expectedWorkspaceId: string }) => Promise<ConfigSnapshot>;
++}) {
++  let state: ConfigEditState = { snapshot: null, pendingText: null, busy: false, error: '' };
++  const listeners = new Set<(state: ConfigEditState) => void>();
++  const update = (patch: Partial<ConfigEditState>) => { state = { ...state, ...patch }; listeners.forEach(fn => fn(state)); };
++  return {
++    get state() { return state; },
++    subscribe(fn: (value: ConfigEditState) => void) { listeners.add(fn); fn(state); return () => { listeners.delete(fn); }; },
++    async load(discardPending = false) {
++      if (state.busy) return false;
++      if (state.pendingText !== null && !discardPending) { update({ error: '待保存配置仍在，请先复制副本，再明确载入磁盘版本。' }); return false; }
++      update({ busy: true, error: '' });
++      try { update({ snapshot: snapshot(await transport.read()), pendingText: null }); return true; }
++      catch (error: any) { update({ error: error.response?.data?.message ?? error.message ?? '配置读取失败，原输入保留。' }); return false; }
++      finally { update({ busy: false }); }
++    },
++    async setField(key: string, values: string[]) {
++      if (state.busy || !state.snapshot) { update({ error: '配置尚未就绪或正在保存，请稍后重试。' }); return false; }
++      const base = state.snapshot;
++      let text: string;
++      try { text = patchConfigField(state.pendingText ?? base.text, key, values); }
++      catch (error: any) { update({ error: error.message }); return false; }
++      update({ pendingText: text, busy: true, error: '' });
++      try {
++        const saved = snapshot(await transport.save({ text, expectedRevision: base.revision, expectedWorkspaceId: base.workspaceId }));
++        if (saved.text !== text || saved.workspaceId !== base.workspaceId) fail('保存响应不一致；待保存副本保留，请先检查磁盘版本。');
++        update({ snapshot: saved, pendingText: null }); return true;
++      } catch (error: any) {
++        const code = error.response?.data?.code;
++        update({ error: code === 'REVISION_CONFLICT' || code === 'WORKSPACE_CHANGED'
++          ? '磁盘配置已由其他窗口或 AI 修改。本次输入未覆盖磁盘，待保存副本保留。'
++          : (error.response?.data?.message ?? error.message ?? '配置保存失败，待保存副本保留。') });
++        return false;
++      } finally { update({ busy: false }); }
++    },
++  };
++}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
+index 53b1577..0bdde49 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
+@@ -20,6 +20,25 @@
+   display: contents;
+ }
+ 
++.configFields { border: 0; margin: 0; padding: 0; min-width: 0; }
++.configStatus {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 8px;
++  padding: 8px;
++  font-size: 12px;
++  color: var(--text-sub);
++}
++.configDraft {
++  flex-basis: 100%;
++  width: 100%;
++  min-width: 220px;
++  resize: vertical;
++  color: var(--text-main);
++  background: var(--bg-main);
++}
++
+ .field {
+   display: flex;
+   flex-direction: column;
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditor.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditor.tsx
+index 6b951f8..c7054dd 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditor.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditor.tsx
+@@ -3,7 +3,9 @@ import TemplateEditorSidebar from "./TemplateEditorSidebar/TemplateEditorSidebar
+ import TemplateEditorMainAria from "./TemplateEditorMainAria/TemplateEditorMainAria";
+ import styles from "./templateEditor.module.scss";
+ import { useTemplateEditorContext } from "@/store/useTemplateEditorStore";
+-import { EditorPreviewClient } from "@/utils/editorPreviewClient";
++import useEditorStore from '@/store/useEditorStore';
++import { TemplatePreviewProvider, useTemplatePreview } from './TemplatePreviewContext';
++import type { TemplatePreviewSession } from './templatePreviewSession';
+ import {
+   useComponentTreeChoose,
+   useComponentTreeTextbox,
+@@ -13,6 +15,16 @@ import {
+   from "@/pages/templateEditor/TemplateEditorSidebar/ComponentTree/ComponentTree";
+ 
+ export default function TemplateEditor() {
++  const templateName = useEditorStore.use.subPage();
++  return <TemplatePreviewProvider key={templateName}><TemplateEditorContent /></TemplatePreviewProvider>;
++}
++
++function TemplateEditorContent() {
++  const { session } = useTemplatePreview();
++  const currentTab = useTemplateEditorContext(state => state.currentTab);
++  useEffect(() => {
++    sendComponentPreviewMessage(currentTab?.path ?? useComponentTreeTitle().path, currentTab?.class ?? '', session);
++  }, [session, currentTab]);
+   return (
+     <div className={styles.editor}>
+       <TemplateEditorSidebar />
+@@ -22,19 +34,20 @@ export default function TemplateEditor() {
+   );
+ }
+ 
+-export const sendComponentPreviewMessage = (componentPath: string, componentClass: string)=> {
++export const sendComponentPreviewMessage = (componentPath: string, componentClass: string, session: TemplatePreviewSession | null)=> {
++  if (!session) return;
+   if (componentPath.includes(useComponentTreeTitle().path)) {
+-    EditorPreviewClient.setComponentVisibility({
++    session.setComponentVisibility({
+       showTitle: true,
+       showPanicOverlay: false,
+     });
+   }
+   else if (componentPath.includes(useComponentTreeTextbox().path)) {
+     const miniAvatar = componentClass.toLowerCase().includes("miniavataroff") ? "" : "miniavatar.webp";
+-    EditorPreviewClient.runSceneContent(`changeBg:bg.webp -next;\nminiAvatar:${miniAvatar} -next;\n${useTemplateTempScene().textbox}`);
++    session.runSceneContent(`changeBg:bg.webp -next;\nminiAvatar:${miniAvatar} -next;\n${useTemplateTempScene().textbox}`);
+   }
+   else if (componentPath.includes(useComponentTreeChoose().path)) {
+-    EditorPreviewClient.runSceneContent(`changeBg:bg.webp -next;\n${useTemplateTempScene().choose}`);
++    session.runSceneContent(`changeBg:bg.webp -next;\n${useTemplateTempScene().choose}`);
+   }
+ };
+ 
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx
+index ebbe422..2bfc0b2 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx
+@@ -7,7 +7,6 @@ import { useTemplateEditorContext } from '@/store/useTemplateEditorStore';
+ import { ITab } from '@/types/templateEditor';
+ import { cloneDeep } from 'lodash';
+ import IconWrapper from '@/components/iconWrapper/IconWrapper';
+-import {sendComponentPreviewMessage} from "@/pages/templateEditor/TemplateEditor";
+ import { Tooltip } from '@fluentui/react-components';
+ 
+ export default function TabsManager() {
+@@ -38,8 +37,7 @@ export default function TabsManager() {
+   }
+ 
+   function selectTab(tab: ITab) {
+-    sendComponentPreviewMessage(tab.path, tab.class ?? "");
+-    updateCurrentTab(tab);
++    updateCurrentTab({ ...tab });
+   }
+ 
+   function closeTab(ev: MouseEvent, tabTarget: ITab) {
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx
+index 28c7db6..06db013 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx
+@@ -3,9 +3,26 @@ import useEditorStore from '@/store/useEditorStore';
+ import { useTemplateEditorContext } from '@/store/useTemplateEditorStore';
+ import React, { useRef, useState, useEffect } from 'react';
+ import styles from './templatePreview.module.scss';
++import { useTemplatePreview } from '../TemplatePreviewContext';
++import { templatePreviewUrl } from '../templatePreviewSession';
++import { createPreviewBootstrapProvide, isPreviewBootstrapRequest } from '@/utils/editorPreviewBootstrap';
++import { Button } from '@fluentui/react-components';
+ 
+ export default function TemplatePreview() {
+   const templateName = useEditorStore.use.subPage();
++  const { session, state } = useTemplatePreview();
++  const iframeRef = useRef<HTMLIFrameElement | null>(null);
++
++  useEffect(() => {
++    if (!session) return;
++    const bootstrap = (event: MessageEvent) => {
++      const target = iframeRef.current?.contentWindow;
++      if (!target || event.source !== target || event.origin !== window.location.origin || !isPreviewBootstrapRequest(event.data)) return;
++      target.postMessage(createPreviewBootstrapProvide(session.sessionId), window.location.origin);
++    };
++    window.addEventListener('message', bootstrap);
++    return () => window.removeEventListener('message', bootstrap);
++  }, [session]);
+ 
+   const previewHeight = useTemplateEditorContext((state) => state.previewHeight);
+   const updatePreviewHeight = useTemplateEditorContext((state) => state.updatePreviewHeight);
+@@ -63,6 +80,15 @@ export default function TemplatePreview() {
+ 
+   return (
+     <>
++      <div className={styles.statusBar}>
++        <span role="status" aria-live="polite">
++          {state === 'ready' ? '模板样例已就绪 · 点击组件即可预览' : state === 'error' ? '预览连接暂不可用，正在重连；所选组件已保留' : state === 'connecting' ? '正在连接模板预览；所选组件会在就绪后显示' : '正在载入模板样例；所选组件会在就绪后显示'}
++        </span>
++        <Button size="small" disabled={!session} onClick={() => {
++          session?.frameLoading();
++          iframeRef.current?.contentWindow?.location.reload();
++        }}>重新载入预览</Button>
++      </div>
+       <div
+         className={styles.preview}
+         style={{
+@@ -72,13 +98,15 @@ export default function TemplatePreview() {
+         }}
+         ref={previewRef}
+       >
+-        <iframe
++        {session && <iframe
++          ref={iframeRef}
+           title={templateName}
+           frameBorder={0}
+           className={styles.previewWindow}
+           id='templatePreviewIframe'
+-          src={`/template-preview/${templateName}`}
+-        />
++          src={templatePreviewUrl(templateName, session.sessionId)}
++          onLoad={() => session.checkReady()}
++        />}
+       </div>
+       <div
+         className={`${styles.divider} ${isDragging ? styles.dividerActive : ''}`}
+@@ -88,4 +116,4 @@ export default function TemplatePreview() {
+       </div>
+     </>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss
+index f853942..ba17d3a 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss
+@@ -7,6 +7,17 @@
+   padding: 4px 4px 0 0;
+ }
+ 
++.statusBar {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  flex-wrap: wrap;
++  gap: 6px 12px;
++  padding: 6px 10px;
++  color: var(--text-weak);
++  font-size: 12px;
++}
++
+ .previewWindow {
+   height: 100%;
+   max-width: 100%;
+@@ -49,4 +60,4 @@
+   & .dividerLine {
+     visibility: visible;
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/ComponentTree/ComponentNode.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/ComponentTree/ComponentNode.tsx
+index 99cc4bc..581393c 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/ComponentTree/ComponentNode.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/ComponentTree/ComponentNode.tsx
+@@ -3,7 +3,6 @@ import styles from './componentNode.module.scss';
+ import { ChevronDownFilled, ChevronDownRegular, ChevronUpFilled, ChevronUpRegular, bundleIcon } from "@fluentui/react-icons";
+ import { useTemplateEditorContext } from "@/store/useTemplateEditorStore";
+ import { ITab } from "@/types/templateEditor";
+-import {sendComponentPreviewMessage} from "@/pages/templateEditor/TemplateEditor";
+ import { Tooltip } from "@fluentui/react-components";
+ 
+ const ChevronDownIcon = bundleIcon(ChevronDownFilled, ChevronDownRegular);
+@@ -36,7 +35,6 @@ export default function ComponentNode({ componentNode }: { componentNode: ICompo
+       updateTabs([...tabs, newTab]);
+     }
+     updateCurrentTab(newTab);
+-    sendComponentPreviewMessage(newTab.path, classNode.class);
+   };
+ 
+   return (
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
+index 45bce71..8f1e6c7 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
+@@ -18,7 +18,7 @@ import TemplateConfigDialog from './TemplateConfigDialog';
+ import {PlugConnected20Regular, Settings20Regular, Textbox20Regular, TextboxCheckmark20Regular} from "@fluentui/react-icons";
+ import { createId } from '@/utils/createId';
+ import { AppSettingsButton } from '@/components/AppSettings/AppSettingsDialog';
+-import { EditorPreviewClient } from '@/utils/editorPreviewClient';
++import { useTemplatePreview } from '@/pages/templateEditor/TemplatePreviewContext';
+ 
+ export default function TemplateEditorSidebar() {
+   const templateDir = useEditorStore.use.subPage();
+@@ -132,10 +132,11 @@ const TemplateActions = ({ templateConfig, onTemplateConfigUpdated }: TemplateAc
+     setApplyTemplateDialogIsOpen(false);
+   };
+ 
++  const { session: templatePreview } = useTemplatePreview();
+   const toggleTextReadMode = () => {
+     const nextMode = !isTextReadMode;
+     setIsTextReadMode(nextMode);
+-    EditorPreviewClient.setTextReadMode(nextMode);
++    templatePreview?.setTextReadMode(nextMode);
+   };
+ 
+   return (
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateGraphicalEditor/TemplateGraphicalEditor.tsx b/packages/origine2/src/pages/templateEditor/TemplateGraphicalEditor/TemplateGraphicalEditor.tsx
+index a53032e..751bf59 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateGraphicalEditor/TemplateGraphicalEditor.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateGraphicalEditor/TemplateGraphicalEditor.tsx
+@@ -5,7 +5,7 @@ import {extractCss} from "@/pages/templateEditor/TemplateGraphicalEditor/utils/e
+ import {formCss} from "@/pages/templateEditor/TemplateGraphicalEditor/utils/formCss";
+ import {updateScssFile} from "@/pages/templateEditor/TemplateGraphicalEditor/utils/updateScssFile";
+ import WebgalClassEditor from "@/pages/templateEditor/TemplateGraphicalEditor/WebgalClassEditor";
+-import {EditorPreviewClient} from "@/utils/editorPreviewClient";
++import { useTemplatePreview } from '@/pages/templateEditor/TemplatePreviewContext';
+ import WithStateEditor from "@/pages/templateEditor/TemplateGraphicalEditor/withStateEditor";
+ import {t} from "@lingui/macro";
+ import s from './templateGraphicalEditor.module.scss';
+@@ -21,6 +21,7 @@ interface ITemplateGraphicalEditorProps {
+ 
+ export default function TemplateGraphicalEditor(props: ITemplateGraphicalEditorProps) {
+ 
++  const { session: templatePreview } = useTemplatePreview();
+   const {path, className} = props;
+ 
+   const classDataResp = useSWR(`template-edit-${path}-${className}`, async () => {
+@@ -34,7 +35,7 @@ export default function TemplateGraphicalEditor(props: ITemplateGraphicalEditorP
+   const handleSubmit = async () => {
+     await updateScssFile(path, className, formCss(extracted));
+     await classDataResp.mutate();
+-    EditorPreviewClient.reloadTemplates();
++    templatePreview?.reloadTemplates();
+   };
+ 
+   function addStateToCss(state:string){
+diff --git a/packages/origine2/src/pages/templateEditor/TemplatePreviewContext.tsx b/packages/origine2/src/pages/templateEditor/TemplatePreviewContext.tsx
+new file mode 100644
+index 0000000..7d557d4
+--- /dev/null
++++ b/packages/origine2/src/pages/templateEditor/TemplatePreviewContext.tsx
+@@ -0,0 +1,21 @@
++import React, { createContext, useContext, useEffect, useState } from 'react';
++import { createId } from '@/utils/createId';
++import { getWsUrl } from '@/utils/getWsUrl';
++import { createTemplatePreviewSession, type TemplatePreviewSession, type TemplatePreviewState } from './templatePreviewSession';
++
++const Context = createContext<{ session: TemplatePreviewSession | null; state: TemplatePreviewState }>({ session: null, state: 'connecting' });
++export const useTemplatePreview = () => useContext(Context);
++
++export function TemplatePreviewProvider({ children }: { children: React.ReactNode }) {
++  const [session, setSession] = useState<TemplatePreviewSession | null>(null);
++  const [state, setState] = useState<TemplatePreviewState>('connecting');
++  useEffect(() => {
++    const wsUrl = getWsUrl('api/webgalsync');
++    if (!wsUrl) { setState('error'); return; }
++    const owner = createTemplatePreviewSession({ sessionId: createId(), wsUrl, createId, onState: setState });
++    setSession(owner);
++    owner.connect();
++    return () => owner.dispose();
++  }, []);
++  return <Context.Provider value={{ session, state }}>{children}</Context.Provider>;
++}
+diff --git a/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx b/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx
+index 06dcc95..4e473fa 100644
+--- a/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx
++++ b/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx
+@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
+ import useSWR, { useSWRConfig } from 'swr';
+ import axios from 'axios';
+ import { api } from '@/api';
+-import { EditorPreviewClient } from '@/utils/editorPreviewClient';
++import { useTemplatePreview } from '@/pages/templateEditor/TemplatePreviewContext';
+ import useEditorStore from '@/store/useEditorStore';
+ 
+ export default function TextEditor({ path }: { path: string }) {
++  const { session: templatePreview } = useTemplatePreview();
+   const { mutate } = useSWRConfig();
+   const extName = path.split('.').pop() || '';
+ 
+@@ -21,7 +22,7 @@ export default function TextEditor({ path }: { path: string }) {
+   const update = async (text: string) => {
+     await api.assetsControllerEditTextFile({ textFile: text, path: path });
+     await mutate(path);
+-    EditorPreviewClient.reloadTemplates();
++    templatePreview?.reloadTemplates();
+   };
+ 
+   const iframeRef = useRef<HTMLIFrameElement>(null);
+diff --git a/packages/origine2/src/pages/templateEditor/templatePreviewSession.ts b/packages/origine2/src/pages/templateEditor/templatePreviewSession.ts
+new file mode 100644
+index 0000000..4998a00
+--- /dev/null
++++ b/packages/origine2/src/pages/templateEditor/templatePreviewSession.ts
+@@ -0,0 +1,97 @@
++import { createRequestEnvelope, isKnownProtocolEnvelope, EDITOR_PREVIEW_PROTOCOL_V1_SUBPROTOCOL } from '@webgal/editor-preview-protocol';
++import type { PreviewCommandType, RequestPayloadByType, SetComponentVisibilityPayload } from '@webgal/editor-preview-protocol';
++import { createEditorPreviewTransport, type EditorPreviewTransport, type EditorPreviewTransportOptions } from '@/utils/editorPreviewTransport';
++
++export type TemplatePreviewState = 'connecting' | 'loading' | 'ready' | 'error';
++type Selection = { type: 'scene'; content: string } | { type: 'visibility'; payload: SetComponentVisibilityPayload };
++
++export function templatePreviewUrl(templateName: string, sessionId: string): string {
++  const params = new URLSearchParams({ makenovelTemplatePreview: '1', makenovelPreviewSession: sessionId });
++  return `/template-preview/${encodeURIComponent(templateName)}/?${params}`;
++}
++
++/** A template owns its socket and its latest selection. No game-editor command is queued here. */
++export function createTemplatePreviewSession(options: {
++  sessionId: string;
++  wsUrl: string;
++  createId: () => string;
++  onState: (state: TemplatePreviewState) => void;
++  createTransport?: (options: EditorPreviewTransportOptions) => EditorPreviewTransport;
++}) {
++  let disposed = false;
++  let ready = false;
++  let latestSelection: Selection | undefined;
++  let readMode = false;
++  let reloadPending = false;
++  let probeId: string | undefined;
++  const url = new URL(options.wsUrl);
++  url.searchParams.set('makenovelPreviewSession', options.sessionId);
++  const state = (next: TemplatePreviewState) => { if (!disposed) options.onState(next); };
++  const send = <TType extends PreviewCommandType>(type: TType, payload: RequestPayloadByType[TType]) =>
++    !disposed && transport.send(createRequestEnvelope(type, options.createId(), payload));
++  const flush = () => {
++    if (!ready || disposed) return;
++    let sent = send('preview.command.set-text-read-mode', { isRead: readMode });
++    if (sent && reloadPending) {
++      sent = send('preview.command.reload-templates', {});
++      if (sent) reloadPending = false;
++    }
++    if (sent && latestSelection?.type === 'scene') sent = send('preview.command.run-scene-content', { sceneContent: latestSelection.content });
++    else if (sent && latestSelection?.type === 'visibility') sent = send('preview.command.set-component-visibility', latestSelection.payload);
++    if (!sent) { ready = false; state('connecting'); transport.ensureConnected(); }
++  };
++  const markReady = () => {
++    if (disposed) return;
++    const wasReady = ready;
++    ready = true;
++    probeId = undefined;
++    state('ready');
++    if (!wasReady) flush();
++  };
++  const checkReady = () => {
++    if (disposed || ready) return;
++    probeId = options.createId();
++    // Querying an already registered runtime covers an editor reconnect after its ready event.
++    if (!transport.send(createRequestEnvelope('preview.query.base-transform', probeId, {}))) {
++      probeId = undefined;
++      transport.ensureConnected();
++    }
++  };
++  const transport = (options.createTransport ?? createEditorPreviewTransport)({
++    url: url.href,
++    subprotocol: EDITOR_PREVIEW_PROTOCOL_V1_SUBPROTOCOL,
++    onConnecting: () => { ready = false; probeId = undefined; state('connecting'); },
++    onOpen: () => { state('loading'); checkReady(); },
++    onClose: () => { ready = false; probeId = undefined; state('connecting'); },
++    onMessage: raw => {
++      if (disposed) return;
++      let value: unknown;
++      try { value = JSON.parse(String(raw)); } catch { return; }
++      if (!isKnownProtocolEnvelope(value)) return;
++      if (value.kind === 'event' && value.type === 'preview.ready.updated') {
++        if (value.payload.ready) markReady();
++        else { ready = false; probeId = undefined; state('loading'); }
++      } else if (value.kind === 'response' && value.type === 'preview.query.base-transform' && value.requestId === probeId) markReady();
++      else if (value.kind === 'error' && value.requestId === probeId) {
++        probeId = undefined;
++        state('loading'); // A cold iframe will publish ready after its initialization finishes.
++      }
++    },
++    logInfo: () => {},
++    logWarn: () => state('error'),
++    logError: () => state('error'),
++  });
++  return {
++    sessionId: options.sessionId,
++    connect: () => { if (!disposed) transport.connect(); },
++    checkReady,
++    frameLoading: () => { if (!disposed) { ready = false; probeId = undefined; state('loading'); } },
++    runSceneContent: (content: string) => { latestSelection = { type: 'scene', content }; flush(); },
++    setComponentVisibility: (payload: SetComponentVisibilityPayload) => { latestSelection = { type: 'visibility', payload }; flush(); },
++    setTextReadMode: (isRead: boolean) => { readMode = isRead; if (ready) send('preview.command.set-text-read-mode', { isRead }); },
++    reloadTemplates: () => { reloadPending = true; if (ready && send('preview.command.reload-templates', {})) reloadPending = false; },
++    dispose: () => { disposed = true; ready = false; latestSelection = undefined; probeId = undefined; transport.dispose(); },
++  };
++}
++
++export type TemplatePreviewSession = ReturnType<typeof createTemplatePreviewSession>;
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index ac98230..3f397c6 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -71,6 +71,26 @@ export class ManageGameController {
+   @ApiOperation({ summary: 'Create a validated absent native scene with an explicit workspace identity' })
+   createAuthorScene(@Body() request: unknown) { return this.webgalFs.createAuthorScene(request); }
+ 
++  @Post('authorAssets')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Read recursive ordinary asset files and byte revisions without decoding media' })
++  authorAssets(@Body() request: unknown) { return this.webgalFs.getAuthorAssets(request); }
++
++  @Post('importAuthorAsset')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Import an absent bounded media asset with an explicit workspace; never overwrite' })
++  importAuthorAsset(@Body() request: unknown) { return this.webgalFs.importAuthorAsset(request); }
++
++  @Post('authorConfig')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Read native configuration and its byte revision, retaining unknown source' })
++  authorConfig(@Body() request: unknown) { return this.webgalFs.readAuthorConfig(request); }
++
++  @Post('updateAuthorConfig')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Preview or commit bounded config fields, preserving identity and unrelated source bytes' })
++  updateAuthorConfig(@Body() request: unknown) { return this.webgalFs.updateAuthorConfig(request); }
++
+   @Post('textSnapshot')
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Read an existing game text file with its byte revision' })
+diff --git a/packages/terre2/src/Modules/scene-document/scene-analysis.ts b/packages/terre2/src/Modules/scene-document/scene-analysis.ts
+index 076206a..788753e 100644
+--- a/packages/terre2/src/Modules/scene-document/scene-analysis.ts
++++ b/packages/terre2/src/Modules/scene-document/scene-analysis.ts
+@@ -87,6 +87,10 @@ const graphicalArguments: Record<string, string[]> = {
+     'enterDuration',
+     'exitDuration',
+     'order',
++    'unlockname',
++    'series',
++    'ease',
++    'ignoreDefault',
+     'transform',
+     'enter',
+     'exit',
+@@ -142,6 +146,7 @@ const graphicalArguments: Record<string, string[]> = {
+     'ignoreDefault',
+   ],
+   setTempAnimation: [
++    'relative',
+     'target',
+     'keep',
+     'parallel',
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+new file mode 100644
+index 0000000..75425b1
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -0,0 +1,203 @@
++import { ConsoleLogger, INestApplication } from '@nestjs/common';
++import { Test } from '@nestjs/testing';
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join, resolve } from 'path';
++import { execFile } from 'child_process';
++import { promisify } from 'util';
++import { createHash } from 'crypto';
++import { json } from 'express';
++import request = require('supertest');
++import { ManageGameController } from '../manage-game/manage-game.controller';
++import { ManageGameService } from '../manage-game/manage-game.service';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from './webgal-fs.service';
++import { AUTHOR_ASSET_LIMITS } from './author-assets';
++
++const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
++const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
++describe('Guarded asset/config author HTTP API (isolated real filesystem)', () => {
++  let root: string, games: string, game: string, workspaceId: string, app: INestApplication, selected: jest.SpyInstance;
++  const gameName = '接口作品';
++  const original = '\uFEFF; 原注释不改\r\nGame_name:旧名; 尾注\r\nGame_key:identity-keep;\r\nTitle_img:;\r\nTitle_bgm:;\r\nMystery:future|opaque -flag=2;\r\n';
++  const post = (route: string, body: object) => request(app.getHttpServer()).post('/api/manageGame/' + route).send(body);
++  beforeEach(async () => {
++    root = await fs.mkdtemp(join(tmpdir(), 'makenovel-author-media-')); games = join(root, 'games'); game = join(games, gameName);
++    await fs.mkdir(join(game, 'game', 'scene'), { recursive: true });
++    await fs.writeFile(join(game, 'game', 'config.txt'), original);
++    selected = jest.spyOn(UserDataService, 'getGameRoot').mockImplementation(name => name ? join(games, name) : games);
++    const module = await Test.createTestingModule({ controllers: [ManageGameController], providers: [ConsoleLogger, WebgalFsService, ManageGameService] }).compile();
++    app = module.createNestApplication(); app.use(json({ limit: '50mb' })); await app.init();
++    workspaceId = (await post('authorConfig', { gameName }).expect(200)).body.workspaceId;
++  });
++  afterEach(async () => { await app?.close(); selected?.mockRestore(); await fs.rm(root, { recursive: true, force: true }); });
++  const config = (extra = {}) => post('updateAuthorConfig', { gameName, expectedWorkspaceId: workspaceId,
++    expectedRevision: hash(original), changes: { Game_name: '海边新名' }, mode: 'preview', ...extra });
++  const asset = (extra = {}) => post('importAuthorAsset', { gameName, path: 'game/background/港口/清晨.png', contentBase64: png.toString('base64'),
++    expectedWorkspaceId: workspaceId, expectedRevision: null, ...extra });
++
++  it('reads exact config bytes with native fields and protected identity', async () => {
++    const result = await post('authorConfig', { gameName }).expect(200);
++    expect(result.body).toMatchObject({ text: original, revision: hash(original), readOnly: true, fields: { Game_name: '旧名', Game_key: 'identity-keep' }, unknownFields: ['Mystery'] });
++    expect(result.body.editableFields.Game_key).toBeUndefined();
++  });
++  it('previews without writes and commits only requested value spans preserving all unrelated bytes', async () => {
++    const preview = await config().expect(200);
++    const expected = original.replace('Game_name:旧名;', 'Game_name:海边新名;');
++    expect(preview.body).toMatchObject({ committed: false, text: expected, proposedRevision: hash(expected), baseRevision: hash(original) });
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(original);
++    const result = await config({ mode: 'commit' }).expect(200);
++    expect(result.body).toMatchObject({ committed: true, revision: hash(expected), requiresReseal: true });
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(expected);
++  });
++  it('adds absent allowed fields using existing CRLF and preserves readonly/unknown fields', async () => {
++    const changes = { Description: '保留叙事', Package_name: 'com.example.harbor', Game_Logo: [] };
++    const result = await config({ changes, mode: 'commit' }).expect(200);
++    expect(result.body.text).toBe(original + 'Description:保留叙事;\r\nPackage_name:com.example.harbor;\r\nGame_Logo:;\r\n');
++    expect(result.body.fields.Game_key).toBe('identity-keep');
++  });
++  it('rejects forbidden config fields, native injection, ambiguous duplicate fields and invalid values', async () => {
++    for (const changes of [{ Game_key: 'replacement' }, { Mystery: 'replacement' }, { Game_name: 'x;Game_key:y;' }, { Game_name: 'x -option=true' },
++      { Game_name: 'x|y' }, { Game_name: '\ud800' }, { Game_Logo: [''] }, { Package_name: 'bad id' }, { Textbox_theme: 'unknown' }, {}]) {
++      await config({ changes, mode: 'commit' }).expect(422);
++      expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(original);
++    }
++    const duplicate = original + 'Game_name:second;\r\n'; await fs.writeFile(join(game, 'game/config.txt'), duplicate);
++    await config({ expectedRevision: hash(duplicate), mode: 'commit' }).expect(422).expect(({ body }) => expect(body.code).toBe('AMBIGUOUS_CONFIG'));
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(duplicate);
++  });
++  it('refuses stale config, omitted workspace, wrong workspace and unspecified commit mode', async () => {
++    await config({ expectedRevision: '0'.repeat(64), mode: 'commit' }).expect(409);
++    await config({ expectedWorkspaceId: undefined }).expect(400);
++    await config({ expectedWorkspaceId: '0'.repeat(64) }).expect(409);
++    await config({ mode: undefined }).expect(400);
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(original);
++  });
++  it('serializes concurrent config commits so only one stale revision wins', async () => {
++    const results = await Promise.all([config({ mode: 'commit', changes: { Game_name: 'first' } }), config({ mode: 'commit', changes: { Game_name: 'second' } })]);
++    expect(results.map(result => result.status).sort()).toEqual([200, 409]);
++    const winner = results.find(result => result.status === 200)!.body;
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(winner.text);
++    expect(winner.fields.Game_key).toBe('identity-keep');
++  });
++  it('checks config references before preview/commit and permits imported nested media', async () => {
++    await config({ changes: { Title_img: '港口/清晨.png' } }).expect(422).expect(({ body }) => expect(body.code).toBe('MISSING_RESOURCE'));
++    await asset().expect(200);
++    await config({ changes: { Title_img: '港口/清晨.png', Game_Logo: ['港口/清晨.png'] }, mode: 'commit' }).expect(200);
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toContain('Title_img:港口/清晨.png;');
++  });
++  it('imports exact bytes into absent nested target and returns byte revision', async () => {
++    const result = await asset().expect(200);
++    expect(result.body).toMatchObject({ created: true, revision: hash(png), size: png.length, workspaceId, requiresReseal: true, validation: 'extension-and-basic-signature-not-decoding' });
++    expect(await fs.readFile(join(game, 'game/background/港口/清晨.png'))).toEqual(png);
++    expect(await fs.readdir(join(game, 'game/background/港口'))).toEqual(['清晨.png']);
++  });
++  it('does not replace a target on duplicate or concurrent imports', async () => {
++    const results = await Promise.all([asset(), asset()]);
++    expect(results.map(result => result.status).sort()).toEqual([200, 409]);
++    await asset().expect(409).expect(({ body }) => expect(body.code).toBe('TARGET_EXISTS'));
++    expect(await fs.readFile(join(game, 'game/background/港口/清晨.png'))).toEqual(png);
++  });
++  it('preserves a file that appears immediately before atomic publication', async () => {
++    const link = fs.link;
++    const race = jest.spyOn(fs, 'link').mockImplementationOnce(async (from, to) => { await fs.writeFile(String(to), 'external', { flag: 'wx' }); return link(from, to); });
++    try {
++      await asset().expect(409).expect(({ body }) => expect(body.created).toBe(false));
++      expect(await fs.readFile(join(game, 'game/background/港口/清晨.png'), 'utf8')).toBe('external');
++    } finally { race.mockRestore(); }
++  });
++  it('reports a published target when temporary cleanup fails and never silently retries replacement', async () => {
++    const unlink = fs.unlink;
++    const cleanup = jest.spyOn(fs, 'unlink').mockImplementationOnce(async path => {
++      expect(String(path)).toContain('.makenovel-import-');
++      throw Object.assign(new Error('fixture cleanup failure'), { code: 'EACCES' });
++    });
++    try {
++      await asset().expect(500).expect(({ body }) => expect(body).toMatchObject({ code: 'ASSET_IMPORT_CLEANUP_FAILED', created: true }));
++      expect(await fs.readFile(join(game, 'game/background/港口/清晨.png'))).toEqual(png);
++    } finally { cleanup.mockRestore(); }
++    await asset().expect(409);
++    const names = await fs.readdir(game); expect(names).toEqual(['game']);
++    expect(unlink).toBeDefined();
++  });
++  it('refuses traversal, identity mismatch, replacement requests and executable/signature masquerades', async () => {
++    for (const path of ['game/background/../evil.png', 'game/background/%2e%2e/evil.png', 'game/background/CON.png', 'game/background/.hidden.png', 'game/config.txt']) await asset({ path }).expect(400);
++    await asset({ expectedWorkspaceId: '0'.repeat(64) }).expect(409);
++    await asset({ expectedWorkspaceId: undefined }).expect(400);
++    await asset({ expectedRevision: hash(png) }).expect(400);
++    for (const path of ['game/background/bad.exe', 'game/scene/evil.txt', 'game/background/bad.svg']) await asset({ path }).expect(422);
++    await asset({ contentBase64: Buffer.from('MZ executable').toString('base64') }).expect(422);
++    await asset({ contentBase64: 'not base64' }).expect(413);
++    expect(await fs.readdir(join(game, 'game'))).toEqual(['config.txt', 'scene']);
++  });
++  it('refuses oversized decoded media before creating a lock or directory', async () => {
++    const service = app.get(WebgalFsService);
++    await expect(service.importAuthorAsset({ gameName, path: 'game/background/too-big.png', expectedWorkspaceId: workspaceId, expectedRevision: null,
++      contentBase64: 'A'.repeat(Math.ceil(AUTHOR_ASSET_LIMITS.importBytes / 3) * 4 + 4) })).rejects.toMatchObject({ status: 413 });
++    expect(await fs.readdir(game)).toEqual(['game']);
++  });
++  it('accepts the full 16 MiB contract through HTTP JSON without regex recursion or parser truncation', async () => {
++    // The contract validates magic bytes, not full image decoding. Fill the
++    // remainder with zeros to exercise the exact accepted size and transport.
++    const maximum = Buffer.alloc(AUTHOR_ASSET_LIMITS.importBytes); png.copy(maximum);
++    const response = await asset({ path: 'game/background/maximum.png', contentBase64: maximum.toString('base64') }).expect(200);
++    expect(response.body).toMatchObject({ size: AUTHOR_ASSET_LIMITS.importBytes, revision: hash(maximum), created: true });
++    expect(await fs.readFile(join(game, 'game/background/maximum.png'))).toEqual(maximum);
++  });
++  it('catalogs recursive bytes deterministically, reports missing categories and ignores hidden entries', async () => {
++    await asset().expect(200); await fs.writeFile(join(game, 'game/background/.hidden'), 'private');
++    const first = await post('authorAssets', { gameName }).expect(200);
++    const second = await post('authorAssets', { gameName }).expect(200);
++    expect(first.body.assets).toEqual([{ category: 'background', name: '清晨.png', path: 'game/background/港口/清晨.png', size: png.length, revision: hash(png) }]);
++    expect(first.body.revision).toBe(hash(JSON.stringify(first.body.assets))); expect(second.body.revision).toBe(first.body.revision);
++    expect(first.body.unavailableCategories).toContain('figure'); expect(first.body.decoded).toBe(false);
++    await post('authorAssets', { gameName, category: 'unknown' }).expect(400);
++  });
++  it('rejects linked directories for import, catalog and config resource selection', async () => {
++    const outside = join(root, 'outside'); await fs.mkdir(outside); await fs.writeFile(join(outside, 'linked.png'), png);
++    await fs.symlink(outside, join(game, 'game/background'), 'junction');
++    await asset().expect(403);
++    await post('authorAssets', { gameName, category: 'background' }).expect(403);
++    await config({ changes: { Title_img: 'linked.png' } }).expect(403);
++    expect(await fs.readdir(outside)).toEqual(['linked.png']);
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(original);
++  });
++  it('runs the real CLI against the controlled HTTP service for media, config preview/commit and preset proposals', async () => {
++    await app.listen(0, '127.0.0.1');
++    const origin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
++    const repository = resolve(__dirname, '../../../../../../..');
++    const cli = join(repository, 'integrations/author-tools/cli.mjs');
++    const invoke = async (args: string[]) => {
++      const result = await promisify(execFile)(process.execPath, [cli, ...args], { cwd: repository, windowsHide: true, timeout: 20000, maxBuffer: 4 * 1024 * 1024 });
++      expect(result.stderr).toBe(''); return JSON.parse(result.stdout);
++    };
++    const mediaPath = join(root, '媒体.png'), changesPath = join(root, 'changes.json'), presetPath = join(root, 'preset.json');
++    const operationsPath = join(root, 'operations.json'), proposalPath = join(root, 'proposal.json');
++    await fs.writeFile(mediaPath, png);
++    await fs.writeFile(changesPath, JSON.stringify({ Game_name: 'CLI后的作品', Title_img: '港口/清晨.png' }));
++    await fs.writeFile(presetPath, JSON.stringify({ presetId: 'motion-jump', target: 'fig-left' }));
++    const configResult = await invoke(['config', '--origin', origin, '--game', gameName]);
++    const imported = await invoke(['import-asset', '--origin', origin, '--game', gameName, '--workspace', workspaceId, '--path', 'game/background/港口/清晨.png', '--file', mediaPath]);
++    expect(imported.created).toBe(true);
++    const catalog = await invoke(['asset-catalog', '--origin', origin, '--game', gameName, '--category', 'background']);
++    expect(catalog.assets[0].revision).toBe(hash(png));
++    const updateArgs = ['config-update', '--origin', origin, '--game', gameName, '--workspace', workspaceId, '--revision', configResult.revision, '--changes', changesPath];
++    expect((await invoke([...updateArgs, '--mode', 'preview'])).committed).toBe(false);
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(original);
++    expect((await invoke([...updateArgs, '--mode', 'commit'])).committed).toBe(true);
++    await expect(invoke([...updateArgs, '--mode', 'commit'])).rejects.toMatchObject({ code: 1 });
++    const presetOps = await invoke(['preset-operations', '--input', presetPath, '--before', 'ending', '--out', operationsPath]);
++    expect(presetOps.operations[0].type).toBe('insertPreset'); expect(presetOps.committed).toBe(false);
++    const scene = 'say:原句; @makenovel-node first\r\nend; @makenovel-node ending\r\n';
++    await fs.writeFile(join(game, 'game/scene/start.txt'), scene);
++    const proposal = await invoke(['propose', '--origin', origin, '--game', gameName, '--operations', operationsPath, '--out', proposalPath]);
++    expect(proposal.committed).toBe(false);
++    const reviewed = await invoke(['review', '--proposal', proposalPath]);
++    expect(reviewed.proposalHash).toBe(proposal.proposalHash);
++    const committed = await invoke(['commit', '--origin', origin, '--proposal', proposalPath, '--review-hash', reviewed.proposalHash]);
++    expect(committed.committed).toBe(true);
++    const saved = await fs.readFile(join(game, 'game/scene/start.txt'), 'utf8');
++    expect(saved).toContain('setTempAnimation:'); expect(saved).toContain(' -relative=true'); expect(saved).toContain('@makenovel-node ending');
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toContain('Game_key:identity-keep;');
++  }, 60000);
++});
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+new file mode 100644
+index 0000000..b7e818e
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -0,0 +1,160 @@
++import { HttpException } from '@nestjs/common';
++import { createHash, randomUUID } from 'crypto';
++import { createReadStream } from 'fs';
++import * as fs from 'fs/promises';
++import { dirname, extname, join, resolve } from 'path';
++import { safeAuthorResource, safeAuthorSegment } from './author-config';
++
++export const AUTHOR_ASSET_LIMITS = { importBytes: 16 * 1024 * 1024, catalogFiles: 4096, catalogDirectories: 256, catalogDepth: 16,
++  catalogBytes: 512 * 1024 * 1024, catalogFileBytes: 128 * 1024 * 1024 };
++const images = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'];
++const audio = ['.mp3', '.wav', '.ogg', '.flac', '.m4a'];
++export const AUTHOR_ASSET_TYPES = { background: images, figure: images, bgm: audio, se: audio, vocal: audio, video: ['.mp4', '.webm'] };
++const categories = [...Object.keys(AUTHOR_ASSET_TYPES), 'animation', 'scene'];
++const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
++function fail(status: number, code: string, message: string, details = {}): never { throw new HttpException({ code, message, ...details }, status); }
++const samePath = (a: string, b: string) => process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
++function pathParts(path: unknown) {
++  if (!safeAuthorResource(path) || !path.startsWith('game/') || path.split('/').length < 3 || !categories.includes(path.split('/')[1])) fail(400, 'INVALID_PATH', 'Choose a plain game/<category>/<file> path.');
++  return path.split('/');
++}
++function validSignature(bytes: Buffer, ext: string) {
++  if (ext === '.png') return bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
++  if (ext === '.jpg' || ext === '.jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
++  if (ext === '.webp' || ext === '.wav') return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === (ext === '.webp' ? 'WEBP' : 'WAVE');
++  if (ext === '.gif') return ['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6));
++  if (ext === '.bmp') return bytes.toString('ascii', 0, 2) === 'BM';
++  if (ext === '.mp3') return bytes.toString('ascii', 0, 3) === 'ID3' || (bytes[0] === 255 && (bytes[1] & 0xe0) === 0xe0);
++  if (ext === '.ogg') return bytes.toString('ascii', 0, 4) === 'OggS';
++  if (ext === '.flac') return bytes.toString('ascii', 0, 4) === 'fLaC';
++  if (ext === '.m4a' || ext === '.mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
++  if (ext === '.webm') return bytes.subarray(0, 4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]));
++  return false;
++}
++export class AuthorAssets {
++  constructor(private readonly getGamesRoot: () => string) {}
++  private async directory(path: string) {
++    const entry = await fs.lstat(path);
++    if (!entry.isDirectory() || entry.isSymbolicLink() || !samePath(await fs.realpath(path), path)) fail(403, 'UNSAFE_PATH', 'Only ordinary author directories are supported.');
++  }
++  private async context(gameName: unknown, expected?: unknown) {
++    if (!safeAuthorSegment(gameName)) fail(400, 'INVALID_PATH', 'Choose a safe existing game directory.');
++    const root = resolve(this.getGamesRoot());
++    await this.directory(root);
++    const canonical = await fs.realpath(root);
++    const workspaceId = hash(process.platform === 'win32' ? canonical.toLowerCase() : canonical);
++    const check = async () => {
++      if (!samePath(this.getGamesRoot(), root) || (expected !== undefined && expected !== workspaceId)) fail(409, 'WORKSPACE_CHANGED', 'The selected author workspace changed.');
++      await this.directory(root);
++      if (!samePath(await fs.realpath(root), canonical)) fail(409, 'WORKSPACE_CHANGED', 'The author workspace location changed.');
++      await this.directory(join(root, gameName)); await this.directory(join(root, gameName, 'game'));
++    };
++    await check();
++    return { root: join(root, gameName), workspaceId, check };
++  }
++  private async regular(gameRoot: string, path: string) {
++    let target = gameRoot;
++    const parts = pathParts(path);
++    for (const part of parts.slice(0, -1)) { target = join(target, part); await this.directory(target); }
++    target = join(target, parts[parts.length - 1]);
++    const entry = await fs.lstat(target);
++    if (!entry.isFile() || entry.isSymbolicLink() || !samePath(await fs.realpath(target), target)) fail(403, 'UNSAFE_PATH', 'Only ordinary files within this project are supported.');
++    return { target, entry };
++  }
++  async checkResources(gameName: string, resources: Array<{ path: string }>, workspaceId: string) {
++    const context = await this.context(gameName, workspaceId);
++    for (const resource of resources) {
++      try { await this.regular(context.root, resource.path); }
++      catch (error) { if (error.code === 'ENOENT') fail(422, 'MISSING_RESOURCE', 'A selected config resource is missing.', { path: resource.path }); throw error; }
++    }
++    await context.check();
++  }
++  async catalog(request: any) {
++    const { gameName, category = 'all' } = request ?? {};
++    if (category !== 'all' && !categories.includes(category)) fail(400, 'INVALID_ARGUMENT', 'Unknown asset category.');
++    const context = await this.context(gameName);
++    const assets = [], unavailableCategories = [];
++    let bytes = 0, directories = 0;
++    const walk = async (path: string, depth: number) => {
++      if (depth > AUTHOR_ASSET_LIMITS.catalogDepth || ++directories > AUTHOR_ASSET_LIMITS.catalogDirectories) fail(413, 'CATALOG_TOO_LARGE', 'Asset catalog exceeds the directory count/depth limit.');
++      const directory = join(context.root, path);
++      await this.directory(directory);
++      const names = (await fs.readdir(directory)).filter(name => !name.startsWith('.')).sort();
++      if (names.length > AUTHOR_ASSET_LIMITS.catalogFiles + AUTHOR_ASSET_LIMITS.catalogDirectories) fail(413, 'CATALOG_TOO_LARGE', 'Too many asset entries in one directory.');
++      for (const name of names) {
++        if (!safeAuthorSegment(name)) fail(403, 'UNSAFE_PATH', 'Asset catalog contains an unsupported name.');
++        const relativePath = `${path}/${name}`, filename = join(directory, name), before = await fs.lstat(filename);
++        if (before.isSymbolicLink()) fail(403, 'UNSAFE_PATH', 'Linked assets are refused.');
++        if (before.isDirectory()) { await walk(relativePath, depth + 1); continue; }
++        if (!before.isFile()) fail(403, 'UNSAFE_PATH', 'Asset catalog contains a non-regular file.');
++        if (assets.length >= AUTHOR_ASSET_LIMITS.catalogFiles || before.size > AUTHOR_ASSET_LIMITS.catalogFileBytes
++            || (bytes += before.size) > AUTHOR_ASSET_LIMITS.catalogBytes) fail(413, 'CATALOG_TOO_LARGE', 'Asset catalog exceeds its file/byte limits; select one category.');
++        const file = await this.regular(context.root, relativePath), digest = createHash('sha256');
++        let readBytes = 0;
++        for await (const chunk of createReadStream(file.target)) {
++          readBytes += chunk.length;
++          if (readBytes > before.size) fail(409, 'ASSET_CHANGED', 'An asset changed during inspection.');
++          digest.update(chunk);
++        }
++        const after = (await this.regular(context.root, relativePath)).entry;
++        if (readBytes !== before.size || before.ino !== after.ino || before.mtimeMs !== after.mtimeMs || before.size !== after.size) fail(409, 'ASSET_CHANGED', 'An asset changed during inspection.');
++        assets.push({ category: relativePath.split('/')[1], name, path: relativePath, size: readBytes, revision: digest.digest('hex') });
++      }
++      await this.directory(directory);
++      if (JSON.stringify((await fs.readdir(directory)).filter(name => !name.startsWith('.')).sort()) !== JSON.stringify(names)) fail(409, 'ASSET_CHANGED', 'Asset directory changed during inspection.');
++    };
++    for (const selected of category === 'all' ? categories : [category]) {
++      try { await fs.lstat(join(context.root, 'game', selected)); }
++      catch (error) { if (error.code === 'ENOENT') { unavailableCategories.push(selected); continue; } throw error; }
++      await walk(`game/${selected}`, 0);
++    }
++    await context.check();
++    assets.sort((a, b) => a.path.localeCompare(b.path, 'en'));
++    return { schemaVersion: 1, gameName, workspaceId: context.workspaceId, assets, unavailableCategories,
++      revision: hash(JSON.stringify(assets)), coverage: 'recursive-ordinary-files-with-byte-revisions', consistency: 'per-file-and-directory-rechecked-not-atomic',
++      importTypes: AUTHOR_ASSET_TYPES, limits: AUTHOR_ASSET_LIMITS, decoded: false };
++  }
++  async importAsset(request: any) {
++    const { gameName, path, contentBase64, expectedWorkspaceId, expectedRevision } = request ?? {};
++    if (typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId) || expectedRevision !== null) fail(400, 'INVALID_REQUEST', 'An observed workspace and expectedRevision:null are required.');
++    const parts = pathParts(path), category = parts[1], ext = extname(path).toLowerCase();
++    if (!AUTHOR_ASSET_TYPES[category]?.includes(ext)) fail(422, 'UNSUPPORTED_ASSET_TYPE', 'Choose a supported image/audio/video extension for the category.');
++    if (typeof contentBase64 !== 'string' || contentBase64.length > Math.ceil(AUTHOR_ASSET_LIMITS.importBytes / 3) * 4
++        || contentBase64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(contentBase64)) fail(413, 'INVALID_ASSET_CONTENT', 'Asset content must be canonical base64 within 16 MiB decoded.');
++    const bytes = Buffer.from(contentBase64, 'base64');
++    if (!bytes.length || bytes.length > AUTHOR_ASSET_LIMITS.importBytes || bytes.toString('base64') !== contentBase64 || !validSignature(bytes, ext)) fail(422, 'INVALID_ASSET_CONTENT', 'Asset bytes do not match the declared basic file signature.');
++    const context = await this.context(gameName, expectedWorkspaceId);
++    let temporary: string | undefined, created = false;
++    try {
++      await context.check();
++      let current = context.root;
++      for (const part of parts.slice(0, -1)) {
++        current = join(current, part);
++        try { await fs.mkdir(current); } catch (error) { if (error.code !== 'EEXIST') throw error; }
++        await this.directory(current);
++      }
++      const target = join(context.root, path);
++      const existing = await fs.lstat(target).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
++      if (existing) fail(409, 'TARGET_EXISTS', 'Existing assets are never overwritten.');
++      temporary = join(dirname(target), `.makenovel-import-${randomUUID()}.tmp`);
++      const handle = await fs.open(temporary, 'wx');
++      try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
++      await context.check();
++      current = context.root;
++      for (const part of parts.slice(0, -1)) { current = join(current, part); await this.directory(current); }
++      // A unique temporary plus no-replace hard-link publication needs no
++      // target lock, so an interrupted import cannot leave a stale target lock.
++      await fs.link(temporary, target);
++      created = true;
++      return { schemaVersion: 1, created, gameName, path, category, size: bytes.length, revision: hash(bytes),
++        workspaceId: context.workspaceId, requiresReseal: true, validation: 'extension-and-basic-signature-not-decoding' };
++    } catch (error) {
++      if (error instanceof HttpException) throw new HttpException({ ...(error.getResponse() as object), created }, error.getStatus());
++      fail(error.code === 'EEXIST' ? 409 : 500, error.code === 'EEXIST' ? 'TARGET_EXISTS' : 'ASSET_IMPORT_FAILED', 'Import could not finish; inspect the target before retry.', { created, cause: error.code ?? 'IO_ERROR' });
++    } finally {
++      try {
++        if (temporary) await fs.unlink(temporary);
++      } catch (error) { fail(500, 'ASSET_IMPORT_CLEANUP_FAILED', 'Import cleanup failed; inspect the target before retry.', { created, cause: error.code ?? 'IO_ERROR' }); }
++    }
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-config.ts b/packages/terre2/src/Modules/webgal-fs/author-config.ts
+new file mode 100644
+index 0000000..de7bf26
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/author-config.ts
+@@ -0,0 +1,94 @@
++import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
++
++const parser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
++export const AUTHOR_CONFIG_FIELDS = {
++  Game_name: { type: 'string', maxLength: 128, description: '作品显示名称' },
++  Description: { type: 'string', maxLength: 2048, description: '作品简介' },
++  Package_name: { type: 'string', maxLength: 128, description: '包标识，例如 com.example.story' },
++  Title_img: { type: 'string', maxLength: 1024, category: 'background', description: '标题背景，相对 background 目录' },
++  Title_bgm: { type: 'string', maxLength: 1024, category: 'bgm', description: '标题音乐，相对 bgm 目录' },
++  Game_Logo: { type: 'array', maxItems: 16, category: 'background', description: '启动图片列表，相对 background 目录；空数组清空' },
++  Textbox_theme: { type: 'string', enum: ['imss', 'standard'], description: '原生文本框主题' },
++};
++const failure = (code: string, message: string) => { throw Object.assign(new Error(message), { code }); };
++const plain = (value: unknown): value is Record<string, any> => value !== null && typeof value === 'object' && !Array.isArray(value)
++  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
++
++export function safeAuthorSegment(value: unknown): value is string {
++  return typeof value === 'string' && value.length > 0 && value.length <= 255 && !value.startsWith('.')
++    && !/[<>:"/\\|?*%\u0000-\u001f\u007f]/u.test(value) && !/[. ]$/u.test(value)
++    && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu.test(value)
++    && Buffer.from(value).toString('utf8') === value;
++}
++export function safeAuthorResource(value: unknown): value is string {
++  return typeof value === 'string' && value.length <= 1024 && value.split('/').every(safeAuthorSegment);
++}
++function source(text: string) {
++  if (typeof text !== 'string' || text.includes('\0') || Buffer.byteLength(text) > 2 * 1024 * 1024
++      || Buffer.from(text).toString('utf8') !== text) failure('INVALID_CONFIG', 'Config must be lossless UTF-8 within 2 MiB.');
++  return parser.parseConfig(text.replace(/^\uFEFF/, ''));
++}
++export function inspectAuthorConfig(text: string) {
++  const entries = source(text);
++  const fields = {}, duplicates: string[] = [];
++  for (const key of [...Object.keys(AUTHOR_CONFIG_FIELDS), 'Game_key']) {
++    const values = entries.filter(entry => entry.command === key);
++    if (values.length > 1) duplicates.push(key);
++    if (values.length) fields[key] = key === 'Game_Logo' ? [...values[values.length - 1].args] : values[values.length - 1].args.join('|');
++  }
++  return { fields, editableFields: AUTHOR_CONFIG_FIELDS, readOnlyFields: ['Game_key'], duplicateFields: duplicates,
++    unknownFields: [...new Set(entries.map(entry => entry.command).filter(key => !Object.prototype.hasOwnProperty.call(AUTHOR_CONFIG_FIELDS, key) && key !== 'Game_key'))] };
++}
++
++/** Replace only selected value spans; untouched bytes, comments, BOM and endings survive. */
++export function patchAuthorConfig(text: string, changes: unknown) {
++  const entries = source(text);
++  if (!plain(changes) || !Object.keys(changes).length || Object.keys(changes).length > Object.keys(AUTHOR_CONFIG_FIELDS).length) {
++    failure('INVALID_CONFIG_CHANGES', 'Provide a nonempty object of editable config fields.');
++  }
++  if (entries.filter(entry => entry.command === 'Game_key').length !== 1) failure('AMBIGUOUS_CONFIG', 'Config must have exactly one unchanged Game_key field.');
++  let updated = text;
++  const diff: Array<{ field: string; before: unknown; after: unknown }> = [];
++  const resources: Array<{ category: string; path: string }> = [];
++  const beforeFields = inspectAuthorConfig(text).fields;
++  const newline = text.match(/\r\n|\n|\r/)?.[0] ?? '\n';
++  for (const [key, value] of Object.entries(changes)) {
++    if (!Object.prototype.hasOwnProperty.call(AUTHOR_CONFIG_FIELDS, key)) failure('CONFIG_FIELD_READ_ONLY', 'Only advertised editable fields may change; Game_key and unknown fields are protected.');
++    const spec = AUTHOR_CONFIG_FIELDS[key];
++    const items = key === 'Game_Logo' ? value : [value];
++    if (!Array.isArray(items) || (key === 'Game_Logo' && items.length > 16)
++        || items.some(item => typeof item !== 'string' || item.length > (spec.maxLength ?? 1024)
++          || /[;|\r\n\u0000-\u001f\u007f]/u.test(item) || item.includes(' -') || item.trim() !== item
++          || Buffer.from(item).toString('utf8') !== item)) failure('INVALID_CONFIG_CHANGES', `Invalid native config value for ${key}.`);
++    if (key === 'Game_name' && !value) failure('INVALID_CONFIG_CHANGES', 'Game_name cannot be empty.');
++    if (key === 'Package_name' && value && !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value)) failure('INVALID_CONFIG_CHANGES', 'Package_name must be a dotted application identifier.');
++    if (spec.enum && !spec.enum.includes(value)) failure('INVALID_CONFIG_CHANGES', 'Unknown Textbox_theme.');
++    if (spec.category) {
++      for (const item of items.filter(Boolean)) {
++        if (!safeAuthorResource(item)) failure('INVALID_CONFIG_CHANGES', 'Config resources must be safe local relative paths.');
++        resources.push({ category: spec.category, path: `game/${spec.category}/${item}` });
++      }
++    }
++    const previous = entries.filter(entry => entry.command === key);
++    if (previous.length > 1 || previous.some(entry => entry.options.length)) failure('AMBIGUOUS_CONFIG', `Duplicate or option-bearing ${key} must be resolved in the editor first.`);
++    // Match canonical native command names only, not comment text or similarly named unknown fields.
++    const matcher = new RegExp(`(^|[\\r\\n]|^\\uFEFF)(${key}:)([^;\\r\\n]*)(;[^\\r\\n]*|$)`, 'g');
++    const matches = [...updated.matchAll(matcher)];
++    if (matches.length !== previous.length || matches.length > 1) failure('AMBIGUOUS_CONFIG', `Noncanonical ${key} requires explicit editor review.`);
++    const serialized = items.join('|');
++    if (matches.length) {
++      const match = matches[0];
++      const start = match.index! + match[1].length + match[2].length;
++      updated = updated.slice(0, start) + serialized + updated.slice(start + match[3].length);
++    } else {
++      updated += (updated && !/[\r\n]$/.test(updated) ? newline : '') + `${key}:${serialized};${newline}`;
++    }
++    diff.push({ field: key, before: beforeFields[key] ?? null, after: value });
++  }
++  const inspected = inspectAuthorConfig(updated);
++  for (const [key, value] of Object.entries(changes)) {
++    if (JSON.stringify(inspected.fields[key]) !== JSON.stringify(value)) failure('INVALID_CONFIG_CHANGES', `Native parser did not preserve the requested ${key}.`);
++  }
++  if (inspected.fields['Game_key'] !== beforeFields['Game_key']) failure('CONFIG_FIELD_READ_ONLY', 'Game_key must remain unchanged.');
++  return { text: updated, changes: diff, resources, ...inspected };
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index dcb5f7a..4199cce 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -12,6 +12,8 @@ import { TextFileTransactions } from './text-file-transaction';
+ import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/scene-analysis';
+ import { createHash } from 'crypto';
+ import { AuthorCreation } from './author-creation';
++import { AuthorAssets } from './author-assets';
++import { inspectAuthorConfig, patchAuthorConfig, safeAuthorSegment } from './author-config';
+ 
+ const pExecFile = promisify(execFile);
+ const pGzip = promisify(gzip);
+@@ -50,6 +52,43 @@ export class WebgalFsService {
+   createAuthorProject(request: unknown) { return this.authorCreation().createProject(request); }
+   createAuthorScene(request: unknown) { return this.authorCreation().createScene(request); }
+ 
++  private authorAssets() { return new AuthorAssets(() => UserDataService.getGameRoot()); }
++  getAuthorAssets(request: unknown) { return this.authorAssets().catalog(request); }
++  importAuthorAsset(request: unknown) { return this.authorAssets().importAsset(request); }
++
++  async readAuthorConfig(request: any) {
++    if (!safeAuthorSegment(request?.gameName)) throw new BadRequestException({ code: 'INVALID_PATH', message: 'Choose an existing game directory.' });
++    const snapshot = await this.readTextSnapshot(request.gameName, 'game/config.txt');
++    try {
++      return { schemaVersion: 1, gameName: request.gameName, path: 'game/config.txt', ...snapshot, ...inspectAuthorConfig(snapshot.text), readOnly: true };
++    } catch (error) { throw new HttpException({ code: error.code ?? 'INVALID_CONFIG', message: error.message }, 422); }
++  }
++
++  async updateAuthorConfig(request: any) {
++    if (!safeAuthorSegment(request?.gameName) || !['preview', 'commit'].includes(request?.mode)
++        || !/^[a-f0-9]{64}$/.test(request?.expectedRevision ?? '') || !/^[a-f0-9]{64}$/.test(request?.expectedWorkspaceId ?? '')) {
++      throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Game, expected revision/workspace and explicit preview or commit mode are required.' });
++    }
++    const context = await this.textContext(request.expectedWorkspaceId);
++    const current = await context.transactions.read(request.gameName, 'game/config.txt');
++    if (current.revision !== request.expectedRevision) throw new HttpException({ code: 'REVISION_CONFLICT', message: 'Config changed since it was read.', actualRevision: current.revision }, 409);
++    let proposed;
++    try { proposed = patchAuthorConfig(current.text, request.changes); }
++    catch (error) { throw new HttpException({ code: error.code ?? 'INVALID_CONFIG', message: error.message }, 422); }
++    await this.authorAssets().checkResources(request.gameName, proposed.resources, context.workspaceId);
++    context.assertSelected();
++    const proposedRevision = createHash('sha256').update(proposed.text).digest('hex');
++    if (request.mode === 'preview') {
++      const after = await context.transactions.read(request.gameName, 'game/config.txt');
++      if (after.revision !== current.revision) throw new HttpException({ code: 'REVISION_CONFLICT', message: 'Config changed during preview.' }, 409);
++      return { schemaVersion: 1, gameName: request.gameName, path: 'game/config.txt', workspaceId: context.workspaceId,
++        mode: 'preview', committed: false, baseRevision: current.revision, proposedRevision, ...proposed, requiresReseal: proposedRevision !== current.revision };
++    }
++    const saved = await context.transactions.save(request.gameName, 'game/config.txt', proposed.text, request.expectedRevision);
++    return { schemaVersion: 1, gameName: request.gameName, path: 'game/config.txt', workspaceId: context.workspaceId,
++      mode: 'commit', committed: true, baseRevision: current.revision, proposedRevision, ...proposed, ...saved, requiresReseal: saved.revision !== current.revision };
++  }
++
+   private async textContext(expectedWorkspaceId?: string) {
+     const selectedRoot = resolve(UserDataService.getGameRoot());
+     const root = await fs.realpath(selectedRoot);
+diff --git a/packages/terre2/src/Modules/websocket/editorPreviewHost.ts b/packages/terre2/src/Modules/websocket/editorPreviewHost.ts
+index 54c3999..333f160 100644
+--- a/packages/terre2/src/Modules/websocket/editorPreviewHost.ts
++++ b/packages/terre2/src/Modules/websocket/editorPreviewHost.ts
+@@ -364,6 +364,7 @@ export class EditorPreviewHost {
+     if (this.activeEmbeddedPreview === client) {
+       this.activeEmbeddedPreview = null;
+       this.activeGameId = undefined;
++      this.forwardHostEventToEditors(createEventEnvelope('preview.ready.updated', { ready: false }));
+     }
+   }
+ 

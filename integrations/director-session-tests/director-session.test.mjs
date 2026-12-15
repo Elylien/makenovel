@@ -337,12 +337,31 @@ test('advanced or unsupported existing backgrounds retain resource editing but n
 
 test('unknown, conditional, duplicate and multiline backgrounds remain collection boundaries', () => {
   for (const statement of ['changeBg:day.svg -when=ready;', 'changeBg:day.svg -future=kept;',
-    'changeBg:day.svg -ease=linear;', 'changeBg:day.svg -ignoreDefault;',
     'changeBg:day.svg -duration=200 -duration=300;', 'changeBg:day.svg\n  -duration=300;']) {
     const source = `${statement}\nsay:正文;`;
     const opened = open(source, source.split('\n').length - 1, 0);
     assert.equal(target(opened, 'changeBg'), undefined, statement);
     assert.equal(opened.source, source, statement);
+  }
+});
+
+test('changing a background resource preserves its native easing and ignoreDefault without enabling timing edits', () => {
+  for (const [spelling, key, value] of [
+    ['-ease = linear', 'ease', 'linear'],
+    ['-ignoreDefault', 'ignoreDefault', true],
+  ]) {
+    const source = `changeBg:  day.svg  ${spelling}; 作者 @makenovel-node bg\r\nsay:正文;`;
+    const opened = open(source, 1, 0);
+    const background = target(opened, 'changeBg');
+    assert.equal(background.editable, true);
+    assert.equal(backgroundState(background).editable, false);
+    assert.throws(() => editBackground(opened, background.nodeId,
+      { duration: '500', enterDuration: '', exitDuration: '', next: false }), /仅供参考/);
+    const proposalArg = value === true ? '-' + key : '-' + key + '=' + value;
+    const revised = edit(opened, background.nodeId, `changeBg:night.svg ${proposalArg};`);
+    const committed = commit(source, 0, revised);
+    assert.equal(committed, source.replace('day.svg', 'night.svg'));
+    assert.deepEqual(runtimeParse(committed)[0].args.find(arg => arg.key === key), {key, value});
   }
 });
 

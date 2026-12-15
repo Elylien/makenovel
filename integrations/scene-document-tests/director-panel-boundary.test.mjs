@@ -16,6 +16,7 @@ const { default: Animation } = await load('animation');
 const { createDirectorSession } = await load('directorSession');
 const { SceneDocument } = await load('document');
 const registry = await load('previewRegistry');
+const { convertCommandPathToFilePath } = await load('transformPaths');
 const A = 'a'.repeat(64), B = 'b'.repeat(64);
 const source = 'changeBg:day.svg -duration=900 -next; @makenovel-node bg\r\n'
   + 'changeFigure:lin.svg -left -next; @makenovel-node left\r\n'
@@ -509,6 +510,41 @@ test('long native asset names fold back to one safe new row without truncating t
   assert.equal(lines.length,8);assert.ok(lines[5].startsWith(`changeBg:${background} -next;`));
   assert.ok(lines[6].startsWith(`changeFigure:${figure}`));assert.match(lines[6],/ -left(?:=true)?(?: |;)/);
   hooks.unmount();h.hooks.unmount();
+});
+
+test('figure and expression pickers keep the physical label and save the encoded scene URL',async()=>{
+  const h=await harness();
+  const file='人物/100% 笑容;夜.png', url='人物/100%25 笑容%3B夜.png';
+  for (const [Component, command] of [[Figure,'changeFigure'],[FigureDiff,'changeFigureDiff']]) {
+    const hooks=new Hooks(), base=form(h.tree,'changeFigure').props, submitted=[];
+    const props={...base, sentence:{...base.sentence,commandRaw:command},onSubmit:text=>submitted.push(text)};
+    const picker=collect(hooks.render(Component,props),node=>node.type==='choose-file')[0];
+    assert.equal(picker.props.assetUrl,true);
+    picker.props.onChange({name:url});
+    assert.ok(submitted[0].startsWith(`${command}:${url}`));
+    const reopened=hooks.render(Component,{...props,sentence:{...props.sentence,content:url}});
+    assert.ok(collect(reopened,node=>node.props?.children===file).length);
+    hooks.unmount();
+  }
+  button(h.render(),'新增立绘').props.onClick();
+  const picker=pendingPicker(h.render());
+  assert.equal(picker.props.assetUrl,true);
+  picker.props.onChange({name:url});
+  assert.ok(collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.content===url).length);
+  h.hooks.unmount();
+});
+
+test('transform dimensions resolve escaped scene URLs to literal files',()=>{
+  const scene='games/心动100%/game/scene/start.txt';
+  for (const [url, file] of [
+    ['scene%3Bnight%3Bfinal.png','scene;night;final.png'],
+    ['场景%231/夜%23景.png','场景#1/夜#景.png'],
+    ['100%25 complete.png','100% complete.png'],
+    ['cover%2520night.png','cover%20night.png'],
+    ['cover%20night.png','cover night.png'],
+  ]) {
+    assert.equal(convertCommandPathToFilePath('background',url,scene),`games/心动100%/game/background/${file}`);
+  }
 });
 
 test('a new native clear state can select a fresh asset, retire old buffers and either apply or cancel',async()=>{

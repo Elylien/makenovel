@@ -126,8 +126,12 @@ async function collectFiles(gameRoot) {
         continue;
       }
       if (stat.isDirectory()) await walk(child);
-      else if (stat.isFile()) files.push(child);
-      else throw error('UNSAFE_PATH', `Unsupported game entry: ${child}`);
+      else if (stat.isFile()) {
+        // Terre HTTP serves ordinary files inside dot-prefixed directories,
+        // while a dot-prefixed basename cannot be fetched for verification.
+        if (name.startsWith('.')) throw error('UNSERVED_FILE', `Rename or move this dot-prefixed file before sealing; the game server cannot serve it: ${child}`);
+        files.push(child);
+      } else throw error('UNSAFE_PATH', `Unsupported game entry: ${child}`);
     }
   }
   await assertPlainDirectory(path.join(gameRoot, 'game'));

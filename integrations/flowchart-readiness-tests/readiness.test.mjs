@@ -22,7 +22,10 @@ beforeEach(async () => {
   h.errors = []; h.writes = []; h.playerWrites = []; h.next = 0; h.enabled = true; h.storageEpoch = 0; h.deferredStory = false;
   h.metadata = { schemaVersion: 1, projectId: 'fixture', gameKey: 'fixture', manifestHash: 'fixture', runtimeCompatibilityId: 'native' };
   h.validate = async () => h.metadata;
-  h.persist = async (key,value) => { h.writes.push([key, structuredClone(value)]); return value; };
+  h.disk = new Map();
+  h.read = async key => structuredClone(h.disk.get(key) ?? null);
+  h.remove = async key => { h.disk.delete(key); };
+  h.persist = async (key,value) => { h.writes.push([key, structuredClone(value)]); h.disk.set(key, structuredClone(value)); return value; };
   h.flowchart = { flowcharts: [{ id: 'main', name: 'Main', nodes: [{ id: 'single', position: {x:0,y:0}, data: { label: 'Single', sceneName: 'single.txt' } }], edges: [] }] };
   h.ready = new Map(); h.ensure = async request => { const value = texture(); h.ready.set(request.url, value); return value; };
   h.pixi = Object.create(runtime.PixiStage.prototype);
@@ -48,6 +51,109 @@ afterEach(async () => { h.flow.cancelPendingSceneUnlock(); h.perform.removeAllPe
 function request() { h.flow.waitForCurrentSceneDialog(); h.flow.requestUnlockCurrentScene(); h.flow.unlockPendingCurrentScene(); }
 function image(url = 'hero.png') { h.pixi.addFigure('fig-left', url, 'left'); return h.pixi.getStageObjByKey('fig-left'); }
 function assertOnce() { assert.equal(h.flow.isUnlocked('main', 'single'), true); assert.equal(h.writes.filter(([key]) => key === 'fixture-flowchart-main-single').length, 1); assert.deepEqual(h.errors, []); }
+
+for (const sceneUrl of ['./game/scene/chapter/single.txt', 'chapter/single.txt', '.\\game\\scene\\chapter\\single.txt']) {
+  test(`a nested scene unlocks only its exact path instead of a root namesake: ${sceneUrl}`, async () => {
+    h.flowchart.flowcharts[0].nodes = ['single.txt', 'chapter/single.txt', 'other/single.txt'].map((sceneName, index) => ({
+      id: `node-${index}`, position: { x: 0, y: 0 }, data: { label: sceneName, sceneName },
+    }));
+    await h.flow.init('fixture', true);
+    h.scene.sceneData.currentScene = { ...scene(), sceneName: 'single.txt', sceneUrl };
+    request(); await flush();
+    assert.equal(h.flow.isUnlocked('main', 'node-0'), false, 'the root scene was not visited');
+    assert.equal(h.flow.isUnlocked('main', 'node-1'), true);
+    assert.equal(h.flow.isUnlocked('main', 'node-2'), false, 'another chapter was not visited');
+    assert.deepEqual(h.writes.filter(([key]) => key.startsWith('fixture-flowchart-main-')).map(([key]) => key), ['fixture-flowchart-main-node-1']);
+    assert.deepEqual(h.errors, []);
+  });
+}
+
+test('a display-name alias cannot unlock a different scene when its URL is available', async () => {
+  h.scene.sceneData.currentScene = { ...scene(), sceneName: 'single.txt', sceneUrl: './game/scene/not-in-flowchart.txt' };
+  request(); await flush();
+  assert.equal(h.flow.isUnlocked('main', 'single'), false);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.errors, []);
+});
+
+for (const sceneUrl of ['', undefined]) {
+  test(`legacy scene state without a URL still unlocks by scene name: ${String(sceneUrl)}`, async () => {
+    h.scene.sceneData.currentScene = { ...scene(), sceneUrl };
+    const before = structuredClone(h.scene.sceneData.currentScene);
+    request(); await flush(); assertOnce();
+    assert.deepEqual(h.scene.sceneData.currentScene, before, 'matching must not migrate or rewrite legacy scene data');
+  });
+}
+
+test('encoded nested scene URLs still match the exact decoded flowchart path', async () => {
+  h.flowchart.flowcharts[0].nodes = [{ id: 'single', position: { x: 0, y: 0 }, data: { label: '雨后', sceneName: '第二章/雨夜 结局.txt' } }];
+  await h.flow.init('fixture', true);
+  h.scene.sceneData.currentScene = { ...scene(), sceneName: '雨夜 结局.txt', sceneUrl: './game/scene/' + encodeURI('第二章/雨夜 结局.txt') };
+  request(); await flush(); assertOnce();
+});
+
+test('overlapping windows keep both unlocked nodes and a stale window clears both snapshots', async t => {
+  const locks = new Map();
+  t.mock.method(Object.defineProperty(navigator, 'locks', { configurable: true, value: { request() {} } }).locks, 'request', (key, operation) => {
+    const task = (locks.get(key) ?? Promise.resolve()).catch(() => {}).then(operation);
+    locks.set(key, task);
+    return task;
+  });
+  t.after(() => { delete navigator.locks; });
+  h.flowchart.flowcharts[0].nodes.push({ id: 'second', position: {x:1,y:1}, data: { label: 'Second', sceneName: 'second.txt' } });
+  const firstScene = h.scene, first = h.flow;
+  const secondScene = new runtime.SceneManager();
+  secondScene.sceneData.currentScene = { ...scene(), sceneName: 'second.txt', sceneUrl: './game/scene/second.txt' };
+  const second = new runtime.FlowchartManager(secondScene), stale = new runtime.FlowchartManager(firstScene);
+  await Promise.all([first.init('fixture', true), second.init('fixture', true), stale.init('fixture', true)]);
+
+  const reachedSnapshot = deferred(), releaseSnapshot = deferred();
+  const persist = h.persist;
+  h.persist = async (key, value) => {
+    if (key === 'fixture-flowchart-main-single') {
+      reachedSnapshot.resolve();
+      await releaseSnapshot.promise;
+    }
+    return persist(key, value);
+  };
+  const firstUnlock = first.unlockCurrentScene();
+  await reachedSnapshot.promise;
+  h.WebGAL.sceneManager = secondScene;
+  const secondUnlock = second.unlockCurrentScene();
+  await flush();
+  assert.deepEqual(h.writes, [], 'second window must wait for the first snapshot and index');
+  releaseSnapshot.resolve();
+  await Promise.all([firstUnlock, secondUnlock]);
+  assert.deepEqual(h.disk.get('fixture-flowchart'), ['main-single', 'main-second']);
+  const firstSnapshot = await first.loadSnapshot('main', 'single');
+  assert.equal(firstSnapshot.sceneData.sceneName, 'single.txt');
+  assert.equal((await second.loadSnapshot('main', 'second')).sceneData.sceneName, 'second.txt');
+  h.WebGAL.sceneManager = firstScene;
+  await first.unlockCurrentScene();
+  assert.equal(h.writes.filter(([key]) => key === 'fixture-flowchart-main-single').length, 1, 'an already unlocked node keeps its first snapshot');
+
+  await stale.clearProgress();
+  assert.deepEqual([...h.disk.keys()], []);
+  assert.equal(await first.loadSnapshot('main', 'single'), null);
+  assert.equal(await second.loadSnapshot('main', 'second'), null);
+  assert.deepEqual(h.errors, []);
+});
+
+test('an index write failure leaves existing progress readable and does not advertise the new snapshot', async () => {
+  h.disk.set('fixture-flowchart', ['main-previous']);
+  h.disk.set('fixture-flowchart-main-previous', { index: -1 });
+  const persist = h.persist;
+  h.persist = async (key, value) => {
+    if (key === 'fixture-flowchart') throw new Error('index write failed');
+    return persist(key, value);
+  };
+  await h.flow.unlockCurrentScene();
+  assert.deepEqual(h.disk.get('fixture-flowchart'), ['main-previous']);
+  assert.ok(h.disk.has('fixture-flowchart-main-single'));
+  assert.equal(await h.flow.loadSnapshot('main', 'single'), null);
+  assert.deepEqual(await h.flow.loadSnapshot('main', 'previous'), { index: -1 });
+  assert.match(h.errors[0], /index write failed/);
+});
 
 test('single dialogue unlocks after native primary image settles without another script commit', async () => {
   const wait = deferred(); h.ensure = () => wait.promise; const object = image(); request();

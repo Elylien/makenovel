@@ -14,6 +14,8 @@ const mocks = {
   react: `const h=()=>globalThis.__graphHooks;
     export const useRef=x=>h().ref(x), useState=x=>h().state(x), useMemo=(fn,d)=>h().memo(fn,d), useCallback=(fn,d)=>h().memo(()=>fn,d);
     export const useEffect=(fn,d)=>h().effect(fn,d,false), useLayoutEffect=(fn,d)=>h().effect(fn,d,true);
+    let nextId=0;
+    export const useId=()=>{const id=h().ref(null); return id.current??(id.current='preset-'+(++nextId));};
     export const memo=(fn,compare)=>{fn.compare=compare; return fn;};`,
   'react/jsx-runtime': `export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx; export const Fragment='fragment';`,
   '@lingui/macro': `export const t=(text,...args)=>text.reduce((s,v,i)=>s+v+(args[i]??''),'');`,
@@ -23,6 +25,8 @@ const mocks = {
   '@hello-pangea/dnd': `export const DragDropContext='drag-context'; const provided={innerRef:()=>{},draggableProps:{},dragHandleProps:{},droppableProps:{}}; export const Droppable=p=>p.children(provided),Draggable=p=>p.children(provided);`,
   './SentenceEditor': `export const sentenceEditorConfig=[]; export const sentenceEditorDefault={component:'sentence-editor', title:()=>''};`,
   './components/DirectorPanel': `export const DirectorPanel='director-panel';`,
+  './components/AiBranchEditor': `export const AiBranchEditor='ai-branch-editor';`,
+  '../SceneDocument/sceneDocumentRegistry': `export const holdScenePreview=path=>globalThis.__aiPreviewHold(path);`,
   '@/store/useEditorStore': `export default {use:{subPage:()=>"test",updateExpand:()=>index=>globalThis.__figureExpand?.(index)}};`,
   '@/pages/editor/GraphicalEditor/components/TerrePanel': `export const TerrePanel='shared-panel';`,
   '@/pages/editor/GraphicalEditor/components/SearchableCascader': `export default 'cascader';`,
@@ -37,6 +41,7 @@ const mocks = {
   '../../SceneDocument/sceneDocumentRegistry': `export const holdScenePreview=path=>globalThis.__directorHold(path);`,
   '../SceneDocument/useSceneDocument': `export const useSceneDocument=()=>({document:globalThis.__graphDocument,state:globalThis.__graphDocument.getSnapshot()});`,
   '../SceneDocument/DocumentBar': `export const DocumentBar='document-bar';`,
+  '../SceneDocument/useSavedScenePreview': `export const useSavedScenePreview=()=>()=>globalThis.__graphSavePreview?.()??Promise.resolve(false);`,
   '@/runtime/WG_ORIGINE_RUNTIME': `export const editorLineHolder={getSceneLine:()=>1,recordSceneEditingLine:(...args)=>globalThis.__graphRecordLine?.(...args)};`,
   '../../../utils/editorPreviewClient': `export const EditorPreviewClient={sendSyncScene:(...args)=>globalThis.__graphPreview?.(...args)};`,
   '../../../utils/logger': `export const logger={info:()=>{}};`,
@@ -67,6 +72,7 @@ await build({ entryPoints: {
   bg: path.join(source,'GraphicalEditor/SentenceEditor/ChangeBg.tsx'),
   animation: path.join(source,'GraphicalEditor/SentenceEditor/SetAnimation.tsx'),
   previewRegistry: path.join(source,'SceneDocument/sceneDocumentRegistry.ts'),
+  transformPaths: path.join(source,'TransformableBox/baseUtils.ts'),
 }, outdir: out, outExtension:{'.js':'.mjs'}, bundle:true, platform:'node',format:'esm',target:'node22',define:{'import.meta.env.DEV':'false'},
 plugins:[{name:'graph-event-boundary',setup(api){
   api.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'mock'}:args.path.endsWith('.scss')?{path:'styles',namespace:'mock'}:undefined);

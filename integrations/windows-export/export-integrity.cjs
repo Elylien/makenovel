@@ -2,9 +2,13 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { preparePlayerShellAdapter, assertPlayerShellAdapterSourcesUnchanged } = require('../player-shell/prepare-shell.cjs');
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const isGame = (name) => name.startsWith('game/');
+// The independent archive verifier checks the player boundary even if the
+// backend accidentally copies Studio's project records into the package.
+const isAuthorRecord = name => /^(?:makenovel-asset-credits\.json|makenovel-figure-layouts|\.makenovel-asset-credits\.json\.[\da-f-]{36}\.tmp)(?:\/|$)/i.test(name);
 const sortedMap = (value) => Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 const hashMapSignature = (value) => sha256(JSON.stringify(sortedMap(value)));
 
@@ -22,7 +26,7 @@ async function listFiles(root, relative = '') {
 }
 
 async function fileHashes(root) {
-  const hashes = {};
+  const hashes = Object.create(null);
   for (const name of await listFiles(root)) hashes[name] = sha256(await fs.readFile(path.join(root, name)));
   return hashes;
 }
@@ -45,7 +49,8 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
   if (!Object.hasOwn(sourceHashes, 'game/config.txt')) throw new Error('Missing game/config.txt');
   const selfContained = Object.hasOwn(sourceHashes, 'index.html');
   const engineRoot = selfContained ? sourceRoot : templateRoot;
-  const engineHashes = Object.fromEntries(Object.entries(await fileHashes(engineRoot)).filter(([name]) => !isGame(name)));
+  const inputEngineHashes = Object.fromEntries(Object.entries(selfContained ? sourceHashes : await fileHashes(engineRoot)).filter(([name]) => !isGame(name)));
+  const engineHashes = Object.fromEntries(Object.entries(inputEngineHashes).filter(([name]) => !isAuthorRecord(name)));
   for (const name of ['index.html', 'manifest.json']) {
     if (!Object.hasOwn(engineHashes, name)) throw new Error(`Engine missing ${name}`);
   }
@@ -60,25 +65,20 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
         hashMapSignature(receipt.engineFiles) !== receipt.engineSha256) {
       throw new Error('Invalid runtime build receipt');
     }
-    assertHashes(engineHashes, receipt.engineFiles, 'Shared template versus runtime receipt');
+    assertHashes(inputEngineHashes, receipt.engineFiles, 'Shared template versus runtime receipt');
   }
   const shellPublicHashes = await fileHashes(path.join(shellSourceRoot, 'public'));
   // electron-builder omits the locked empty directory placeholder. Do not
   // broaden this exception to other hidden files or a nonempty .gitkeep.
   if (shellPublicHashes['.gitkeep'] === sha256(Buffer.alloc(0))) delete shellPublicHashes['.gitkeep'];
   assertHashes(await fileHashes(path.join(shellRoot, 'resources/app/public')), shellPublicHashes, 'Cached wrapper public assets');
-  const wrapperHashes = {};
-  for (const name of ['main.js', 'preload.js']) {
-    wrapperHashes[name] = sha256(await fs.readFile(path.join(shellSourceRoot, name)));
-    if (sha256(await fs.readFile(path.join(shellRoot, 'resources/app', name))) !== wrapperHashes[name]) {
-      throw new Error(`Cached wrapper differs from locked source: ${name}`);
-    }
-  }
+  const playerShellAdapter = await preparePlayerShellAdapter({ shellAppRoot: path.join(shellRoot, 'resources/app'), shellSourceRoot });
+  const wrapperHashes = playerShellAdapter.expectedHashes;
   return {
     kind: selfContained ? 'self-contained' : 'reviewed-shared',
-    sourceRoot, templateRoot, receiptPath, sourceHashes, engineHashes,
+    sourceRoot, templateRoot, receiptPath, sourceHashes, inputEngineHashes, engineHashes,
     manifestText: await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8'),
-    shellPublicHashes, wrapperHashes,
+    shellPublicHashes, wrapperHashes, playerShellAdapter,
     runtimeReceiptSha256: receiptBytes ? sha256(receiptBytes) : null,
     runtimeEngineSha256: receipt?.engineSha256 ?? null,
   };
@@ -86,20 +86,22 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
 
 function expectedPublicHashes(expectation, config) {
   if (typeof config.Game_name !== 'string' || typeof config.Description !== 'string') throw new Error('Missing native export config');
-  // Match only the two documented native substitutions, including JS replacement
-  // string semantics. Any other mutation or missing replacement is rejected.
-  const manifest = expectation.manifestText.replace(/WebGAL DEMO/g, config.Description).replace(/WebGAL/g, config.Game_name);
+  const manifest = JSON.parse(expectation.manifestText.replace(/^\uFEFF/, ''));
+  if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error('Engine manifest.json must be a JSON object');
+  if (manifest.name === 'WebGAL') manifest.name = config.Game_name;
+  if (manifest.short_name === 'WebGAL') manifest.short_name = config.Game_name;
+  if (manifest.description === 'WebGAL DEMO') manifest.description = config.Description;
   const hashes = { ...expectation.shellPublicHashes, ...expectation.engineHashes };
   // Native export replaces the entire game directory, including shell leftovers.
-  for (const name of Object.keys(hashes)) if (isGame(name)) delete hashes[name];
+  for (const name of Object.keys(hashes)) if (isGame(name) || isAuthorRecord(name)) delete hashes[name];
   delete hashes['webgal-serviceworker.js'];
-  hashes['manifest.json'] = sha256(manifest);
+  hashes['manifest.json'] = sha256(JSON.stringify(manifest, null, 2) + '\n');
   for (const [name, hash] of Object.entries(expectation.sourceHashes)) if (isGame(name)) hashes[name] = hash;
   return hashes;
 }
 
 function verifyFinalArchive({ asar, asarPath, expectation, config }) {
-  const actualPublic = {};
+  const actualPublic = Object.create(null);
   for (const listed of asar.listPackage(asarPath)) {
     const name = listed.replaceAll('\\', '/').replace(/^\/+/, '');
     if (name !== 'public' && !name.startsWith('public/')) continue;
@@ -126,16 +128,18 @@ function verifyFinalArchive({ asar, asarPath, expectation, config }) {
     nativeManifestTransformVerified: true,
     serviceWorkerAbsent: !Object.hasOwn(actualPublic, 'webgal-serviceworker.js'),
     exactGameFileSet: true,
+    playerShellAdapter: expectation.playerShellAdapter.receipt,
     gameFiles,
   };
 }
 
 async function assertExportSourcesUnchanged(expectation) {
+  await assertPlayerShellAdapterSourcesUnchanged(expectation.playerShellAdapter);
   assertHashes(await fileHashes(expectation.sourceRoot), expectation.sourceHashes, 'Original author project');
   if (expectation.kind === 'reviewed-shared') {
     if (sha256(await fs.readFile(expectation.receiptPath)) !== expectation.runtimeReceiptSha256) throw new Error('Runtime receipt changed during export');
     const now = Object.fromEntries(Object.entries(await fileHashes(expectation.templateRoot)).filter(([name]) => !isGame(name)));
-    assertHashes(now, expectation.engineHashes, 'Shared template changed during export');
+    assertHashes(now, expectation.inputEngineHashes, 'Shared template changed during export');
   }
 }
 

@@ -1,0 +1,165 @@
+diff --git a/packages/webgal/src/Core/Modules/flowchart.ts b/packages/webgal/src/Core/Modules/flowchart.ts
+index 70a7698638cf498fef73161f8dd2fefe5b5338bb..9242c4579ea80cf6c2fec4b85fa686dc804a8090 100644
+--- a/packages/webgal/src/Core/Modules/flowchart.ts
++++ b/packages/webgal/src/Core/Modules/flowchart.ts
+@@ -60,7 +60,6 @@ export class FlowchartManager {
+   private gameKey = '';
+   private data: IFlowchartData = { flowcharts: [] };
+   private unlocked = new Set<string>();
+-  private snapshots = new Map<string, ISaveData>();
+   private pendingUnlockCurrentScene = false;
+   private waitingSceneUnlock: SceneUnlockRequest | undefined;
+   private unsubscribeReadiness: (() => void) | undefined;
+@@ -91,6 +90,23 @@ export class FlowchartManager {
+     if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属存储会话已改变，没有继续写入。');
+   }
+ 
++  private async readUnlocked(gameKey: string) {
++    const stored = await localforage.getItem<string[]>(`${gameKey}-flowchart`);
++    return new Set(Array.isArray(stored) ? stored : []);
++  }
++
++  private withProgressLock<T>(gameKey: string, operation: () => Promise<T>): Promise<T> {
++    return typeof navigator !== 'undefined' && navigator.locks
++      ? navigator.locks.request(`makenovel-flowchart:${gameKey}`, operation)
++      : operation();
++  }
++
++  private publishUnlocked(next: Set<string>) {
++    const changed = this.unlocked.size !== next.size || [...next].some(key => !this.unlocked.has(key));
++    this.unlocked = next;
++    if (changed) window.dispatchEvent(new Event(FLOWCHART_UPDATED_EVENT));
++  }
++
+   public constructor(private readonly sceneManager: SceneManager) {}
+ 
+   public async init(gameKey: string, enabled: boolean) {
+@@ -100,7 +116,6 @@ export class FlowchartManager {
+     this.enabled = enabled;
+     this.data = { flowcharts: [] };
+     this.unlocked.clear();
+-    this.snapshots.clear();
+     this.latestSnapshot.clear();
+     if (!enabled || !gameKey || !isSaveStorageEnabled()) return;
+     const scope = this.captureStorageScope();
+@@ -108,10 +123,10 @@ export class FlowchartManager {
+       const res = await axios.get('./game/flowchart.json');
+       if (!this.isStorageScopeCurrent(scope)) return;
+       const data = normalizeFlowchartData(res.data);
+-      const unlocked = await localforage.getItem<string[]>(`${scope.gameKey}-flowchart`);
++      const unlocked = await this.readUnlocked(scope.gameKey);
+       if (!this.isStorageScopeCurrent(scope)) return;
+       this.data = data;
+-      this.unlocked = new Set(Array.isArray(unlocked) ? unlocked : []);
++      this.unlocked = unlocked;
+       this.unlockPendingCurrentScene();
+     } catch {
+       if (this.isStorageScopeCurrent(scope)) this.data = { flowcharts: [] };
+@@ -218,11 +233,14 @@ export class FlowchartManager {
+     try {
+       const scope = this.captureStorageScope();
+       const key = this.nodeKey(flowchartId, nodeId);
+-      if (!this.unlocked.has(key)) return null;
+-      const cached = this.snapshots.get(key);
+-      if (cached) return cached;
+-      const snapshot = await localforage.getItem<ISaveData>(`${scope.gameKey}-flowchart-${key}`);
+-      return this.isStorageScopeCurrent(scope) ? snapshot : null;
++      return await this.withProgressLock(scope.gameKey, async () => {
++        const unlocked = await this.readUnlocked(scope.gameKey);
++        if (!this.isStorageScopeCurrent(scope)) return null;
++        this.publishUnlocked(unlocked);
++        if (!unlocked.has(key)) return null;
++        const snapshot = await localforage.getItem<ISaveData>(`${scope.gameKey}-flowchart-${key}`);
++        return this.isStorageScopeCurrent(scope) ? snapshot : null;
++      });
+     } catch (error) {
+       reportSaveError(error);
+       return null;
+@@ -235,16 +253,18 @@ export class FlowchartManager {
+       this.cancelPendingSceneUnlock();
+       this.latestSnapshot.clear();
+       await this.persistTask.catch(() => {});
+-      if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属作品已切换，没有继续清理。');
+-      for (const key of this.unlocked) {
+-        await removePlayerStorage(`${scope.gameKey}-flowchart-${key}`, () => this.assertStorageScope(scope));
+-        if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属作品已切换，没有继续清理。');
+-      }
+-      await removePlayerStorage(`${scope.gameKey}-flowchart`, () => this.assertStorageScope(scope));
+-      if (!this.isStorageScopeCurrent(scope)) throw new Error('流程图所属作品已切换，没有公布清理结果。');
+-      this.unlocked.clear();
+-      this.snapshots.clear();
+-      window.dispatchEvent(new Event(FLOWCHART_UPDATED_EVENT));
++      await this.withProgressLock(scope.gameKey, async () => {
++        this.assertStorageScope(scope);
++        const unlocked = await this.readUnlocked(scope.gameKey);
++        // Remove the index first. A failed cleanup may leave an orphan snapshot,
++        // but never an unlocked entry whose snapshot was already removed.
++        await removePlayerStorage(`${scope.gameKey}-flowchart`, () => this.assertStorageScope(scope));
++        this.assertStorageScope(scope);
++        this.publishUnlocked(new Set());
++        for (const key of unlocked) {
++          await removePlayerStorage(`${scope.gameKey}-flowchart-${key}`, () => this.assertStorageScope(scope));
++        }
++      });
+     } catch (error) {
+       reportSaveError(error);
+       throw error;
+@@ -283,27 +303,27 @@ export class FlowchartManager {
+     const isCurrent = () => this.sceneManager.isSessionCurrent(epoch) &&
+       this.sceneManager.sceneData.currentScene === scene && this.isStorageScopeCurrent(scope);
+     if (!isCurrent()) return;
+-    const persist = async () => {
++    const persist = () => this.withProgressLock(scope.gameKey, async () => {
++      if (!isCurrent()) return;
++      const nextUnlocked = await this.readUnlocked(scope.gameKey);
+       if (!isCurrent()) return;
++      const priorSize = nextUnlocked.size;
+       const targets = matched.filter(({ flowchart, node }) => {
+         const key = this.nodeKey(flowchart.id, node.id);
+-        return this.latestSnapshot.get(key) === sequence && (!this.unlocked.has(key) || refreshSnapshot);
++        return this.latestSnapshot.get(key) === sequence && (!nextUnlocked.has(key) || refreshSnapshot);
+       });
+-      if (targets.length === 0) return;
+-      const nextUnlocked = new Set(this.unlocked);
+       for (const { flowchart, node } of targets) {
+         await setPlayerStorage(`${scope.gameKey}-flowchart-${this.nodeKey(flowchart.id, node.id)}`, snapshot, () => this.assertStorageScope(scope));
+         if (!isCurrent()) return;
+         nextUnlocked.add(this.nodeKey(flowchart.id, node.id));
+       }
+-      const changed = nextUnlocked.size !== this.unlocked.size;
+-      if (changed) await setPlayerStorage(`${scope.gameKey}-flowchart`, [...nextUnlocked], () => this.assertStorageScope(scope));
++      if (nextUnlocked.size !== priorSize) {
++        await setPlayerStorage(`${scope.gameKey}-flowchart`, [...nextUnlocked], () => this.assertStorageScope(scope));
++      }
+       if (!isCurrent()) return;
+       // Publish only after all writes have succeeded; orphan snapshots remain exportable on failure.
+-      this.unlocked = nextUnlocked;
+-      for (const { flowchart, node } of targets) this.snapshots.set(this.nodeKey(flowchart.id, node.id), snapshot);
+-      if (changed) window.dispatchEvent(new Event(FLOWCHART_UPDATED_EVENT));
+-    };
++      this.publishUnlocked(nextUnlocked);
++    });
+     this.persistTask = this.persistTask.catch(() => {}).then(persist);
+     try {
+       await this.persistTask;
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackup.ts b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+index 8b8a9ecac332f836f71a8ed9c4e315b8303dcbdc..2724cbd489ebc05e791b3f19fd36127bc1dfe4b2 100644
+--- a/packages/webgal/src/Core/controller/storage/saveBackup.ts
++++ b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+@@ -492,13 +492,14 @@ async function capture(
+       values.set(key, canonical(encoded));
+     }
+   }
+-  if (canonical(keys) !== canonical(select(await storage.keys())))
+-    throw new Error('玩家数据正在变化，请暂停其他窗口后重试备份。');
+   for (const key of keys) {
+     const value = await storage.getItem(key);
+     const current = isPreservedKey(key, scope) ? canonical(value) : canonical(await encode(value));
+     if (current !== values.get(key)) throw new Error('玩家数据正在变化，请暂停其他窗口后重试备份。');
+   }
++  // A different window can change the key set while values are being re-read.
++  if (canonical(keys) !== canonical(select(await storage.keys())))
++    throw new Error('玩家数据正在变化，请暂停其他窗口后重试备份。');
+   const payload: SaveBackupPayload = {
+     format: 'makenovel-player-backup',
+     schemaVersion: 1,

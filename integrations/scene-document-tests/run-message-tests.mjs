@@ -17,6 +17,8 @@ const mocks = {
     export const useMemo = fn => fn();
     export const useRef = () => ({ current: h().iframe });
     export const useState = () => [true, value => h().ready.push(value)];
+    export const createContext = value => ({ value, Provider: 'context-provider' });
+    export const useContext = context => context.value;
     export default { createElement: (...args) => args };
   `,
   'react/jsx-runtime': `export const jsx=(...args)=>args; export const jsxs=jsx; export const Fragment='fragment';`,

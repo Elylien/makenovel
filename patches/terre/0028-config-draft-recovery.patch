@@ -1,0 +1,754 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 79576be..683d55b 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -215,6 +215,9 @@ msgstr "Previous"
+ msgid "上传"
+ msgstr "Upload"
+ 
++msgid "上传失败，请检查文件与目标目录。"
++msgstr ""
++
+ msgid "上传字体文件"
+ msgstr "Upload font file"
+ 
+@@ -557,6 +560,9 @@ msgstr "Delete"
+ msgid "删除参数"
+ msgstr "Delete argument"
+ 
++msgid "删除失败，请刷新目录后重试。"
++msgstr ""
++
+ msgid "删除属性"
+ msgstr "Delete Property"
+ 
+@@ -695,6 +701,9 @@ msgstr "Right side figure"
+ msgid "右对齐"
+ msgstr "Right Align"
+ 
++msgid "同名素材已存在。要换成新版，请在该文件行点击「替换或删除素材」预览影响。"
++msgstr ""
++
+ msgid "向上添加"
+ msgstr "Add above"
+ 
+@@ -1451,9 +1460,15 @@ msgstr "Replace UI style tags"
+ msgid "替换同目标动画"
+ msgstr "Replace animation on same target"
+ 
++msgid "替换或删除素材"
++msgstr ""
++
+ msgid "未指定"
+ msgstr "Unspecified"
+ 
++msgid "未能打开当前作品的素材管理。"
++msgstr ""
++
+ msgid "未识别"
+ msgstr "Unrecognized"
+ 
+@@ -1913,6 +1928,9 @@ msgstr ""
+ msgid "简体中文"
+ msgstr "Simplified Chinese"
+ 
++msgid "管理同名素材"
++msgstr ""
++
+ msgid "红色通道"
+ msgstr "Red channel"
+ 
+@@ -2180,6 +2198,12 @@ msgstr "Voice"
+ msgid "语音音量"
+ msgstr "Voice volume"
+ 
++msgid "请从 MakeNovel Studio 打开当前作品，在工作台「素材引用 → 管理素材文件」中预览变更，也可使用作者 CLI 的 asset-change 命令。"
++msgstr ""
++
++msgid "请先进入素材目录，逐个预览文件的删除影响。"
++msgstr ""
++
+ msgid "请完整填写每个字体的信息"
+ msgstr "Please complete all font information"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index d9474fb..84be341 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -215,6 +215,9 @@ msgstr "先の"
+ msgid "上传"
+ msgstr "アップロード"
+ 
++msgid "上传失败，请检查文件与目标目录。"
++msgstr ""
++
+ msgid "上传字体文件"
+ msgstr "フォントファイルをアップロード"
+ 
+@@ -557,6 +560,9 @@ msgstr "削除"
+ msgid "删除参数"
+ msgstr "引数を削除"
+ 
++msgid "删除失败，请刷新目录后重试。"
++msgstr ""
++
+ msgid "删除属性"
+ msgstr "属性を削除"
+ 
+@@ -695,6 +701,9 @@ msgstr "右の立ち絵"
+ msgid "右对齐"
+ msgstr "右揃え"
+ 
++msgid "同名素材已存在。要换成新版，请在该文件行点击「替换或删除素材」预览影响。"
++msgstr ""
++
+ msgid "向上添加"
+ msgstr "上に追加"
+ 
+@@ -1451,9 +1460,15 @@ msgstr "UI スタイルタグを置換"
+ msgid "替换同目标动画"
+ msgstr "同じ対象のアニメーションを置換"
+ 
++msgid "替换或删除素材"
++msgstr ""
++
+ msgid "未指定"
+ msgstr "指定なし"
+ 
++msgid "未能打开当前作品的素材管理。"
++msgstr ""
++
+ msgid "未识别"
+ msgstr "認識されないコマンド"
+ 
+@@ -1913,6 +1928,9 @@ msgstr ""
+ msgid "简体中文"
+ msgstr "簡体字中国語"
+ 
++msgid "管理同名素材"
++msgstr ""
++
+ msgid "红色通道"
+ msgstr "赤いチャネル"
+ 
+@@ -2180,6 +2198,12 @@ msgstr "ボイス"
+ msgid "语音音量"
+ msgstr "ボイス音量"
+ 
++msgid "请从 MakeNovel Studio 打开当前作品，在工作台「素材引用 → 管理素材文件」中预览变更，也可使用作者 CLI 的 asset-change 命令。"
++msgstr ""
++
++msgid "请先进入素材目录，逐个预览文件的删除影响。"
++msgstr ""
++
+ msgid "请完整填写每个字体的信息"
+ msgstr "各フォントの情報をすべて入力してください"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 21be777..f5d1303 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -215,6 +215,9 @@ msgstr "이전 단계"
+ msgid "上传"
+ msgstr "업로드"
+ 
++msgid "上传失败，请检查文件与目标目录。"
++msgstr ""
++
+ msgid "上传字体文件"
+ msgstr "글씨체 파일 업로드"
+ 
+@@ -557,6 +560,9 @@ msgstr "삭제"
+ msgid "删除参数"
+ msgstr "인자 삭제"
+ 
++msgid "删除失败，请刷新目录后重试。"
++msgstr ""
++
+ msgid "删除属性"
+ msgstr "속성 삭제"
+ 
+@@ -695,6 +701,9 @@ msgstr "우측 스탠딩"
+ msgid "右对齐"
+ msgstr "우측 정렬"
+ 
++msgid "同名素材已存在。要换成新版，请在该文件行点击「替换或删除素材」预览影响。"
++msgstr ""
++
+ msgid "向上添加"
+ msgstr "위로 추가"
+ 
+@@ -1451,9 +1460,15 @@ msgstr "UI 스타일 태그 교체"
+ msgid "替换同目标动画"
+ msgstr "동일 대상 애니메이션 교체"
+ 
++msgid "替换或删除素材"
++msgstr ""
++
+ msgid "未指定"
+ msgstr "지정되지 않음"
+ 
++msgid "未能打开当前作品的素材管理。"
++msgstr ""
++
+ msgid "未识别"
+ msgstr "인식되지 않음"
+ 
+@@ -1913,6 +1928,9 @@ msgstr ""
+ msgid "简体中文"
+ msgstr "중국어 간체"
+ 
++msgid "管理同名素材"
++msgstr ""
++
+ msgid "红色通道"
+ msgstr "빨강 채널"
+ 
+@@ -2180,6 +2198,12 @@ msgstr "음성"
+ msgid "语音音量"
+ msgstr "음성 볼륨"
+ 
++msgid "请从 MakeNovel Studio 打开当前作品，在工作台「素材引用 → 管理素材文件」中预览变更，也可使用作者 CLI 的 asset-change 命令。"
++msgstr ""
++
++msgid "请先进入素材目录，逐个预览文件的删除影响。"
++msgstr ""
++
+ msgid "请完整填写每个字体的信息"
+ msgstr "각 폰트의 정보를 빠짐없이 입력해 주세요"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index c801a80..5ea5702 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -215,6 +215,9 @@ msgstr "上一步"
+ msgid "上传"
+ msgstr "上传"
+ 
++msgid "上传失败，请检查文件与目标目录。"
++msgstr "上传失败，请检查文件与目标目录。"
++
+ msgid "上传字体文件"
+ msgstr "上传字体文件"
+ 
+@@ -557,6 +560,9 @@ msgstr "删除"
+ msgid "删除参数"
+ msgstr "删除参数"
+ 
++msgid "删除失败，请刷新目录后重试。"
++msgstr "删除失败，请刷新目录后重试。"
++
+ msgid "删除属性"
+ msgstr "删除属性"
+ 
+@@ -695,6 +701,9 @@ msgstr "右侧立绘"
+ msgid "右对齐"
+ msgstr "右对齐"
+ 
++msgid "同名素材已存在。要换成新版，请在该文件行点击「替换或删除素材」预览影响。"
++msgstr "同名素材已存在。要换成新版，请在该文件行点击「替换或删除素材」预览影响。"
++
+ msgid "向上添加"
+ msgstr "向上添加"
+ 
+@@ -1451,9 +1460,15 @@ msgstr "替换 UI 样式标签"
+ msgid "替换同目标动画"
+ msgstr "替换同目标动画"
+ 
++msgid "替换或删除素材"
++msgstr "替换或删除素材"
++
+ msgid "未指定"
+ msgstr "未指定"
+ 
++msgid "未能打开当前作品的素材管理。"
++msgstr "未能打开当前作品的素材管理。"
++
+ msgid "未识别"
+ msgstr "未识别"
+ 
+@@ -1913,6 +1928,9 @@ msgstr "等待时间（毫秒）"
+ msgid "简体中文"
+ msgstr "简体中文"
+ 
++msgid "管理同名素材"
++msgstr "管理同名素材"
++
+ msgid "红色通道"
+ msgstr "红色通道"
+ 
+@@ -2180,6 +2198,12 @@ msgstr "语音"
+ msgid "语音音量"
+ msgstr "语音音量"
+ 
++msgid "请从 MakeNovel Studio 打开当前作品，在工作台「素材引用 → 管理素材文件」中预览变更，也可使用作者 CLI 的 asset-change 命令。"
++msgstr "请从 MakeNovel Studio 打开当前作品，在工作台「素材引用 → 管理素材文件」中预览变更，也可使用作者 CLI 的 asset-change 命令。"
++
++msgid "请先进入素材目录，逐个预览文件的删除影响。"
++msgstr "请先进入素材目录，逐个预览文件的删除影响。"
++
+ msgid "请完整填写每个字体的信息"
+ msgstr "请完整填写每个字体的信息"
+ 
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/ConfigTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/ConfigTab.tsx
+index b8c7a5c..b674e57 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/ConfigTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/ConfigTab.tsx
+@@ -13,7 +13,7 @@ export default function ConfigTab(){
+   return (
+     <>
+       <TopbarTab>
+-        <GameConfig mode="quick"/>
++        <GameConfig mode="quick" openRecovery={() => setConfigOpen(true)}/>
+         <TabItem title={t`游戏配置`}>
+           <GameConfigDialogButton onClick={() => setConfigOpen(true)} />
+         </TabItem>
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index c372bc4..45f6248 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -2,8 +2,8 @@ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+ import styles from "../topbarTabs.module.scss";
+ import dialogStyles from './gameConfigDialog.module.scss';
+ import {useValue} from "../../../../../hooks/useValue";
+-import {ReactNode, useEffect, useMemo, useRef, useState} from "react";
+-import {createConfigEditSession} from './configEditing';
++import {ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
++import {copyableConfigDraft, createConfigDraftStore, createConfigEditSession, describeConfigDraft, type ConfigDraft} from './configEditing';
+ import ChooseFile from "../../../ChooseFile/ChooseFile";
+ import TagTitleWrapper from "@/components/TagTitleWrapper/TagTitleWrapper";
+ import {WebgalParser} from "@/pages/editor/GraphicalEditor/parser";
+@@ -48,15 +48,29 @@ import { extNameMap } from "@/pages/editor/ChooseFile/chooseFileConfig";
+ const IconsIcon = bundleIcon(IconsFilled, IconsRegular);
+ const AddIcon = bundleIcon(AddFilled, AddRegular);
+ const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
+-// Quick/full configuration views share a window-local draft. Closing and
+-// reopening the dialog must not erase a rejected write or start a stale writer.
++// Both views operate on the same session and recovery record.
+ const configSessions = new Map<string, ReturnType<typeof createConfigEditSession>>();
+ 
+ interface GameConfigProps {
+   mode?: 'quick' | 'full';
++  openRecovery?: () => void;
+ }
+ 
+-export default function GameConfig({ mode = 'full' }: GameConfigProps) {
++function CopyConfigDraft({ draft }: { draft: ConfigDraft }) {
++  const [fallback, setFallback] = useState('');
++  const [copied, setCopied] = useState(false);
++  return <>
++    <Button size="small" onMouseDown={event => event.preventDefault()} onClick={async () => {
++      const text = copyableConfigDraft(draft);
++      try { await navigator.clipboard.writeText(text); setCopied(true); }
++      catch { setFallback(text); }
++    }}>复制草稿</Button>
++    {copied && <span role="status">已复制</span>}
++    {fallback && <textarea aria-label="可复制的配置草稿" readOnly autoFocus onFocus={event => event.target.select()} value={fallback} rows={4}/>}
++  </>;
++}
++
++export default function GameConfig({ mode = 'full', openRecovery }: GameConfigProps) {
+   const gameDir = useEditorStore.use.subPage();
+   const compact = mode === 'quick';
+ 
+@@ -67,19 +81,20 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+       session = createConfigEditSession({
+         read: async () => (await axios.post('/api/manageGame/textSnapshot', {gameName: gameDir, path: 'game/config.txt'})).data,
+         save: async data => (await axios.post('/api/manageGame/saveTextSnapshot', {gameName: gameDir, path: 'game/config.txt', ...data})).data,
+-      });
++      }, createConfigDraftStore(gameDir.toLowerCase(), () => window.localStorage));
+       configSessions.set(key, session);
+     }
+     return session;
+   }, [gameDir]);
+-  const [configState, setConfigState] = useState(configSession.state);
++  const configState = useSyncExternalStore(configSession.subscribe, () => configSession.state);
+   const source = configState.pendingText ?? configState.snapshot?.text;
+   const gameConfig = useMemo(() => source === undefined ? [] : WebgalParser.parseConfig(source.replace(/^\uFEFF/, '')), [source]);
+   const getGameConfig = async (discardPending = false) => {
++    const hadDraft = !!configSession.activeDraft || configSession.state.recoveries.length > 0;
+     const loaded = await configSession.load(discardPending);
+     // Preserve the existing empty-key initialization policy, now through the
+     // same guarded revision transaction instead of an unconditional rewrite.
+-    if (loaded && configSession.state.snapshot) {
++    if (loaded && !hadDraft && !configSession.activeDraft && !configSession.state.recoveries.length && !configSession.state.storageWarning && configSession.state.snapshot) {
+       const parsed = WebgalParser.parseConfig(configSession.state.snapshot.text.replace(/^\uFEFF/, ''));
+       if ((parsed.find(item => item.command === 'Game_key')?.args.join('') ?? '') === '') {
+         await configSession.setField('Game_key', [(Math.random() * 100000).toString(16).replace('.', 'd')]);
+@@ -88,9 +103,10 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   };
+ 
+   useEffect(() => {
+-    const unsubscribe = configSession.subscribe(setConfigState);
++    const changed = (event: StorageEvent) => configSession.storageChanged(event.key);
++    window.addEventListener('storage', changed);
+     if (!configSession.state.snapshot) void getGameConfig();
+-    return unsubscribe;
++    return () => window.removeEventListener('storage', changed);
+   }, [configSession]);
+ 
+   const { data: templateList } = useSWR('template-list', async () => (await api.manageTemplateControllerGetTemplateList()).data);
+@@ -164,15 +180,37 @@ export default function GameConfig({ mode = 'full' }: GameConfigProps) {
+   return (
+     <div className={compact ? dialogStyles.quickContent : undefined}>
+       <div className={dialogStyles.configStatus} role="status">
+-        <span>{configState.busy ? '正在读取或保存配置…' : configState.error || '配置按保存版本编辑；AI 修改后请刷新。'}</span>
+-        <Button size="small" disabled={configState.busy} onClick={() => {
++        <span>{configState.busy ? '正在读取或保存配置…' : configState.error || (configState.recovered ? '已恢复本机草稿，可继续修改后保存。' : configSession.activeDraft ? '待保存输入已暂存。' : '配置按保存版本编辑；AI 修改后请刷新。')}</span>
++        {configState.storageWarning && <span role="alert">{configState.storageWarning}</span>}
++        {configState.recovered && <Button size="small" appearance="primary" disabled={configState.busy} onClick={() => void configSession.saveRecovered()}>保存恢复的配置</Button>}
++        {configState.conflict && <Button size="small" disabled={configState.busy} onClick={() => void configSession.compareDisk()}>对照磁盘版本</Button>}
++        <Button size="small" disabled={configState.busy} onMouseDown={event => event.preventDefault()} onClick={() => {
+           const { pendingText, fieldDrafts } = configSession.state;
+           if ((pendingText !== null || Object.keys(fieldDrafts).length > 0) &&
+             !window.confirm('载入磁盘版本将替换本窗口的待保存配置。请先复制需要保留的输入或配置副本。是否继续载入？')) return;
+           void getGameConfig(true);
+-        }}>{configState.pendingText !== null ? '保留副本后载入磁盘' : '刷新配置'}</Button>
++        }}>{configState.recovered || Object.keys(configState.fieldDrafts).length ? '丢弃当前草稿' : configState.pendingText !== null ? '保留副本后载入磁盘' : '刷新配置'}</Button>
++        {compact && configState.recoveries.length > 0 && <Button size="small" onClick={openRecovery}>查看恢复草稿</Button>}
++        {configSession.activeDraft && (configState.recovered || configState.storageWarning || configState.error) && <CopyConfigDraft draft={configSession.activeDraft}/>}
+         {configState.pendingText !== null && configState.error && <textarea className={dialogStyles.configDraft} aria-label="待保存配置副本" readOnly value={configState.pendingText} rows={4} />}
+       </div>
++      {!compact && configState.recoveries.length > 0 && configState.snapshot && <section className={dialogStyles.recovery} aria-label="待恢复配置草稿">
++        <h3>待恢复配置草稿</h3>
++        {configState.recoveries.map(copy => <div className={dialogStyles.recoveryCard} key={copy.id}>
++          <p><strong>{new Date(copy.updatedAt).toLocaleString()}</strong> · {copy.base.revision === configState.snapshot!.revision ? '基于当前磁盘版本' : '磁盘配置已变化'}</p>
++          <table><thead><tr><th>字段</th><th>草稿基础值</th><th>当前磁盘值</th><th>草稿内容</th></tr></thead>
++            <tbody>{describeConfigDraft(copy, configState.snapshot!).map(row => <tr key={row.key}>
++              <th>{row.key}</th><td>{row.before}</td><td>{row.current}</td><td>
++                {row.proposed !== undefined && <div>配置提案：{row.proposed || '（空）'}</div>}
++                {row.raw !== undefined && <div>输入原文：{row.raw || '（空）'}</div>}
++              </td></tr>)}</tbody></table>
++          <div className={dialogStyles.recoveryActions}>
++            <Button size="small" disabled={configState.busy || !!configSession.activeDraft} onClick={() => configSession.restoreCopy(copy.id)}>恢复到当前配置</Button>
++            <CopyConfigDraft draft={copy}/>
++            <Button size="small" disabled={configState.busy} onClick={() => { if (window.confirm('确定丢弃这份本机配置草稿？')) configSession.discardCopy(copy.id); }}>丢弃这份草稿</Button>
++          </div>
++        </div>)}
++      </section>}
+       <fieldset disabled={configState.busy || !configState.snapshot} className={`${dialogStyles.configFields} ${mode === 'full' ? dialogStyles.configGrid : dialogStyles.quickContent}`}>
+       {renderConfigItem(t`游戏名称`, renderTextEditor('Game_name'))}
+       {renderConfigItem(t`游戏识别码`, renderTextEditor('Game_key'))}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configDrafts.ts b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configDrafts.ts
+new file mode 100644
+index 0000000..033c4fe
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configDrafts.ts
+@@ -0,0 +1,49 @@
++import type { KeyValueStorage } from '../../../SceneDocument/draftVault';
++
++export type ConfigSnapshot = { text: string; revision: string; workspaceId: string };
++export type FieldChanges = Record<string, string[]>;
++export type RawFields = Readonly<Partial<Record<string, string>>>;
++export type ConfigDraft = { base: ConfigSnapshot; changes: FieldChanges; fields: RawFields };
++export type RecoveryDraft = ConfigDraft & { id: string; updatedAt: number };
++
++// Each revision has its own immutable key. Two windows may recover the same
++// draft and edit it independently without either deleting the other's new input.
++export function createConfigDraftStore(gameName: string, storage: () => KeyValueStorage) {
++  const scope = (workspaceId: string) => `makenovel.config-draft.v1:${workspaceId}:${encodeURIComponent(gameName)}/game/config.txt:`;
++  function list(workspaceId: string) {
++    const db = storage(), prefix = scope(workspaceId), copies: RecoveryDraft[] = [];
++    let unreadable = 0;
++    for (let i = 0; i < db.length; i++) {
++      const id = db.key(i);
++      if (!id?.startsWith(prefix)) continue;
++      const raw = db.getItem(id);
++      if (!raw) continue;
++      let item;
++      try { item = JSON.parse(raw); } catch { unreadable++; continue; }
++      if (item?.base?.workspaceId !== workspaceId || !/^[a-f0-9]{64}$/.test(item.base.revision)
++        || typeof item.base.text !== 'string' || !Number.isFinite(item.updatedAt)
++        || !validFields(item.changes, true) || !validFields(item.fields, false)) {
++        unreadable++; continue;
++      }
++      copies.push({ ...item, id });
++    }
++    return { copies, unreadable };
++  }
++  return {
++    list,
++    add(draft: ConfigDraft) {
++      const id = scope(draft.base.workspaceId) + crypto.randomUUID();
++      storage().setItem(id, JSON.stringify({ ...draft, updatedAt: Date.now() }));
++      return id;
++    },
++    remove(id: string) { storage().removeItem(id); },
++    has(id: string) { return storage().getItem(id) !== null; },
++    owns(key: string, workspaceId: string) { return key.startsWith(scope(workspaceId)); },
++  };
++}
++
++function validFields(fields: unknown, arrayValues: boolean) {
++  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return false;
++  return Object.entries(fields).every(([key, value]) => /^[A-Za-z][A-Za-z0-9_]*$/.test(key)
++    && (arrayValues ? Array.isArray(value) && value.every(item => typeof item === 'string') : typeof value === 'string'));
++}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+index 96dee4e..3c143af 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+@@ -1,10 +1,16 @@
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
++import type { ConfigDraft, ConfigSnapshot, FieldChanges, RawFields, RecoveryDraft, createConfigDraftStore } from './configDrafts';
++export { createConfigDraftStore } from './configDrafts';
++export type { ConfigDraft, ConfigSnapshot, RecoveryDraft } from './configDrafts';
+ const parser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
+-export type ConfigSnapshot = { text: string; revision: string; workspaceId: string };
+ export type ConfigEditState = {
+   snapshot: ConfigSnapshot | null;
+   pendingText: string | null;
+-  fieldDrafts: Readonly<Partial<Record<string, string>>>;
++  fieldDrafts: RawFields;
++  recovered: boolean;
++  recoveries: RecoveryDraft[];
++  conflict: boolean;
++  storageWarning: string;
+   busy: boolean;
+   error: string;
+ };
+@@ -30,54 +36,175 @@ function snapshot(value: ConfigSnapshot) {
+   if (!value || typeof value.text !== 'string' || !/^[a-f0-9]{64}$/.test(value.revision) || !/^[a-f0-9]{64}$/.test(value.workspaceId)) fail('配置读取响应缺少可靠版本；请重新读取。');
+   return { text: value.text, revision: value.revision, workspaceId: value.workspaceId };
+ }
++function applyChanges(base: string, changes: FieldChanges) {
++  return Object.entries(changes).reduce((text, [key, values]) => patchConfigField(text, key, values), base);
++}
++
++export function describeConfigDraft(draft: ConfigDraft, disk: ConfigSnapshot) {
++  const parse = (text: string) => parser.parseConfig(text.replace(/^\uFEFF/, ''));
++  const before = parse(draft.base.text), current = parse(disk.text);
++  const value = (entries: typeof before, key: string) => entries.filter(entry => entry.command === key).map(entry => entry.args.join('|') || '（空）').join('\n') || '（未设置）';
++  return [...new Set([...Object.keys(draft.changes), ...Object.keys(draft.fields)])].map(key => ({
++    key, before: value(before, key), current: value(current, key),
++    proposed: draft.changes[key]?.join('|'), raw: draft.fields[key],
++  }));
++}
++export function copyableConfigDraft(draft: ConfigDraft) {
++  return JSON.stringify({ basedOn: draft.base.revision, proposedText: applyChanges(draft.base.text, draft.changes), rawFields: draft.fields }, null, 2);
++}
++
+ export function createConfigEditSession(transport: {
+   read: () => Promise<ConfigSnapshot>;
+   save: (data: { text: string; expectedRevision: string; expectedWorkspaceId: string }) => Promise<ConfigSnapshot>;
+-}) {
+-  let state: ConfigEditState = { snapshot: null, pendingText: null, fieldDrafts: {}, busy: false, error: '' };
++}, store?: ReturnType<typeof createConfigDraftStore>) {
++  let changes: FieldChanges = {};
++  let activeId: string | null = null;
++  const memoryCopies = new Map<string, RecoveryDraft>();
++  let state: ConfigEditState = { snapshot: null, pendingText: null, fieldDrafts: {}, busy: false, error: '',
++    recovered: false, recoveries: [], storageWarning: '', conflict: false };
+   const listeners = new Set<(state: ConfigEditState) => void>();
+   const update = (patch: Partial<ConfigEditState>) => { state = { ...state, ...patch }; listeners.forEach(fn => fn(state)); };
++  const dirty = () => state.pendingText !== null || Object.keys(state.fieldDrafts).length > 0;
++  const draft = (): ConfigDraft => ({ base: state.snapshot!, changes, fields: state.fieldDrafts });
++  const storageWarning = (error: unknown) => update({ storageWarning: '本机草稿存储未完成，请复制需要保留的输入。' + (error instanceof Error ? ' ' + error.message : '') });
++  function persist() {
++    if (!store || !state.snapshot) return;
++    try {
++      const previous = activeId;
++      activeId = dirty() ? store.add(draft()) : null;
++      if (previous) store.remove(previous);
++      update({ storageWarning: '' });
++    } catch (error) { storageWarning(error); }
++  }
++  function removeCopy(id: string | null) {
++    try {
++      if (id) { store?.remove(id); memoryCopies.delete(id); }
++      return true;
++    }
++    catch (error) { storageWarning(error); return false; }
++  }
++  function findCopies() {
++    if (!state.snapshot) return;
++    const workspaceId = state.snapshot.workspaceId;
++    try {
++      const listed = store?.list(workspaceId);
++      const copies = new Map<string, RecoveryDraft>(listed?.copies.map(copy => [copy.id, copy] as const));
++      for (const copy of memoryCopies.values()) if (copy.base.workspaceId === workspaceId) copies.set(copy.id, copy);
++      copies.delete(activeId ?? '');
++      update({ recoveries: [...copies.values()].sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id)),
++        ...(listed?.unreadable ? { storageWarning: '有无法识别的本机草稿。原记录已保留。' } : {}) });
++    }
++    catch (error) { storageWarning(error); }
++  }
++  function restore(copy: RecoveryDraft) {
++    if (!state.snapshot || state.snapshot.workspaceId !== copy.base.workspaceId || dirty()) return false;
++    try {
++      if (store && !memoryCopies.has(copy.id) && !store.has(copy.id)) {
++        findCopies(); update({ error: '这份草稿已在其他窗口更新或丢弃，请选择最新副本。' }); return false;
++      }
++      const rebased = applyChanges(state.snapshot.text, copy.changes);
++      activeId = copy.id; changes = { ...copy.changes };
++      memoryCopies.delete(copy.id);
++      update({ recovered: true, pendingText: Object.keys(changes).length ? rebased : null, fieldDrafts: { ...copy.fields },
++        recoveries: state.recoveries.filter(entry => entry.id !== copy.id), conflict: false, error: '' });
++      if (state.snapshot.revision !== copy.base.revision) persist();
++      return true;
++    } catch (error: any) { update({ error: '无法把这些字段恢复到当前磁盘格式，请复制草稿后手动编辑。' + error.message }); return false; }
++  }
++  async function write(text: string, allFields = false) {
++    const base = state.snapshot!;
++    update({ busy: true, error: '' });
++    try {
++      const saved = snapshot(await transport.save({ text, expectedRevision: base.revision, expectedWorkspaceId: base.workspaceId }));
++      if (saved.text !== text || saved.workspaceId !== base.workspaceId) fail('保存响应不一致；待保存副本保留，请先检查磁盘版本。');
++      changes = {};
++      update({ snapshot: saved, pendingText: null, fieldDrafts: allFields ? {} : state.fieldDrafts, recovered: false, conflict: false });
++      persist(); return true;
++    } catch (error: any) {
++      const code = error.response?.data?.code;
++      const conflict = code === 'REVISION_CONFLICT' || code === 'WORKSPACE_CHANGED';
++      update({ conflict, error: conflict ? '磁盘配置已由其他窗口或 AI 修改。本次输入未覆盖磁盘，待保存副本保留。'
++        : (error.response?.data?.message ?? error.message ?? '配置保存失败，待保存副本保留。') });
++      return false;
++    } finally { update({ busy: false }); }
++  }
+   return {
+     get state() { return state; },
++    get activeDraft() { return state.snapshot && dirty() ? draft() : null; },
+     subscribe(fn: (value: ConfigEditState) => void) { listeners.add(fn); fn(state); return () => { listeners.delete(fn); }; },
++    storageChanged(key: string | null) {
++      if (!state.busy && state.snapshot && store && (!key || store.owns(key, state.snapshot.workspaceId))) findCopies();
++    },
+     editField(key: string, value: string | undefined) {
+       if (state.busy || !state.snapshot || state.fieldDrafts[key] === value) return;
+       const fieldDrafts = { ...state.fieldDrafts };
+-      if (value === undefined) delete fieldDrafts[key];
+-      else fieldDrafts[key] = value;
+-      update({ fieldDrafts });
++      if (value === undefined) delete fieldDrafts[key]; else fieldDrafts[key] = value;
++      update({ fieldDrafts, recovered: state.recovered && (state.pendingText !== null || Object.keys(fieldDrafts).length > 0) }); persist();
+     },
+     async load(discardPending = false) {
+       if (state.busy) return false;
+-      if (state.pendingText !== null && !discardPending) { update({ error: '待保存配置仍在，请先复制副本，再明确载入磁盘版本。' }); return false; }
+-      if (!discardPending && Object.keys(state.fieldDrafts).length) return false;
++      if (dirty() && !discardPending) { update({ error: '待保存配置仍在，请先复制副本，再明确载入磁盘版本。' }); return false; }
++      update({ busy: true, error: '' });
++      try {
++        const current = snapshot(await transport.read());
++        if (dirty() && state.snapshot?.workspaceId !== current.workspaceId) fail('资料库已切换，请复制当前草稿后重新打开作品。');
++        if (discardPending && state.snapshot?.workspaceId === current.workspaceId && !removeCopy(activeId)) return false;
++        activeId = null; changes = {};
++        update({ snapshot: current, pendingText: null, fieldDrafts: {}, recovered: false, recoveries: [], conflict: false });
++        findCopies();
++        const copies = state.recoveries;
++        if (!discardPending && copies.length === 1 && copies[0].base.revision === current.revision) restore(copies[0]);
++        return true;
++      } catch (error: any) { update({ error: error.response?.data?.message ?? error.message ?? '配置读取失败，原输入保留。' }); return false; }
++      finally { update({ busy: false }); }
++    },
++    async compareDisk() {
++      if (state.busy || !state.snapshot || !dirty()) return false;
++      const activeCopyOnDisk = !!activeId && !state.storageWarning;
++      const local = { ...draft(), id: activeId ?? crypto.randomUUID(), updatedAt: Date.now() };
+       update({ busy: true, error: '' });
+-      try { update({ snapshot: snapshot(await transport.read()), pendingText: null, fieldDrafts: {} }); return true; }
+-      catch (error: any) { update({ error: error.response?.data?.message ?? error.message ?? '配置读取失败，原输入保留。' }); return false; }
++      try {
++        const current = snapshot(await transport.read());
++        if (current.workspaceId !== local.base.workspaceId) fail('资料库已切换，请复制当前草稿后重新打开作品。');
++        if (current.revision === local.base.revision) { update({ conflict: false, error: '磁盘仍是草稿的基础版本。' }); return true; }
++        changes = {}; activeId = null;
++        update({ snapshot: current, pendingText: null, fieldDrafts: {}, recovered: false, conflict: false });
++        // Keep the exact in-memory version even if the last keystroke could not
++        // be persisted (for example when this profile is out of storage).
++        if (!activeCopyOnDisk) memoryCopies.set(local.id, local);
++        findCopies(); update({ recoveries: [local, ...state.recoveries.filter(item => item.id !== local.id)] });
++        return true;
++      } catch (error: any) { update({ error: error.message ?? '磁盘读取失败，草稿保留。' }); return false; }
+       finally { update({ busy: false }); }
+     },
++    restoreCopy(id: string) {
++      const copy = state.recoveries.find(item => item.id === id);
++      return !state.busy && !!copy && restore(copy);
++    },
++    discardCopy(id: string) {
++      if (state.busy || !state.recoveries.some(item => item.id === id) || !removeCopy(id)) return false;
++      update({ recoveries: state.recoveries.filter(item => item.id !== id) });
++      return true;
++    },
+     async setField(key: string, values: string[]) {
+       if (state.busy || !state.snapshot) { update({ error: '配置尚未就绪或正在保存，请稍后重试。' }); return false; }
+-      const base = state.snapshot;
+       let text: string;
+-      try { text = patchConfigField(state.pendingText ?? base.text, key, values); }
++      try { text = patchConfigField(state.pendingText ?? state.snapshot.text, key, values); }
+       catch (error: any) { update({ error: error.message }); return false; }
+-      // This field is now represented in the copyable proposal. Other fields
+-      // may still contain raw input that cannot be encoded in config.txt.
+-      const fieldDrafts = { ...state.fieldDrafts };
+-      delete fieldDrafts[key];
+-      update({ pendingText: text, fieldDrafts, busy: true, error: '' });
++      const fieldDrafts = { ...state.fieldDrafts }; delete fieldDrafts[key];
++      changes = { ...changes, [key]: [...values] };
++      update({ pendingText: text, fieldDrafts, error: '' }); persist();
++      // A recovered draft may be inspected or corrected field by field. Blur
++      // and selectors only stage these edits; saving it is an explicit action.
++      return state.recovered ? true : write(text);
++    },
++    async saveRecovered() {
++      if (state.busy || !state.recovered || !state.snapshot) return false;
++      let text = state.pendingText ?? state.snapshot.text;
+       try {
+-        const saved = snapshot(await transport.save({ text, expectedRevision: base.revision, expectedWorkspaceId: base.workspaceId }));
+-        if (saved.text !== text || saved.workspaceId !== base.workspaceId) fail('保存响应不一致；待保存副本保留，请先检查磁盘版本。');
+-        update({ snapshot: saved, pendingText: null }); return true;
+-      } catch (error: any) {
+-        const code = error.response?.data?.code;
+-        update({ error: code === 'REVISION_CONFLICT' || code === 'WORKSPACE_CHANGED'
+-          ? '磁盘配置已由其他窗口或 AI 修改。本次输入未覆盖磁盘，待保存副本保留。'
+-          : (error.response?.data?.message ?? error.message ?? '配置保存失败，待保存副本保留。') });
+-        return false;
+-      } finally { update({ busy: false }); }
++        for (const [key, value] of Object.entries(state.fieldDrafts)) text = patchConfigField(text, key, [value!]);
++      } catch (error: any) { update({ error: error.message }); return false; }
++      return write(text, true);
+     },
+   };
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
+index 0bdde49..bb53e7f 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
+@@ -63,3 +63,12 @@
+ .wide {
+   grid-column: 1 / -1;
+ }
++
++.recovery { padding: 8px 12px; }
++.recovery h3 { margin: 0; font-size: 15px; }
++.recoveryCard { padding: 8px 0; border-bottom: var(--border-sm); }
++.recoveryCard p { margin: 4px 0 8px; }
++.recoveryCard table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
++.recoveryCard th, .recoveryCard td { text-align: left; vertical-align: top; padding: 5px; white-space: pre-wrap; overflow-wrap: anywhere; border-bottom: var(--border-sm); }
++.recoveryActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
++.recoveryActions textarea { width: 100%; }
+diff --git a/packages/terre2/package.json b/packages/terre2/package.json
+index a5f4251..e13141a 100644
+--- a/packages/terre2/package.json
++++ b/packages/terre2/package.json
+@@ -57,7 +57,7 @@
+     "reflect-metadata": "^0.1.13",
+     "rimraf": "^3.0.2",
+     "rxjs": "^7.2.0",
+-    "sax": "1.4.4",
++    "sax": ">=0.6.0",
+     "swagger-ui-express": "^5.0.0",
+     "trash": "^10.1.1",
+     "vscode-languageserver": "^8.1.0",
+diff --git a/yarn.lock b/yarn.lock
+index e8e8ebc..2af02cc 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -11849,7 +11849,7 @@ sass@^1.49.9, sass@^1.51.0:
+   optionalDependencies:
+     "@parcel/watcher" "^2.4.1"
+ 
+-sax@1.4.4, sax@>=0.6.0:
++sax@>=0.6.0:
+   version "1.4.4"
+   resolved "https://registry.yarnpkg.com/sax/-/sax-1.4.4.tgz#f29c2bba80ce5b86f4343b4c2be9f2b96627cf8b"
+   integrity sha512-1n3r/tGXO6b6VXMdFT54SHzT9ytu9yr7TaELowdYpMqY/Ao7EnlQGmAQ1+RatX7Tkkdm6hONI2owqNx2aZj5Sw==

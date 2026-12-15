@@ -21,6 +21,7 @@ const mocks = {
   'react/jsx-runtime': `export const Fragment='fragment';
     export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx;`,
   localforage: 'export default {};',
+  './SaveImportPanel': 'export const SaveImportPanel=()=>null;',
   '@/Core/controller/storage/saveBackup': `export const captureSaveBackup=()=>{throw Error('Unexpected backup');};
     export const verifySaveBackup=()=>{throw Error('Unexpected backup');};`,
   '@/Core/controller/storage/makenovelCompatibility': `const h=()=>globalThis.__previewNoticeStore;

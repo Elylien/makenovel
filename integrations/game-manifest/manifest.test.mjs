@@ -62,12 +62,51 @@ test('only empty ordinary .gitkeep placeholders are excluded, without deleting a
   await fs.mkdir(path.join(f.directory, 'game/template/assets'), { recursive: true });
   const placeholder = path.join(f.directory, 'game/template/assets/.gitkeep');
   await fs.writeFile(placeholder, '');
-  await fs.writeFile(path.join(f.directory, 'game/template/assets/.other'), '');
   const result = await f.init();
   assert.equal(result.manifest.files.some(({ path }) => path.endsWith('/.gitkeep')), false);
-  assert.equal(result.manifest.files.some(({ path }) => path.endsWith('/.other')), true);
   assert.equal((await fs.stat(placeholder)).size, 0);
   assert.deepEqual(await verifyGame(f.directory), result.manifest);
+});
+
+test('sealing refuses an unserved dot-prefixed image and accepts ordinary files in a dot-prefixed directory', async (t) => {
+  const f = await fixture(t);
+  const bytes = Buffer.from('cover bytes');
+  const hidden = path.join(f.directory, 'game/background/.cover.png');
+  await fs.writeFile(hidden, bytes);
+  await assert.rejects(f.init(), { code: 'UNSERVED_FILE', message: /game\/background\/\.cover\.png/ });
+  assert.deepEqual(await fs.readFile(hidden), bytes);
+  await assert.rejects(fs.access(f.manifestFile), { code: 'ENOENT' });
+
+  const available = 'game/background/.extras/cover.png';
+  await fs.mkdir(path.join(f.directory, 'game/background/.extras'));
+  await fs.rename(hidden, path.join(f.directory, available));
+  const sealed = await f.init();
+  assert.ok(sealed.manifest.files.some(({ path }) => path === available));
+  assert.deepEqual(await verifyGame(f.directory), sealed.manifest);
+});
+
+test('an old manifest with an unserved image can be updated after rename without changing project identity', async (t) => {
+  const f = await fixture(t);
+  const { manifest } = await f.init();
+  const hidden = 'game/background/.cover.png';
+  const bytes = Buffer.from('cover bytes');
+  const previous = structuredClone(manifest);
+  previous.files.unshift({ path: hidden, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+  previous.manifestHash = computeManifestHash(previous);
+  const previousBytes = Buffer.from(JSON.stringify(previous, null, 2) + '\n');
+  await fs.writeFile(path.join(f.directory, hidden), bytes);
+  await fs.writeFile(f.manifestFile, previousBytes);
+  await assert.rejects(verifyGame(f.directory), rejectCode('UNSERVED_FILE'));
+  await assert.rejects(f.update(), rejectCode('UNSERVED_FILE'));
+  assert.deepEqual(await fs.readFile(f.manifestFile), previousBytes);
+
+  const renamed = 'game/background/cover.png';
+  await fs.rename(path.join(f.directory, hidden), path.join(f.directory, renamed));
+  const updated = await f.update();
+  assert.equal(updated.manifest.projectId, previous.projectId);
+  assert.ok(updated.manifest.files.some(({ path }) => path === renamed));
+  assert.deepEqual(await fs.readFile(updated.backupPath), previousBytes);
+  assert.deepEqual(await verifyGame(f.directory), updated.manifest);
 });
 
 test('nonempty .gitkeep and a .gitkeep directory are rejected without creating a manifest', async (t) => {

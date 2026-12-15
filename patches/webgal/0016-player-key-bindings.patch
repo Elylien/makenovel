@@ -1,0 +1,600 @@
+diff --git a/packages/webgal/src/Core/controller/playerKeyBindings.ts b/packages/webgal/src/Core/controller/playerKeyBindings.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..263af56e4ea772781d7486aa758e21896dd88fef
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/playerKeyBindings.ts
+@@ -0,0 +1,69 @@
++export const keyActions = ['advance', 'skip', 'panic', 'fullscreen'] as const;
++export type KeyAction = typeof keyActions[number];
++export type PlayerKeyBindings = Record<KeyAction, string[]>;
++
++export const keyActionLabels: Record<KeyAction, string> = {
++  advance: '推进对白',
++  skip: '按住快进',
++  panic: '切换遮屏',
++  fullscreen: '切换全屏',
++};
++
++export const defaultKeyBindings: PlayerKeyBindings = {
++  advance: ['Space', 'Enter'],
++  skip: ['Control'],
++  panic: ['Escape', 'Backquote'],
++  fullscreen: ['F11'],
++};
++
++const namedKeys: Record<string, string> = {
++  Space: '空格', Enter: 'Enter', Control: 'Ctrl', Escape: 'Esc', Backquote: '`', F11: 'F11',
++  ArrowLeft: '←', ArrowUp: '↑', ArrowRight: '→', ArrowDown: '↓',
++  Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=',
++  BracketLeft: '[', BracketRight: ']',
++};
++const legacyCodes: Record<number, string> = { 13: 'Enter', 17: 'Control', 27: 'Escape', 32: 'Space', 122: 'F11', 192: 'Backquote' };
++function supported(code: unknown): code is string {
++  return typeof code === 'string' && (Object.prototype.hasOwnProperty.call(namedKeys, code) || /^(Key[A-Z]|Digit[0-9])$/.test(code));
++}
++export function keyLabel(code: string): string {
++  return namedKeys[code] ?? code.replace(/^(Key|Digit)/, '');
++}
++
++export function validKeyBindings(raw: unknown): raw is PlayerKeyBindings {
++  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
++  const seen = new Set<string>();
++  return keyActions.every(action => {
++    const codes = (raw as Partial<PlayerKeyBindings>)[action];
++    if (!Array.isArray(codes) || codes.length < 1 || codes.length > 2) return false;
++    for (const code of codes) {
++      if (!supported(code) || seen.has(code)) return false;
++      seen.add(code);
++    }
++    return true;
++  });
++}
++
++export function resolveKeyBindings(raw: unknown): PlayerKeyBindings {
++  return validKeyBindings(raw) ? raw : defaultKeyBindings;
++}
++export function bindingConflict(bindings: PlayerKeyBindings, action: KeyAction, code: string): KeyAction | undefined {
++  return keyActions.find(other => other !== action && bindings[other].includes(code));
++}
++
++export function captureKeyCode(event: KeyboardEvent): string | undefined {
++  if (event.isComposing || event.keyCode === 229 || event.metaKey || event.altKey || event.shiftKey) return;
++  let code = event.code || legacyCodes[event.keyCode];
++  if (code === 'ControlLeft' || code === 'ControlRight') code = 'Control';
++  if (code === 'NumpadEnter') code = 'Enter';
++  if (event.ctrlKey && code !== 'Control') return;
++  return supported(code) ? code : undefined;
++}
++
++export function matchesKeyBinding(action: KeyAction, event: KeyboardEvent, raw: unknown): boolean {
++  if (event.defaultPrevented) return false;
++  const target = event.target as HTMLElement | null;
++  if (target?.isContentEditable || target?.closest?.('input, textarea, select, button, a[href], [role="textbox"], [role="button"], [data-keybinding-capture]')) return false;
++  const code = captureKeyCode(event);
++  return !!code && resolveKeyBindings(raw)[action].includes(code);
++}
+diff --git a/packages/webgal/src/Core/controller/storage/saveImport.ts b/packages/webgal/src/Core/controller/storage/saveImport.ts
+index 8c023caceedf345c49d7c57d9b8538051c17d270..fe6614ac7311fe7755fdd87735050ef960a91bb7 100644
+--- a/packages/webgal/src/Core/controller/storage/saveImport.ts
++++ b/packages/webgal/src/Core/controller/storage/saveImport.ts
+@@ -16,6 +16,7 @@ import {
+ import { captureSaveBackup, decodePlayerBackupValue, verifySaveBackup, type SaveBackupScope } from './saveBackup';
+ import { hasPlayerStorageSession, withExclusivePlayerImport } from './playerStorageSession';
+ import { validateFavoritesForImport } from './makenovelFavorites';
++import { validKeyBindings } from '../playerKeyBindings';
+ import { preflightSnapshotScenes } from './saveSnapshotPreflight';
+ import {
+   belongsToImportNamespace,
+@@ -163,6 +164,7 @@ function validateUserData(value: unknown) {
+   );
+   const options = value.optionData;
+   demand(object(options), '备份缺少有效的玩家选项。');
++  demand(options.keyBindings === undefined || validKeyBindings(options.keyBindings), '备份中的玩家键位无效或存在冲突。');
+   for (const key of [
+     'volumeMain',
+     'textSpeed',
+diff --git a/packages/webgal/src/UI/Menu/Options/KeyBindings/KeyBindings.tsx b/packages/webgal/src/UI/Menu/Options/KeyBindings/KeyBindings.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c96a48088ae417b5a64c73e0241157e05d52c5c
+--- /dev/null
++++ b/packages/webgal/src/UI/Menu/Options/KeyBindings/KeyBindings.tsx
+@@ -0,0 +1,127 @@
++import { useRef, useState, type KeyboardEvent } from 'react';
++import { useDispatch, useSelector } from 'react-redux';
++import {
++  bindingConflict, captureKeyCode, keyActionLabels, keyActions, keyLabel, resolveKeyBindings, type KeyAction,
++} from '@/Core/controller/playerKeyBindings';
++import { isSaveStorageEnabled } from '@/Core/controller/storage/makenovelCompatibility';
++import { setStorageAsync } from '@/Core/controller/storage/storageController';
++import type { RootState } from '@/store/store';
++import { setOptionData } from '@/store/userDataReducer';
++import styles from './keyBindings.module.scss';
++
++type Slot = { action: KeyAction; index: number };
++
++export function KeyBindings() {
++  const dispatch = useDispatch();
++  const raw = useSelector((state: RootState) => state.userData.optionData.keyBindings);
++  const bindings = resolveKeyBindings(raw);
++  const [editing, setEditing] = useState<Slot | null>(null);
++  const [message, setMessage] = useState('');
++  const [saving, setSaving] = useState(false);
++  const [retry, setRetry] = useState(false);
++  const pressed = useRef<{ physical: string; code: string } | null>(null);
++
++  function cancel() {
++    pressed.current = null;
++    setEditing(null);
++  }
++
++  async function save(next: typeof bindings) {
++    cancel();
++    setRetry(false);
++    dispatch(setOptionData({ key: 'keyBindings', value: next }));
++    if (!isSaveStorageEnabled()) {
++      setMessage('当前会话已应用键位，玩家存储未启用。');
++      return;
++    }
++    setSaving(true);
++    setMessage('正在保存键位…');
++    try {
++      await setStorageAsync();
++      setMessage('键位已保存。');
++    } catch {
++      setMessage('键位已应用，但未能保存到本机。');
++      setRetry(true);
++    } finally {
++      setSaving(false);
++    }
++  }
++
++  function keyDown(event: KeyboardEvent<HTMLButtonElement>) {
++    if (!editing) return;
++    if (event.key === 'Tab') { cancel(); setMessage('已取消录入。'); return; }
++    event.preventDefault();
++    if (event.repeat) return;
++    const native = event.nativeEvent;
++    if (native.isComposing || native.keyCode === 229) { pressed.current = null; return; }
++    const code = captureKeyCode(native);
++    if (!code || pressed.current) {
++      pressed.current = null;
++      setMessage('请按一个可用的单键。');
++      return;
++    }
++    pressed.current = { physical: native.code, code };
++  }
++
++  function keyUp(event: KeyboardEvent<HTMLButtonElement>) {
++    if (!editing || event.key === 'Tab') return;
++    event.preventDefault();
++    const pending = pressed.current;
++    if (!pending || pending.physical !== event.code) return;
++    pressed.current = null;
++    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
++    const { action, index } = editing;
++    const { code } = pending;
++    const other = bindingConflict(bindings, action, code);
++    if (other || bindings[action].some((key, i) => key === code && i !== index)) {
++      setMessage(`${keyLabel(code)} 已用于「${keyActionLabels[other || action]}」，请换一个键。`);
++      return;
++    }
++    const keys = bindings[action].slice();
++    keys[index] = code;
++    void save({ ...bindings, [action]: keys });
++  }
++
++  return (
++    <section className={styles.panel} aria-label="玩家键位"
++      onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
++      <p>点击键位后按下新键。每项操作可以设置两个按键。</p>
++      {keyActions.map(action => (
++        <div key={action} className={styles.row}>
++          <strong>{keyActionLabels[action]}</strong>
++          <div className={styles.slots}>
++            {[0, 1].map(index => {
++              const code = bindings[action][index];
++              const recording = editing?.action === action && editing.index === index;
++              const label = index === 0 ? '主键' : '备用键';
++              return <button key={index} type="button" disabled={saving} aria-pressed={recording}
++                aria-label={`${keyActionLabels[action]}的${label}，${code ? keyLabel(code) : '未设置'}`}
++                onClick={() => {
++                  pressed.current = null;
++                  setEditing({ action, index });
++                  setMessage('按下并松开新键，或按 Tab 取消录入。');
++                }}
++                onKeyDown={recording ? keyDown : undefined}
++                onKeyUp={recording ? keyUp : undefined}
++                onBlur={recording ? () => { cancel(); setMessage('已取消录入。'); } : undefined}>
++                {recording ? '按下新键…' : code ? keyLabel(code) : '添加备用键'}
++              </button>;
++            })}
++            {bindings[action].length > 1 && <button type="button" disabled={saving}
++              aria-label={`移除${keyActionLabels[action]}的备用键`}
++              onClick={() => void save({ ...bindings, [action]: bindings[action].slice(0, 1) })}>
++              移除备用键
++            </button>}
++          </div>
++        </div>
++      ))}
++      <div className={styles.footer}>
++        <button type="button" disabled={saving} onClick={() => void save(resolveKeyBindings(undefined))}>恢复默认键位</button>
++        {editing && <button type="button" onMouseDown={event => event.preventDefault()}
++          onClick={() => { cancel(); setMessage('已取消录入。'); }}>取消录入</button>}
++        {retry && <button type="button" disabled={saving} onClick={() => void save(bindings)}>重试保存</button>}
++      </div>
++      <p className={styles.message} role="status" aria-live="polite">{message}</p>
++    </section>
++  );
++}
+diff --git a/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss b/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..42032c655ba33d493d20e86662184a90340d9502
+--- /dev/null
++++ b/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss
+@@ -0,0 +1,44 @@
++.panel {
++  width: min(100%, 36em);
++  align-self: flex-start;
++  color: #364e41;
++  font-family: inherit;
++  font-size: 145%;
++}
++
++.row, .footer, .slots {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: .55em;
++}
++
++.row {
++  justify-content: space-between;
++  padding: .8em 0;
++  border-bottom: 1px solid rgba(50, 80, 55, .24);
++}
++
++.panel button {
++  color: inherit;
++  font: inherit;
++  background: transparent;
++  border: 1px solid rgba(50, 80, 55, .4);
++  border-radius: .25em;
++  padding: .25em .6em;
++  cursor: pointer;
++}
++
++.panel button:focus-visible {
++  outline: 2px solid #227d51;
++  outline-offset: 2px;
++}
++
++.panel button[aria-pressed="true"] {
++  color: white;
++  background: #346649;
++}
++
++.panel button:disabled { opacity: .55; }
++.footer { margin-top: 1em; }
++.message { min-height: 1.4em; font-size: .84em; margin: .6em 0; }
+diff --git a/packages/webgal/src/UI/Menu/Options/Options.tsx b/packages/webgal/src/UI/Menu/Options/Options.tsx
+index f2db09af38d0c0c6838acab4dc1939f732fbc298..d4f59927fbb0b53e92d8fc93db98e50b2953c888 100644
+--- a/packages/webgal/src/UI/Menu/Options/Options.tsx
++++ b/packages/webgal/src/UI/Menu/Options/Options.tsx
+@@ -5,6 +5,7 @@ import { useValue } from '@/hooks/useValue';
+ import { System } from '@/UI/Menu/Options/System/System';
+ import { Display } from '@/UI/Menu/Options/Display/Display';
+ import { Sound } from '@/UI/Menu/Options/Sound/Sound';
++import { KeyBindings } from './KeyBindings/KeyBindings';
+ import useTrans from '@/hooks/useTrans';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ 
+@@ -12,6 +13,7 @@ enum optionPage {
+   'System',
+   'Display',
+   'Sound',
++  'Keyboard',
+ }
+ 
+ export const Options: FC = () => {
+@@ -66,11 +68,22 @@ export const Options: FC = () => {
+           >
+             {t('pages.sound.title')}
+           </div>
++          <button
++            type="button"
++            className={`${getClassName(optionPage.Keyboard)} ${styles.keyboardTab}`}
++            aria-pressed={currentOptionPage.value === optionPage.Keyboard}
++            onClick={() => {
++              currentOptionPage.set(optionPage.Keyboard);
++              playSeSwitch();
++            }}
++            onMouseEnter={playSeEnter}
++          >键位</button>
+         </div>
+         <div className={styles.Options_main_content}>
+           {currentOptionPage.value === optionPage.Display && <Display />}
+           {currentOptionPage.value === optionPage.System && <System />}
+           {currentOptionPage.value === optionPage.Sound && <Sound />}
++          {currentOptionPage.value === optionPage.Keyboard && <KeyBindings />}
+         </div>
+       </div>
+     </div>
+diff --git a/packages/webgal/src/UI/Menu/Options/options.module.scss b/packages/webgal/src/UI/Menu/Options/options.module.scss
+index 81c033921ccb0750c92e71cee1d42bf047eed523..396624088faa0599eb65066eed4e56f75dfcb056 100644
+--- a/packages/webgal/src/UI/Menu/Options/options.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/options.module.scss
+@@ -197,3 +197,10 @@
+ .Options_page_button:hover {
+   opacity: 1;
+ }
++
++.keyboardTab {
++  display: block;
++  border: 0;
++  padding: 0;
++  text-align: start;
++}
+diff --git a/packages/webgal/src/hooks/useHotkey.tsx b/packages/webgal/src/hooks/useHotkey.tsx
+index c87146087aa50c2e4cfe021e03e7f905f9c565b5..5c51b5deb60ca7428944aac300e29f51860f507f 100644
+--- a/packages/webgal/src/hooks/useHotkey.tsx
++++ b/packages/webgal/src/hooks/useHotkey.tsx
+@@ -1,5 +1,6 @@
+ import { startFast, startTemporaryFast, stopAll, stopFast } from '@/Core/controller/gamePlay/fastSkip';
+ import { nextSentence } from '@/Core/controller/gamePlay/nextSentence';
++import { matchesKeyBinding } from '@/Core/controller/playerKeyBindings';
+ import { fastSaveGame } from '@/Core/controller/storage/fastSaveLoad';
+ import { setStorage } from '@/Core/controller/storage/storageController';
+ import { WebGAL } from '@/Core/WebGAL';
+@@ -153,19 +154,32 @@ export function useMouseWheel() {
+   });
+ }
+ 
+-/**
+- * Panic Button, use Esc and Backquote
+- */
++function usePlayerBindings() {
++  return useGenSyncRef((state: RootState) => state.userData.optionData.keyBindings);
++}
++
++function pressedKey(event: KeyboardEvent) {
++  return event.code || event.key || String(event.keyCode);
++}
++
+ export function usePanic() {
+-  const panicButtonList = ['Escape', 'Backquote'];
+-  const isPanicButton = (ev: KeyboardEvent) =>
+-    !ev.isComposing && !ev.defaultPrevented && panicButtonList.includes(ev.code);
++  const bindings = usePlayerBindings();
++  const armed = useRef('');
+   const GUIStore = useGenSyncRef((state: RootState) => state.GUI);
+   const isTitleShown = useCallback(() => GUIStore.current.showTitle, [GUIStore]);
+   const isPanicOverlayOpen = useIsPanicOverlayOpen(GUIStore);
+   const setComponentVisibility = useSetComponentVisibility();
++  const arm = useCallback((ev: KeyboardEvent) => {
++    if (!ev.repeat) armed.current = !isTitleShown() && matchesKeyBinding('panic', ev, bindings.current) ? pressedKey(ev) : '';
++  }, []);
++  const disarm = useCallback(() => { armed.current = ''; }, []);
++  const cancelChord = useCallback((ev: KeyboardEvent) => {
++    if (armed.current !== pressedKey(ev)) disarm();
++  }, []);
+   const handlePressPanicButton = useCallback((ev: KeyboardEvent) => {
+-    if (!isPanicButton(ev) || isTitleShown()) return;
++    if (!armed.current || armed.current !== pressedKey(ev)) return;
++    disarm();
++    if (isTitleShown() || !matchesKeyBinding('panic', ev, bindings.current)) return;
+     if (isPanicOverlayOpen()) {
+       setComponentVisibility('showPanicOverlay', false);
+       // todo: resume
+@@ -176,10 +190,16 @@ export function usePanic() {
+     }
+   }, []);
+   useMounted(() => {
++    window.addEventListener('keydown', cancelChord, true);
++    document.addEventListener('keydown', arm);
+     document.addEventListener('keyup', handlePressPanicButton);
++    window.addEventListener('blur', disarm);
+   });
+   useUnMounted(() => {
++    window.removeEventListener('keydown', cancelChord, true);
++    document.removeEventListener('keydown', arm);
+     document.removeEventListener('keyup', handlePressPanicButton);
++    window.removeEventListener('blur', disarm);
+   });
+ }
+ 
+@@ -192,38 +212,47 @@ export function useSkip() {
+   const GUIStore = useGenSyncRef((state: RootState) => state.GUI);
+   // 判断是否位于标题 & 存读档，选项 & 回想等页面
+   const isGameActive = useGameActive(GUIStore);
+-  // 判断按键是否为ctrl
+-  const isCtrlKey = useCallback((e) => e.keyCode === 17, []);
+-  const handleCtrlKeydown = useCallback((e) => {
+-    if (isCtrlKey(e) && isGameActive()) {
+-      // 按下 ctrl 键快进时，强制全文快进
+-      startFast(true);
+-    }
++  const bindings = usePlayerBindings();
++  const held = useRef('');
++  const release = useCallback(() => {
++    if (!held.current) return;
++    held.current = '';
++    stopFast();
+   }, []);
+-  const handleCtrlKeyup = useCallback((e) => {
+-    if (isCtrlKey(e) && isGameActive()) {
+-      stopFast();
+-    }
++  const cancelChord = useCallback((event: KeyboardEvent) => {
++    if (held.current && held.current !== pressedKey(event)) release();
+   }, []);
+-  const handleWindowBlur = useCallback((e) => {
+-    // 停止快进
++  const handleKeydown = useCallback((event: KeyboardEvent) => {
++    if (held.current || event.repeat || !isGameActive() || !matchesKeyBinding('skip', event, bindings.current)) return;
++    held.current = pressedKey(event);
++    startFast(true);
++  }, []);
++  const handleKeyup = useCallback((event: KeyboardEvent) => {
++    if (pressedKey(event) === held.current) release();
++  }, []);
++  const handleWindowBlur = useCallback(() => {
++    held.current = '';
+     stopFast();
+   }, []);
+   // mounted时绑定事件
+   useMounted(() => {
+-    document.addEventListener('keydown', handleCtrlKeydown);
+-    document.addEventListener('keyup', handleCtrlKeyup);
++    window.addEventListener('keydown', cancelChord, true);
++    document.addEventListener('keydown', handleKeydown);
++    window.addEventListener('keyup', handleKeyup, true);
+     window.addEventListener('blur', handleWindowBlur);
+   });
+   // unmounted解绑
+   useUnMounted(() => {
+-    document.removeEventListener('keydown', handleCtrlKeydown);
+-    document.removeEventListener('keyup', handleCtrlKeyup);
++    window.removeEventListener('keydown', cancelChord, true);
++    document.removeEventListener('keydown', handleKeydown);
++    window.removeEventListener('keyup', handleKeyup, true);
+     window.removeEventListener('blur', handleWindowBlur);
++    release();
+   });
+   // updated时验证状态
+   useUpdated(() => {
+     if (!isGameActive()) {
++      held.current = '';
+       stopFast();
+     }
+   });
+@@ -256,6 +285,8 @@ function useGameActive<T = any>(GUIStore: T & any): () => boolean {
+       !GUIStore.current.showMenuPanel &&
+       !GUIStore.current.showBacklog &&
+       !GUIStore.current.showFlowchart &&
++      !GUIStore.current.showGlobalDialog &&
++      !GUIStore.current.showExtra &&
+       !GUIStore.current.showPanicOverlay
+     );
+   }, [GUIStore]);
+@@ -336,44 +367,39 @@ export function useSpaceAndEnter() {
+   const GUIStore = useGenSyncRef((state: RootState) => state.GUI);
+   const isGameActive = useGameActive(GUIStore);
+   const setComponentVisibility = useSetComponentVisibility();
+-  // 防止一直触发keydown导致快进
+-  const lockRef = useRef(false);
+-  // 判断按键是否为空格 & 回车
+-  const isSpaceOrEnter = useCallback((e) => {
+-    return e.keyCode === 32 || e.keyCode === 13;
+-  }, []);
+-  const handleKeydown = useCallback((e) => {
+-    if (isSpaceOrEnter(e) && isGameActive() && !lockRef.current) {
++  const bindings = usePlayerBindings();
++  const held = useRef('');
++  const handleKeydown = useCallback((e: KeyboardEvent) => {
++    if (!held.current && !e.repeat && isGameActive() && matchesKeyBinding('advance', e, bindings.current)) {
++      held.current = pressedKey(e);
++      e.preventDefault();
+       if (!GUIStore.current.showTextBox) {
+         setComponentVisibility('showTextBox', true);
+         return;
+       }
+       stopAll();
+       nextSentence();
+-      lockRef.current = true;
+     }
+   }, []);
+-  const handleKeyup = useCallback((e) => {
++  const handleKeyup = useCallback((e: KeyboardEvent) => {
+     // Advancing may show the title or an overlay before keyup. Always release
+     // this key's repeat lock so the first press after returning is not swallowed.
+-    if (isSpaceOrEnter(e)) {
+-      lockRef.current = false;
+-    }
++    if (held.current === pressedKey(e)) held.current = '';
+   }, []);
+   const handleWindowBlur = useCallback((e) => {
+-    lockRef.current = false;
++    held.current = '';
+   }, []);
+   // mounted时绑定事件
+   useMounted(() => {
+     document.addEventListener('keydown', handleKeydown);
+-    document.addEventListener('keyup', handleKeyup);
+-    document.addEventListener('blur', handleWindowBlur);
++    window.addEventListener('keyup', handleKeyup, true);
++    window.addEventListener('blur', handleWindowBlur);
+   });
+   // unmounted解绑
+   useUnMounted(() => {
+     document.removeEventListener('keydown', handleKeydown);
+-    document.removeEventListener('keyup', handleKeyup);
+-    document.removeEventListener('blur', handleWindowBlur);
++    window.removeEventListener('keyup', handleKeyup, true);
++    window.removeEventListener('blur', handleWindowBlur);
+   });
+ }
+ 
+@@ -389,20 +415,26 @@ function hasScrollToBottom(dom: Element) {
+ /**
+  * F11 进入全屏
+  */
+-function useToggleFullScreen() {
++export function useToggleFullScreen() {
+   const { isSupported, isFullScreen, toggle } = useFullScreen();
+-  if (!isSupported) return;
++  const bindings = usePlayerBindings();
+   const dispatch = useDispatch();
+ 
+   useEffect(() => {
+-    const handleKeyDown = (e: KeyboardEvent) => e.repeat || (e.key === 'F11' && toggle());
++    if (!isSupported) return;
++    const handleKeyDown = (e: KeyboardEvent) => {
++      if (e.repeat || !matchesKeyBinding('fullscreen', e, bindings.current)) return;
++      e.preventDefault();
++      void toggle();
++    };
+     document.addEventListener('keydown', handleKeyDown);
+     return () => {
+       document.removeEventListener('keydown', handleKeyDown);
+     };
+-  }, []);
++  }, [isSupported, toggle, bindings]);
+   useEffect(() => {
++    if (!isSupported) return;
+     dispatch(setOptionData({ key: 'fullScreen', value: isFullScreen ? 0 : 1 }));
+     if (WebGAL.gameKey) setStorage();
+-  }, [isFullScreen]);
++  }, [isSupported, isFullScreen]);
+ }
+diff --git a/packages/webgal/src/store/userDataInterface.ts b/packages/webgal/src/store/userDataInterface.ts
+index 00e81164e81cd9a548cfc03e7173b7c162df849f..aedeb03e940ebbc6ef69e5b950a14151520c4df6 100644
+--- a/packages/webgal/src/store/userDataInterface.ts
++++ b/packages/webgal/src/store/userDataInterface.ts
+@@ -3,6 +3,7 @@ import { language } from '@/config/language';
+ import { IBacklogItem } from '@/Core/Modules/backlog';
+ import { ISceneEntry } from '@/Core/Modules/scene';
+ import type { SaveCompatibility } from '@/Core/controller/storage/makenovelCompatibility';
++import type { PlayerKeyBindings } from '@/Core/controller/playerKeyBindings';
+ 
+ /**
+  * 播放速度的枚举类型
+@@ -33,6 +34,7 @@ export enum fullScreenOption {
+  * @interface IOptionData 用户设置数据接口
+  */
+ export interface IOptionData {
++  keyBindings?: PlayerKeyBindings;
+   volumeMain: number; // 主音量
+   textSpeed: number; // 文字速度
+   autoSpeed: number; // 自动播放速度
+diff --git a/packages/webgal/src/store/userDataReducer.ts b/packages/webgal/src/store/userDataReducer.ts
+index 5c211b416129984296c1b36bb5d2be5af4a828b9..202c80cfc3420638d2e0eff838f2235103e7f04f 100644
+--- a/packages/webgal/src/store/userDataReducer.ts
++++ b/packages/webgal/src/store/userDataReducer.ts
+@@ -139,6 +139,7 @@ const userDataSlice = createSlice({
+       state.optionData.slPage = action.payload;
+     },
+     resetOptionSet(state) {
++      delete state.optionData.keyBindings;
+       Object.assign(state.optionData, initialOptionSet);
+     },
+     resetAllData(state) {

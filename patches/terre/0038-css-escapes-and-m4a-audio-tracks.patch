@@ -1,0 +1,230 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index 229d385b82cb48a40a42819d0ea553c0c0d26db8..fdabe8349ac5a5c38395856a61c76e8c3440ffcf 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -72,6 +72,15 @@ function nativeUsage(ref: AssetReference): Usage[] {
+     : localUsage(ref.expression, 'game/' + ref.category, source, ref.category);
+ }
+ 
++function unescapeCss(value: string) {
++  return value.replace(/\\(?:\r\n|[\r\n\f])|\\([\da-f]{1,6})(?:\r\n|[ \t\r\n\f])?|\\([\s\S])/gi,
++    (_, hex, literal) => {
++      if (!hex) return literal ?? '';
++      const code = parseInt(hex, 16);
++      return code && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '\ufffd';
++    });
++}
++
+ // Only direct strings in image-set() are image URLs. Nested functions can
+ // contain strings with other meanings, such as type("image/png").
+ function* imageSetUrls(css: string) {
+@@ -82,13 +91,7 @@ function* imageSetUrls(css: string) {
+     if (token[1] !== undefined) functions.push(/^(?:-webkit-)?image-set$/i.test(token[1]));
+     else if (token[0] === ')') functions.pop();
+     else if (functions[functions.length - 1] && /^["']/.test(token[0])) {
+-      const value = token[0].slice(1, -1).replace(/\\(?:\r\n|[\r\n\f])|\\([\da-f]{1,6})[ \t\r\n\f]?|\\([\s\S])/gi,
+-        (_, hex, literal) => {
+-          if (!hex) return literal ?? '';
+-          const code = parseInt(hex, 16);
+-          return code && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : '\ufffd';
+-        });
+-      yield { value, index: token.index };
++      yield { value: unescapeCss(token[0].slice(1, -1)), index: token.index };
+     }
+   }
+ }
+@@ -120,18 +123,27 @@ function eachLink(text: string, urls: Iterable<{ value: string; index: number }>
+   }
+ }
+ 
+-function* styleLinks(cleaned: string, markup: boolean) {
+-  const pattern = /(?:url\(\s*|(xlink:href|href|src|poster)\s*=\s*|@(?:import|use)\s+(?!url\())(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
++function* styleLinks(cleaned: string) {
++  // A hex escape can consume a whitespace terminator inside an unquoted URL.
++  const pattern = /(?:\burl\([ \t\r\n\f]*|@(?:import|use)[ \t\r\n\f]+(?![ \t\r\n\f]|url\())(?:"((?:\\[\s\S]|[^"\\])*)"|'((?:\\[\s\S]|[^'\\])*)'|((?:\\(?:[\da-f]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])|[^\\()'"\t\r\n\f >])+))/gi;
++  for (const match of cleaned.matchAll(pattern)) {
++    yield { value: unescapeCss(match[1] ?? match[2] ?? match[3]), index: match.index };
++  }
++}
++
++function* markupLinks(cleaned: string) {
++  const pattern = /(?:xlink:href|href|src|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
+   for (const match of cleaned.matchAll(pattern)) {
+-    if (!match[1] || markup) yield { value: match[2] ?? match[3] ?? match[4], index: match.index };
++    yield { value: match[1] ?? match[2] ?? match[3], index: match.index };
+   }
+ }
+ 
+ function scanStyle(text: string, line: number, add: (value: string, line: number) => void, markup = false) {
+   const comments = markup ? /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g : /\/\*[\s\S]*?\*\//g;
+   const cleaned = text.replace(comments, part => part.replace(/[^\r\n]/g, ' '));
+-  eachLink(cleaned, styleLinks(cleaned, markup), line, add);
++  eachLink(cleaned, styleLinks(cleaned), line, add);
+   eachLink(cleaned, imageSetUrls(cleaned), line, add);
++  if (markup) eachLink(cleaned, markupLinks(cleaned), line, add);
+ }
+ 
+ function* htmlElements(document: DefaultTreeAdapterTypes.Document, includeTemplateContent: boolean) {
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 5a6293c148f5f75384d18d951a339c4db6d31703..d275d1551fb3d5562a776738f2a3cec64546ff76 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -291,6 +291,18 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(await fs.readFile(join(game, movie), 'base64')).toBe(videoOnly);
+     });
+ 
++    it('requires an audio track for M4A import and replacement and accepts the same silent file as MP4 video', async () => {
++      const { videoOnly, audioOnly } = require('../../../test/fixtures/mp4-tracks.json');
++      const path = 'game/vocal/对白/开场.m4a';
++      await asset({ path, contentBase64: videoOnly }).expect(422);
++      await asset({ path, contentBase64: audioOnly }).expect(200);
++      await change(path, 'replace', { contentBase64: videoOnly }).expect(422);
++      expect(await fs.readFile(join(game, path), 'base64')).toBe(audioOnly);
++      const movie = 'game/video/片头.mp4';
++      await asset({ path: movie, contentBase64: videoOnly }).expect(200);
++      expect(await fs.readFile(join(game, movie), 'base64')).toBe(videoOnly);
++    });
++
+     it('keeps the proposal asset check inside the project lock while an earlier delete is awaiting the recycle bin', async () => {
+       await asset().expect(200);
+       const old = 'say:原稿;', text = 'changeBg:港口/清晨.png;\n' + old;
+@@ -437,6 +449,45 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(await fs.readFile(page, 'utf8')).toBe(markup);
+     });
+ 
++    it('protects title backgrounds with CSS escapes in inline and imported URLs', async () => {
++      const target = 'game/background/cover night.png';
++      const page = join(game, 'index.html');
++      await fs.mkdir(join(game, 'game/background'));
++      await fs.mkdir(join(game, 'ui'));
++      await fs.writeFile(join(game, target), png);
++      await fs.writeFile(page, '<div class="title"></div>');
++      const before = await change(target, 'delete').expect(200);
++      expect(before.body).toMatchObject({ canCommit: true, impacts: [] });
++
++      const markup = [
++        '<link rel="stylesheet" href="./ui/title.css">',
++        String.raw`<style>.title { background: white url("game/background/cover\20 night.png") }</style>`,
++        String.raw`<div class="title" style="background: url(game/background/cover\ night.png)"></div>`,
++      ].join('\r\n');
++      await fs.writeFile(page, markup);
++      await fs.writeFile(join(game, 'ui/title.css'), String.raw`@import "./night\20 layer.css";`);
++      await fs.writeFile(join(game, 'ui/night layer.css'),
++        '/* title */\r\n' + String.raw`.title { background-image: url(../game/background/cover\20 night.png); }`);
++      await change(target, 'delete', { mode: 'commit', expectedPlanHash: before.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      const impacts = [['index.html', 2], ['index.html', 3], ['ui/night layer.css', 2]].map(([sourcePath, line]) =>
++        expect.objectContaining({ sourcePath, line, certainty: 'direct' }));
++      const deletion = await change(target, 'delete').expect(200);
++      expect(deletion.body).toMatchObject({ canCommit: false, impacts });
++      await change(target, 'delete', { mode: 'commit', expectedPlanHash: deletion.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, target))).toEqual(png);
++
++      const bytes = Buffer.concat([png, Buffer.from('new')]);
++      const candidate = { contentBase64: bytes.toString('base64') };
++      const replacement = await change(target, 'replace', candidate).expect(200);
++      expect(replacement.body).toMatchObject({ canCommit: true, impacts });
++      await change(target, 'replace', { ...candidate, mode: 'commit', expectedPlanHash: replacement.body.planHash }).expect(200);
++      expect(await fs.readFile(join(game, target))).toEqual(bytes);
++      expect(await fs.readFile(page, 'utf8')).toBe(markup);
++    });
++
+     it('rechecks a title page base href at deletion and replacement and resolves linked CSS from its own directory', async () => {
+       await asset().expect(200);
+       await fs.mkdir(join(game, 'ui/theme'), { recursive: true });
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index 8111eec97fc930b5b6a1688cde8403e3a31b1e09..a2b09f8ebbf3421033dedacfab26a1881b0dc031 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -8,6 +8,7 @@ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { SceneIdentityError } from '../scene-identity/scene-identity';
+ import { TextFileTransactions } from './text-file-transaction';
+ import { collectAssetImpacts } from './asset-change-impact';
++import { hasMp4AudioTrack } from './mp4-tracks.cjs';
+ import { hasWebmTrack } from './webm-tracks.cjs';
+ import sax = require('sax');
+ 
+@@ -35,7 +36,8 @@ function validSignature(bytes: Buffer, ext: string, category: string) {
+   if (ext === '.opus') return bytes.subarray(0, 4).equals(Buffer.from('OggS')) && bytes.subarray(0, 1024).includes(Buffer.from('OpusHead'));
+   if (ext === '.aac') return bytes.subarray(0, 4).equals(Buffer.from('ADIF')) || (bytes.length >= 7 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0);
+   if (ext === '.flac') return bytes.toString('ascii', 0, 4) === 'fLaC';
+-  if (ext === '.m4a' || ext === '.mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
++  if (ext === '.m4a') return hasMp4AudioTrack(bytes);
++  if (ext === '.mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
+   if (ext === '.webm') return hasWebmTrack(bytes, category === 'video' ? 'video' : 'audio');
+   if (ext === '.svg') {
+     const text = bytes.toString('utf8');
+diff --git a/packages/terre2/src/Modules/webgal-fs/mp4-tracks.cjs b/packages/terre2/src/Modules/webgal-fs/mp4-tracks.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..70e11a9f7c0d1a4db6c1f705a0a067048ddc49c2
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/mp4-tracks.cjs
+@@ -0,0 +1,43 @@
++'use strict';
++
++function* boxes(bytes, start, end) {
++  for (let offset = start; end - offset >= 8;) {
++    let size = bytes.readUInt32BE(offset);
++    let headerSize = 8;
++    if (size === 1) {
++      headerSize = 16;
++      if (end - offset < headerSize) return;
++      const extendedSize = bytes.readBigUInt64BE(offset + 8);
++      if (extendedSize > BigInt(end - offset)) return;
++      size = Number(extendedSize);
++    } else if (size === 0) {
++      size = end - offset;
++    }
++    if (size < headerSize || size > end - offset) return;
++    yield { type: bytes.toString('latin1', offset + 4, offset + 8), start: offset + headerSize, end: offset + size };
++    offset += size;
++  }
++}
++
++/** Read ISO BMFF track declarations for ordinary and fragmented MP4/M4A. */
++function hasMp4AudioTrack(bytes) {
++  let fileType = false;
++  for (const box of boxes(bytes, 0, bytes.length)) {
++    if (box.type === 'ftyp') fileType = box.end - box.start >= 8;
++    if (box.type !== 'moov' || !fileType) continue;
++    for (const track of boxes(bytes, box.start, box.end)) {
++      if (track.type !== 'trak') continue;
++      for (const media of boxes(bytes, track.start, track.end)) {
++        if (media.type !== 'mdia') continue;
++        for (const handler of boxes(bytes, media.start, media.end)) {
++          if (handler.type === 'hdlr' && handler.end - handler.start >= 24 &&
++              bytes.toString('latin1', handler.start + 8, handler.start + 12) === 'soun') return true;
++        }
++      }
++    }
++    return false;
++  }
++  return false;
++}
++
++module.exports = { hasMp4AudioTrack };
+diff --git a/packages/terre2/test/fixtures/mp4-tracks.json b/packages/terre2/test/fixtures/mp4-tracks.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..c80950222882d15672946c2dd5f419b5c2fda4ae
+--- /dev/null
++++ b/packages/terre2/test/fixtures/mp4-tracks.json
+@@ -0,0 +1,5 @@
++{
++  "description": "Original Chrome MediaRecorder samples. audioOnly contains AAC audio, videoOnly contains AVC video without audio.",
++  "audioOnly": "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",
++  "videoOnly": "AAAAJGZ0eXBpc29tAAACAGlzb21pc282aXNvMmF2YzFtcDQxAAACym1vb3YAAAB4bXZoZAEAAAAAAAAA50E2XQAAAADnQTZdAAAD6AAAAAAAAAI6AAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAIidHJhawAAAGh0a2hkAQAAAwAAAADnQTZdAAAAAOdBNl0AAAABAAAAAAAAAAAAAAI6AAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAgAAAAIAAAAAABsm1kaWEAAAAsbWRoZAEAAAAAAAAA50E2XQAAAADnQTZdAAB1MAAAAAAAAAI6VcQAAAAAAC1oZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAVFtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAlZGluZgAAAB1kcmVmAAAAAAAAAAEAAAANdXJsIAAAAAEAAAABEHN0YmwAAAAQc3RzYwAAAAAAAAAAAAAAEHN0dHMAAAAAAAAAAAAAABRzdHN6AAAAAAAAAAAAAAAAAAAAEHN0Y28AAAAAAAAAAAAAAMRzdHNkAAAAAAAAAAEAAAC0YXZjMQAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAgACAASAAAAEgAAAAAAAAAAQtBVkMxIENvZGluZwAAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAAAAAAAAAAAAAACdhdmNDAULAFf/hABBnQsAVjGiUm4CGgIPCIRqAAQAEaM48gAAAABNjb2xybmNseAABAA0AAYAAAAAobXZleAAAACB0cmV4AAAAAAAAAAEAAAABAAAAAAAAAAAAAAAAAAAAkG1vb2YAAAAQbWZoZAAAAAAAAAABAAAAeHRyYWYAAAAUdGZoZAACACAAAAABAQEAAAAAABR0ZmR0AQAAAAAAAAAAAAAAAAAASHRydW4BAAMFAAAABgAAAJgCAAAAAAAL+gAAAB8AAAzoAAAAXwAADL0AAAAgAAAMkAAAABgAAAzGAAAAEAAAA+cAAABWAAABJG1kYXQAAAAbZbgABAn///giigACCX44AAhuRwAC8mK1iteAAAAAW2HgAH5An+FIoAAgARQABAAigACABFAAEACKAAIAEUAAQAIoAAgARQABAAigACABFAAEACKAAIAEUAAQAIoAAgARQABAAigACABFAAEACOAAIi8cAAQ9MT55M/gAAAAcYeAAvkDfN//8EUUAAQC/HAAEFmOAAINuJ88mfwAAABRh4AD+QEfN//8PRQABCoquJ88mfwAAAAxh4AE+QFfE+J88mfwAAABSYeABfkBn+MigACIzFAAERmKAAIjMUAARGYoAAiMxQABEZigACIzFAAERmKAAIjMUAARGYoAAiMxQABEZigACIzFAAERmKAAIjMUAARGcT55M/gAAAExtZnJhAAAANHRmcmEBAAAAAAAAAQAAAD8AAAABAAAAAAAAAAAAAAAAAAAC7gAAAAEAAAABAAAAAQAAABBtZnJvAAAAAAAAAEw="
++}
+diff --git a/packages/terre2/tsconfig.build.json b/packages/terre2/tsconfig.build.json
+index b95139903eabc28bca2b1b5d132bef0601d1ca2e..15498187d2e2605d6a1a631ca19383cb87fd2a15 100644
+--- a/packages/terre2/tsconfig.build.json
++++ b/packages/terre2/tsconfig.build.json
+@@ -1,6 +1,6 @@
+ {
+   "extends": "./tsconfig.json",
+   "compilerOptions": { "allowJs": true },
+-  "include": ["**/*.ts", "src/Modules/webgal-fs/webm-tracks.cjs"],
++  "include": ["**/*.ts", "src/Modules/webgal-fs/mp4-tracks.cjs", "src/Modules/webgal-fs/webm-tracks.cjs"],
+   "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+ }

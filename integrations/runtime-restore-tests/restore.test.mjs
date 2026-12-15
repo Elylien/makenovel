@@ -41,6 +41,49 @@ test('dialogue and a held background effect remain saveable', async () => {
   assert.equal(await runtime.saveGame(2), true);
   assert.equal(await runtime.fastSaveGame(), true);
 });
+
+test('closing after a manual quick-load saves the restored dialogue for Continue', async () => {
+  const manual = snapshot('older manual slot');
+  h.storeState.saveData.saveData[0] = manual;
+  h.storeState.saveData.quickSaveData = snapshot('later automatic record');
+  assert.equal(await runtime.loadGame(0), true);
+  await runtime.flushPlayerProgressOnClose();
+  assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'older manual slot');
+  assert.equal(h.storeState.saveData.saveData[0], manual);
+});
+
+test('closing within the autosave interval waits for the latest dialogue to be written', async () => {
+  const write = deferred();
+  const writing = deferred();
+  h.dumpFast = async data => {
+    if (data.nowStageState.showText === 'new dialogue') {
+      writing.resolve();
+      await write.promise;
+    }
+  };
+  runtime.autoFastSaveGame();
+  h.currentStage.showText = 'new dialogue';
+  runtime.autoFastSaveGame();
+  let finished = false;
+  const closing = runtime.flushPlayerProgressOnClose().then(() => { finished = true; });
+  await writing.promise;
+  assert.equal(finished, false);
+  write.resolve();
+  await closing;
+  assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'new dialogue');
+});
+
+test('closing at the title or during an unsafe performance preserves the last checkpoint', async () => {
+  const saved = snapshot('last stable dialogue');
+  h.storeState.saveData.quickSaveData = saved;
+  h.storeState.GUI.showTitle = true;
+  await runtime.flushPlayerProgressOnClose();
+  h.storeState.GUI.showTitle = false;
+  h.currentStage.PerformList = [{ id: 'pending', isHoldOn: false, script: { command: runtime.commandType.wait, args: [] } }];
+  await runtime.flushPlayerProgressOnClose();
+  assert.equal(h.storeState.saveData.quickSaveData, saved);
+  assert.deepEqual(h.writes, []);
+});
 test('completed animation behind a menu is not saved before its deferred story continuation', async () => {
   h.deferredStory = true;
   assert.equal(await runtime.saveGame(2), false);
@@ -847,13 +890,17 @@ test("flowchart clear waits for an active persistence task before removing progr
   const wait = deferred();
   const entered = deferred();
   const calls = [];
-  h.storage.setItem = async (key) => {
+  const records = new Map();
+  h.storage.getItem = async key => records.get(key) ?? null;
+  h.storage.setItem = async (key, value) => {
     calls.push("write:" + key);
     entered.resolve();
     await wait.promise;
+    records.set(key, clone(value));
   };
   h.storage.removeItem = async (key) => {
     calls.push("remove:" + key);
+    records.delete(key);
   };
   const save = flow.unlockCurrentScene();
   await entered.promise;
@@ -862,10 +909,13 @@ test("flowchart clear waits for an active persistence task before removing progr
   wait.resolve();
   await Promise.all([save, clear]);
   assert.equal(flow.isUnlocked("main", "node"), false);
-  assert.deepEqual(calls.slice(-2), [
-    "remove:fixture-flowchart-main-node",
+  assert.deepEqual(calls, [
+    "write:fixture-flowchart-main-node",
+    "write:fixture-flowchart",
     "remove:fixture-flowchart",
+    "remove:fixture-flowchart-main-node",
   ]);
+  assert.equal(records.size, 0);
 });
 
 test("duplicate restore cleanup cannot unlock a subsequent scene write in the same session", () => {

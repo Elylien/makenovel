@@ -44,7 +44,7 @@ function refusal(result, code) {
   return output;
 }
 
-async function fixture(t) {
+async function fixture(t, source = original) {
   await mkdir(scratch, { recursive: true });
   const directory = await mkdtemp(path.join(scratch, 'author-tools-cli-'));
   t.after(async () => {
@@ -52,7 +52,7 @@ async function fixture(t) {
     assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative));
     await rm(directory, { recursive: true, force: true });
   });
-  let text = original;
+  let text = source;
   const workspaceId = hash('isolated CLI protocol fixture');
   const requests = [];
   const saves = [];
@@ -63,10 +63,25 @@ async function fixture(t) {
     requests.push({ url: request.url, headers: request.headers, body: payload });
     let status = 200;
     let output;
-    if (request.url === '/api/manageGame/textSnapshot' && request.method === 'POST') {
+    if (request.url === '/api/userData/status' && request.method === 'GET') {
+      output = { configRoot: 'E:/isolated-cli/config', activeUserDataRoot: 'E:/isolated-cli/author', isPortable: false };
+    } else if (request.url === '/api/manageGame/gameList' && request.method === 'GET') {
+      output = [{ name: '临时协议作品', dir: gameName }];
+    } else if (request.url === '/api/manageGame/textSnapshot' && request.method === 'POST') {
       assert.equal(payload.gameName, gameName);
       assert.equal(payload.path, scenePath);
       output = { text, revision: hash(text), workspaceId };
+    } else if (request.url === '/api/manageGame/authorAssetReferences' && request.method === 'POST') {
+      output = { schemaVersion: 1, workspaceId, gameName, scenesScanned: 1, references: [{
+        category: 'background', path: null, expression: '{weather}.png', status: 'dynamic',
+        scenePath, line: 4, command: 'changeBg', raw: 'changeBg:{weather}.png;', sceneRevision: hash(text),
+      }] };
+    } else if (request.url === '/api/manageGame/authorAssetChange' && request.method === 'POST') {
+      const { operation, path: target, contentBase64, mode } = payload;
+      const bytes = contentBase64 && Buffer.from(contentBase64, 'base64');
+      output = { schemaVersion: 1, workspaceId, gameName, operation, path: target, planHash: hash('media change'),
+        current: { size: 5, revision: hash('prior') }, replacement: bytes ? { size: bytes.length, revision: hash(bytes) } : null,
+        impacts: [], blockers: [], canCommit: true, committed: mode === 'commit', requiresReseal: mode === 'commit' };
     } else if (request.url === '/api/manageGame/saveTextSnapshot' && request.method === 'POST') {
       saves.push(payload);
       if (payload.expectedRevision !== hash(text) || payload.expectedWorkspaceId !== workspaceId) {
@@ -100,6 +115,73 @@ test('CLI capabilities are structured JSON and do not require a service', async 
   const capabilities = success(await run(['capabilities']));
   assert.ok(capabilities.operations.includes('patchDialogue'));
   assert.equal(capabilities.transport, 'existing-loopback-terre-api');
+});
+
+test('CLI discovery and all command help forms are usable offline and describe input/output effects', async () => {
+  const manifest = success(await run(['discover']));
+  const top = success(await run(['--help']));
+  assert.deepEqual(Object.keys(top.commands), Object.keys(manifest.commands));
+  for (const name of Object.keys(manifest.commands)) {
+    const help = success(await run([name, '--help']));
+    assert.equal(help.command, name);
+    assert.deepEqual(help.options, manifest.commands[name].options);
+  }
+  assert.deepEqual(success(await run(['help', 'commit'])), success(await run(['commit', '--help'])));
+  refusal(await run(['help', 'unknown-command']), 'INVALID_ARGUMENT');
+  refusal(await run(['source', '--help', '--game', 'unused']), 'INVALID_ARGUMENT');
+});
+
+test('CLI schema emits standalone JSON contracts and rejects unknown schema names', async () => {
+  const listing = success(await run(['schema']));
+  for (const name of listing.schemas) {
+    const schema = success(await run(['schema', '--name', name]));
+    assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
+    assert.ok(schema.title.includes(name));
+  }
+  refusal(await run(['schema', '--name', 'nonexistent']), 'INVALID_ARGUMENT');
+});
+
+test('CLI asset-references prints the saved scene location and target expression', async t => {
+  const f = await fixture(t, '; 次日天气\r\n\r\nlabel:morning;\r\nchangeBg:{weather}.png;\r\n');
+  const report = success(await run(['asset-references', '--origin', f.origin, '--game', gameName]));
+  assert.equal(report.scenesScanned, 1);
+  assert.deepEqual(report.references[0], { category: 'background', path: null, expression: '{weather}.png', status: 'dynamic',
+    scenePath, line: 4, command: 'changeBg', raw: 'changeBg:{weather}.png;', sceneRevision: hash(f.text) });
+  assert.deepEqual(f.requests.map(({ url, body }) => ({ url, body })), [{ url: '/api/manageGame/authorAssetReferences', body: { gameName } }]);
+});
+
+test('CLI asset-change selects same-format bytes and sends the plan hash only for commit', async t => {
+  const f = await fixture(t), workspace = hash('isolated CLI protocol fixture');
+  const file = path.join(f.directory, '新封面.JPEG');
+  const bytes = Buffer.from([255, 216, 255, 224]);
+  await writeFile(file, bytes);
+  const base = ['asset-change', '--origin', f.origin, '--game', gameName, '--workspace', workspace, '--path', 'game/background/封面.jpg'];
+  const replace = [...base, '--operation', 'replace', '--file', file];
+  const plan = success(await run([...replace, '--mode', 'preview']));
+  const commit = success(await run([...replace, '--mode', 'commit', '--plan-hash', plan.planHash]));
+  assert.equal(commit.requiresReseal, true);
+  assert.equal(f.requests[0].body.contentBase64, bytes.toString('base64'));
+  assert.equal(f.requests[0].body.expectedPlanHash, undefined);
+  assert.equal(f.requests[1].body.expectedPlanHash, plan.planHash);
+  refusal(await run([...base, '--operation', 'delete', '--file', file, '--mode', 'preview']), 'INVALID_ARGUMENT');
+  refusal(await run([...base, '--operation', 'replace', '--file', file + '.png', '--mode', 'preview']), 'INVALID_ARGUMENT');
+  refusal(await run([...base, '--operation', 'delete', '--mode', 'commit']), 'INVALID_ARGUMENT');
+  assert.equal(f.requests.length, 2);
+});
+
+test('CLI doctor checks one selected HTTP service and source without mutating fixture source', async t => {
+  const f = await fixture(t);
+  const before = f.text;
+  const result = success(await run(['doctor', '--origin', f.origin, '--game', gameName, '--path', scenePath]));
+  assert.equal(result.origin, f.origin);
+  assert.equal(result.source.revision, hash(before));
+  assert.equal(result.source.path, scenePath);
+  assert.equal(result.readOnly, true);
+  assert.equal(f.text, before);
+  assert.equal(f.saves.length, 0);
+  const requests = f.requests.length;
+  refusal(await run(['doctor', '--origin', f.origin, '--path', scenePath]), 'INVALID_ARGUMENT');
+  assert.equal(f.requests.length, requests);
 });
 
 test('CLI refuses unknown, duplicate and incomplete options with structured errors', async () => {
@@ -179,4 +261,107 @@ test('CLI serialized proposal is reviewed locally and committed once through HTT
     assert.equal(request.headers.authorization, undefined);
     assert.equal(request.headers.cookie, undefined);
   }
+});
+
+async function storyFixture(t, mutate = false) {
+  const requests = [], reads = new Map();
+  const sources = {
+    'game/scene/start.txt': 'choose:(trust>2)->回忆:memory|继续:done;\nlabel:memory;\ncallScene:chapter/memory.txt;\njumpLabel:done;\nlabel:done;\nend;',
+    'game/scene/chapter/memory.txt': 'callScene:missing.txt;\nreturn;',
+  };
+  const server = createServer(async (request, response) => {
+    let body = ''; for await (const chunk of request) body += chunk;
+    const payload = body ? JSON.parse(body) : null;
+    requests.push({ url: request.url, method: request.method, body: payload });
+    let output;
+    if (request.url === `/api/manageGame/readGameAssets/${gameName}/game/scene`) output = { dirInfo: [{ name: 'start.txt', isDir: false }, { name: 'chapter', isDir: true }] };
+    else if (request.url === `/api/manageGame/readGameAssets/${gameName}/game/scene/chapter`) output = { dirInfo: [{ name: 'memory.txt', isDir: false }] };
+    else if (request.url === '/api/manageGame/textSnapshot' && Object.hasOwn(sources, payload?.path)) {
+      const count = (reads.get(payload.path) ?? 0) + 1; reads.set(payload.path, count);
+      const text = sources[payload.path] + (mutate && count > 1 ? '\n; changed during inspection' : '');
+      output = { text, revision: hash(text), workspaceId: hash('CLI story fixture') };
+    } else {
+      response.writeHead(404, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ code: 'UNEXPECTED_ENDPOINT', message: request.url })); return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(output));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); server.closeAllConnections(); }));
+  return { requests, reads, origin: `http://127.0.0.1:${server.address().port}` };
+}
+
+test('CLI scenes recursively lists saved scene metadata using only catalog reads', async t => {
+  const f = await storyFixture(t);
+  const result = success(await run(['scenes', '--origin', f.origin, '--game', gameName]));
+  assert.deepEqual(result.scenes.map(scene => scene.path), ['game/scene/chapter/memory.txt', 'game/scene/start.txt']);
+  assert.equal(result.executed, false);
+  assert.equal(f.requests.length, 2); assert.ok(f.requests.every(request => request.method === 'GET'));
+});
+
+test('CLI search-story parses literal queries, boolean flags and numeric pages against the saved-source API', async t => {
+  const f = await storyFixture(t);
+  const common = ['search-story', '--origin', f.origin, '--game', gameName];
+  const report = success(await run([...common, '--query', 'LABEL', '--case-sensitive', 'false', '--offset', '1', '--limit', '1']));
+  assert.equal(report.totalLines, 3);
+  assert.equal(report.totalMatches, 3);
+  assert.deepEqual(report.matches.map(row => [row.path, row.line, row.column]), [[scenePath, 4, 5]]);
+  assert.equal(success(await run([...common, '--query', 'LABEL', '--search-revision', report.searchRevision])).totalLines, 3);
+  refusal(await run([...common, '--query', 'LABEL', '--case-sensitive', 'true', '--search-revision', report.searchRevision]), 'SEARCH_CHANGED');
+  const none = success(await run([...common, '--query', 'LABEL', '--case-sensitive', 'true']));
+  assert.equal(none.totalMatches, 0);
+  assert.equal(success(await run([...common, '--query', '--help'])).query, '--help');
+  const before = f.requests.length;
+  for (const flag of [['--case-sensitive', 'yes'], ['--offset', '-1'], ['--limit', '2e1']]) {
+    refusal(await run([...common, '--query', '标签', ...flag]), 'INVALID_ARGUMENT');
+  }
+  assert.equal(f.requests.length, before);
+  assert.ok(f.requests.every(request => request.method === 'GET' || request.url === '/api/manageGame/textSnapshot'));
+});
+
+test('CLI inspect returns content errors as an unexecuted report and rechecks every saved revision', async t => {
+  const f = await storyFixture(t);
+  const result = success(await run(['inspect', '--origin', f.origin, '--game', gameName, '--entry', scenePath]));
+  assert.equal(result.entryPath, scenePath); assert.equal(result.summary.sceneCount, 2);
+  assert.equal(result.summary.errorCount, 1); assert.equal(result.summary.warningCount, 1);
+  assert.ok(result.diagnostics.some(issue => issue.code === 'SCENE_TARGET_MISSING' && issue.path === 'game/scene/chapter/memory.txt' && issue.line === 1));
+  assert.equal(result.executed, false); assert.equal(result.consistency, 'rechecked-snapshots-and-catalog-not-atomic');
+  assert.deepEqual([...f.reads.values()], [2, 2]);
+  assert.ok(f.requests.every(request => request.method === 'GET' || request.url === '/api/manageGame/textSnapshot'));
+});
+
+test('CLI inspect reports revision races as structured errors without partial stdout or writes', async t => {
+  const f = await storyFixture(t, true);
+  refusal(await run(['inspect', '--origin', f.origin, '--game', gameName]), 'SCENE_CHANGED');
+  assert.ok(f.requests.every(request => request.method === 'GET' || request.url === '/api/manageGame/textSnapshot'));
+});
+
+test('CLI story commands reject unknown flags and invalid entry paths before accessing HTTP', async t => {
+  const f = await storyFixture(t);
+  refusal(await run(['scenes', '--origin', f.origin, '--game', gameName, '--path', scenePath]), 'INVALID_ARGUMENT');
+  refusal(await run(['inspect', '--origin', f.origin, '--game', gameName, '--entry', '../start.txt']), 'INVALID_PATH');
+  assert.equal(f.requests.length, 0);
+});
+
+test('CLI run-story reads a JSON plan, reports choice-required, and reruns to completion without saving', async t => {
+  const local = await fixture(t), f = await storyFixture(t);
+  const plan = path.join(local.directory, 'route-plan.json');
+  const input = { gameName, initialVariables: { trust: 0 }, maxSteps: 64 };
+  await writeFile(plan, JSON.stringify(input), 'utf8');
+  const waiting = success(await run(['run-story', '--origin', f.origin, '--plan', plan]));
+  assert.equal(waiting.status, 'choice-required'); assert.deepEqual(waiting.pendingChoice.options.map(option => option.text), ['继续']);
+  await writeFile(plan, JSON.stringify({ ...input, choices: [1] }), 'utf8');
+  const completed = success(await run(['run-story', '--origin', f.origin, '--plan', plan]));
+  assert.equal(completed.status, 'completed'); assert.equal(completed.reason, 'end');
+  assert.ok(f.requests.every(request => request.method === 'GET' || request.url === '/api/manageGame/textSnapshot'));
+  assert.equal(local.saves.length, 0);
+});
+
+test('CLI run-story reports changed snapshots and malformed plans as stderr errors with no partial route report', async t => {
+  const local = await fixture(t), f = await storyFixture(t, true);
+  const plan = path.join(local.directory, 'route-plan.json');
+  await writeFile(plan, JSON.stringify({ gameName, initialVariables: { trust: 0 }, choices: [1] }), 'utf8');
+  refusal(await run(['run-story', '--origin', f.origin, '--plan', plan]), 'SCENE_CHANGED');
+  await writeFile(plan, JSON.stringify({ gameName, maxSteps: -1 }), 'utf8');
+  refusal(await run(['run-story', '--origin', f.origin, '--plan', plan]), 'INVALID_RUN_INPUT');
 });

@@ -1,0 +1,213 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 27112ea6ca6c4f986726cbceaf5f0cfd6511fd14..37779521e2f92b97d70600ffbb5e4effb43033d9 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -264,7 +264,6 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+     it.each([
+       ['opus', Buffer.concat([Buffer.from('OggS'), Buffer.alloc(24), Buffer.from('OpusHead')])],
+       ['aac', Buffer.from([0xff, 0xf1, 0x50, 0x80, 0x01, 0x7f, 0xfc, 0x22])],
+-      ['webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d])],
+     ] as const)('imports delivered .%s vocals and replaces them at their original path', async (ext, bytes) => {
+       const path = 'game/vocal/对白/开场.' + ext;
+       await asset({ path, contentBase64: png.toString('base64') }).expect(422);
+@@ -275,6 +274,23 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(await fs.readFile(join(game, path))).toEqual(next);
+     });
+ 
++    it('checks WebM tracks for vocal import and replacement while retaining silent video assets', async () => {
++      const { videoOnly, audioOnly, audioVideo } = require('../../../test/fixtures/webm-tracks.json');
++      const path = 'game/vocal/对白/开场.webm';
++      const disguised = Buffer.concat([Buffer.from(videoOnly, 'base64'), Buffer.from(audioOnly, 'base64')]).toString('base64');
++      for (const contentBase64 of [videoOnly, disguised]) await asset({ path, contentBase64 }).expect(422);
++      await asset({ path, contentBase64: audioOnly }).expect(200);
++      await change(path, 'replace', { contentBase64: videoOnly }).expect(422);
++      expect(await fs.readFile(join(game, path), 'base64')).toBe(audioOnly);
++      const preview = await change(path, 'replace', { contentBase64: audioVideo }).expect(200);
++      await change(path, 'replace', { mode: 'commit', expectedPlanHash: preview.body.planHash, contentBase64: audioVideo }).expect(200);
++      expect(await fs.readFile(join(game, path), 'base64')).toBe(audioVideo);
++      const movie = 'game/video/片头.webm';
++      await asset({ path: movie, contentBase64: audioOnly }).expect(422);
++      await asset({ path: movie, contentBase64: videoOnly }).expect(200);
++      expect(await fs.readFile(join(game, movie), 'base64')).toBe(videoOnly);
++    });
++
+     it('keeps the proposal asset check inside the project lock while an earlier delete is awaiting the recycle bin', async () => {
+       await asset().expect(200);
+       const old = 'say:原稿;', text = 'changeBg:港口/清晨.png;\n' + old;
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index c61fcc1e0bcdda72f4a6eec553648fe5ba149e39..1279ef7472b202e404b6cdec8f480af5361a7c94 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -8,6 +8,7 @@ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { SceneIdentityError } from '../scene-identity/scene-identity';
+ import { TextFileTransactions } from './text-file-transaction';
+ import { collectAssetImpacts } from './asset-change-impact';
++import { hasWebmTrack } from './webm-tracks.cjs';
+ import sax = require('sax');
+ 
+ export const AUTHOR_ASSET_LIMITS = { importBytes: 16 * 1024 * 1024, catalogFiles: 4096, catalogDirectories: 256, catalogDepth: 16,
+@@ -23,7 +24,7 @@ function pathParts(path: unknown) {
+   if (!safeAuthorResource(path) || !path.startsWith('game/') || path.split('/').length < 3 || !categories.includes(path.split('/')[1])) fail(400, 'INVALID_PATH', 'Choose a plain game/<category>/<file> path.');
+   return path.split('/');
+ }
+-function validSignature(bytes: Buffer, ext: string) {
++function validSignature(bytes: Buffer, ext: string, category: string) {
+   if (ext === '.png') return bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+   if (ext === '.jpg' || ext === '.jpeg') return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+   if (ext === '.webp' || ext === '.wav') return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === (ext === '.webp' ? 'WEBP' : 'WAVE');
+@@ -35,7 +36,7 @@ function validSignature(bytes: Buffer, ext: string) {
+   if (ext === '.aac') return bytes.subarray(0, 4).equals(Buffer.from('ADIF')) || (bytes.length >= 7 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0);
+   if (ext === '.flac') return bytes.toString('ascii', 0, 4) === 'fLaC';
+   if (ext === '.m4a' || ext === '.mp4') return bytes.toString('ascii', 4, 8) === 'ftyp';
+-  if (ext === '.webm') return bytes.subarray(0, 4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3]));
++  if (ext === '.webm') return hasWebmTrack(bytes, category === 'video' ? 'video' : 'audio');
+   if (ext === '.svg') {
+     const text = bytes.toString('utf8');
+     if (!Buffer.from(text).equals(bytes) || text.includes('\0')) return false;
+@@ -50,11 +51,11 @@ function validSignature(bytes: Buffer, ext: string) {
+   }
+   return false;
+ }
+-function mediaBytes(contentBase64: unknown, ext: string): Buffer {
++function mediaBytes(contentBase64: unknown, ext: string, category: string): Buffer {
+   if (typeof contentBase64 !== 'string' || contentBase64.length > Math.ceil(AUTHOR_ASSET_LIMITS.importBytes / 3) * 4
+       || contentBase64.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(contentBase64)) fail(413, 'INVALID_ASSET_CONTENT', 'Asset content must be canonical base64 within 16 MiB decoded.');
+   const bytes = Buffer.from(contentBase64, 'base64');
+-  if (!bytes.length || bytes.length > AUTHOR_ASSET_LIMITS.importBytes || bytes.toString('base64') !== contentBase64 || !validSignature(bytes, ext)) {
++  if (!bytes.length || bytes.length > AUTHOR_ASSET_LIMITS.importBytes || bytes.toString('base64') !== contentBase64 || !validSignature(bytes, ext, category)) {
+     fail(422, 'INVALID_ASSET_CONTENT', 'Asset bytes do not match the declared basic file signature.');
+   }
+   return bytes;
+@@ -210,7 +211,7 @@ export class AuthorAssets {
+     if (operation === 'replace' && !svg && !AUTHOR_ASSET_TYPES[category].includes(ext)) {
+       fail(422, 'UNSUPPORTED_ASSET_TYPE', '当前格式暂不支持原位替换。');
+     }
+-    const bytes = operation === 'replace' ? mediaBytes(contentBase64, ext) : null;
++    const bytes = operation === 'replace' ? mediaBytes(contentBase64, ext, category) : null;
+     const replacement = bytes ? { revision: hash(bytes), size: bytes.length } : null;
+     const context = await this.context(gameName, expectedWorkspaceId);
+     let temporary: string | undefined;
+@@ -260,7 +261,7 @@ export class AuthorAssets {
+     if (typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId) || expectedRevision !== null) fail(400, 'INVALID_REQUEST', 'An observed workspace and expectedRevision:null are required.');
+     const parts = pathParts(path), category = parts[1], ext = extname(path).toLowerCase();
+     if (!AUTHOR_ASSET_TYPES[category]?.includes(ext)) fail(422, 'UNSUPPORTED_ASSET_TYPE', 'Choose a supported image/audio/video extension for the category.');
+-    const bytes = mediaBytes(contentBase64, ext);
++    const bytes = mediaBytes(contentBase64, ext, category);
+     const context = await this.context(gameName, expectedWorkspaceId);
+     let temporary: string | undefined, created = false;
+     try {
+diff --git a/packages/terre2/src/Modules/webgal-fs/webm-tracks.cjs b/packages/terre2/src/Modules/webgal-fs/webm-tracks.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..373641c3154ba9d11ad0f315a56faa1b65e9939c
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/webm-tracks.cjs
+@@ -0,0 +1,86 @@
++'use strict';
++// Read EBML element boundaries. Payload bytes in frames, tags, and codec
++// private data must never be interpreted as a TrackEntry.
++function element(bytes, offset, limit) {
++  const width = first => 1 + Math.clz32(first) - Math.clz32(0x80);
++  const idWidth = width(bytes[offset]);
++  if (idWidth > 4 || offset + idWidth >= limit) return null;
++  const id = bytes.readUIntBE(offset, idWidth);
++  offset += idWidth;
++  const sizeWidth = width(bytes[offset]);
++  if (sizeWidth > 8 || offset + sizeWidth > limit) return null;
++  const mask = 0xff >> sizeWidth;
++  let size = bytes[offset++] & mask;
++  let unknown = size === mask;
++  for (let i = 1; i < sizeWidth; i++) {
++    const next = bytes[offset++];
++    size = size * 256 + next;
++    unknown = unknown && next === 255;
++  }
++  if (!unknown && size > limit - offset) return null;
++  return { id, start: offset, end: unknown ? limit : offset + size, unknown };
++}
++
++function children(bytes, parent, visit) {
++  for (let offset = parent.start; offset < parent.end;) {
++    const child = element(bytes, offset, parent.end);
++    if (!child || child.unknown || !visit(child)) return false;
++    offset = child.end;
++  }
++  return true;
++}
++
++function trackMatches(bytes, entry, kind) {
++  let type = 0, codec = '';
++  const valid = children(bytes, entry, field => {
++    if (field.id === 0x83) { // TrackType is an EBML unsigned integer (1–8 bytes).
++      const length = field.end - field.start;
++      if (type || length < 1 || length > 8) return false;
++      for (let i = field.start; i < field.end - 1; i++) if (bytes[i]) return false;
++      type = bytes[field.end - 1];
++      return type !== 0;
++    }
++    if (field.id === 0x86) {
++      if (codec || field.end - field.start > 32 || field.end === field.start) return false;
++      codec = bytes.toString('latin1', field.start, field.end);
++    }
++    return true;
++  });
++  if (!valid) return false;
++  return kind === 'audio' ? type === 2 && ['A_OPUS', 'A_VORBIS'].includes(codec)
++    : type === 1 && ['V_VP8', 'V_VP9', 'V_AV1'].includes(codec);
++}
++
++/** Inspect the WebM track declarations without decoding media frames. */
++function hasWebmTrack(bytes, kind) {
++  const header = element(bytes, 0, bytes.length);
++  if (!header || header.id !== 0x1a45dfa3 || header.unknown) return false;
++  let webm = false;
++  if (!children(bytes, header, field => {
++    if (field.id !== 0x4282) return true;
++    if (webm || field.end - field.start !== 4) return false;
++    webm = bytes.toString('latin1', field.start, field.end) === 'webm';
++    return webm;
++  }) || !webm) return false;
++
++  const segment = element(bytes, header.end, bytes.length);
++  if (!segment || segment.id !== 0x18538067) return false;
++  // Streaming recorders use an unknown Segment size. Walk its top-level
++  // metadata until Tracks; never search inside an unknown-sized Cluster.
++  for (let offset = segment.start; offset < segment.end;) {
++    const child = element(bytes, offset, segment.end);
++    if (!child || child.unknown) return false;
++    if (child.id === 0x1654ae6b) {
++      let matched = false;
++      const valid = children(bytes, child, entry => {
++        if (entry.id === 0xae && trackMatches(bytes, entry, kind)) matched = true;
++        return true;
++      });
++      return valid && matched;
++    }
++    offset = child.end;
++  }
++  return false;
++}
++
++module.exports = { hasWebmTrack };
+diff --git a/packages/terre2/test/fixtures/webm-tracks.json b/packages/terre2/test/fixtures/webm-tracks.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..d008c5368bc8696e150b77c48e022f29288c0fdb
+--- /dev/null
++++ b/packages/terre2/test/fixtures/webm-tracks.json
+@@ -0,0 +1,6 @@
++{
++  "description": "Chrome MediaRecorder samples. videoOnly is the original 24x24 VP8 regression. audioOnly is an Opus tone, audioVideo combines the tone and a 24x24 VP8 canvas.",
++  "videoOnly": "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////FUmpZpkq17GDD0JATYCGQ2hyb21lV0GGQ2hyb21lFlSua7yuuteBAXPFh5XfDZ/aibeDgQFV7oEBhoVWX1ZQOOCdsIEYuoEYU8CBAVWwkFWxgQFVuYECVbqBDVW7gQEfQ7Z1Af/////////ngQCg7aHAgQAAADADAJ0BKhgAGAAABwiFhYiZhIgBJBATrVAfwB/QEELJdIOA/v7rvL/5T2OK+j/yn7//k92eNKaJf/k4AHWhqKam7oEBpaFQAgCdASoYABgAAAcIhYWImYSIASQQADyHnk4A/v+6gwCg0aGwgQCEAPEBAAAQCSAAwADyv6BgAghwAP7/p3k//8nuzxpTRL/8nu//Ovmuo4upvUQAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEOAAPuBAKC8oZuBAWMA8QEAABAJIADAbGJZBtyjgC0Q/v+6gwB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQ4AA+4GEoNGhr4EB5wARAgAAEAkgAMBOnlkG3KOAmlIA/vuwK/+/EFOKSp/9+Iv/5Yfj+pPP/lYgdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEOAAPuCAWOg0qGwgQJlAPEBAAAQCSAAwADyv6BgAghwAP7/p3k//8nuzxpTRL/8nu//Ovmuo4upvUQAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEOAAPuCAeeg0KGugQLeAPEBAAAQCSAAwADyv6BgAag4AP77sCv/vxBTikqf/fiL/+WH4/qTz/5WIHWhmaaX7oEBpZLRAQAAEAkgAMAAwsF/oABDgAD7ggJloNGhr4EDXwDxAQAAEAkgAMAA8r+gYAIIcAD+/uu8v/lPY4r6P/Kfv/+T3Z40pol/+TgAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEOAAPuCAt6gvaGbgQPYAPEBAAAQCSCjAbGJZBtyjgC0QP7/uoMAdaGZppfugQGlktEBAAAQCSCjAAMLBf6AAQ4AAPuCA18=",
++  "audioOnly": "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",
++  "audioVideo": "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////FUmpZpkq17GDD0JATYCGQ2hyb21lV0GGQ2hyb21lFlSua/uuuteBAXPFh0uXZPkYrIaDgQFV7oEBhoVWX1ZQOOCdsIEYuoEYU8CBAVWwkFWxgQFVuYECVbqBDVW7gQGuvdeBAnPFh/R3PtW3zjeDgQKGhkFfT1BVU2Oik09wdXNIZWFkAQIAAIC7AAAAAADhjbWERzuAAJ+BAmJkgSAfQ7Z1Af/////////ngQCg7aHAgQAAADADAJ0BKhgAGAAABwiFhYiZhIgBJBATrVAfwB/QEELJdIOA/v7rvL/5T2OK+j/yn7//k92eNKaJf/k4AHWhqKam7oEBpaFQAgCdASoYABgAAAcIhYWImYSIASQQADyHnk4A/v+6gwCj+4IANoD7A7VKZkZhozsUAHwUvNSPiWKH6WA1i1l5NQGkGjTQVuDl+d0QX+l5bbBOnD1VcwWva8TJ3gZ0e+iZWj5cCEokLOzqnPU7/bnP5eD4ADvF7q20EYeYYCDZNMNddA846EQHYNDZV1XvfcQNTLpzEIOPl4jYdefN7qDRobCBAGUA8QEAABAJIADAAPK/oGACCHAA/v+neT//ye7PGlNEv/ye7/86+a6ji6m9RAB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQ4AA+4EAH0O2dQH/////////54F3o/uCAACA+wOruXYjlI/+I5YtCLLxOzpIK3+/ODWtqncQCClYWmkgN2nK2xeL2+6tgHKJX2EZZ4yIPpfTZJb4JJCBAiVSpuxTWX4PsxiQe5BszKNG7+6r7ktxGfNlZ6SIgZUDsyAxmYypZAjR65A3BazE45zu/SbJrInjg+6j+4IANID7A6sn35JVoePZVkH5Hz1nh7+O4zjVgakJRIE06pwQ7Cyxxm+fcd9z7q2yKTSmIV53/x/Gmot6h0T8btAti1e99x3epl05iEJfl2pm9Hhv7qu5iWRwyIyYSKZen++cv7fRW8m9UufgncQCClYWmEA3aZ6FjNXt7qC8oZuBAFsA8QEAABAJIADAbGJZBtyjgC0Q/v+6gwB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQ4AA+4FlH0O2dQH/////////54Hto/uCAACA+wOtgGi0geQLIQg15FdoqkpZ8Bdj02VSpsxTWX4PsxiQe5BszKNI7+6r7ktznr1Y8CC7/McJAMzdOSo0IPg0euQNwWsxOOTu/SbJrIojg+6rJ9+SVaHj2ZE8AR89Z4e/juM41YGpCUSBNOqcEOwsscY203Hfc+6j+4IAPoD7A62yKTSmIV53/x/Gmot6h0T8btAti1e99x3epl05iEJfl2pm9Hhv7qu5idi6dc7sKVz4F38tSt/3xTLR5ufgncQCClYWmEA3aZ6FiLXt7q2AcolfYRlnjIg+l9NklvgkkIECJVKm7FNZfg+zGJB7kGzMo0bv7qDQoa+BAE8AEQIAABAJIADATp5ZBtyjgJpSAP77sCv/vxBTikqf/fiL/+WH4/qTz/5WIHWhmaaX7oEBpZLRAQAAEAkgAMAAwsF/oABDgAD7gdIfQ7Z1Af/////////nggFio/uCAACA+wOr7ktznr1Y8CC7/McJAMzdOSo0IPw0euQNwWsxOOTu/SbJrIojg+6rJ9+SVaHj2ZE8AR89Z4e/juM41YGpCUSBNOqcEOwsscY203Hfc+6tsik0piFed/8fxpqLeodE/G7QLYtXvfcd3qZdOYhCX5dqZvRwb+6j+4IAP4D7A6u5idi6cWvj5xjqIWkGr6aSd0VSLnPwTuIBBS4s8EA3aZ6FjLXt7q2AaLSB5AshCDXkV2iqSlnwF2PTZVKm7FNZfg+zGJB7kGzMo0jv7qvuS3OevVjwILv8xwkAzN05KjQg+DR65A3BazE45O79JsmsiiOD7qDSobCBAEcA8QEAABAJIADAAPK/oGACCHAA/v+neT//ye7PGlNEv/ye7/86+a6ji6m9RAB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQ4AA+4IBPB9DtnUB/////////+eCAdej+4IAAID7A6sn35JVoePZkTwBHz1nh7+O4zjVgakJRIE06pwQ7CyxxjbTcd9z7q2yKTSmIV53/x/Gmot6h0T8btAti1e99x3epl05iEJfl2pm9Hhv7qu5iWRwzG+Hj+snifbcUvAzNHW30XPwTuIBBS4s8EA3aZ6FiNXt7qP7ggA/gPsDrYByiV9hGWeMiD6X02SW+CSQgQIlUqbsU1l+D7MYkHuQbMyjRu/uq+5Lc569WPAgu/zHCQDM3TkqNCD8NHrkDcFrMTjk7v0myayKI4PuqyffklWh49mRPAEfPWeHv47jONWCKQlEgTTqnBDsLLHGNtNx33PuoNGhr4EAPwDxAQAAEAkgAMAA8r+gYAIIcAD+/uu8v/lPY4r6P/Kfv/+T3Z40pol/+TgAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEOAAPuCAamj+4IAgID7A62yKTSmIV53/x/Gmot6h0T8btAti1e99x3epl05iEJfl2pm9HBv7qu5idi6cWvj5xjqIWkGr6aSd0VSLnPwTuIBBS4s8EA3aZ6FjLXt7q2AaLSB5AshCDXkV2iqSlnwF2PTZVKmzFNZfg+zGJB7kGzMo0jv7qDSobCBAK0A8QEAABAJIADAAPK/oGACCHAA/v+neT//ye7PGlNEv/ye7/86+a6ji6m9RAB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQ4AA+4ICFh9DtnUB/////////+eCAouj+4IAAID7A6vuS3OevVjwILv8xwkAzN05KjQg+DR65A3BazE45O79JsmsiiOD7qsn35JVoePZkTwBHz1nh7+O4zjVgakJRIE06pwQ7CyxxjbTcd9z7q2yKTSmIV53/x/Gmot6h0T8btAti1e99x3epl05iEJfl2pm9Hhv7qP7ggBCgPsDq7mJZHDMb4eP6yeJ9txS8DM0dbfRc/BO4gEFLizwQDdpnoWI1e3urYByiV9hGWeMiD6X02SW+CSQgQIlUqbsU1l+D7MYkHuQbMyjRu/uq+5Lc569WPAgu/zHCQDM3TkqNCD8NHrkDcFrMTjk7v0myayKI4PuoNChroEAZgDRAQAAEAkgowADyv6BgAghwP7+67y/+U9jivo/8p+//5PdnjSmiX/5OAB1oZmml+6BAaWS0QEAABAJIKMAAwsF/oABDgAA+4IChB9DtnUB/////////+eCAwuj+4IAAID7A6sn35JVoePZkTwBHz1nh7+O4zjVgakJRIE06pwQ7CyxxjbTcd9z7q2yKTSmIV53/x/Gmot6h0T8btAti1e99x3epl05iEJfl2pm9HBv7qu5idi6cWvj5xjqIWkGr6aSd0VSLnPwTuIBBS4s8EA3aZ6FjLXt7qP7ggA3gPsDrYBotIHkCyEINeRXaKpKWfAXY9NlUqbsU1l+D7MYkHuQbMyjSO/uq+5Lc569WPAgu/zHCQDM3TkqNCD4NHrkDcFrMTjk7v0myayKI4PuqyffklWh49mRPAEfPWeHv47jONWBqQlEgTTqnBDsLLHGNtNx33Pu"
++}
+diff --git a/packages/terre2/tsconfig.build.json b/packages/terre2/tsconfig.build.json
+index 64f86c6bd2bb30e3d22e752295eb7c7923fc191e..b95139903eabc28bca2b1b5d132bef0601d1ca2e 100644
+--- a/packages/terre2/tsconfig.build.json
++++ b/packages/terre2/tsconfig.build.json
+@@ -1,4 +1,6 @@
+ {
+   "extends": "./tsconfig.json",
++  "compilerOptions": { "allowJs": true },
++  "include": ["**/*.ts", "src/Modules/webgal-fs/webm-tracks.cjs"],
+   "exclude": ["node_modules", "test", "dist", "**/*spec.ts"]
+ }

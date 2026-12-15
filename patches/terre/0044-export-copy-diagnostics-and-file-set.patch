@@ -1,0 +1,80 @@
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+index 5f8fdc88acf1e2466dae445035fb1bbe3ffdf423..2e811af17119b43ba83b21b5878c7688f71cb333 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+@@ -120,6 +120,27 @@ describe('desktop Windows export', () => {
+     expect(await fs.readdir(exportRoot)).toEqual([]);
+   });
+ 
++  it('reports the refused Windows copy with actionable guidance and no successful receipt', async () => {
++    for (const code of ['EPERM', 'EACCES']) {
++      const copy = jest.spyOn(require('fs/promises'), 'cp').mockRejectedValueOnce(Object.assign(
++        new Error(code + ': operation not permitted'), { code, syscall: 'copyfile', path: join(shellRoot, 'd3dcompiler_47.dll') }
++      ));
++      try {
++        await expect(exportDesktopGame(options())).rejects.toThrow(/d3dcompiler_47\.dll.*写入权限.*拦截记录.*诊断目录/);
++      } finally { copy.mockRestore(); }
++    }
++    for (const output of await fs.readdir(exportRoot)) {
++      await expect(fs.stat(join(exportRoot, output, 'makenovel-export.json'))).rejects.toMatchObject({ code: 'ENOENT' });
++    }
++  });
++
++  it('detects an added shell file named __proto__ before publishing the receipt', async () => {
++    await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
++      await pack(directory, archive);
++      await write(join(dirname(dirname(archive)), '__proto__'), 'unexpected file');
++    } })).rejects.toThrow('最终播放器外壳');
++  });
++
+   it('detects corrupted game content in the final archive', async () => {
+     await expect(exportDesktopGame({ ...options(), pack: async (directory, archive) => {
+       await write(join(directory, 'public/game/scene/start.txt'), 'changed');
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index 1b3cfc7f6e1badba3022044d04b8efe44bf4e8dd..418ec445eaa4004deded23e67ad372b078abe279 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -39,7 +39,7 @@ async function plainDirectory(directory: string) {
+ /** Snapshot exact files, rejecting links and Windows path ambiguity. */
+ export async function desktopFileHashes(root: string): Promise<Hashes> {
+   await plainDirectory(root);
+-  const result: Hashes = {};
++  const result: Hashes = Object.create(null);
+   const folded = new Set<string>();
+   async function walk(relative: string) {
+     for (const entry of await fs.readdir(path.join(root, relative), { withFileTypes: true })) {
+@@ -128,9 +128,11 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+   if (has(shell, 'resources/app.asar')) throw new Error('Windows 播放器模板应包含展开的 app，不能混用旧 ASAR。');
+   const shellApp = Object.fromEntries(Object.entries(shell).filter(([name]) => name.startsWith(appPrefix))
+     .map(([name, value]) => [name.slice(appPrefix.length), value]));
+-  const publicHashes = Object.fromEntries(Object.entries(shellApp).filter(([name]) => name.startsWith('public/'))
+-    .map(([name, value]) => [name.slice(7), value]));
+-  Object.assign(publicHashes, engine);
++  const publicHashes = {
++    ...Object.fromEntries(Object.entries(shellApp).filter(([name]) => name.startsWith('public/'))
++      .map(([name, value]) => [name.slice(7), value])),
++    ...engine,
++  };
+   for (const name of Object.keys(publicHashes)) if (isGame(name) || isAuthorProjectEntry(name)) delete publicHashes[name];
+   delete publicHashes['webgal-serviceworker.js'];
+   publicHashes['manifest.json'] = hash(exportManifest);
+@@ -167,7 +169,7 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     assertDesktopHashes(await desktopFileHashes(appDirectory), expected, '导出暂存内容');
+     const archivePath = path.join(outputDirectory, 'resources/app.asar');
+     await options.pack(appDirectory, archivePath);
+-    const archived: Hashes = {};
++    const archived: Hashes = Object.create(null);
+     const unpacked: Hashes = {};
+     for (const listed of asar.listPackage(archivePath, { isPack: false })) {
+       const name = listed.replace(/\\/g, '/').replace(/^\/+/, '');
+@@ -197,6 +199,10 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     return receipt;
+   } catch (error) {
+     // Keep the incomplete new directory for diagnosis; never reuse it or remove another export.
++    if (error.syscall === 'copyfile' && (error.code === 'EPERM' || error.code === 'EACCES')) {
++      const name = path.basename(error.path || error.dest || '文件');
++      throw new Error(`Windows 拒绝复制“${name}”（${error.code}），导出未完成。请检查目标目录的写入权限和安全软件的拦截记录，处理后重新导出。请勿分发此目录。诊断目录：${outputDirectory}。${error.message}`);
++    }
+     throw new Error(`Windows 导出未通过校验，未报告成功。诊断目录：${outputDirectory}。${error.message}`);
+   }
+ }

@@ -76,6 +76,22 @@ test('bootstrap waits for info, then waits for animation and actual template sty
   assert.ok(order('bind') < order('finished') && order('sync') < order('finished'));
 });
 
+test('bootstrap exposes the quit checkpoint in the standalone Electron player', async () => {
+  for (const protocol of ['http:', 'file:']) {
+    const { ctx, initializeScript } = await fixture();
+    window.location = { protocol };
+    window.electronFuncs = {};
+    initializeScript();
+    await ctx.finished.promise;
+    if (protocol === 'file:') {
+      await window.__makenovelFlushPlayerProgress();
+      assert.ok(ctx.events.some(([event]) => event === 'flush-on-quit'));
+    } else {
+      assert.equal(window.__makenovelFlushPlayerProgress, undefined);
+    }
+  }
+});
+
 test('verified animation and template bytes are used without a second network request', async () => {
   const { ctx, initializeScript } = await fixture();
   ctx.cache.set('game/animation/animationTable.json', JSON.stringify(['cached']));
@@ -129,6 +145,17 @@ test('config hook never replaces a verified namespace or reloads legacy player s
   assert.equal(ctx.WebGAL.gameKey, namespace); assert.equal(ctx.WebGAL.gameName, '可见标题');
   assert.equal(document.title, '可见标题');
   assert.ok(ctx.events.every(e => !e[0].startsWith('forbidden-') && e[0] !== 'preview-session'));
+});
+
+test('config hook loads hash filenames for the title, logo and title music from the verified game', async () => {
+  const { ctx, renderHook } = await fixture();
+  for (const name of ['game/background/封面#2.png', 'game/bgm/主题#2.ogg']) ctx.cache.set(name, true);
+  ctx.state.userData.globalGameVar = { Title_img: '封面#2.png', Game_Logo: 'logo.svg#mark|封面#2.png', Title_bgm: '主题#2.ogg' };
+  renderHook(); await tick();
+  const payloads = ctx.events.filter(e => e[0] === 'dispatch').map(e => e[2]);
+  assert.ok(ctx.events.some(([action, url]) => action === 'background' && url === './game/background/封面%232.png'));
+  assert.ok(payloads.some(p => p.asset === 'titleBgm' && p.value === './game/bgm/主题%232.ogg'));
+  assert.ok(payloads.some(p => Array.isArray(p) && p.join('|') === './game/background/logo.svg#mark|./game/background/封面%232.png'));
 });
 
 test('changed config Game_key marks an invalid preview session and preserves the assigned namespace', async () => {

@@ -1,0 +1,179 @@
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index 9060cef857f323a75bfe116c77b8b162d1fab26f..02db50664455bae8710fc9389a002df590b1d510 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -1,4 +1,5 @@
+ import type { SaveBackupScope } from './saveBackup';
++import { allowedPlayerKey, playerFieldLayout, playerSnapshotLayout, variableTable, type PlayerRecordLayout } from './playerVariableTables';
+ 
+ export const RUNTIME_COMPATIBILITY_ID = 'makenovel-webgal-save-v1:d0318e6c4cdb8b04bb5d891f40368cff3c6efc85';
+ export type SaveCompatibility = {
+@@ -328,7 +329,6 @@ function scenePath(url: unknown): string {
+   if (!safePath(path) || !path.startsWith('game/scene/')) throw new Error('存档场景路径无效。');
+   return path;
+ }
+-const unsafeKeys = new Set(['__proto__', 'prototype', 'constructor']);
+ const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+ const scalar = (value: unknown) => typeof value === 'string' || typeof value === 'boolean' || finite(value);
+ const record = (value: unknown): value is Record<string, unknown> =>
+@@ -338,23 +338,26 @@ function requireData(condition: unknown, message = '存档舞台数据不完整
+ }
+ /** Stored snapshots contain data, never getters, class instances or cyclic graphs.
+  * Optional native fields may be undefined. Shared acyclic object references are legal. */
+-function assertSafeData(value: unknown, ancestors = new Set<object>(), depth = 0): void {
++function assertSafeData(value: unknown, layout?: PlayerRecordLayout, ancestors = new Set<object>(), depth = 0): void {
+   if (value === undefined || value === null || scalar(value)) return;
+   requireData(typeof value === 'object' && (Array.isArray(value) || record(value)), '存档包含不支持的数据类型。');
+   requireData(depth <= 256 && !ancestors.has(value), '存档数据循环引用或嵌套过深。');
+   ancestors.add(value);
+   for (const key of Reflect.ownKeys(value)) {
+-    requireData(typeof key === 'string' && !unsafeKeys.has(key), '存档包含不安全的对象键。');
++    requireData(typeof key === 'string' && allowedPlayerKey(key, Array.isArray(value) ? undefined : layout), '存档包含不安全的对象键。');
+     const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+     requireData(Object.hasOwn(descriptor, 'value'), '存档不能包含访问器。');
+-    assertSafeData(descriptor.value, ancestors, depth + 1);
++    const childLayout = Array.isArray(value)
++      ? (/^(0|[1-9]\d*)$/.test(key) && Number(key) < value.length ? layout?.elements : undefined)
++      : playerFieldLayout(layout, key);
++    assertSafeData(descriptor.value, childLayout, ancestors, depth + 1);
+   }
+   ancestors.delete(value);
+ }
+ function assertGameVars(value: unknown): void {
+   requireData(record(value), '存档变量表无效。');
+   for (const [key, item] of Object.entries(value)) {
+-    requireData(!unsafeKeys.has(key), '存档包含不安全的变量名。');
++    requireData(allowedPlayerKey(key, variableTable), '存档包含不安全的变量名。');
+     // Array.from includes sparse holes as undefined; Array.every alone would skip them.
+     requireData(
+       scalar(item) || (Array.isArray(item) && Array.from(item).every(scalar)),
+@@ -559,7 +562,7 @@ export async function assertCompatibleSnapshot(
+   if (!meta) throw new Error(getSaveUnavailableMessage('当前作品不能读取存档。'));
+   if (checked && (checked.epoch !== storageEpoch || checked.meta.projectId !== meta.projectId || checked.meta.manifestHash !== meta.manifestHash))
+     throw new Error('存档预检所属会话已改变，请重新选择备份。');
+-  assertSafeData(snapshot);
++  assertSafeData(snapshot, playerSnapshotLayout);
+   if (!object(snapshot) || !Array.isArray(snapshot.backlog)) throw new Error('存档数据不完整。');
+   assertMetadata(snapshot.makenovel, meta);
+   assertStage(snapshot.nowStageState);
+@@ -587,7 +590,7 @@ export async function assertCompatibleSnapshot(
+       if (frame.locals !== undefined) assertGameVars(frame.locals);
+       if (
+         frame.writeReturnTo !== undefined &&
+-        (typeof frame.writeReturnTo !== 'string' || unsafeKeys.has(frame.writeReturnTo.trim()))
++        (typeof frame.writeReturnTo !== 'string' || !allowedPlayerKey(frame.writeReturnTo.trim(), variableTable))
+       )
+         throw new Error('存档返回值变量名无效。');
+       references.push({ url: frame.sceneUrl, path: scenePath(frame.sceneUrl) });
+diff --git a/packages/webgal/src/Core/controller/storage/playerVariableTables.ts b/packages/webgal/src/Core/controller/storage/playerVariableTables.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fbdc10ffc3c3618d9d4a4893b909fc2e90a1dd5
+--- /dev/null
++++ b/packages/webgal/src/Core/controller/storage/playerVariableTables.ts
+@@ -0,0 +1,29 @@
++/** Locations where native player records store author-defined variable names. */
++export interface PlayerRecordLayout {
++  fields?: Readonly<Record<string, PlayerRecordLayout>>;
++  elements?: PlayerRecordLayout;
++}
++
++export const variableTable: PlayerRecordLayout = {};
++export const playerSettingsLayout: PlayerRecordLayout = {
++  fields: { globalGameVar: variableTable, gameConfigInit: variableTable },
++};
++const stage: PlayerRecordLayout = { fields: { GameVar: variableTable } };
++const scene: PlayerRecordLayout = {
++  fields: { currentLocals: variableTable, sceneStack: { elements: { fields: { locals: variableTable } } } },
++};
++export const playerSnapshotLayout: PlayerRecordLayout = {
++  fields: {
++    nowStageState: stage,
++    sceneData: scene,
++    backlog: { elements: { fields: { currentStageState: stage, saveScene: scene } } },
++  },
++};
++
++export function playerFieldLayout(layout: PlayerRecordLayout | undefined, key: string) {
++  return layout?.fields && Object.hasOwn(layout.fields, key) ? layout.fields[key] : undefined;
++}
++
++export function allowedPlayerKey(key: string, layout?: PlayerRecordLayout) {
++  return key !== '__proto__' && key !== 'constructor' && (key !== 'prototype' || layout === variableTable);
++}
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackup.ts b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+index 52c067e945120f2aad294e7d409233acdc3bada0..3f515a09ae021753ccddc647c96fe16f30c6af1f 100644
+--- a/packages/webgal/src/Core/controller/storage/saveBackup.ts
++++ b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+@@ -1,3 +1,5 @@
++import { allowedPlayerKey, playerFieldLayout, type PlayerRecordLayout } from './playerVariableTables';
++
+ /**
+  * Lossless, scoped copies of the persisted player data. This module never removes
+  * or updates a player key. Controlled restoration is implemented separately.
+@@ -235,9 +237,11 @@ async function encode(value: unknown, ancestors = new Set<object>(), depth = 0):
+ }
+ 
+ /** Decode only the data shapes used by current player records. Other archived types stay exportable. */
+-export function decodePlayerBackupValue(value: BackupValue, budget = { remainingElements: 1000000 }): unknown {
++export function decodePlayerBackupValue(
++  value: BackupValue, budget = { remainingElements: 1000000 }, layout?: PlayerRecordLayout,
++): unknown {
+   validateValue(value);
+-  const decode = (entry: BackupValue): unknown => {
++  const decode = (entry: BackupValue, location?: PlayerRecordLayout): unknown => {
+     // Sparse array lengths are tiny on disk but can expand catastrophically in
+     // validators. The caller shares this budget across the entire selected revision.
+     budget.remainingElements -= entry.type === 'array' ? entry.length : entry.type === 'object' ? entry.entries.length : 1;
+@@ -254,21 +258,23 @@ export function decodePlayerBackupValue(value: BackupValue, budget = { remaining
+       }
+       case 'array': {
+         const array = new Array(entry.length);
+-        for (const [index, item] of entry.entries) array[index] = decode(item);
++        for (const [index, item] of entry.entries) array[index] = decode(item, location?.elements);
+         return array;
+       }
+       case 'object': {
+         const result: Record<string, unknown> = {};
+         for (const [key, item] of entry.entries) {
+-          if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('当前版本记录包含不安全的对象键，不能导入。');
+-          Object.defineProperty(result, key, { value: decode(item), enumerable: true, configurable: true, writable: true });
++          if (!allowedPlayerKey(key, location)) throw new Error('当前版本记录包含不安全的对象键，不能导入。');
++          Object.defineProperty(result, key, {
++            value: decode(item, playerFieldLayout(location, key)), enumerable: true, configurable: true, writable: true,
++          });
+         }
+         return result;
+       }
+       default: throw new Error('此记录类型只能保留和导出，本版不支持写回当前玩家数据。');
+     }
+   };
+-  return decode(value);
++  return decode(value, layout);
+ }
+ 
+ function recordObject(value: unknown): value is Record<string, unknown> {
+diff --git a/packages/webgal/src/Core/controller/storage/saveImport.ts b/packages/webgal/src/Core/controller/storage/saveImport.ts
+index fe6614ac7311fe7755fdd87735050ef960a91bb7..bde46d34ee7ef4a8ea7da47a7fa2208e7cb5bf5b 100644
+--- a/packages/webgal/src/Core/controller/storage/saveImport.ts
++++ b/packages/webgal/src/Core/controller/storage/saveImport.ts
+@@ -18,6 +18,7 @@ import { hasPlayerStorageSession, withExclusivePlayerImport } from './playerStor
+ import { validateFavoritesForImport } from './makenovelFavorites';
+ import { validKeyBindings } from '../playerKeyBindings';
+ import { preflightSnapshotScenes } from './saveSnapshotPreflight';
++import { playerSettingsLayout, playerSnapshotLayout } from './playerVariableTables';
+ import {
+   belongsToImportNamespace,
+   commitImportRecords,
+@@ -279,7 +280,11 @@ export async function prepareSaveImport(input: unknown): Promise<SaveImportPlan>
+     const decodeBudget = { remainingElements: 1000000 };
+     const replacement = archive.payload.records
+       .filter((row) => belongsToImportNamespace(row.key, current.namespace))
+-      .map((row) => ({ key: row.key, value: decodePlayerBackupValue(row.value, decodeBudget) }))
++      .map(({ key, value }) => {
++        const snapshot = key.startsWith(`${current.namespace}-saves`) || key.startsWith(`${current.namespace}-flowchart-`);
++        const layout = key === current.namespace ? playerSettingsLayout : snapshot ? playerSnapshotLayout : undefined;
++        return { key, value: decodePlayerBackupValue(value, decodeBudget, layout) };
++      })
+       .sort((a, b) => a.key.localeCompare(b.key));
+     const saveSlotCount = await validateRecords(replacement, current.namespace, current.meta);
+     assertContext(current);

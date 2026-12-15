@@ -1,12 +1,12 @@
 [CmdletBinding()]
-param()
+param([string]$EvidencePath)
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'PowerShell 7 is required.' }
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $sourceRepository = Join-Path $projectRoot 'vendor/WebGAL_Terre'
 $scratchRoot = Join-Path $projectRoot '.scratch'
 $testRoot = Join-Path $scratchRoot ('patch-replay-' + [Guid]::NewGuid().ToString('N'))
-$evidenceDirectory = Join-Path $projectRoot 'docs/evidence/local/round2'
+$evidenceDirectory = if ($EvidencePath) { $EvidencePath } else { Join-Path $projectRoot 'docs/evidence/local/round2' }
 $null = New-Item -ItemType Directory -Path $evidenceDirectory -Force
 $checkout = Join-Path $testRoot 'checkout'
 $patchDirectory = Join-Path $testRoot 'patches'

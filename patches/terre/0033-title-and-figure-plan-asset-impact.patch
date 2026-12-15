@@ -1,0 +1,281 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index 117d55d71d0bbf39875a7a8547a38a8a0ba32810..132442b86b505a15894f279adb081f4ddb131203 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -1,9 +1,10 @@
+ import { HttpException } from '@nestjs/common';
+ import { createHash } from 'crypto';
+-import { lstat, readFile, readdir } from 'fs/promises';
+-import { join, posix } from 'path';
++import { lstat, readFile, readdir, realpath } from 'fs/promises';
++import { join, posix, relative } from 'path';
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
++import { safeAuthorResource } from './author-config';
+ 
+ export interface AssetImpact {
+   sourcePath: string;
+@@ -30,6 +31,7 @@ const commandNames = new Map(Object.entries({
+ const resourceTree = /^game\/(?:background|figure|bgm|se|vocal|video|template|animation|scene)\//i;
+ const codeFile = /\.(?:[cm]?js|tsx?|jsx)$/i;
+ const descriptor = /\.(?:json|css|scss|html?|xml|svg|atlas)$/i;
++const figurePlans = 'makenovel-figure-layouts';
+ const nonLocal = /^(?:[a-z][\w+.-]*:|\/\/|#)/i;
+ const dynamic = /(?<!\\)\{[^}]+\}|\$[\w-]+|var\s*\(/;
+ const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+@@ -90,13 +92,41 @@ function* imageSetUrls(css: string) {
+   }
+ }
+ 
++function* srcsetUrls(html: string) {
++  const attributes = /\s(?:srcset|imagesrcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
++  for (const attr of html.matchAll(attributes)) {
++    const value = attr[1] ?? attr[2] ?? attr[3];
++    const start = attr.index + attr[0].length - value.length - (attr[3] === undefined ? 1 : 0);
++    // A comma can occur inside a URL (including data: URLs). The separator
++    // follows the density/width descriptor or trails a descriptor-less URL.
++    const candidates = /[\t\n\f\r ,]*([^\t\n\f\r ]+)/gy;
++    let candidate: RegExpExecArray | null;
++    while ((candidate = candidates.exec(value))) {
++      const token = candidate[1], url = token.replace(/,+$/, '');
++      if (url) yield { value: url, index: start + candidates.lastIndex - token.length };
++      if (url === token) {
++        const comma = value.indexOf(',', candidates.lastIndex);
++        if (comma < 0) break;
++        candidates.lastIndex = comma + 1;
++      }
++    }
++  }
++}
++
+ // Keep physical line numbers when a CSS url() or an HTML attribute spans multiple lines.
+-function fileUsages(path: string, text: string): Usage[] {
++function fileUsages(path: string, text: string, engineSheets: Set<string>): Usage[] {
+   const uses: Usage[] = [];
+   const lines = text.split(/\r\n|\n|\r/);
+   const base = posix.dirname(path);
+   const add = (value: string, line: number, reason: string, relativeTo = base, category?: string) => {
+     uses.push(...localUsage(value, relativeTo, location(path, line, lines[line - 1].trim().slice(0, 500), reason), category));
++    const href = value.trim().split(/[?#]/, 1)[0];
++    if (reason === '素材链接' && /\.css$/i.test(href) && !nonLocal.test(href)) {
++      let decoded: string;
++      try { decoded = decodeURIComponent(href); } catch { return; }
++      const sheet = posix.normalize(decoded.startsWith('/') ? decoded.slice(1) : posix.join(relativeTo, decoded));
++      if (safeAuthorResource(sheet) && !sheet.startsWith('game/')) engineSheets.add(sheet);
++    }
+   };
+   if (path === 'game/config.txt') {
+     lines.forEach((line, index) => {
+@@ -107,7 +137,9 @@ function fileUsages(path: string, text: string): Usage[] {
+     });
+     return uses;
+   }
+-  if (codeFile.test(path) || /<script\b|\son[a-z]+\s*=/i.test(text) && /\.(?:html?|svg|xml)$/i.test(path)) {
++  // The standalone engine's index includes its standard player bootstrap. Inspect its
++  // declared resources separately from custom scripts under the author's game/ tree.
++  if (path.startsWith('game/') && (codeFile.test(path) || /<script\b|\son[a-z]+\s*=/i.test(text) && /\.(?:html?|svg|xml)$/i.test(path))) {
+     uses.push({ source: { ...location(path, null, '', '自定义脚本可在运行时加载素材'), certainty: 'possible' }, possibleCategory: '*' });
+   }
+   if (/\.json$/i.test(path)) {
+@@ -124,59 +156,82 @@ function fileUsages(path: string, text: string): Usage[] {
+     lines.forEach((line, i) => { if (/\.(?:png|jpe?g|webp|gif|bmp)\s*$/i.test(line)) add(line, i + 1, '图集纹理'); });
+   } else {
+     const cleaned = text.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, part => part.replace(/[^\r\n]/g, ' '));
+-    const pattern = /(?:url\(\s*|(?:xlink:href|href|src|poster)\s*=\s*|@(?:import|use)\s+)(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
++    const pattern = /(?:url\(\s*|(?:xlink:href|href|src|poster)\s*=\s*|@(?:import|use)\s+(?!url\())(?:"([^"]*)"|'([^']*)'|([^)'"\s>]+))/gi;
+     let line = 1, lastIndex = 0;
+     for (const item of cleaned.matchAll(pattern)) {
+       line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
+       lastIndex = item.index;
+       add(item[1] ?? item[2] ?? item[3], line, '素材链接');
+     }
+-    line = 1;
+-    lastIndex = 0;
+-    for (const item of imageSetUrls(cleaned)) {
+-      line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
+-      lastIndex = item.index;
+-      add(item.value, line, '素材链接');
++    const sets = [imageSetUrls(cleaned)];
++    if (/\.html?$/i.test(path)) sets.push(srcsetUrls(cleaned));
++    for (const urls of sets) {
++      line = 1;
++      lastIndex = 0;
++      for (const item of urls) {
++        line += (cleaned.slice(lastIndex, item.index).match(/\r\n|\n|\r/g) || []).length;
++        lastIndex = item.index;
++        add(item.value, line, '素材链接');
++      }
+     }
+   }
+   return uses;
+ }
+ 
++function figurePlanUsages(path: string, text: string): Usage[] {
++  const name = posix.basename(path, '.json');
++  let plan;
++  try { plan = JSON.parse(text); } catch { /* Handled along with unknown plan versions below. */ }
++  if (plan?.schemaVersion !== 1 || !Array.isArray(plan.items) || !plan.items.every(item => typeof item?.path === 'string')) {
++    return [{ source: { ...location(path, null, '', '立绘校准方案「' + name + '」无法读取'), certainty: 'possible' }, possibleCategory: 'figure' }];
++  }
++  return plan.items.map(item => ({ source: location(path, null, item.path, '立绘校准方案「' + name + '」'), target: key(item.path) }));
++}
++
+ /** Trace uses backwards through model/texture descriptors so their owning scenes appear too. */
+ export async function collectAssetImpacts(gameRoot: string, targetPath: string) {
+   const uses: Usage[] = [];
+   const revision = createHash('sha256');
++  const engineSheets = new Set<string>();
+   let bytes = 0, entries = 0;
+   const limit = (name: string): never => {
+     throw new HttpException({ code: 'INSPECTION_LIMIT', message: '作品超过素材影响预览的扫描上限。', path: name }, 413);
+   };
++  async function readSource(path: string, scene = false) {
++    const info = await lstat(join(gameRoot, path));
++    if (!info.isFile() || info.size > (scene ? 2 : 16) * 1024 * 1024 || (bytes += info.size) > 96 * 1024 * 1024) limit(path);
++    const contents = await readFile(join(gameRoot, path));
++    const digest = hash(contents);
++    revision.update(JSON.stringify([path, digest]));
++    return { text: contents.toString('utf8'), digest };
++  }
++  function linked(path: string, category = '*') {
++    uses.push({ source: { ...location(path, null, '', '链接内容无法确定'), certainty: 'possible' }, possibleCategory: category });
++    revision.update(JSON.stringify([path, 'link']));
++  }
+   async function visit(name: string): Promise<void> {
+     const absolute = join(gameRoot, name);
+     const listing = await readdir(absolute, { withFileTypes: true });
+     listing.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+     for (const entry of listing) {
+       const path = name + '/' + entry.name;
++      if (name === figurePlans && (!entry.name.endsWith('.json') || entry.name.startsWith('.') || entry.isDirectory())) continue;
+       if (entry.name === '.git' || entry.name === '.gitkeep' || entry.name.startsWith('.makenovel-')
+         || /^game\/makenovel-manifest\.json$/i.test(path)) continue;
+       if (++entries > 16384) limit(path);
+       if (entry.isSymbolicLink()) {
+-        uses.push({ source: { ...location(path, null, '', '链接内容无法确定'), certainty: 'possible' }, possibleCategory: '*' });
+-        revision.update(JSON.stringify([path, 'link']));
++        linked(path, name === figurePlans ? 'figure' : '*');
+         continue;
+       }
+       if (entry.isDirectory()) { await visit(path); continue; }
+       if (!entry.isFile()) continue;
++      if (name === figurePlans) { uses.push(...figurePlanUsages(path, (await readSource(path)).text)); continue; }
+       if (/^game\/figure\/.+\.(?:skel|json)$/i.test(path)) {
+         uses.push({ source: location(path, null, '', 'Spine 同名图集'), target: key(path.replace(/\.[^.]+$/, '.atlas')) });
+       }
+       const scene = /^game\/scene\/.+\.txt$/i.test(path);
+       if (!scene && path !== 'game/config.txt' && !descriptor.test(path) && !codeFile.test(path)) continue;
+-      const info = await lstat(join(gameRoot, path));
+-      if (!info.isFile() || info.size > (scene ? 2 : 16) * 1024 * 1024 || (bytes += info.size) > 96 * 1024 * 1024) limit(path);
+-      const contents = await readFile(join(gameRoot, path));
+-      const digest = hash(contents);
+-      revision.update(JSON.stringify([path, digest]));
+-      const text = contents.toString('utf8');
++      const { text, digest } = await readSource(path, scene);
+       if (scene) {
+         // This index records dependencies by path, including ones missing on disk.
+         // Resolving every referenced media file is only needed by the separate diagnostics report.
+@@ -192,11 +247,31 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+           }
+         });
+       } else {
+-        for (const use of fileUsages(path, text)) uses.push(use);
++        for (const use of fileUsages(path, text, engineSheets)) uses.push(use);
+       }
+     }
+   }
+   await visit('game');
++  const rootEntries = await readdir(gameRoot, { withFileTypes: true });
++  const plans = rootEntries.find(entry => entry.name === figurePlans);
++  if (plans?.isDirectory()) await visit(figurePlans);
++  else if (plans?.isSymbolicLink()) linked(figurePlans, 'figure');
++  const index = rootEntries.find(entry => entry.name === 'index.html');
++  if (index?.isSymbolicLink()) linked(index.name);
++  if (index?.isFile()) {
++    const documents = new Set(['index.html']);
++    if (rootEntries.some(entry => entry.name === 'manifest.json')) documents.add('manifest.json');
++    // Set iteration also visits sheets discovered by later @import declarations.
++    for (const sheet of engineSheets) documents.add(sheet);
++    for (const path of documents) {
++      if (++entries > 16384) limit(path);
++      const absolute = join(gameRoot, path);
++      const resolved = await realpath(absolute).catch(error => { if (error.code !== 'ENOENT') throw error; });
++      if (!resolved) continue;
++      if (relative(absolute, resolved)) { linked(path); continue; }
++      for (const use of fileUsages(path, (await readSource(path)).text, documents)) uses.push(use);
++    }
++  }
+   const incoming = new Map<string, AssetImpact[]>();
+   const uncertain: Usage[] = [];
+   for (const use of uses) {
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 696807eb5db59ce3423feaf285141a6d388556ad..c3eb0289cb728e38e9c7e57407652b23739224b3 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -294,6 +294,66 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       expect(body).toMatchObject({ impacts: [], canCommit: true });
+     });
+ 
++    it('rechecks the standalone title page and reports direct and stylesheet references with their lines', async () => {
++      await asset().expect(200);
++      await fs.mkdir(join(game, 'ui'));
++      await fs.writeFile(join(game, 'ui/title.css'), '@import url("./pictures.css");');
++      await fs.writeFile(join(game, 'ui/pictures.css'), '/* 标题 */\n.title { background: url("../' + background + '") }');
++      const before = await change(background, 'delete').expect(200);
++      expect(before.body).toMatchObject({ impacts: [], canCommit: true }); // Shared-engine projects do not publish ui/.
++      await fs.writeFile(join(game, 'index.html'), [
++        '<link rel="stylesheet" href="./ui/title.css">', '<script type="module" src="player.js"></script>',
++        '<img src="./' + encodeURI(background) + '?title">',
++      ].join('\r\n'));
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: before.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      const { body } = await change(background, 'delete').expect(200);
++      expect(body.canCommit).toBe(false);
++      expect(body.impacts).toEqual([
++        expect.objectContaining({ sourcePath: 'index.html', line: 3, certainty: 'direct' }),
++        expect.objectContaining({ sourcePath: 'ui/pictures.css', line: 2, certainty: 'direct' }),
++      ]);
++      await change(background, 'delete', { mode: 'commit', expectedPlanHash: body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      expect(trash).not.toHaveBeenCalled();
++      expect(await fs.readFile(join(game, background))).toEqual(png);
++    });
++
++    it('reports the candidate line for a responsive title picture with a different fallback image', async () => {
++      await asset().expect(200);
++      await fs.writeFile(join(game, 'index.html'), [
++        '<picture>', '<source srcset="data:image/png;base64,abcd 1x,',
++        '  ./' + background + ' 2x">', '<img src="./logo.png">', '</picture>',
++      ].join('\n'));
++      const { body } = await change(background, 'delete').expect(200);
++      expect(body.canCommit).toBe(false);
++      expect(body.impacts).toEqual([expect.objectContaining({ sourcePath: 'index.html', line: 3, certainty: 'direct' })]);
++    });
++
++    it('lists a saved figure alignment plan by name, rechecks it at commit and lets the author replace the image', async () => {
++      const target = 'game/figure/微笑.png', sibling = 'game/figure/沉思.png';
++      await asset({ path: target }).expect(200);
++      await asset({ path: sibling }).expect(200);
++      const before = await change(target, 'delete').expect(200);
++      expect(before.body.canCommit).toBe(true);
++      const source = 'makenovel-figure-layouts/主角表情.json';
++      await fs.mkdir(join(game, 'makenovel-figure-layouts'));
++      await fs.writeFile(join(game, source), JSON.stringify({ schemaVersion: 1, items: [target, sibling].map(path =>
++        ({ path, revision: hash(png), anchor: { x: 0, y: 0 } })) }, null, 2));
++      await change(target, 'delete', { mode: 'commit', expectedPlanHash: before.body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_PLAN_CHANGED'));
++      const { body } = await change(target, 'delete').expect(200);
++      expect(body.canCommit).toBe(false);
++      const expected = [expect.objectContaining({ sourcePath: source, certainty: 'direct', raw: target, reason: '立绘校准方案「主角表情」' })];
++      expect(body.impacts).toEqual(expected);
++      await change(target, 'delete', { mode: 'commit', expectedPlanHash: body.planHash }).expect(409)
++        .expect(({ body }) => expect(body.code).toBe('ASSET_CHANGE_BLOCKED'));
++      const replacement = await change(target, 'replace', { contentBase64: Buffer.concat([png, Buffer.from('new')]).toString('base64') }).expect(200);
++      expect(replacement.body.canCommit).toBe(true);
++      expect(replacement.body.impacts).toEqual(expected);
++      expect(trash).not.toHaveBeenCalled();
++    });
++
+     it('traces a texture through its model descriptor to the scene that places the model', async () => {
+       const texture = 'game/figure/阿舟/textures/body.png';
+       const model = 'game/figure/阿舟/舟.model3.json';
