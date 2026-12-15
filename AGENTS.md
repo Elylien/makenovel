@@ -1,45 +1,13 @@
-# MakeNovel 项目入口
+# MakeNovel
 
-## 最终产品形态
+用户让你自主推进时，选对作者或玩家最有价值的问题，直接做到可用。自己定范围、交互、架构和验证方式。按需重构、换方案、安装依赖、让子代理并行工作或集中验证多项改动。常规决策自行完成，遇到只有用户能决定的取舍再问。
 
-用户于 2026-10-29 明确要求：编辑游戏与游玩都通过独立程序界面完成，不以打开浏览器作为最终交付方式。桌面创作套件、程序内预览与独立游戏播放器属于产品主线；HTTP/浏览器入口保留用于开发验证。当前桌面入口与数据规则见 [桌面使用指南](docs/DESKTOP_GUIDE.md)。
+[路线图](docs/PROJECT_REVIEW_AND_ROADMAP.md)提供选题，[状态](docs/PROJECT_STATUS.md)和[交接](docs/HANDOFF.md)提供现场线索。以最新任务、代码和实际运行结果为准。旧轮次、阶段编号和历史待办不限定开发顺序。文档按需更新。
 
-## 自主推进
+## 项目要点
 
-用户于 2026-10-28 明确要求放宽项目对 agent 的工作限制。自主规划优先级、合并相关功能、使用并行代理和已授权工具、安装必要环境；根据实际问题调整实现、架构和验证方案。常规开发、可逆操作、工具使用和公开源码维护沿用已有授权，无需反复确认。
-
-N/M/G 编号用于追踪目标与证据，不限制每轮功能数量，也不要求严格串行。可以一次完成多项相关功能再集中测试；IME、Windows 包、AI 能力和作者流程按实际依赖并行推进。旧轮次的“不纳入本轮”“先做最小范围”是历史取舍，不约束下一轮发挥。由接手者决定本批范围、实现顺序和适当验证，更新结果即可。
-
-## 测试子代理
-
-用户于 2026-11-06 指定批量测试使用 `gpt-6.1-sol`，默认推理强度 **high**。使用项目角色 [makenovel_test_runner](.codex/agents/makenovel_test_runner.toml)；批次选择、资源隔离与汇报规则见 [测试代理工作流](docs/TEST_AGENT_WORKFLOW.md)。通常一个测试代理批量运行，只有资源互不冲突时才并行两个；短小单条检查可直接执行。仅传递任务所需上下文，完整日志存本地，返回摘要与失败线索，禁止重复累计测试或把脚本通过当作原生验收。
-
-若当前工具没有自定义角色选择参数，派发测试时显式使用 `model="gpt-6.1-sol"`、`reasoning_effort="high"`、`fork_turns="none"`，并要求读取角色文件；不要依赖旧代理继承设置。复杂故障由主代理接手，必要时另派同模型 xhigh 诊断。测试代理默认不改产品代码、不派生其他代理；构建、共享服务、导出与 Computer Use 由主代理统一协调，桌面只能有一个操作者。
-
-## 从哪里接手
-
-- [当前状态](docs/PROJECT_STATUS.md)：已经做过、未验证与未实现的摘要。
-- [交接](docs/HANDOFF.md)：最新现场、作品、来源和可执行命令。
-- [项目回顾与安排](docs/PROJECT_REVIEW_AND_ROADMAP.md)：后续目标与可调整的优先级；历史结果集中在[证据索引](docs/evidence/README.md)。
-- 游戏内自由表达分支已接入独立播放器，真实模型服务待验证。作者参数和玩家操作见[自由表达分支](docs/RUNTIME_AI_BRANCH.md)，场景内短对话计划见[游戏内 AI 设计](docs/RUNTIME_AI_DESIGN.md)。
-- [需求追踪](docs/REQUIREMENTS_TRACEABILITY.md)和[测试入口](docs/TESTING.md)：功能目标与证据明细。
-
-恢复工作时用 Git、子模块和实际进程核对现场，旧 PID 与浏览器标签仅作线索。结束时把完成结果、剩余工作和现场状态写回交接。计划可随工程事实调整；不需要为了常规调序追加审批流程。
-
-## AI 作者接口入口
-
-[AI 作者说明](docs/AI_AUTHORING.md)记录当前能力覆盖、CLI/API 契约与完整提案流程。可先运行 `node integrations/author-tools/cli.mjs discover` 获取机器可读命令清单，再用 `source --help`、`schema --name operations` 等查询具体输入；程序包中使用 `resources/node/node.exe` 与 `resources/author-tools/cli.mjs`。
-
-连接桌面服务时显式指定实际 origin，通常为 `http://127.0.0.1:3011`，先用 `doctor --origin <origin>` 核对目标资料库。CLI 默认3001保留旧开发兼容，不自动扫描或切换服务。人工和AI共享已保存的原生源码与版本保护，GUI未保存草稿单独存在；提案生成、审阅摘要、校验与明确提交是接口阶段，按已有任务授权执行，不额外要求反复人工批准。发现列表不代表所有界面操作都有稳定API，未覆盖项及实机边界见说明。
-
-## 现有工程与数据
-
-当前使用锁定 WebGAL 与 Terre，两个 vendor 工作树的修改由根仓 `patches/` 重放；这不是禁止修改 vendor。可自主改进，并把源码、补丁和构建对应关系一并更新。`npm.cmd run patch:check` 与 `patch:runtime:check` 可核对当前登记状态。构建脚本采用先停编辑器、`baseline:build` 再 `editor:build` 的收据与模板同步流程；操作说明见测试文档。
-
-用户原始文件在 `docs/private/`，按用户要求不提交或上传。保留用户作品、玩家数据、已有修改、版权与来源信息。源码身份、未知内容保留和冲突处理属于现有产品正确性要求；需要改变方案时同时实现并验证迁移或替代策略。现有功能边界不等于未来实现禁令。
-
-Windows 命令使用 PowerShell 7（`pwsh`、`login=false`），路径和编码明确；按实际 shell 写语法，必要时使用 `npm.cmd` / `npx.cmd`。测试、浏览器操作、真实 IME 和 Windows 包各自登记实际结果。项目文档调整不改变工具平台本身的权限与安全规则。
-
-## 文档维护
-
-状态页写当前能力，路线图写后续目标，交接写最新现场，专题页写操作与契约；历史结果只在对应证据报告维护，不向每个入口重复追加轮次汇报。精简保留需求/问题编号、未完成边界、历史证据及私有数据；文档更新不授予产品验收通过。
+- Studio、程序内预览和独立播放器是交付入口。浏览器可用于调试。[桌面指南](docs/DESKTOP_GUIDE.md)
+- 保留用户作品、玩家数据、已有改动、版权和来源。`docs/private/` 仅存本机，不提交或上传。修改保存格式或身份规则时，给原数据留出可验证的恢复路径。
+- 可以直接改 `vendor/WebGAL` 和 `vendor/WebGAL_Terre`。上游改动通过根仓 [运行时补丁](docs/integrations/RUNTIME_PATCHES.md)和[编辑器补丁](docs/integrations/TERRE_PATCHES.md)重放。
+- Windows 用 PowerShell 7（`pwsh`、`login=false`）和 `npm.cmd`。[作者 CLI](docs/AI_AUTHORING.md) 用 `node integrations/author-tools/cli.mjs discover` 查看功能，用 `doctor --origin <实际地址>` 核对资料库。
+- 按改动和风险[选测](docs/TESTING.md)。批量回归优先用[测试代理](docs/TEST_AGENT_WORKFLOW.md)（`gpt-6.1-sol`，默认 `high`）。说明实际验证过什么、还存在哪些问题。

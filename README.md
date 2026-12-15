@@ -49,7 +49,8 @@ node integrations/author-tools/cli.mjs doctor --origin http://127.0.0.1:3011
 | 图形编辑、作品读写 | [vendor/WebGAL_Terre/](vendor/WebGAL_Terre/) 中的 `packages/origine2` 是编辑器前端，`packages/terre2` 是作品服务。仓库中可重放的修改登记在 [Terre 补丁清单](patches/terre/manifest.json)。 |
 | 剧情执行、舞台、玩家数据与游戏内 AI | [vendor/WebGAL/](vendor/WebGAL/) 的 `packages/webgal` 实现游戏运行时。[WebGAL 补丁清单](patches/webgal/manifest.json)记录本项目的改动，[上游锁定文件](upstream.lock.json)记录两套子模块的基线。 |
 | 外部 AI 创作、路线检查 | [author-tools](integrations/author-tools/) 提供 CLI/API，[story-runner](integrations/story-runner/) 执行支持的剧情控制流。 |
-| 封存与 Windows 交付 | [game-manifest](integrations/game-manifest/) 核对作品文件，[windows-export](integrations/windows-export/) 组装和核验游戏，[player-shell](integrations/player-shell/) 提供独立玩家入口。Studio 的交付与 ZIP 操作在 [desktop/](desktop/)。 |
+| 轻量作品包与 MakeNovel Player | [game-manifest](integrations/game-manifest/) 封存、读写和核验 `.mnpkg`。[player/](player/) 实现书架与游玩窗口。[原生回归](integrations/game-pack-tests/)覆盖打包与续玩。 |
+| 独立 Windows 游戏 | [windows-export](integrations/windows-export/) 组装和核验游戏，[player-shell](integrations/player-shell/) 提供独立游戏入口。目录与 ZIP 交付操作在 [desktop/](desktop/)。 |
 | 构建、测试与样片 | [scripts/](scripts/) 管理补丁、构建及模板同步。[integrations/](integrations/) 中的 `*-tests`、`*-demo` 分别组织专项回归与样片，[experiments/source-roundtrip/](experiments/source-roundtrip/) 保留源码往返实验。按 [package.json](package.json) 和[测试指南](docs/TESTING.md)选择入口。 |
 
 `.local/` 保存本机作品、程序包等资料，`.scratch/` 用于隔离验证。公开的历史结论从[证据索引](docs/evidence/README.md)查找，本机产物的位置从[交接](docs/HANDOFF.md)查找。
@@ -59,7 +60,7 @@ node integrations/author-tools/cli.mjs doctor --origin http://127.0.0.1:3011
 | 需要了解 | 入口 |
 | --- | --- |
 | 已完成、未验证、未实现 | [当前状态](docs/PROJECT_STATUS.md) |
-| 接下来的工作与优先级 | [项目安排](docs/PROJECT_REVIEW_AND_ROADMAP.md) |
+| 开发选题与协作 | [项目安排](docs/PROJECT_REVIEW_AND_ROADMAP.md)、[Agent 入口](AGENTS.md) |
 | 当前作品、程序包与恢复现场 | [交接](docs/HANDOFF.md) |
 | 创作和预设操作 | [作者流程](docs/AUTHOR_WORKFLOW.md)、[演出预设](docs/PERFORMANCE_PRESETS.md) |
 | 数据与问题边界 | [存档说明](docs/SAVE_COMPATIBILITY.md)、[已知问题](docs/KNOWN_ISSUES.md) |

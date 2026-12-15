@@ -39,6 +39,7 @@
 | [ROUND34_RUNTIME_AI_BRANCH](ROUND34_RUNTIME_AI_BRANCH.md) | 游戏内自由表达分支、Studio 预览和独立 Windows 样片 |
 | [ROUND33_PRESET_LAYOUT](ROUND33_PRESET_LAYOUT.md) | 演出预设参数提示、窄窗编辑和保存 |
 | [ROUND32_CONFIG_INPUT](ROUND32_CONFIG_INPUT.md) | 配置冲突后载入磁盘、窗口内非法输入的保留与修正 |
+| [测试代理识别](local/test-agent-configuration/config-discovery-20261106-192136.json) · [执行记录](local/test-agent-config-20261106-192115-979/summary.json) | 2026-11-06 核对项目角色和测试委派，配置与导航测试 11 项通过，未计入产品回归 |
 | [ROUND31_TEMPLATE_PRESETS_AND_DELIVERY](ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md) | 第三十一轮：模板首次预览、演出预设与游戏交付 |
 | [ROUND30_MULTIWORK_AUTHORING](ROUND30_MULTIWORK_AUTHORING.md) | 第三十轮：同一 Studio 多作品创作与 AI 新建接口 |
 | [ROUND29_CAPABILITY_AUDIT](ROUND29_CAPABILITY_AUDIT.md) | 第二十九轮：桌面创作能力核验与便捷预览 |
