@@ -1,0 +1,9 @@
+{
+  "name": "makenovel-player",
+  "productName": "MakeNovel Player",
+  "private": true,
+  "version": "0.0.32",
+  "description": "MakeNovel offline game package reader",
+  "license": "MPL-2.0",
+  "main": "main.mjs"
+}

@@ -69,10 +69,10 @@ async function createZip({ directory, hashes, output, prefix, archiver }) {
   await Promise.all([completed, finalizing]);
 }
 
-async function deliverZip({ verified, parent, logRoot, archiver, yauzl }) {
+async function deliverZip({ verified, parent, logRoot, gamesRoot, archiver, yauzl }) {
   // Reuse the exact sealed-export checks and exclusive complete-directory copy.
   // A ZIP failure leaves this usable directory and a .partial file for diagnosis.
-  const copy = await deliverExport({ verified, parent, logRoot });
+  const copy = await deliverExport({ verified, parent, logRoot, gamesRoot });
   const filename = `${copy.destination}.zip`;
   const partial = `${filename}.${randomUUID()}.partial`;
   const prefix = path.basename(copy.destination);

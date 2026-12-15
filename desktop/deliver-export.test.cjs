@@ -58,6 +58,16 @@ test('delivery preserves every game file and keeps the receipt containing local 
   assert.deepEqual(await snapshot(result.destination), publicFiles);
 });
 
+test('a Windows delivery cannot write DLLs into a different author project or change its seal', async t => {
+  const f = await fixture(t);
+  const verified = await findLatestExport(f.options);
+  const gamesRoot = path.join(f.root, 'author', 'games');
+  const parent = path.join(gamesRoot, '另一作品', 'game', 'background');
+  await fs.mkdir(parent, { recursive: true });
+  await assert.rejects(deliverExport({ verified, gamesRoot, parent, logRoot: f.logRoot }), /作品库/);
+  assert.deepEqual(await fs.readdir(parent), []);
+});
+
 test('a long name ending in an emoji at the truncation boundary can be delivered', async t => {
   const f = await fixture(t);
   const verified = await findLatestExport(f.options);

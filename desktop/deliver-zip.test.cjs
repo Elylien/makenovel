@@ -53,6 +53,15 @@ test('the player ZIP and directory exclude the receipt with the author profile p
   assert.equal(await fs.readFile(file, 'utf8'), receipt);
 });
 
+test('the ZIP path protects the author library before making its directory copy', async t => {
+  const f = await fixture(t);
+  const gamesRoot = path.join(f.root, 'games');
+  const parent = path.join(gamesRoot, '灯塔来信', 'game');
+  await fs.mkdir(parent, { recursive: true });
+  await assert.rejects(deliverZip({ ...f, gamesRoot, parent }), /作品库/);
+  assert.deepEqual(await fs.readdir(parent), []);
+});
+
 test('repeat ZIP delivery creates separate outputs and never replaces an existing game', async t => {
   const f = await fixture(t);
   const a = await deliverZip(f), b = await deliverZip(f);

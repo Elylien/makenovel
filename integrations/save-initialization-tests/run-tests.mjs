@@ -65,7 +65,7 @@ await build({
 const bootstrapCompatibility = `
   const ctx = () => globalThis.__saveBootstrapTest;
   export const getVerifiedBootstrapText = path => { ctx().events.push(['cache', path]); return ctx().cache.get(path); };
-  export const hasVerifiedFile = path => ctx().cache.has(path);
+  export const hasVerifiedFile = path => ctx().cache.has(path) ? true : ctx().sealed ? false : undefined;
   export const finishRuntimeInitialization = () => { ctx().events.push(['finished']); ctx().busy = false; ctx().finished.resolve(); };
   export const setSaveStorageEnabled = value => { ctx().events.push(['enabled', value]); ctx().enabled = value; };
   export const reportSaveError = error => { ctx().events.push(['error', error.message]); };

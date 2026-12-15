@@ -77,19 +77,34 @@ test('bootstrap waits for info, then waits for animation and actual template sty
 });
 
 test('bootstrap exposes the quit checkpoint in the standalone Electron player', async () => {
-  for (const protocol of ['http:', 'file:']) {
+  for (const protocol of ['http:', 'file:', 'mnplay:']) {
     const { ctx, initializeScript } = await fixture();
     window.location = { protocol };
-    window.electronFuncs = {};
+    if (protocol !== 'mnplay:') window.electronFuncs = {};
     initializeScript();
     await ctx.finished.promise;
-    if (protocol === 'file:') {
+    if (protocol !== 'http:') {
       await window.__makenovelFlushPlayerProgress();
       assert.ok(ctx.events.some(([event]) => event === 'flush-on-quit'));
     } else {
       assert.equal(window.__makenovelFlushPlayerProgress, undefined);
     }
   }
+});
+
+test('a sealed story without optional animation or style files is still playable and keeps saves enabled', async () => {
+  const { ctx, initializeScript } = await fixture();
+  window.location = { protocol: 'mnplay:' };
+  ctx.sealed = true;
+  ctx.httpOverride = async url => {
+    if (url.startsWith('./game/animation/')) throw new Error('404 Animation table not found');
+    return { fonts: [] };
+  };
+  initializeScript();
+  await ctx.finished.promise;
+  assert.equal(ctx.enabled, true);
+  assert.ok(ctx.events.some(([name]) => name === 'bind'));
+  assert.ok(ctx.events.every(([name, value]) => name !== 'style-link' && !(name === 'http' && value.includes('animationTable'))));
 });
 
 test('verified animation and template bytes are used without a second network request', async () => {
@@ -149,6 +164,7 @@ test('config hook never replaces a verified namespace or reloads legacy player s
 
 test('config hook loads hash filenames for the title, logo and title music from the verified game', async () => {
   const { ctx, renderHook } = await fixture();
+  ctx.sealed = true;
   for (const name of ['game/background/封面#2.png', 'game/bgm/主题#2.ogg']) ctx.cache.set(name, true);
   ctx.state.userData.globalGameVar = { Title_img: '封面#2.png', Game_Logo: 'logo.svg#mark|封面#2.png', Title_bgm: '主题#2.ogg' };
   renderHook(); await tick();

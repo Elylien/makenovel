@@ -88,6 +88,22 @@
     {
       "file": "0022-flush-player-progress-on-quit.patch",
       "sha256": "8bb89cbb93c2ee7be6edb0f2f022634aa4fc5b684a63efe06b7c9097230bc139"
+    },
+    {
+      "file": "0023-game-pack-flush-on-close.patch",
+      "sha256": "43b22236f7c5cfca4051c24c5bd9e657ec571978c4e922457716678ee51e39b1"
+    },
+    {
+      "file": "0024-static-player-rendering.patch",
+      "sha256": "aba4f540b841ed061d9e2f4a14de86db07e3f05c48bb3e9d4ba204763eca2467"
+    },
+    {
+      "file": "0025-title-paths-and-optional-resources.patch",
+      "sha256": "7ce2a97888a6c8099baedccfea14d1655d721979e03f14b132999972faed3ded"
+    },
+    {
+      "file": "0026-avoid-duplicate-packed-media-reads.patch",
+      "sha256": "72ba0e01ce7f842299d76f62725bb99a0ad2f7550b2719a1f0aa1ab2f608c153"
     }
   ]
 }

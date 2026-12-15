@@ -1,6 +1,6 @@
 # WebGAL 运行时补丁与模板同步
 
-MakeNovel `0.0.31` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+MakeNovel `0.0.32` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
 
 第 19 份更新同作品收藏的跨窗口通知、按场景路径保存的已读记录、标题配置中的本地素材地址，以及玩家备份文件的 UTF-8 字节上限。[补丁](../../patches/webgal/0019-player-history-title-and-backup.patch)
 
@@ -9,6 +9,8 @@ MakeNovel `0.0.31` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 第 21 份在复读结束后核对玩家备份的记录清单，并在同一作品的窗口锁内合并和清理流程图解锁进度。[补丁](../../patches/webgal/0021-backup-keyset-and-flowchart-progress.patch) · [复验](../evidence/REVIEW_BACKUP_KEYSET_AND_FLOWCHART.md)
 
 第 22 份接入独立播放器的正常退出检查点。退出前复用运行时存档校验，写入可恢复的当前剧情并等已发出的存储操作结束。[补丁](../../patches/webgal/0022-flush-player-progress-on-quit.patch) · [复验](../evidence/REVIEW_PLAYER_RESUME.md)
+
+第 23 至 26 份支持 MakeNovel Player 离线打开作品包，复用退出保存流程，在严格脚本策略下执行渲染和条件表达式。标题资源优先匹配原始文件名，已核对的精简作品可以不带可选动画表。作品包在打开时校验所有文件，运行时沿用该版本的校验结果，避免每次保存都重新读取整部作品。[实现与验证](../evidence/GAME_PACKAGE_PLAYER.md)
 
 ## 第三十一轮模板预览与演出预设
 

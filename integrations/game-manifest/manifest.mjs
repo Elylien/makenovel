@@ -190,19 +190,26 @@ export async function readGameKey(gameRoot, files, parseConfig = nativeConfigPar
   const bytes = await fs.readFile(path.join(gameRoot, 'game/config.txt'));
   const recorded = files.find((entry) => entry.path === 'game/config.txt');
   if (!recorded || bytes.length !== recorded.size || sha256(bytes) !== recorded.sha256) throw error('SOURCE_CHANGED', 'Configuration changed during sealing.');
+  return readGameInfo(bytes, parseConfig).gameKey;
+}
+
+/** Use the same native parser for the authoring seal and the standalone reader. */
+export function readGameInfo(bytes, parseConfig = nativeConfigParser()) {
   let text;
   try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
   catch { throw error('INVALID_CONFIG', 'Configuration must contain valid UTF-8.'); }
   // Preserve BOM: the native parser treats a BOM attached to Game_key as part of
   // the command, so stripping it here would bind a key that the runtime never uses.
-  const entries = parseConfig(text).filter((entry) => entry.command === 'Game_key');
+  const commands = parseConfig(text);
+  const entries = commands.filter((entry) => entry.command === 'Game_key');
   if (entries.length !== 1 || entries[0].args.length !== 1 || entries[0].options.length !== 0) {
     throw error('INVALID_CONFIG', 'Configuration must have exactly one unambiguous native Game_key command.');
   }
   const key = entries[0].args[0];
   if (typeof key !== 'string' || !key || key !== key.trim() || /[\u0000-\u001f\u007f]/u.test(key)) throw error('INVALID_CONFIG', 'Game_key is empty or contains unsupported control characters.');
   if (RESERVED_GAME_KEY.test(key)) throw error('INVALID_CONFIG', 'Game_key uses a reserved MakeNovel storage namespace prefix.');
-  return key;
+  const field = name => commands.find(item => item.command === name)?.args?.join('|').trim() ?? '';
+  return { gameKey: key, title: field('Game_name'), description: field('Description') };
 }
 
 export async function verifyGame(gameRoot, options = {}) {
@@ -213,7 +220,7 @@ export async function verifyGame(gameRoot, options = {}) {
   const manifest = parseManifest(bytes);
   const gameKey = await readGameKey(root, files, options.parseConfig);
   if (gameKey !== manifest.gameKey) throw error('IDENTITY_CHANGED', 'Game_key differs from the sealed project identity.');
-  if (JSON.stringify(files) !== JSON.stringify(manifest.files)) throw error('UNSEALED_CHANGES', 'Game files have changed; explicitly seal the reviewed revision with --update.');
+  if (computeManifestHash({ ...manifest, files }) !== manifest.manifestHash) throw error('UNSEALED_CHANGES', 'Game files have changed; explicitly seal the reviewed revision with --update.');
   if (JSON.stringify(await scanGame(root)) !== JSON.stringify(files)) throw error('SOURCE_CHANGED', 'Game files changed during verification.');
   const finalBytes = await optionalRead(path.join(root, MANIFEST_PATH));
   if (!finalBytes?.equals(bytes)) throw error('SOURCE_CHANGED', 'Manifest changed during verification.');

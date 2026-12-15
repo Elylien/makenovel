@@ -140,13 +140,16 @@ async function findLatestExport({ exportRoot, gameName, seal, shellRoot, asar })
   return { ...selected, hashes, gameName };
 }
 
-async function deliverExport({ verified, parent, logRoot }) {
+async function deliverExport({ verified, parent, logRoot, gamesRoot }) {
   const source = verified.source;
   await plainDirectory(parent);
   await plainDirectory(source);
   await plainDirectory(logRoot);
   const realSource = await fs.realpath(source);
   const realParent = await fs.realpath(parent);
+  if (gamesRoot && isWithin(await fs.realpath(gamesRoot), realParent)) {
+    throw new Error('请选择作品库外的交付文件夹，避免将游戏写入其他作品。');
+  }
   if (isWithin(realSource, realParent) || isWithin(realParent, realSource))
     throw new Error('目标文件夹不能是导出包本身、其内部目录或包含导出包的上层目录。');
   sameHashes(await snapshot(source), verified.hashes, '原导出包');

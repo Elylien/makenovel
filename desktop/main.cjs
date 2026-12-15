@@ -2,8 +2,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
-const { promisify } = require('node:util');
+const { runTool, sealSavedGame, prepareGamePack, checkDeliveryDirectory } = require('./game-pack.cjs');
 const { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, projectEditorUrl, withPreviewSession } = require('./config.cjs');
 const { randomUUID } = require('node:crypto');
 const { createWindowRegistry } = require('./window-registry.cjs');
@@ -298,19 +297,54 @@ async function sealCurrentWork() {
     });
     if (answer.response !== 1) return;
     const gameRoot = path.join(await verifiedAuthorDataRoot(), 'games', game.name);
-    const identityAction = fs.existsSync(path.join(gameRoot, 'game', 'makenovel-manifest.json')) ? '--update' : '--init';
-    const childEnvironment = { ...process.env };
-    delete childEnvironment.NODE_OPTIONS;
-    delete childEnvironment.ELECTRON_RUN_AS_NODE;
-    const { stdout } = await promisify(execFile)(config.nodePath,
-      [manifestCli, 'seal', '--game', gameRoot, identityAction, '--backup-root', path.join(config.dataRoot, 'manifest-backups')],
-      { windowsHide: true, timeout: 120000, maxBuffer: 2 * 1024 * 1024, env: childEnvironment });
-    const result = JSON.parse(stdout);
+    const result = await sealSavedGame({ node: config.nodePath, manifestCli, gameRoot, backupRoot: path.join(config.dataRoot, 'manifest-backups') });
     await dialog.showMessageBox(editorWindow, {
-      type: 'info', title: '版本清单已生成', message: '封存完成，可以通过编辑器“导出”→“导出 EXE”生成 Windows 游戏。',
+      type: 'info', title: '版本清单已生成', message: '封存完成。可以在“创作工具”中制作轻量作品包，或在编辑器中导出独立 EXE。',
       detail: `已记录 ${result.files} 个作品文件。${result.backupPath ? '\n更新前的版本清单已保存备份。' : ''}`, buttons: ['完成'],
     });
   } finally { sealing = false; }
+}
+
+async function packCurrentWork() {
+  if (hasPendingWrite()) throw new Error('请先完成当前作品操作。');
+  const game = getCurrentGame();
+  if (!game) throw new Error('请先打开要打包的作品。');
+  const win = game.record.window;
+  const title = win.getTitle();
+  delivering = true;
+  try {
+    const chosen = await dialog.showOpenDialog(win, {
+      title: `选择《${game.name}》的作品包保存位置（使用已保存文件，需 MakeNovel Player 游玩）`,
+      properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents'),
+      buttonLabel: '在这里制作作品包',
+    });
+    if (chosen.canceled) return;
+    const result = await prepareGamePack({
+      gamesRoot: path.join(await verifiedAuthorDataRoot(), 'games'), gameName: game.name, parent: chosen.filePaths[0],
+      node: config.nodePath, manifestCli, backupRoot: path.join(config.dataRoot, 'manifest-backups'),
+      progress: text => { win.setTitle(`MakeNovel Studio · ${text}`); win.setProgressBar(2); },
+      confirmSeal: async () => {
+        const answer = await dialog.showMessageBox(win, {
+          type: 'question', title: '封存并制作作品包', message: `《${game.name}》当前内容尚未封存。`,
+          detail: '仅封存已保存的文件。改稿后的版本使用独立进度，旧版存档会保留。作品包需要 MakeNovel Player，不含播放器。',
+          buttons: ['取消', '封存并制作'], defaultId: 1, cancelId: 0,
+        });
+        return answer.response === 1;
+      },
+    });
+    if (!result) return;
+    win.setProgressBar(-1);
+    const size = result.bytes < 1048576 ? `${Math.ceil(result.bytes / 1024)} KiB` : `${(result.bytes / 1048576).toFixed(2)} MiB`;
+    const answer = await dialog.showMessageBox(win, {
+      type: 'info', title: '作品包已就绪', message: `《${result.title}》 · ${size} · 已核验 ${result.fileCount} 个文件`,
+      detail: `${result.filename}\n\n把这一个文件发给玩家。使用 MakeNovel Player 打开，无需解压。需要定制引擎或独立运行时，请继续使用导出 EXE。\n\nSHA-256  ${result.sha256}`,
+      buttons: ['完成', '定位作品包'], defaultId: 1, cancelId: 0,
+    });
+    if (answer.response === 1) shell.showItemInFolder(result.filename);
+  } finally {
+    delivering = false;
+    if (!win.isDestroyed()) { win.setTitle(title); win.setProgressBar(-1); }
+  }
 }
 
 async function deliverCurrentWork(format = 'directory') {
@@ -322,12 +356,7 @@ async function deliverCurrentWork(format = 'directory') {
   delivering = true;
   try {
     const authorRoot = await verifiedAuthorDataRoot();
-    const childEnvironment = { ...process.env };
-    delete childEnvironment.NODE_OPTIONS; delete childEnvironment.ELECTRON_RUN_AS_NODE;
-    const { stdout } = await promisify(execFile)(config.nodePath,
-      [manifestCli, 'verify', '--game', path.join(authorRoot, 'games', game.name)],
-      { windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024, env: childEnvironment });
-    const seal = JSON.parse(stdout);
+    const seal = await runTool(config.nodePath, manifestCli, ['verify', '--game', path.join(authorRoot, 'games', game.name)]);
     if (seal.verified !== true) throw new Error('请先保存并封存当前作品，再导出 EXE。');
     const verified = await findLatestExport({ exportRoot: path.join(authorRoot, 'Exported_Games'),
       gameName: game.name, seal, shellRoot: path.join(config.backendRoot, 'assets/templates/WebGAL_Electron_Template'),
@@ -337,10 +366,12 @@ async function deliverCurrentWork(format = 'directory') {
       properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents'),
     });
     if (chosen.canceled) return;
+    const gamesRoot = path.join(authorRoot, 'games');
+    await checkDeliveryDirectory(manifestCli, chosen.filePaths[0], gamesRoot);
     editorWindow.setTitle(format === 'zip' ? 'MakeNovel Studio · 正在生成与核验游戏 ZIP' : 'MakeNovel Studio · 正在复制与核验游戏');
     if (format === 'zip') {
       const { deliverZip } = require('./deliver-zip.cjs');
-      const result = await deliverZip({ verified, parent: chosen.filePaths[0], logRoot: config.logRoot,
+      const result = await deliverZip({ verified, parent: chosen.filePaths[0], logRoot: config.logRoot, gamesRoot,
         archiver: require(require.resolve('archiver', { paths: [config.backendRoot] })),
         yauzl: require(require.resolve('yauzl', { paths: [config.backendRoot] })) });
       const answer = await dialog.showMessageBox(editorWindow, {
@@ -351,7 +382,7 @@ async function deliverCurrentWork(format = 'directory') {
       if (answer.response === 1) shell.showItemInFolder(result.zip);
       return;
     }
-    const result = await deliverExport({ verified, parent: chosen.filePaths[0], logRoot: config.logRoot });
+    const result = await deliverExport({ verified, parent: chosen.filePaths[0], logRoot: config.logRoot, gamesRoot });
     const answer = await dialog.showMessageBox(editorWindow, {
       type: 'info', title: 'Windows 游戏已交付', message: `已复制并核对 ${result.fileCount} 个文件。`,
       detail: `交付目录：${result.destination}\n\n运行其中的 WebGAL.exe。分发时请保留完整文件夹。\n原导出和原收据保持不变。\n核验记录：${result.reportPath}`,
@@ -433,6 +464,7 @@ function createMenus() {
       }) },
       { label: '在作品中查找剧本…', accelerator: 'CmdOrCtrl+Shift+F', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record, { openSearch: true })) },
       { label: '封存当前作品版本…', click: menuAction(sealCurrentWork) },
+      { label: '制作当前作品的轻量作品包…', click: menuAction(packCurrentWork) },
       { label: '交付当前作品的 Windows 游戏…', click: menuAction(() => deliverCurrentWork()) },
       { label: '制作当前作品的游戏 ZIP…', click: menuAction(() => deliverCurrentWork('zip')) },
     ] },
@@ -455,7 +487,7 @@ function createMenus() {
       { label: '页面开发工具', accelerator: 'CmdOrCtrl+F12', click: () => activeWindow()?.webContents.toggleDevTools() },
       { label: '关于 MakeNovel', click: menuAction(() => dialog.showMessageBox(dialogParent(), {
         type: 'info', title: 'MakeNovel Studio', message: `MakeNovel Studio ${app.getVersion()}`,
-        detail: `基于 WebGAL 与 Terre 的桌面创作工具。\n作品目录：${config.authorData}\n\n作品首页可新建、编辑或游玩。保存后，创作工具→封存版本，再在编辑器中导出 EXE。\n本地服务仅监听 127.0.0.1:${config.port}。`, buttons: ['知道了'],
+        detail: `基于 WebGAL 与 Terre 的桌面创作工具。\n作品目录：${config.authorData}\n\n保存后可在创作工具中制作轻量作品包，供 MakeNovel Player 打开。也可以封存版本后在编辑器中导出独立 EXE。\n本地服务仅监听 127.0.0.1:${config.port}。`, buttons: ['知道了'],
       })) },
     ] },
   ]));

@@ -6,6 +6,7 @@ MakeNovel integration code is licensed under MPL-2.0. Each third-party component
 | --- | --- | --- |
 | WebGAL 4.6.5 | `vendor/WebGAL`, commit in `upstream.lock.json` | Upstream `LICENSE`, package manifests |
 | WebGAL Terre 4.6.5 | `vendor/WebGAL_Terre`, commit in `upstream.lock.json` | Upstream `LICENSE`, package manifests |
+| Pixi static shader adapter `@pixi/unsafe-eval` 6.5.10 | `patches/webgal/0024-static-player-rendering.patch` and the WebGAL Yarn lock | MIT, packaged as `resources/notices/LICENSE.PixiStaticShaders.txt` |
 
 Both top-level source repositories declare MPL-2.0. Their dependency trees, fonts, demo images, audio and optional model runtimes require separate review for any distributed binary or game. A source repository license is not a blanket asset license.
 
