@@ -1,0 +1,13 @@
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index ebdb546e8f60539bd1fbf6af6c8a6f03c8d64bf3..745afbb8fd54127f51697f2faf64bc06d04ba733 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -29,7 +29,7 @@ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是
+  * 引擎初始化函数
+  */
+ export const initializeScript = (): void => {
+-  if (window.electronFuncs && window.location.protocol === 'file:') {
++  if ((window.electronFuncs && window.location.protocol === 'file:') || window.location?.protocol === 'mnplay:') {
+     window.__makenovelFlushPlayerProgress = flushPlayerProgressOnClose;
+   }
+   // 打印初始log信息

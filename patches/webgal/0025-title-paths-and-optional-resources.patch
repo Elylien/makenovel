@@ -1,0 +1,104 @@
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index 745afbb8fd54127f51697f2faf64bc06d04ba733..08865ee01bfa386f70126a13c62184922a351b76 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -1,6 +1,7 @@
+ import {
+   finishRuntimeInitialization,
+   getVerifiedBootstrapText,
++  hasVerifiedFile,
+   reportSaveError,
+   setSaveStorageEnabled,
+ } from './controller/storage/makenovelCompatibility';
+@@ -78,7 +79,7 @@ export const initializeScript = (): void => {
+   void (async () => {
+     try {
+       await infoFetcher('./game/config.txt');
+-      loadStyle('./game/userStyleSheet.css');
++      if (hasVerifiedFile('game/userStyleSheet.css') !== false) loadStyle('./game/userStyleSheet.css');
+       const sceneUrl = assetSetter('start.txt', fileType.scene);
+       const initialEpoch = WebGAL.sceneManager.getSessionEpoch();
+       const initialScene = sceneFetcher(sceneUrl).then((rawScene) => {
+@@ -111,6 +112,7 @@ function loadStyle(url: string) {
+ }
+ 
+ async function getUserAnimation() {
++  if (hasVerifiedFile('game/animation/animationTable.json') === false) return;
+   const table = getVerifiedBootstrapText('game/animation/animationTable.json');
+   const animations: string[] =
+     table === undefined ? (await axios.get('./game/animation/animationTable.json')).data : JSON.parse(table);
+diff --git a/packages/webgal/src/Core/live2DCore.ts b/packages/webgal/src/Core/live2DCore.ts
+index 3f3a812d0206e0e7f83f23892d34f06c7b21d813..f66d409e839991c4ae8c0e0c541e5269bee452c9 100644
+--- a/packages/webgal/src/Core/live2DCore.ts
++++ b/packages/webgal/src/Core/live2DCore.ts
+@@ -59,7 +59,7 @@ export class Live2DCore {
+       .then(async ([live2d2dAvailable, live2d4Available]) => {
+         const _isAvailable = live2d2dAvailable && live2d4Available;
+         if (!_isAvailable) {
+-          console.warn('live2d plugin load failed');
++          if (window.location?.protocol !== 'mnplay:') console.warn('live2d plugin load failed');
+           return;
+         }
+         const { Live2DModel, SoundManager, config, Live2DLoader, ModelSettings } = await import(
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts b/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts
+index fa5be008b0dfb88a82a1be299528aa8ffbc44e6c..a608bd4c21664a3b6c61e2af8da482324788ca14 100644
+--- a/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts
++++ b/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts
+@@ -1,4 +1,4 @@
+-import { getVerifiedBootstrapText } from '@/Core/controller/storage/makenovelCompatibility';
++import { getVerifiedBootstrapText, hasVerifiedFile } from '@/Core/controller/storage/makenovelCompatibility';
+ import axios from 'axios';
+ import { logger } from '@/Core/util/logger';
+ import { WebGAL } from '@/Core/WebGAL';
+@@ -14,6 +14,10 @@ const TEMPLATE_PATH = './game/template/template.json';
+ const TEMPLATE_FONT_STYLE_SELECTOR = 'style[data-webgal-template-fonts]';
+ 
+ export async function loadTemplate(): Promise<WebgalTemplate | null> {
++  if (hasVerifiedFile('game/template/template.json') === false) {
++    updateFontOptions([]);
++    return null;
++  }
+   try {
+     const verified = getVerifiedBootstrapText('game/template/template.json');
+     const data: WebgalTemplate =
+diff --git a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+index fce7179b83c7a3f632b73fe1ffc32e52169d99cb..da5f24f39f5de372db1b6c2941e13ec8192c81bf 100644
+--- a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
++++ b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+@@ -61,16 +61,24 @@ export async function configAssetUrl(
+   fileName: string, type: fileType, hasFile: (path: string) => boolean | undefined,
+ ): Promise<string> {
+   const url = assetSetter(fileName, type);
+-  if (!url.startsWith('./game/') || !fileName.includes('#') || fileName.includes('?')) return url;
+-  const literal = url.replace(/#/g, '%23');
+-  let path = new URL(literal, 'https://game.invalid/').pathname.slice(1);
+-  try { path = decodeURIComponent(path); } catch { /* A legacy filename may contain a literal percent. */ }
+-  const exists = hasFile(path);
+-  if (exists !== undefined) return exists ? literal : url;
+-  // An unsealed preview has no verified file list.
+-  try {
+-    const response = await fetch(literal, { method: 'HEAD' });
+-    if (response.status === 404 || response.status === 410 || response.headers.get('content-type')?.includes('text/html')) return url;
+-  } catch { /* Local file playback can lack HEAD support. */ }
+-  return literal;
++  if (!url.startsWith('./game/') || !/[%#]/.test(fileName) || fileName.includes('?')) return url;
++  // Config pickers store physical filenames. Only fall back to an old encoded
++  // URL or SVG fragment when there is no file with the exact spelling.
++  const literal = url.replace(/%/g, '%25').replace(/#/g, '%23');
++  const candidates = new Set([literal, url.replace(/#/g, '%23')]);
++  for (const candidate of candidates) {
++    if (candidate === url) break;
++    let path: string;
++    try { path = decodeURIComponent(new URL(candidate, 'https://game.invalid/').pathname.slice(1)); }
++    catch { continue; }
++    const exists = hasFile(path);
++    if (exists) return candidate;
++    if (exists === undefined) {
++      try {
++        const response = await fetch(candidate, { method: 'HEAD' });
++        if (response.ok && !response.headers.get('content-type')?.includes('text/html')) return candidate;
++      } catch { /* Local file playback can lack HEAD support. */ }
++    }
++  }
++  return url;
+ }

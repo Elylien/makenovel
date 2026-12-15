@@ -1,0 +1,65 @@
+:root {
+  --ink:#203936; --quiet:#566963; --paper:#f6f4ee; --pine:#215850; --line:#d7ddd4;
+  font:15px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  color:var(--ink);background:var(--paper);color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,p,ul{margin:0}
+main{width:min(1040px,91%);margin:auto;padding-bottom:28px}
+header,.brand,.offline,.section-title,#pick,#status,li,.open,#empty,.forget,.cover{display:flex;align-items:center}
+header{min-height:80px;justify-content:space-between}
+.brand{color:var(--pine);font-weight:700;font-size:19px;letter-spacing:-.3px}
+.brand svg{margin-right:10px}
+.brand span{font-weight:400;margin-left:5px}
+.offline{font-size:13px;gap:8px;color:var(--quiet)}
+.offline i{width:7px;height:7px;background:#448775;border-radius:50%}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:#173f3e;color:#fffefa;border-radius:18px}
+.hero:before{position:absolute;content:"";inset:0;z-index:-1;background:url('horizon.svg') no-repeat center right/auto 100%}
+.hero:after{position:absolute;content:"";inset:0;z-index:-1;background:linear-gradient(95deg,#153f3e 12%,rgba(21,63,62,.97) 33%,transparent 70%)}
+.intro{padding:42px 5% 43px}
+h1{font-family:"STSong","SimSun",serif;font-weight:600;font-size:clamp(30px,3.9vw,42px);letter-spacing:.07em;line-height:1.3}
+.intro p{margin:10px 0 26px;color:#e2ece6;font-size:15px}
+button{cursor:pointer;color:inherit;font:inherit;border:0;background:none}
+button:disabled{opacity:.65;cursor:wait}
+button:focus-visible{outline:3px solid #e4a04b;outline-offset:3px}
+kbd{font:12px/1.5 "Segoe UI",sans-serif;padding:1px 6px;border-radius:5px;border:1px solid #788a836e}
+#pick{border-radius:9px;background:#ffdf9c;color:#183e3a;gap:9px;font-size:15px;font-weight:600;padding:12px 17px;box-shadow:0 2px 7px #15282938}
+#pick:hover:enabled{background:#ffebbd}
+#pick kbd{margin-left:8px;color:#425343;border-color:#34534952}
+#status{margin:15px 0;padding:11px 16px;gap:14px;border:1px solid #e7d6b4;color:#79571e;background:#fff4de;border-radius:10px;font-size:14px;overflow-wrap:anywhere}
+#progress{flex:1;accent-color:var(--pine);min-width:48px}
+.subtle{color:var(--pine);text-decoration:underline}
+.section-title{gap:12px;margin:31px 0 15px}
+h2{font-size:19px;font-weight:600}
+#count{font-size:13px;color:var(--quiet)}
+ul{padding:0;list-style:none}
+li{background:#fffefb;border:1px solid var(--line);margin:0 0 11px;border-radius:13px;padding:0 13px 0 0;gap:10px}
+li:hover{border-color:#94b3a5}
+.open{flex:1;min-width:0;gap:18px;padding:16px 12px 16px 20px;text-align:left;border-radius:13px}
+.cover{width:56px;height:73px;justify-content:center;flex-shrink:0;color:#fcf8e7;font:26px "STSong","SimSun",serif;border-radius:3px 6px 6px 3px;box-shadow:inset 5px 0 #0002,inset 6px 0 #ffffff3b,0 1px 3px #0002}
+.color-0{background:#697390}.color-1{background:#41796d}.color-2{background:#a45a43}.color-3{background:#8d714e}
+.info{min-width:0;flex:1}
+.info>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info strong{font-size:17px;font-weight:600;margin-bottom:4px}
+.details,.file,footer,#empty p{color:var(--quiet);font-size:13px}
+.file{margin-top:2px}
+.action{color:var(--pine);font-size:14px;font-weight:600;background:#ebf2ed;padding:8px 14px;border-radius:7px}
+.open:hover .action{background:var(--pine);color:#fff}
+.missing .file,.missing .action{color:#8f492b}
+.missing .action{background:#ffefdd}
+.forget{padding:9px;color:var(--quiet);border-radius:7px}
+.forget:hover{color:#a3482e;background:#fff1ea}
+#empty{min-height:135px;padding:27px;gap:20px;border:1px dashed #c8cec7;border-radius:13px;justify-content:center;background:#fbfaf6}
+#empty svg{color:#6a8b7d}
+#empty p{margin-top:5px}
+footer{margin-top:22px}
+#drop{position:fixed;inset:12px;border-radius:16px;border:2px dashed #e7c381;background:#163d39f5;color:white;display:grid;place-content:center;font-size:24px;pointer-events:none}
+@media(max-width:800px){
+  header{min-height:64px}
+  .hero:after{background:linear-gradient(90deg,#153f3e 12%,#153f3ee8 42%,transparent 82%)}
+  .intro{padding:31px 5%}
+  .intro p{font-size:14px}
+  .open{gap:12px;padding:14px 3px 14px 14px}
+  .action{padding:7px 10px}
+}

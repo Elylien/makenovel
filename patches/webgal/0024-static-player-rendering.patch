@@ -1,0 +1,118 @@
+diff --git a/packages/webgal/index.html b/packages/webgal/index.html
+index 1aa340e6f6a8fb818f073dfa8c4a1dac20d6d8df..374b8ccd1bbd374551652dc7a7393711b5589fb2 100644
+--- a/packages/webgal/index.html
++++ b/packages/webgal/index.html
+@@ -363,7 +363,7 @@
+             console.warn('Failed to clear WebGAL Service Worker cache', error);
+           }
+         };
+-        if (!('serviceWorker' in navigator)) {
++        if (window.location.protocol === 'mnplay:' || !('serviceWorker' in navigator)) {
+           return;
+         }
+         if (shouldBypassServiceWorker) {
+@@ -498,6 +498,10 @@
+         // Live2D SDK の読み込みを試みます。
+         // ユーザーが Live2D ライセンスを取得し、以下のディレクトリに配置した場合のみ、読み込みが成功します。
+         // このプロジェクトには Live2D SDK は**含まれていません**
++        if (window.location.protocol === 'mnplay:') {
++          window.live2dPromise = Promise.resolve([false, false]);
++          return;
++        }
+         const live2d2Promise = loadIifePlugin('lib/live2d.min.js');
+         const live2d4Promise = loadIifePlugin('lib/live2dcubismcore.min.js');
+         window.live2dPromise = Promise.all([live2d2Promise, live2d4Promise]);
+diff --git a/packages/webgal/package.json b/packages/webgal/package.json
+index 67a5ef52b2c1e437b2387c34947ac7d8284452fb..6d2d8e12ac0e705d601e9ad0b7efaabf2e770ca9 100644
+--- a/packages/webgal/package.json
++++ b/packages/webgal/package.json
+@@ -13,6 +13,7 @@
+     "@icon-park/react": "^1.4.2",
+     "@pixi/assets": "6.5.10",
+     "@pixi/basis": "6.5.10",
++    "@pixi/unsafe-eval": "6.5.10",
+     "@reduxjs/toolkit": "^1.8.1",
+     "angular-expressions": "^1.4.3",
+     "axios": "^1.13.5",
+diff --git a/packages/webgal/src/Core/controller/gamePlay/strIf.ts b/packages/webgal/src/Core/controller/gamePlay/strIf.ts
+index 82f7d87f16cb5a11500c9835a6c58171bc3c88db..b877c2f3f096375382b8c67f167196ea69d04f67 100644
+--- a/packages/webgal/src/Core/controller/gamePlay/strIf.ts
++++ b/packages/webgal/src/Core/controller/gamePlay/strIf.ts
+@@ -2,7 +2,7 @@ import { compile } from 'angular-expressions';
+ 
+ export function strIf(s: string) {
+   try {
+-    const res = compile(s);
++    const res = compile(s, { csp: globalThis.location?.protocol === 'mnplay:' });
+     return res();
+   } catch {
+     return false;
+diff --git a/packages/webgal/src/Core/gameScripts/setVar.ts b/packages/webgal/src/Core/gameScripts/setVar.ts
+index ec88d55484d4f16c6022f19a72844079b47d6d12..08b73c8bb4150c963aefeb5a387b77374db339d4 100644
+--- a/packages/webgal/src/Core/gameScripts/setVar.ts
++++ b/packages/webgal/src/Core/gameScripts/setVar.ts
+@@ -123,7 +123,7 @@ export function resolveSetVarValue(valExp: string): string | boolean | number {
+       .reduce((pre, curr) => pre + curr, '');
+     let result = '';
+     try {
+-      const exp = compile(valExp2);
++      const exp = compile(valExp2, { csp: globalThis.location?.protocol === 'mnplay:' });
+       result = exp();
+     } catch (e) {
+       logger.error('expression compile error', e);
+@@ -152,7 +152,7 @@ export function resolveSetVarValue(valExp: string): string | boolean | number {
+  * 执行函数
+  */
+ function EvaluateExpression(val: string) {
+-  const instance = expression.compile(val);
++  const instance = expression.compile(val, { csp: globalThis.location?.protocol === 'mnplay:' });
+   return instance({
+     random: (...args: any[]) => {
+       return args.length ? random(...args) : Math.random();
+diff --git a/packages/webgal/src/main.tsx b/packages/webgal/src/main.tsx
+index 3a18f41170a84f9efa119f1103fd6bce8033c5fa..4487a4946e73227d7032bebe6cecbadab1cf5947 100644
+--- a/packages/webgal/src/main.tsx
++++ b/packages/webgal/src/main.tsx
+@@ -1,4 +1,6 @@
+ import { StrictMode } from 'react';
++import { install as installStaticShaders } from '@pixi/unsafe-eval';
++import { ShaderSystem } from 'pixi.js';
+ import ReactDOM from 'react-dom';
+ import App from './App';
+ import './index.scss';
+@@ -12,6 +14,9 @@ import { defaultLanguage, i18nTranslationResources, language } from './config/la
+ import { Provider } from 'react-redux';
+ import { webgalStore } from './store/store';
+ 
++// The offline player forbids dynamically compiled JavaScript.
++if (window.location.protocol === 'mnplay:') installStaticShaders({ ShaderSystem });
++
+ i18n
+   .use(initReactI18next) // passes i18n down to react-i18next
+   .init({
+diff --git a/packages/webgal/src/types/angular-expressions.d.ts b/packages/webgal/src/types/angular-expressions.d.ts
+index b5518d2a3d3948a1abdeb0e1cee1289e4b0afa2f..250ba193ca1ef0c8454e1d10de0d78018ee50a4f 100644
+--- a/packages/webgal/src/types/angular-expressions.d.ts
++++ b/packages/webgal/src/types/angular-expressions.d.ts
+@@ -1,4 +1,5 @@
+ import { EvaluatorFunc } from 'angular-expressions';
+ declare module 'angular-expressions' {
++  interface CompileFuncOptions { csp?: boolean; }
+   export function compile(src: string, lexerOptions?: any): () => number | boolean | EvaluatorFunc;
+ }
+diff --git a/yarn.lock b/yarn.lock
+index 0b733b019768538f478377fffcc1b61acff3bc07..d55c02296792ee490f1b789145380853879300ef 100644
+--- a/yarn.lock
++++ b/yarn.lock
+@@ -1076,6 +1076,11 @@
+   resolved "https://registry.yarnpkg.com/@pixi/ticker/-/ticker-6.5.10.tgz#e9d47bb7fe32600d7febe0487c2afb8a3c7abc70"
+   integrity sha512-UqX1XYtzqFSirmTOy8QAK4Ccg4KkIZztrBdRPKwFSOEiKAJoGDCSBmyQBo/9aYQKGObbNnrJ7Hxv3/ucg3/1GA==
+ 
++"@pixi/unsafe-eval@6.5.10":
++  version "6.5.10"
++  resolved "https://registry.npmjs.org/@pixi/unsafe-eval/-/unsafe-eval-6.5.10.tgz#790b019fcc5ae1e742e0d7c84a075aa7cdcf851a"
++  integrity sha512-IC/SjQb4vXBgtcLeERjmgb55tdFVJizBQJLytaKFSlJk9gQf3itGmwx4yF/S3+ArrJpJdYrKSR9DB8XNw8oK/w==
++
+ "@pixi/utils@6.5.10":
+   version "6.5.10"
+   resolved "https://registry.yarnpkg.com/@pixi/utils/-/utils-6.5.10.tgz#05969e4e86ebfdf023de25d53b8270f04ba0c5a6"

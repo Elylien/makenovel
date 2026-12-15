@@ -1,19 +1,22 @@
 # 交接与恢复
 
-更新于 2026-12-15，开发版本为 0.0.31。主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 45 份补丁，WebGAL 已登记 22 份。63 个自动入口共 2,090 项通过，两条补丁链独立重放通过。[Windows 交付与素材路径复核](evidence/REVIEW_WINDOWS_DELIVERY.md) · [播放器续玩复验](evidence/REVIEW_PLAYER_RESUME.md)
+更新于 2026-12-15，开发版本为 0.0.32。主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 45 份补丁，WebGAL 已登记 26 份。[作品包、自动回归与原生验收](evidence/GAME_PACKAGE_PLAYER.md) · [上版 Windows 交付复核](evidence/REVIEW_WINDOWS_DELIVERY.md)
 
-本机最新的 Studio 验收包为 `.local/desktop-packages/MakeNovel Studio 20261215-134918-d08f3c/MakeNovel.exe`，请保留整个目录。10 个 Studio 原生流程通过，含带百分号文件名的署名、立绘对齐与 Windows 界面导出。用户退出 360 后，共享引擎和自带引擎作品均成功导出。[本机导出记录](KNOWN_ISSUES.md)
+本机 Studio 入口为 `.local/desktop-packages/MakeNovel Studio 20261215-155140-0b6183/MakeNovel.exe`。播放器入口为 `.local/player-packages/MakeNovel Player 20261215-160921-58578f/MakeNovel Player.exe`。两者均需保留完整目录。
+
+本地交付目录 `.local/player-delivery/0.0.32/` 包含当前用户 MSI、免安装 ZIP、`SHA256SUMS.txt` 和《雾线以北》试玩目录。直接用播放器打开 `雾线以北/雾线以北.mnpkg`。作者工程与已有独立游戏均保留原位置，三个入口的玩家数据分开保存。
 
 第 38 轮及更早的历史包、样片和原始日志位于主工作目录。各功能首次实测所用的忽略目录仍在各自的工作树中，可从对应的历史报告查找。[证据索引](evidence/README.md)
 
 ## 接下来处理
 
-发行前继续验证开启安全防护时的 Windows 导出兼容性，并在干净机器上检查签名发行包的安装、导出及启动。当前目录包未签名。
+在干净 Windows 环境检查 MSI 安装、双击作品包、升级、卸载和重装续玩。发行前继续验证开启安全防护时的 Windows 导出兼容性及签名发行包。本机未安装 MSI，未变更文件关联或防护设置。[已知问题](KNOWN_ISSUES.md)
 
 ## 按任务选择入口
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
+| 制作离线作品包 | 在编辑器保存后，选「创作工具 → 制作当前作品的轻量作品包…」。玩家安装或解压一次播放器后，即可从书架打开多个作品。 | [打包和续玩](DESKTOP_GUIDE.md#制作轻量作品包) · [构建和复验](TESTING.md#作品包与-makenovel-player) |
 | 从整个作品的旧稿继续创作 | 在作品编辑器进入「作品 → 作品恢复仓…」创建还原点；从作品库窗口可以找回已经移走的作品。 | [恢复操作](DESKTOP_GUIDE.md#给整个作品建立还原点) |
 | 给立绘差分对齐或为发行整理署名 | 打开作品，从「创作工具」选择「立绘差分对齐…」生成同画布 PNG，或进入「素材署名与发行清单…」整理来源并导出片尾文字。 | [立绘操作](DESKTOP_GUIDE.md#对齐同一角色的立绘差分) · [署名操作](DESKTOP_GUIDE.md#准备素材署名与发行清单) |
 | 制作可直接试玩的配音版 | 「创作工具 → 配音交接…」可发出台本，按稳定台词编号检查返录，勾选后为作品副本批量绑定音频，再打开副本按 F6。 | [配音交接](VOICE_PRODUCTION.md) · [副本验证](evidence/VOICED_EDITION.md) |

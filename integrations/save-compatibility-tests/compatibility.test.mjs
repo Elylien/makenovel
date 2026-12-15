@@ -20,7 +20,8 @@ await fs.mkdir(scratch, { recursive: true });
 const runRoot = await fs.mkdtemp(path.join(scratch, 'run-'));
 const baseURI = 'http://127.0.0.1:3000/works/demo/';
 
-async function fixture() {
+async function fixture(origin = baseURI) {
+  const baseURI = origin;
   const directory = await fs.mkdtemp(path.join(runRoot, 'game-'));
   await fs.mkdir(path.join(directory, 'game/scene'), { recursive: true });
   await fs.mkdir(path.join(directory, 'game/background'), { recursive: true });
@@ -90,6 +91,16 @@ test('production runtime accepts author-tool canonical contract with WebCrypto',
   const reordered = Object.fromEntries(Object.entries(f.manifest).reverse());
   reordered.files = reordered.files.map((file) => Object.fromEntries(Object.entries(file).reverse()));
   assert.equal((await runtime.validateManifest(reordered)).manifestHash, f.manifest.manifestHash);
+});
+
+test('the native package reader owns media checks while saves still re-read scripts and reject changed package handles', async () => {
+  const f = await fixture('mnplay://book/');
+  await f.ready();
+  await runtime.validateForSave();
+  assert.equal(f.calls.filter(call => call.relative === 'game/background/pixel #%.bin').length, 0);
+  assert.equal(f.calls.filter(call => call.relative === 'game/scene/start.txt').length, 2);
+  f.setHook(name => name === MANIFEST_PATH ? new Response(null, { status: 409 }) : undefined);
+  await assert.rejects(runtime.validateForSave(), /无法读取/);
 });
 
 test('manifest validation rejects identity, schema, runtime, hash and unsafe file contracts', async () => {

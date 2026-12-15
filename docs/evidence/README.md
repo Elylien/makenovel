@@ -4,6 +4,7 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [轻量作品包与 MakeNovel Player](GAME_PACKAGE_PLAYER.md) | Studio 制作、离线书架、存档隔离、Windows 安装包内容核对及交付保护 |
 | [Windows 交付与素材路径复核](REVIEW_WINDOWS_DELIVERY.md) | 署名、立绘、转场与提案路径，导出拒绝对照、交付收据和完整回归 |
 | [主线合并前 Windows 复核](PRE_MERGE_WINDOWS_REVIEW.md) | 全量自动回归、独立补丁重放、Studio 构建与原生窗口、本机界面导出拒绝 |
 | [独立播放器退出、续玩和重新导出](REVIEW_PLAYER_RESUME.md) | 正常退出保存最近剧情、同封存版本重新导出读档 |

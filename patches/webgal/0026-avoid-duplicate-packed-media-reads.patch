@@ -1,0 +1,33 @@
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index 8811d790e2abf8618facf016caaa1114a22ef828..bc0df56a5511386e335a6719fedc280cd4ba794a 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -203,19 +203,25 @@ async function verifyFiles(manifest: Manifest): Promise<{
+ }> {
+   const scenes = new Map<string, Uint8Array>();
+   const bootstrap = new Map<string, Uint8Array>();
++  // The package reader has streamed and hashed every entry and pins one handle.
++  // It checks that handle again on each request, including both manifest reads.
++  // Avoid copying an entire soundtrack or movie into the renderer on every save.
++  const packed = new URL(rootURL).protocol === 'mnplay:';
+   let config: Uint8Array | undefined;
+   let index = 0;
+   await Promise.all(
+     Array.from({ length: Math.min(4, manifest.files.length) }, async () => {
+       while (index < manifest.files.length) {
+         const file = manifest.files[index++];
++        const isScene = file.path.startsWith('game/scene/');
++        const isBootstrap = /^game\/(?:animation\/.+\.json|template\/.+\.(?:json|scss))$/u.test(file.path);
++        if (packed && file.path !== 'game/config.txt' && !isScene && !isBootstrap) continue;
+         const bytes = await readBytes(file.path);
+         if (bytes.length !== file.size || (await sha256(bytes)) !== file.sha256)
+           throw new Error(`作品内容已变化，暂不能存读档。请作者重新登记版本后重开游戏：${file.path}`);
+-        if (file.path.startsWith('game/scene/')) scenes.set(file.path, bytes);
++        if (isScene) scenes.set(file.path, bytes);
+         if (file.path === 'game/config.txt') config = bytes;
+-        if (/^game\/(?:animation\/.+\.json|template\/.+\.(?:json|scss))$/u.test(file.path))
+-          bootstrap.set(file.path, bytes);
++        if (isBootstrap) bootstrap.set(file.path, bytes);
+       }
+     }),
+   );

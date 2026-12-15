@@ -16,6 +16,13 @@ async function exists(filename) { try { await fs.access(filename); return true; 
 const json = filename => fs.readFile(filename, 'utf8').then(text => JSON.parse(text.replace(/^\uFEFF/, '')));
 const slash = value => value.replaceAll(path.sep, '/');
 
+export function adaptGameManifest(manifestBytes) {
+  const parserLine = "path.join(REPO_ROOT, 'vendor/WebGAL/packages/parser/build/cjs/index.cjs')";
+  const source = manifestBytes.toString('utf8');
+  if (!source.includes(parserLine)) throw new Error('Review the native manifest parser packaging adapter after its source changed.');
+  return source.replace(parserLine, "fileURLToPath(new URL('./native-parser/index.cjs', import.meta.url))");
+}
+
 export async function listFiles(root, filter = () => true) {
   const result = [];
   async function walk(directory) {
@@ -241,14 +248,14 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
     await copyFile(path.join(repoRoot, 'integrations/story-runner', name), path.join(outputRoot, 'resources/story-runner', name));
   await writeGenerated('resources/story-runner/runtime.mjs', storyRuntime.outputFiles[0].contents, storyRuntime.sourcePaths.map(filename => slash(path.relative(repoRoot, filename))));
   await writeGenerated('resources/story-runner/load-runtime.mjs', "export function loadRuntime() { return import('./runtime.mjs'); }\n", 'Precompiled native control-flow runtime; disposable worker; no runtime compiler, rendering or player storage.');
-  await copyFile(path.join(repoRoot, 'integrations/game-manifest/cli.mjs'), path.join(outputRoot, 'resources/game-manifest/cli.mjs'));
+  for (const name of ['cli.mjs', 'pack-cli.mjs', 'pack-reader.mjs', 'pack-writer.mjs'])
+    await copyFile(path.join(repoRoot, 'integrations/game-manifest', name), path.join(outputRoot, 'resources/game-manifest', name));
   const manifestSource = path.join(repoRoot, 'integrations/game-manifest/manifest.mjs');
   const manifestBytes = await fs.readFile(manifestSource);
   sources.set(manifestSource, hash(manifestBytes));
-  const parserLine = "path.join(REPO_ROOT, 'vendor/WebGAL/packages/parser/build/cjs/index.cjs')";
-  if (!manifestBytes.toString('utf8').includes(parserLine)) throw new Error('Review the native manifest parser packaging adapter after its source changed.');
-  await writeGenerated('resources/game-manifest/manifest.mjs', manifestBytes.toString('utf8').replace(parserLine, "fileURLToPath(new URL('./native-parser/index.cjs', import.meta.url))"), 'integrations/game-manifest/manifest.mjs; only native parser installation path adapted');
+  await writeGenerated('resources/game-manifest/manifest.mjs', adaptGameManifest(manifestBytes), 'integrations/game-manifest/manifest.mjs; only native parser installation path adapted');
   await copyFile(path.join(repoRoot, 'vendor/WebGAL/packages/parser/build/cjs/index.cjs'), path.join(outputRoot, 'resources/game-manifest/native-parser/index.cjs'));
+  await copyFile(path.join(repoRoot, 'vendor/WebGAL/node_modules/@pixi/unsafe-eval/LICENSE'), path.join(outputRoot, 'resources/notices/LICENSE.PixiStaticShaders.txt'));
   for (const [source, target] of [['LICENSE', 'LICENSE.MakeNovel.txt'], ['vendor/WebGAL/LICENSE', 'LICENSE.WebGAL.txt'], ['vendor/WebGAL_Terre/LICENSE', 'LICENSE.Terre.txt'], ['upstream.lock.json', 'upstream.lock.json'], ['scripts/desktop/runtime.lock.json', 'desktop-runtime.lock.json'], ['.local/runtime-sync/runtime-build.json', 'runtime-build.json'], ['.local/runtime-sync/editor-build.json', 'editor-build.json']]) await copyFile(path.join(repoRoot, source), path.join(outputRoot, 'resources/notices', target));
   await writeGenerated('使用说明.txt', 'MakeNovel 桌面创作套件\r\n\r\n双击 MakeNovel.exe。请保留整个文件夹，不能只复制 EXE。\r\n编辑器、预览与导出游戏均为独立程序窗口。首次使用的数据与日志位于用户 AppData 的 MakeNovel Studio 目录。\r\n本包不含本地旧作品或私有输入；使用菜单导入作品副本。\r\n本开发包没有发行签名；Windows 游戏导出仍使用锁定上游 Electron 29.3.3 壳。\r\n来源、依赖和逐文件校验见 makenovel-desktop.json 与 resources/notices。\r\n', 'Generated package instructions');
   await copyFile(path.join(repoRoot, 'docs/DESKTOP_GUIDE.md'), path.join(outputRoot, '使用指南.md'));

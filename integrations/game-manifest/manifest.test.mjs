@@ -31,6 +31,17 @@ async function fixture(t, config = 'Game_name:封存样片;\r\nGame_key:manifest
 
 function rejectCode(code) { return (cause) => cause.code === code; }
 
+test('reordered JSON keys in a valid seal do not incorrectly force resealing', async t => {
+  const f = await fixture(t);
+  const { manifest } = await f.init();
+  const reordered = { ...manifest, files: manifest.files.map(({ size, path, sha256 }) => ({ sha256, size, path })) };
+  const bytes = JSON.stringify(reordered);
+  await fs.writeFile(f.manifestFile, bytes);
+  assert.equal(validateManifest(reordered).manifestHash, manifest.manifestHash);
+  assert.equal((await verifyGame(f.directory)).manifestHash, manifest.manifestHash);
+  assert.equal(await fs.readFile(f.manifestFile, 'utf8'), bytes);
+});
+
 test('canonical wire bytes have exact field order and UTF-8 hashing', () => {
   const manifest = {
     files: [{ sha256: '0'.repeat(64), size: 7, path: 'game/config.txt' }],

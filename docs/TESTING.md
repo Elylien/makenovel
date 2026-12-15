@@ -1,6 +1,6 @@
 # 测试入口与证据
 
-更新于 2026-12-03，开发版本 `0.0.31`。本页维护测试入口、构建顺序和证据解释；逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物与恢复现场见[交接](HANDOFF.md)。文档更新不产生新的产品验收结论。
+更新于 2026-12-15，开发版本 `0.0.32`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
 
 ## 调度与证据规则
 
@@ -64,12 +64,35 @@ if ($LASTEXITCODE -ne 0) { throw 'Studio build failed' }
 
 具体同步、备份与失败边界见[运行时补丁](integrations/RUNTIME_PATCHES.md)。
 
+### 作品包与 MakeNovel Player
+
+运行时第 24 份补丁引入适配严格脚本策略的 Pixi 着色器实现。首次更新到该补丁时，先完成上面的 WebGAL 冻结依赖安装和 `baseline:build`。播放器使用同一份受控运行时，不依赖 Studio 目录、作者资料库或独立游戏导出模板。
+
+```powershell
+npm.cmd run player:build
+if ($LASTEXITCODE -ne 0) { throw 'Player build failed' }
+# 将下行替换成上一步打印的 Player package 目录
+$player = 'E:\路径\MakeNovel Player 构建号'
+npm.cmd run player:verify -- "$player"
+if ($LASTEXITCODE -ne 0) { throw 'Player verification failed' }
+npm.cmd run player:installer -- -PackagePath "$player"
+if ($LASTEXITCODE -ne 0) { throw 'Player installer build failed' }
+pwsh -NoLogo -NoProfile -File integrations/game-pack-tests/Verify-Installer.ps1 -PackagePath "$player"
+```
+
+MSI 构建首次下载固定摘要的 WiX 工具，也可用 `-WixArchive '<本地 WiX 归档>'`。需 Windows 自带的 tar 和可用的 Windows Installer 校验服务。输出文件位于播放器目录旁，已有文件不会被覆盖。`Verify-Installer.ps1` 只用于刚构建的本地 MSI，读取安装表并在 `.scratch/player-installer` 下展开内嵌 CAB，逐项核对路径与文件摘要。生成和校验不执行安装。安装、文件关联、升级、卸载和卸载后重装续玩需另行验证。
+
+作者可以直接使用菜单，或对已封存作品运行 `npm.cmd run game:pack -- '<作品目录>' '<新文件.mnpkg>'` 和 `npm.cmd run game:verify-pack -- '<文件.mnpkg>'`。输出请选择作品库外、支持硬链接的本地文件系统。命令行不会自动封存或覆盖文件。格式与兼容性见[作品包记录](evidence/GAME_PACKAGE_PLAYER.md)。
+
+原生测试使用已有的 `playwright-core`，如不能从项目直接解析，将环境变量 `MAKENOVEL_PLAYWRIGHT_CORE` 指向其绝对目录。在空闲桌面运行 `npm.cmd run test:game-pack-native -- '<播放器目录>' '<Studio目录>'`。默认使用本机 4868 端口，可用 `MAKENOVEL_TEST_PORT` 改写。省略 Studio 目录只测播放器。测试在 `.scratch/game-pack-windows` 下独立建档，使用真实窗口，自动回答目录与封存对话框，未触碰注册表。最后将完整备份导入空白资料目录，验证恢复后重启、继续游戏、快速读档和对非入口页面的跳转限制。
+
 ## 自动化入口
 
 下表名称按 `npm.cmd run <入口>` 执行；根源码往返实验使用 `npm.cmd test`。它们是选测目录，不要求每轮全跑，当前命令定义以 [package.json](../package.json) 为准。
 
 | 范围 | 入口 |
 | --- | --- |
+| 作品包与书架 | `test:game-pack` 测试内容、损坏拒绝、范围读取和书架。Studio 菜单位于 `test:desktop`，播放器收据和安装定义位于 `test:desktop-packaging`。实际程序另跑 `test:game-pack-native`。 |
 | 桌面、打包、会话和模板 | `test:desktop`、`test:desktop-packaging`、`test:multiwindow-preview`、`test:template-preview`、`test:player-shell`。本机装有锁定的 Studio Electron 时，用 `test:project-files-native` 核对导入、恢复和配音版的归档附件。 |
 | 编辑器与输入 | `test:editor`、`test:documents`、`test:source-input`、`test:graph-input`、`test:author-input`、`test:identity`、`test:branch-authoring` |
 | 作者工具、检查与控制流 | `test:author-tools`、`test:story-runner`、`test:short-story`、`test:integrated-story` |

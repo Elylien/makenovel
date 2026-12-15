@@ -42,6 +42,16 @@ test('title configuration prefers an exact media filename and preserves existing
   assert.equal(await configAssetUrl('title.svg#moon', fileType.background, () => undefined), './game/background/title.svg#moon');
 });
 
+test('title assets with mixed percent and hash characters resolve to exact files, preserving old encoded links', async () => {
+  const files = new Set(['game/background/海#岸100%.png', 'game/bgm/雨%20夜#1.ogg', 'game/background/字%20面.png', 'game/background/字 面.png']);
+  const has = name => files.has(name);
+  assert.equal(await configAssetUrl('海#岸100%.png', fileType.background, has), './game/background/海%23岸100%25.png');
+  assert.equal(await configAssetUrl('雨%20夜#1.ogg', fileType.bgm, has), './game/bgm/雨%2520夜%231.ogg');
+  assert.equal(await configAssetUrl('字%20面.png', fileType.background, has), './game/background/字%2520面.png');
+  files.delete('game/background/字%20面.png');
+  assert.equal(await configAssetUrl('字%20面.png', fileType.background, has), './game/background/字%20面.png');
+});
+
 test('native backgrounds preserve next modes, duration precedence inputs, future exit settings and mixed identities', () => {
   const raw = transitionSceneSource(), physical = raw.split('\r\n');
   assert.equal(raw.charCodeAt(0), 0xfeff);
