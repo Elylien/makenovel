@@ -1,0 +1,504 @@
+diff --git a/packages/origine2/src/config/themes/theme.css b/packages/origine2/src/config/themes/theme.css
+index b9ddd948bcee79714eaccfc0dbe5a156eacbe33d..2307e2ce853d4ed8bf8998b9edad5c4d0e6c5f66 100644
+--- a/packages/origine2/src/config/themes/theme.css
++++ b/packages/origine2/src/config/themes/theme.css
+@@ -26,26 +26,26 @@
+     --blue-navy: rgba(11, 52, 110, 1);
+     --white: rgba(255, 255, 255, 1);
+ 
+-    --primary: rgba(0, 92, 175, 1);
+-    --primary-5pct: rgba(0, 92, 175, 0.05);
+-    --primary-10pct: rgba(0, 92, 175, 0.1);
+-    --primary-90pct: rgba(0, 92, 175, 0.9);
+-    --success: rgb(16, 124, 16);
+-    --warning: rgb(247, 99, 12);
+-    --warning-75pct: rgba(247, 99, 12, 0.75);
+-    --danger: rgb(197, 15, 31);
+-    --text: rgb(51, 51, 51);
+-    --text-sub: rgb(102, 102, 102);
+-    --text-weak: rgb(123, 123, 123);
+-    --bg-base: rgb(255, 255, 255);
++    --primary: #215850;
++    --primary-5pct: rgba(33, 88, 80, 0.06);
++    --primary-10pct: rgba(33, 88, 80, 0.12);
++    --primary-90pct: rgba(33, 88, 80, 0.9);
++    --success: #236948;
++    --warning: #8a4c10;
++    --warning-75pct: rgba(138, 76, 16, 0.75);
++    --danger: #a13732;
++    --text: #203936;
++    --text-sub: #526660;
++    --text-weak: #586c64;
++    --bg-base: #fffefb;
+     --bg-primary: var(--primary);
+-    --bg-root: rgb(250, 250, 250);
+-    --bg-card: rgb(255, 255, 255);
+-    --bg-card-hover: var(--black-5pct);
+-    --bg-button: rgb(255, 255, 255);
+-    --bg-button-hover: var(--black-5pct);
+-    --bg-input: rgb(248, 248, 248);
+-    --bg-divider: var(--black-10pct);
++    --bg-root: #f6f4ee;
++    --bg-card: #fffefb;
++    --bg-card-hover: #f2f6f2;
++    --bg-button: #fffefb;
++    --bg-button-hover: #e5efea;
++    --bg-input: #f6f4ee;
++    --bg-divider: #d7ddd4;
+     --bg-scrollbar: var(--gray-242);
+     --bg-scrollbar-thumb: var(--gray-204);
+     --bg-scrollbar-thumb-hover: var(--gray-153);
+@@ -75,9 +75,10 @@
+     --mn-border: var(--bg-divider);
+     --mn-muted: var(--text-sub);
+     --mn-surface: var(--bg-card);
+-    --mn-surface-soft: var(--primary-5pct);
+-    --mn-focus: var(--primary);
+-    --mn-shadow: 0 3px 14px var(--black-5pct);
++    --mn-surface-soft: #e5efea;
++    --mn-focus: #117366;
++    --mn-shadow: 0 2px 8px rgba(20, 53, 48, .045);
++    --mn-rule: #778983;
+ }
+ 
+ :root.dark {
+@@ -108,18 +109,38 @@
+     --blue-navy: rgba(199, 223, 255, 1);
+     --white: rgb(0, 0, 0);
+ 
+-    --primary: rgb(89, 178, 255);
+-    --primary-5pct: rgba(89, 178, 255, 0.05);
+-    --primary-10pct: rgba(89, 178, 255, 0.1);
+-    --primary-90pct: rgba(89, 178, 255, 0.9);
+-    --text: rgb(223, 223, 223);
+-    --text-sub: rgb(150, 150, 150);
+-    --text-weak: rgb(123, 123, 123);
+-    --bg-base: rgb(0, 0, 0);
+-    --bg-root: rgb(24, 24, 24);
+-    --bg-card: rgb(30, 30, 30);
+-    --bg-button: rgb(40, 40, 40);
+-    --bg-input: rgb(40, 40, 40);
++    --primary: #95dbca;
++    --primary-5pct: rgba(149, 219, 202, .07);
++    --primary-10pct: rgba(149, 219, 202, .14);
++    --primary-90pct: rgba(149, 219, 202, .9);
++    --text: #edf3ed;
++    --text-sub: #afc6bf;
++    --text-weak: #a3bab3;
++    --bg-base: #151f20;
++    --bg-root: #151f20;
++    --bg-card: #1e2b2c;
++    --bg-card-hover: #233634;
++    --bg-button: #1e2b2c;
++    --bg-button-hover: #253e3b;
++    --bg-input: #192526;
++    --bg-divider: #405553;
++    --mn-rule: #7c9990;
++    --mn-surface-soft: #253e3b;
++    --mn-focus: #aadfce;
++    --success: #98d6b3;
++    --warning: #ffcf88;
++    --danger: #ffada4;
++}
++
++.App :is(button, a, [tabindex="0"]):focus-visible {
++    outline: 2px solid var(--mn-focus);
++    outline-offset: 2px;
++}
++
++@media (prefers-reduced-motion: reduce) {
++    .App :is(button, a, [role="tab"], [role="menuitem"]) {
++        transition: none !important;
++    }
+ }
+ 
+ :root.dark ::-webkit-scrollbar {
+diff --git a/packages/origine2/src/hooks/useRelease.ts b/packages/origine2/src/hooks/useRelease.ts
+index 4912e2c744fce2456451f3a4cef994be60a8f33f..0fad2f6106572d66f0214808db568d427962b0ee 100644
+--- a/packages/origine2/src/hooks/useRelease.ts
++++ b/packages/origine2/src/hooks/useRelease.ts
+@@ -1,6 +1,7 @@
+ import { __INFO } from "@/config/info";
+ import { logger } from "@/utils/logger";
+ import useSWRImmutable from "swr/immutable";
++import { getDesktopBridge } from '@/utils/desktopBridge';
+ 
+ export interface LatestRelease {
+   version: string,
+@@ -17,7 +18,6 @@ export function useRelease() {
+       const response = await fetch(webgalTerreLatestApiUrl);
+       switch (response.status) {
+       case 200: {
+-        const response = await fetch(webgalTerreLatestApiUrl);
+         const releasedata = await response.json();
+         if (releasedata?.tag_name && releasedata?.published_at) {
+           return {
+@@ -43,7 +43,7 @@ export function useRelease() {
+     };
+   };
+ 
+-  const { data, error, isLoading } = useSWRImmutable('latest-release', latestReleaseFetcher);
++  const { data, error, isLoading } = useSWRImmutable(getDesktopBridge() ? null : 'latest-release', latestReleaseFetcher);
+ 
+   const latestRelease = (data && !error && !isLoading) ? data : null;;
+ 
+diff --git a/packages/origine2/src/main.tsx b/packages/origine2/src/main.tsx
+index 04ea0918acea2951941445b7f759c73ef28738a5..a6f769c2de74f039e4245d32a831028c1a9f8d88 100644
+--- a/packages/origine2/src/main.tsx
++++ b/packages/origine2/src/main.tsx
+@@ -22,6 +22,7 @@ import {messages as jaMessages} from "./locales/ja";
+ import {messages as koMessages} from "./locales/ko";
+ import useEditorStore from "./store/useEditorStore";
+ import { useEffect } from "react";
++import { followAppearance } from './utils/studioAppearance';
+ 
+ i18n.load({
+   en: enMessages,
+@@ -36,40 +37,41 @@ export async function i18nActivate(locale: string) {
+ }
+ 
+ const terre: BrandVariants = {
+-  10: "#020306",
+-  20: "#111725",
+-  30: "#152642",
+-  40: "#17325A",
+-  50: "#163E73",
+-  60: "#124B8D",
+-  70: "#0558A8",
+-  80: "#2A65B4",
+-  90: "#4672BC",
+-  100: "#5D80C3",
+-  110: "#728ECA",
+-  120: "#859CD1",
+-  130: "#98ABD8",
+-  140: "#ABB9DF",
+-  150: "#BEC8E7",
+-  160: "#D0D7EE"
++  10: "#071615", 20: "#0D2422", 30: "#102F2B", 40: "#163D38",
++  50: "#19453F", 60: "#1D4D46", 70: "#20554D", 80: "#215850",
++  90: "#296C61", 100: "#3F8176", 110: "#57998B", 120: "#74B7A8",
++  130: "#95DBCA", 140: "#B9E5D9", 150: "#D6EEE6", 160: "#E5EFEA"
+ };
+ 
+ const lightTheme: Theme = {
+   ...createLightTheme(terre),
++  colorNeutralBackground1: '#fffefb', colorNeutralBackground2: '#f6f4ee',
++  colorNeutralForeground1: '#203936', colorNeutralForeground2: '#526660',
++  colorNeutralBackground1Hover: '#e5efea', colorStrokeFocus2: '#117366',
++  fontFamilyBase: '"Segoe UI", "Microsoft YaHei UI", sans-serif',
+ };
+ 
+ const darkTheme: Theme = {
+   ...createDarkTheme(terre),
++  colorNeutralBackground1: '#1e2b2c', colorNeutralBackground2: '#151f20',
++  colorNeutralForeground1: '#edf3ed', colorNeutralForeground2: '#afc6bf',
++  colorNeutralBackground1Hover: '#253e3b', colorStrokeFocus2: '#aadfce',
++  colorBrandBackground: '#296c61', colorBrandBackgroundHover: '#30796e',
++  fontFamilyBase: lightTheme.fontFamilyBase,
+ };
+ 
+-darkTheme.colorBrandForeground1 = terre[110];
+-darkTheme.colorBrandForeground2 = terre[120];
++darkTheme.colorBrandForeground1 = terre[130];
++darkTheme.colorBrandForeground2 = terre[130];
+ initializeIcons();
+ 
+ i18n.activate(useEditorStore.getState().language);
+ 
+ function Main() {
+   const isDarkMode = useEditorStore.use.isDarkMode();
++  useEffect(() => followAppearance(dark => {
++    const state = useEditorStore.getState();
++    if (dark !== state.isDarkMode) state.updateIsDarkMode(dark);
++  }), []);
+   useEffect(() => {
+     if (isDarkMode) {
+       document.documentElement.classList.add('dark');
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+index a95b01e2ceac90bd9635cd6d662c66b34f45a839..2cd15e1f611c7fa6cff47c4a74ad805f18299da6 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
++++ b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+@@ -120,8 +120,7 @@ export default function EditorSideBar() {
+ 
+   const handleDragStart = (event: React.MouseEvent<HTMLDivElement>) => {
+     startX = event.clientX;
+-    const prevX = document.body.style.getPropertyValue("--sidebar-width");
+-    prevXvalue = parseInt(prevX.substring(0, prevX.length - 2), 10);
++    prevXvalue = event.currentTarget.parentElement?.getBoundingClientRect().width ?? 320;
+     isMouseDown = true;
+     const previewFrame = document.getElementById("gamePreviewIframe");
+     if (previewFrame)
+@@ -138,12 +137,13 @@ export default function EditorSideBar() {
+   };
+ 
+   const handleDragEnd = (_event: MouseEvent) => {
+-    setTimeout(() => {
+-      const prevX = document.body.style.getPropertyValue("--sidebar-width");
+-      prevXvalue = parseInt(prevX.substring(0, prevX.length - 2), 10);
+-      localStorage.setItem('sidebar-width', prevXvalue.toString());
+-    }, 10);
++    if (!isMouseDown) return;
+     isMouseDown = false;
++    const width = document.getElementById('gamePreview')?.parentElement?.getBoundingClientRect().width;
++    if (width) {
++      document.body.style.setProperty('--sidebar-width', width + 'px');
++      localStorage.setItem('sidebar-width', String(width));
++    }
+     const previewFrame = document.getElementById("gamePreviewIframe");
+     if (previewFrame)
+       previewFrame.style.pointerEvents = 'auto';
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss b/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss
+index ca07ba40f0e597a7e77fe16022f7da7e97699cd4..7c661c942969221f9aa2ef27009d32d46205caaf 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss
++++ b/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss
+@@ -1,6 +1,7 @@
+ .editor_sidebar {
+   padding: 0 4px 4px 4px;
+-  width: var(--sidebar-width);
++  width: clamp(252px, var(--sidebar-width, 35vw), min(48vw, 100% - 462px));
++  flex-shrink: 0;
+   text-align: left;
+   display: flex;
+   flex-flow: column;
+@@ -32,6 +33,10 @@
+   flex: 1;
+   flex-shrink: 0;
+   width: 100%;
++  // Leave room for scene tabs, file actions and a few assets at 150% DPI.
++  max-width: max(140px, calc((100cqh - 190px) * 16 / 9));
++  margin-inline: auto;
++  right: 0;
+   //margin: 4px 0 4px 0;
+   border-radius: var(--radius-md);
+   border: var(--border-md);
+@@ -45,6 +50,8 @@
+ 
+ .gamePreviewButons {
+   display: flex;
++  align-items: center;
++  flex-wrap: wrap;
+ }
+ 
+ .preview_top_title_container {
+@@ -54,6 +61,7 @@
+ 
+ .sidebarContent {
+   flex: 1;
++  min-height: 94px;
+   overflow: auto;
+   background: var(--bg-card);
+   border-radius: var(--radius-md);
+diff --git a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+index 402bc77bd9518c359d7f0236e7c94f2d3dad44e0..003efa4f93145222e6a9a0f117d332914b0c2385 100644
+--- a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+@@ -1,4 +1,6 @@
+ import styles from "./topbar.module.scss";
++import { setAppearance } from '@/utils/studioAppearance';
++import { getDesktopBridge } from '@/utils/desktopBridge';
+ import {useEffect} from "react";
+ import TopbarTabButton from "@/pages/editor/Topbar/TopbarTabButton";
+ import ConfigTab from "@/pages/editor/Topbar/tabs/GameConfig/ConfigTab";
+@@ -42,6 +44,7 @@ const EyeOffIcon = bundleIcon(EyeOff24Filled, EyeOff24Regular);
+ 
+ export default function TopBar() {
+   const gameDir = useEditorStore.use.subPage();
++  const studio = getDesktopBridge()?.studio;
+ 
+   const isAutoHideToolbar = useEditorStore.use.isAutoHideToolbar();
+   const updateIsAutoHideToolbar = useEditorStore.use.updateIisAutoHideToolbar();
+@@ -97,7 +100,12 @@ export default function TopBar() {
+ 
+   return <div className={styles.editor_topbar}>
+     <Toolbar>
+-      <BackDashboardButton onClick={backToDashboard}/>
++      {studio ? <ToolbarButton onClick={backToDashboard} title="打开作品库" aria-label="打开作品库" className={styles.library}>
++        <svg width="27" height="26" viewBox="0 0 31 30" aria-hidden="true">
++          <path d="M2 5q8-1 12 4v17Q9 22 2 23zM29 5q-8-1-12 4v17q5-4 12-3z" fill="currentColor"/>
++          <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#f2b159"/>
++        </svg>
++      </ToolbarButton> : <BackDashboardButton onClick={backToDashboard}/>}
+       <TabList style={{padding: '0 4px'}} size="small" selectedValue={currentTopbarTab}
+         onTabSelect={(_, data) => handleTabClick(data.value as unknown as IGameEditorTopbarTabs)}
+       >
+@@ -153,12 +161,19 @@ export default function TopBar() {
+         </MenuTrigger>
+         <MenuPopover>
+           <MenuList>
+-            <MenuItem onClick={() => updateIsDarkMode(false)}>{t`浅色`}</MenuItem>
+-            <MenuItem onClick={() => updateIsDarkMode(true)}>{t`深色`}</MenuItem>
++            {getDesktopBridge()?.studio && <MenuItem onClick={() => setAppearance('system', updateIsDarkMode)}>跟随系统</MenuItem>}
++            <MenuItem onClick={() => setAppearance('light', updateIsDarkMode)}>{t`浅色`}</MenuItem>
++            <MenuItem onClick={() => setAppearance('dark', updateIsDarkMode)}>{t`深色`}</MenuItem>
+           </MenuList>
+         </MenuPopover>
+       </Menu>
+       <AppSettingsButton appearance="subtle" />
++      {studio ? <ToolbarButton
++        icon={<BookQuestionMark24Regular/>}
++        onClick={() => void studio('help', 'home')}
++        title="帮助中心 · F1 查看当前页面说明">
++        帮助中心
++      </ToolbarButton> : <>
+       <ToolbarButton
+         icon={<Github />}
+         onClick={() => window.open("https://github.com/OpenWebGAL/WebGAL_Terre", "_blank")}
+@@ -201,6 +216,7 @@ export default function TopBar() {
+       >
+         {t`主页`}
+       </ToolbarButton>
++      </>}
+     </Toolbar>
+ 
+     {/* <div className={styles.topbar_tags}> */}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Help/HelpTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Help/HelpTab.tsx
+index 8e15a51362d0c65c8cb7c7b9d6defea50a4b0f85..4bb9efadb48a5af3f8f053b4872c6b0c5bdfd94a 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Help/HelpTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Help/HelpTab.tsx
+@@ -4,16 +4,21 @@ import {IconWithTextItem} from "@/pages/editor/Topbar/components/IconWithTextIte
+ import s from './help.module.scss';
+ import { Question24Filled, Question24Regular, bundleIcon } from "@fluentui/react-icons";
+ import { t } from "@lingui/macro";
++import { getDesktopBridge } from '@/utils/desktopBridge';
+ 
+ export function HelpTab() {
+   const QuestionIcon = bundleIcon(Question24Filled, Question24Regular);
++  const studio = getDesktopBridge()?.studio;
+ 
+   return <TopbarTab>
+     <TabItem title={t`帮助`}>
+       <IconWithTextItem
+-        onClick={()=>window.open("https://docs.openwebgal.com/", "_blank")}
++        onClick={()=>studio ? void studio('help', 'home') : window.open("https://docs.openwebgal.com/", "_blank")}
+         icon={<QuestionIcon aria-label="Help" className={s.helpIconColor}/>} text={t`帮助`}
+       />
++      {studio && <>{[['getting-started', '新手教程'], ['writing', '剧本写作'], ['delivery', '交付作品'], ['shortcuts', '快捷键']].map(([topic, label]) =>
++        <IconWithTextItem key={topic} onClick={() => void studio('help', topic)}
++          icon={<QuestionIcon aria-hidden className={s.helpIconColor}/>} text={label} />)}</>}
+     </TabItem>
+   </TopbarTab>;
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx
+index c910f23dfb1450151fa3801de6c7cc9c77f253f7..9e06549a74d46299d3f1f6b4f60bd2a734af3c58 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Settings/SettingsTab.tsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useState } from 'react';
++import { setAppearance } from '@/utils/studioAppearance';
+ import { t } from '@lingui/macro';
+ import {
+   Combobox,
+@@ -117,7 +118,7 @@ export function SettingsTab() {
+         </TabItem>
+         <TabItem title={t`主题`}>
+           <IconWithTextItem
+-            onClick={() => updateIsDarkMode(!isDarkMode)}
++            onClick={() => setAppearance(isDarkMode ? 'light' : 'dark', updateIsDarkMode)}
+             icon={<Platte className={s.iconColor} />}
+             text={isDarkMode ? t`深色` : t`浅色`}
+           />
+diff --git a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+index 3d2def895f1f0fd5be0989ef993dcd4ef5ee38c5..290527d142744983a744fd9b192a91461f568a63 100644
+--- a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+@@ -8,6 +8,14 @@
+   box-shadow: var(--shadow-sm);
+ 
+   > [role='toolbar'] { gap: 3px; flex-wrap: wrap; }
++  button.library { color: var(--primary); padding-inline: 6px; }
++  [role='tablist'] { flex-shrink: 0; }
++  [role='tab'] { min-height: 34px; }
++  @media (max-height: 740px) {
++    max-height: 30vh;
++    flex-shrink: 0;
++    overflow: auto;
++  }
+   button:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
+ }
+ 
+diff --git a/packages/origine2/src/pages/editor/editor.module.scss b/packages/origine2/src/pages/editor/editor.module.scss
+index d7a4664c9f0eb2d6f9ead8cdeb68a56a986e7133..81c462cf5d46af7287f912f0aceeb2f80ae7fc2a 100644
+--- a/packages/origine2/src/pages/editor/editor.module.scss
++++ b/packages/origine2/src/pages/editor/editor.module.scss
+@@ -9,6 +9,7 @@
+ 
+ .container {
+   flex: 1;
++  container-type: size;
+   display: flex;
+   overflow: auto;
+   padding: 8px;
+diff --git a/packages/origine2/src/utils/desktopBridge.ts b/packages/origine2/src/utils/desktopBridge.ts
+index 4990415e2210ba638a73298b4065a538dcb0f4eb..176162d1dbaf3223787817934c0b9c01f45e608c 100644
+--- a/packages/origine2/src/utils/desktopBridge.ts
++++ b/packages/origine2/src/utils/desktopBridge.ts
+@@ -1,6 +1,25 @@
+ export const PREVIEW_SESSION_PARAMETER = 'makenovelPreviewSession';
++export type Appearance = 'system' | 'light' | 'dark';
++export interface StudioState {
++  theme?: Appearance;
++  unsaved: boolean;
++  list: boolean;
++  first: boolean;
++  recent: string;
++  lesson: {
++    gameName: string; mode: 'active' | 'paused' | 'closed' | 'completed';
++    step: number; skipped: number[]; checks?: boolean[]; problem?: string;
++  } | null;
++}
+ 
+ interface DesktopBridge {
++  studio?: {
++    (action: 'state' | 'check'): Promise<StudioState>;
++    (action: 'theme' | 'initialTheme', mode?: Appearance): Promise<Appearance>;
++    (action: 'resume' | 'create', name?: string): Promise<boolean>;
++    (action: 'seen' | 'import' | 'help' | 'list' | 'step' | 'workbench' | 'play', value?: unknown): Promise<unknown>;
++  };
++  onExperience?: (callback: (event: string) => void, replayWelcome?: boolean) => () => void;
+   kind?: 'library' | 'editor';
+   gameName?: string;
+   previewSessionId?: string;
+diff --git a/packages/origine2/src/utils/studioAppearance.ts b/packages/origine2/src/utils/studioAppearance.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7f1129c47098aa515079c31346f71829058eaf9
+--- /dev/null
++++ b/packages/origine2/src/utils/studioAppearance.ts
+@@ -0,0 +1,38 @@
++import { getDesktopBridge, type Appearance } from './desktopBridge';
++
++function existingMode(): Appearance | undefined {
++  try {
++    const saved = JSON.parse(localStorage.getItem('editor-storage') || '{}');
++    if (typeof saved?.state?.isDarkMode === 'boolean') return saved.state.isDarkMode ? 'dark' : 'light';
++  } catch { /* Keep the editor usable with disabled or malformed storage. */ }
++}
++const previous = existingMode();
++
++export function setAppearance(mode: Appearance, update: (dark: boolean) => void) {
++  const studio = getDesktopBridge()?.studio;
++  const dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
++  update(dark);
++  if (studio) void studio('theme', mode).catch(() => {});
++}
++
++export function followAppearance(update: (dark: boolean) => void) {
++  const bridge = getDesktopBridge();
++  const studio = bridge?.studio;
++  if (!studio) return;
++  const system = matchMedia('(prefers-color-scheme: dark)');
++  let mode: Appearance | undefined;
++  let generation = 0;
++  const apply = () => update(mode === 'dark' || (mode === 'system' && system.matches));
++  const sync = async (initial = false) => {
++    const id = ++generation;
++    const value = await studio('initialTheme', initial ? previous : undefined);
++    if (id !== generation) return;
++    mode = value;
++    apply();
++  };
++  const changed = () => { if (mode === 'system') apply(); };
++  const off = bridge.onExperience?.(event => { if (event === 'theme') void sync().catch(() => {}); });
++  void sync(true).catch(() => {});
++  system.addEventListener('change', changed);
++  return () => { generation++; off?.(); system.removeEventListener('change', changed); };
++}

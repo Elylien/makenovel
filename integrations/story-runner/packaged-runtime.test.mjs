@@ -26,5 +26,9 @@ test('precompiled packaged worker executes without a compiler, workspace cache o
   const text = '; native comment\nsay:独立编译运行 -speaker=林;\nend;';
   const result = await runSnapshots({ input: { gameName: 'compiled' }, scenes: [{ path: 'game/scene/start.txt', text, revision: createHash('sha256').update(text).digest('hex'), ...(await diagnoseScene(text)) }] });
   assert.equal(result.status, 'completed'); assert.equal(result.dialogues.length, 1); assert.equal(result.dialogues[0].speaker, '林');
+  assert.deepEqual(result.checkpointTrace.events.map(event => event.kind), ['scene', 'dialogue']);
+  const line = result.checkpointTrace.events[1];
+  assert.equal(line.step, result.dialogues[0].step);
+  assert.equal(result.checkpointTrace.anchors[line.path][line.anchor], line.line);
   assert.deepEqual(await map(), before);
 });

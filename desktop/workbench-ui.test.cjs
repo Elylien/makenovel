@@ -73,7 +73,7 @@ function review(gameName = 'alpha', path = firstPath) {
 }
 function report(gameName = 'alpha') {
   const selected = catalogs[gameName];
-  return { gameName, executed: false, summary: { sceneCount: selected.length, dialogueCount: 4, routeCount: 2, errorCount: 1, warningCount: 1 },
+  return { gameName, workspaceId: 'f'.repeat(64), executed: false, summary: { sceneCount: selected.length, dialogueCount: 4, routeCount: 2, errorCount: 1, warningCount: 1 },
     scenes: selected.map(item => ({ ...item, revision: 'a'.repeat(64), dialogueCount: 2, choiceCount: 1, lineCount: 3 })),
     diagnostics: [{ path: selected[1].path, line: 3, severity: 'error', message: '找不到标签：下一页。' },
       { path: firstPath, line: 1, severity: 'warning', message: '条件未求值。' }], routes: [] };
@@ -118,6 +118,7 @@ async function fixture(options = {}) {
     if (action === 'search-story') return (options.search || searchReport)(value);
     if (action.startsWith('replace-')) return options.replace(action, value);
     if (action === 'inspect') return (options.inspect || report)(value.gameName);
+    if (options.asset && action.startsWith('asset-')) return options.asset(action, value);
     if (action === 'asset-references') return referenceReport(value.gameName);
     if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [
       { path: 'game/background/未被引用.png', size: 120, revision: 'c'.repeat(64) }] };
@@ -128,6 +129,7 @@ async function fixture(options = {}) {
     if (action === 'commit') return { committed: true };
     if (action === 'export') return { saved: true };
     if (action === 'run-story') return (options.runStory || routeResult)(value);
+    if (action === 'preview-route') return { opened: true };
     throw new Error(`unexpected IPC action ${action}`);
   };
   const invoke = async (action, value) => {
@@ -145,8 +147,8 @@ async function fixture(options = {}) {
       return { ok: true, result: clone(result) };
     } finally { if (authorOperation) active--; }
   };
-  let openSearch;
-  const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; } }, localStorage: storage }, crypto: require('node:crypto').webcrypto, console });
+  let openSearch, openReleaseLine;
+  const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; }, onSourceTarget(callback) { openReleaseLine = callback; } }, localStorage: storage }, crypto: require('node:crypto').webcrypto, console });
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
   vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
@@ -157,7 +159,7 @@ async function fixture(options = {}) {
   await settle();
   const get = id => document.getElementById(id);
   const f = {
-    document, calls, imports, get, normal, storage, openSearch,
+    document, calls, imports, get, normal, storage, openSearch, openReleaseLine,
     defer(action, matches = () => true) { const hold = { action, matches, result: deferred(), entered: deferred() }; holds.push(hold); return hold; },
     sceneButtons() { return get('scene-list').children.map(li => li.children[0]); },
     async change(gameName) { get('game').value = gameName; const pending = get('game').onchange(); await settle(); return pending; },
@@ -166,6 +168,41 @@ async function fixture(options = {}) {
   };
   if (!options.empty) assert.match(get('source').textContent, /alpha/); f.assertSerialized(); return f;
 }
+
+const releaseTarget = { gameName: 'alpha', workspaceId: 'f'.repeat(64), revision: 'a'.repeat(64), path: nestedPath, line: 3 };
+
+test('a new release window locates a line in a nested scene and keeps prior input on subsequent requests', async () => {
+  const f = await fixture({ init: { currentGame: 'alpha', pinnedGame: 'alpha', sourceTarget: releaseTarget } });
+  assert.equal(f.get('context-path').textContent, '章节/回忆.txt');
+  assert.equal(f.document.activeElement.dataset.line, '3');
+  assert.equal(f.get('node').value, 'alpha:last');
+  await f.propose(); await f.get('validate').click();
+  f.get('text').value = '未应用的改动'; f.get('text').oninput();
+  f.openReleaseLine({ ...releaseTarget, path: firstPath, line: 1 });
+  await settle();
+  assert.equal(f.get('context-path').textContent, 'start.txt');
+  assert.equal(f.get('node').value, 'alpha:one');
+  assert.equal(f.get('commit').disabled, false);
+  f.openReleaseLine(releaseTarget);
+  await settle();
+  assert.equal(f.get('text').value, '未应用的改动');
+  assert.equal(f.calls.some(call => call.action === 'commit'), false);
+  f.assertSerialized();
+});
+
+test('release navigation rechecks workspace, project, saved revision and line without disturbing a proposal', async () => {
+  const f = await fixture({ init: { currentGame: 'alpha', pinnedGame: 'alpha' } });
+  await f.propose(); await f.get('validate').click();
+  for (const changed of [{ workspaceId: 'd'.repeat(64) }, { gameName: 'beta' }, { revision: '0'.repeat(64) },
+    { line: 4 }, { line: 0 }, { line: 1.5 }]) {
+    f.openReleaseLine({ ...releaseTarget, ...changed });
+    await settle();
+    assert.match(f.get('status').textContent, /回到发布页重新检查/);
+    assert.equal(f.get('context-path').textContent, 'start.txt');
+    assert.equal(f.get('commit').disabled, false);
+  }
+  f.assertSerialized();
+});
 
 test('a workbench bound to one editor only lists that project and rejects a forged selection change', async () => {
   const f = await fixture({ init: { currentGame: 'alpha', pinnedGame: 'alpha' } });
@@ -214,10 +251,44 @@ test('renderer loads recursive catalog, searches paths and moves keyboard focus 
   assert.equal(f.document.activeElement, f.sceneButtons()[1]);
 });
 
+test('route tests have their own keyboard-accessible tab with preserved choices and independent scrolling', async () => {
+  const f = await fixture();
+  f.document.scrollingElement = { scrollTop: 320 };
+  assert.equal(f.get('panel-routes').hidden, true);
+  f.get('tab-check').onkeydown({ key: 'ArrowRight', preventDefault() {} });
+  assert.equal(f.document.activeElement, f.get('tab-routes'));
+  assert.equal(f.get('panel-check').hidden, true);
+  assert.equal(f.get('panel-routes').hidden, false);
+  assert.equal(f.document.scrollingElement.scrollTop, 0);
+  f.get('route-sequence').value = '1,2';
+  f.document.scrollingElement.scrollTop = 806;
+  f.get('tab-check').click();
+  assert.equal(f.document.scrollingElement.scrollTop, 320);
+  f.get('tab-routes').click();
+  assert.equal(f.document.scrollingElement.scrollTop, 806);
+  assert.equal(f.get('route-sequence').value, '1,2');
+});
+
+test('a clean inspection hides redundant warnings and uses neutral counters', async () => {
+  const f = await fixture({ inspect(gameName) {
+    const output = report(gameName);
+    output.diagnostics = [];
+    Object.assign(output.summary, { errorCount: 0, warningCount: 0 });
+    return output;
+  } });
+  await f.get('inspect').click();
+  assert.equal(f.get('inspection-issues').hidden, true);
+  assert.equal(f.get('map-summary').hidden, true);
+  assert.equal(f.get('metric-errors').dataset.active, 'false');
+  assert.equal(f.get('metric-warnings').dataset.active, 'false');
+});
+
 test('readonly inspection filters diagnostics and opens the exact nested source line without writing', async () => {
   const f = await fixture(); await f.get('inspect').click();
   assert.equal(f.get('metric-errors').textContent, '1'); assert.equal(f.get('issues').children.length, 2);
   assert.match(f.get('check-state').textContent, /不运行剧情/);
+  assert.equal(f.get('inspection-issues').hidden, false);
+  assert.equal(f.get('metric-errors').dataset.active, 'true');
   f.get('issue-filter').value = 'error'; f.get('issue-filter').onchange();
   assert.equal(f.get('issues').children.length, 1);
   await f.get('issues').children[0].children[0].click();
@@ -510,6 +581,62 @@ test('switching projects clears prior reference results and ignores an in-flight
   assert.match(f.get('source').textContent, /beta/); f.assertSerialized();
 });
 
+test('moving a reviewed file invalidates validation, refreshes sources and offers exact undo from the journal', async () => {
+  const path = 'game/background/start.png', destination = 'game/background/sub/新图.png', moveId = '8'.repeat(64);
+  let moved = false, dirty = true, report;
+  const f = await fixture({ asset(action, value) {
+    if (action === 'asset-catalog') return { workspaceId: 'f'.repeat(64), assets: [{ path: moved ? destination : path }],
+      moves: moved ? [{ id: moveId, path, destination, state: 'complete', createdAt: '2026-01-01', references: 1 }] : [] };
+    if (action === 'asset-preview') return report = { ...value, destination, current: { size: 3, revision: 'a'.repeat(64) },
+      planHash: moved ? 'a' : 'b', canCommit: true, files: [{ path: 'game/scene/start.txt', before: 'a', after: 'b' }], impacts: [], blockers: [] };
+    if (action === 'asset-commit') {
+      if (dirty) throw Object.assign(new Error('先保存'), { code: 'EDITOR_PENDING' });
+      moved = !moved;
+      return { ...report, committed: true, moveId };
+    }
+    throw new Error(action);
+  } });
+  await f.propose(); await f.get('validate').click();
+  f.get('tab-references').click();
+  f.get('asset-category').value = 'background'; await f.get('asset-category').onchange();
+  assert.equal(f.get('asset-move').disabled, true);
+  assert.equal(f.get('asset-destination').value, 'start.png');
+  f.get('asset-destination').value = 'sub/新图.png';
+  f.get('asset-destination').oninput();
+  assert.equal(f.get('asset-move').disabled, false);
+  await f.get('asset-move').click();
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', path, destination, operation: 'move', expectedWorkspaceId: 'f'.repeat(64) });
+  assert.match(f.get('asset-files').textContent, /start.txt/);
+  assert.equal(f.get('asset-destination').disabled, true);
+  await f.get('asset-commit').click();
+  assert.equal(f.get('asset-plan').hidden, false);
+  dirty = false;
+  await f.get('asset-commit').click();
+  assert.equal(f.get('asset-history').hidden, false);
+  assert.equal(f.get('asset-file').value, destination);
+  assert.equal(f.get('commit').disabled, true);
+  assert.equal(f.get('text').value, '修改后的对白');
+  await f.get('asset-undo').click();
+  assert.deepEqual(f.calls.at(-1).value, { gameName: 'alpha', path, moveId, operation: 'undo-move', expectedWorkspaceId: 'f'.repeat(64) });
+  assert.ok(f.get('asset-plan-title').textContent.includes(destination + ' → ' + path));
+  await f.get('asset-commit').click();
+  assert.equal(f.get('asset-file').value, path);
+  assert.equal(f.get('asset-history').hidden, true);
+  f.assertSerialized();
+});
+
+test('recovery can be reached even before a media path has been re-published', async () => {
+  const record = { id: 'abc', state: 'pending', path: 'game/background/old.png', destination: 'game/background/new.png' };
+  const f = await fixture({ asset: action => action === 'asset-catalog' ? { assets: [], moves: [record], workspaceId: 'workspace' } : null });
+  f.get('asset-category').value = 'background'; await f.get('asset-category').onchange();
+  assert.equal(f.get('asset-undo').disabled, false);
+  assert.equal(f.get('asset-undo').textContent, '预览恢复');
+  assert.equal(f.get('asset-record').value, record.id);
+  assert.equal(f.get('asset-replace').disabled, true);
+  await f.get('asset-undo').click();
+  assert.equal(f.calls.at(-1).value.moveId, record.id);
+});
+
 test('a selected catalog file can be previewed independently of its scene use; blocked template references show the line and preserve the draft', async () => {
   const f = await fixture(); await f.propose(); await f.get('validate').click();
   const path = 'game/background/未被引用.png';
@@ -722,6 +849,27 @@ test('route execution uses explicit initial state and default stop without modif
   assert.equal(f.calls.some(item => item.action === 'commit'), false);
 });
 
+test('route preview sends the original report input, key and visit only, and retains draft validation', async () => {
+  const previewKey = '2'.repeat(64);
+  const f = await fixture({ runStory: input => routeResult(input, { previewKey }) });
+  await f.propose(); await f.get('validate').click();
+  f.get('route-variables').value = '{"count":5}';
+  await f.get('run-story').click();
+  const input = f.calls.find(item => item.action === 'run-story').value;
+  const row = f.get('route-dialogues').children[0];
+  const preview = row.children.find(item => item.textContent === '带前文预览');
+  f.get('route-variables').value = '{"count":99}';
+  await preview.click();
+  assert.deepEqual(f.calls.at(-1), { action: 'preview-route', value: { gameName: 'alpha', input, previewKey, step: 1 } });
+  assert.equal(f.get('commit').disabled, false);
+  assert.equal(f.get('route-dialogues').children[0], row);
+  await f.get('run-story').click();
+  const count = f.calls.length;
+  await preview.click();
+  assert.equal(f.calls.length, count, 'stale result ignored');
+  f.assertSerialized();
+});
+
 test('pending route choice rejects disabled options and replays with the previous exact initial state', async () => {
   const f = await fixture(); f.get('route-variables').value = '{"trust":8}'; f.get('route-skip').checked = true; await f.get('run-story').click();
   const [enabled, disabled] = f.get('route-choices').children, before = f.calls.length;
@@ -772,7 +920,7 @@ test('route stop and completion with omitted presentation remain visibly limited
     const hold = f.defer('run-story'), running = f.get('run-story').click(); await hold.entered.promise;
     const input = f.calls.filter(item => item.action === 'run-story').at(-1).value;
     hold.result.resolve(routeResult(input, result)); await running;
-    assert.match(f.get('route-summary').textContent, /不代表完整游戏演出已验证/);
+    assert.match(f.get('route-summary').textContent, /仅核对剧情路径/);
     assert.equal(f.get('route-pending').hidden, true);
     if (result.omissions) { assert.match(f.get('route-state').textContent, /省略了演出/); assert.equal(f.get('route-omissions').hidden, false); assert.match(f.get('route-omission-list').textContent, /第 4 行.*bgm/); }
     else assert.match(f.get('route-state').textContent, /遇到画面或音频演出指令/);
@@ -885,6 +1033,7 @@ test('branch map invalidates the report when the origin of a cross-scene link ch
 
 function caseReport(input, ending = '天亮了') {
   return routeResult(input, { gameName: input.gameName, status: 'completed', reason: 'end', pendingChoice: null,
+    sources: report(input.gameName).scenes.map(({ path, revision }) => ({ path, revision })),
     dialogues: [{ path: input.entryPath, line: 1, speaker: '我', text: ending, nodeId: 'final' }],
     finalState: { path: input.entryPath, variables: { trust: 1 }, globals: {}, locals: {}, callerFrames: [] } });
 }
@@ -899,6 +1048,136 @@ function caseAction(f, action, index = 0) {
   const row = f.get('case-list').children[index];
   return row.children.flatMap(child => child.children).find(node => node.dataset.caseAction === action);
 }
+function checkpointReport(input, clue = '钥匙在船上', ending = '天亮了') {
+  const result = caseReport(input, ending);
+  const anchor = 'id:clue';
+  const first = { path: input.entryPath, line: 1, step: 1, visit: 1, context: '', depth: 0, state: 0 };
+  result.dialogues.unshift({ path: input.entryPath, step: 1, line: 1, speaker: '林', text: clue, nodeId: 'clue' });
+  result.checkpointTrace = { version: 1, anchors: { [input.entryPath]: { [anchor]: 1 } },
+    states: [{ variables: { trust: 5 }, globals: {}, locals: {} }],
+    events: [{ ...first, kind: 'scene', anchor: null }, { ...first, kind: 'dialogue', anchor }] };
+  return result;
+}
+const routeKey = f => [...f.storage.data.keys()].find(key => key.startsWith('makenovel.route-cases.'));
+const savedExpectations = f => JSON.parse(f.storage.getItem(routeKey(f))).item.expected;
+
+test('an author can mark a line and prior scene, select a variable, jump to the first change and approve only changed checkpoints', async () => {
+  let clue = '钥匙在船上', ending = '天亮了';
+  const f = await fixture({ runStory: input => checkpointReport(input, clue, ending) });
+  f.get('tab-routes').click();
+  await f.get('run-story').click();
+  const mark = f.get('route-dialogues').children[0].children.at(-1);
+  assert.equal(mark.textContent, '在此检查');
+  await mark.click();
+  const line = f.get('point-list').children[0];
+  const fields = line.children.find(child => child.tagName === 'DETAILS').children[1];
+  const trust = fields.children[0].children[0]; trust.checked = true; trust.onchange();
+  const note = line.children.at(-1).children[0]; note.value = '林在渡口左侧'; note.oninput();
+  f.get('point-event').value = '0'; await f.get('point-add').click();
+  assert.equal(f.get('point-list').children.length, 2);
+  f.get('case-name').value = '渡口线索'; f.get('case-name').oninput();
+  await f.get('case-save').click();
+  assert.deepEqual(savedExpectations(f).checkpoints.map(point => point.kind), ['scene', 'dialogue']);
+  assert.deepEqual(savedExpectations(f).checkpoints[1].variables, [{ scope: 'variables', name: 'trust', value: 5 }]);
+  assert.match(f.get('case-list').textContent, /需画面复核.*林在渡口左侧/);
+  await caseAction(f, 'run').click();
+  assert.match(f.get('case-list').textContent, /控制流符合预期 · 需画面复核/);
+  clue = '钥匙在岸上'; ending = '雨停了';
+  await f.get('case-run-all').click();
+  assert.match(f.get('case-first').textContent, /渡口线索.*检查点 2.*钥匙在船上.*钥匙在岸上/);
+  assert.match(f.get('case-revisions').textContent, /start\.txt  a{64}/);
+  assert.equal(caseAction(f, 'update').hidden, true);
+  await caseAction(f, 'locate').click();
+  assert.equal(f.get('panel-edit').hidden, false);
+  assert.equal(f.document.activeElement.dataset.line, '1');
+  assert.equal(f.get('return-check').textContent, '返回路线测试');
+  await f.get('return-check').click();
+  assert.equal(f.get('panel-routes').hidden, false);
+  await caseAction(f, 'edit-points').click();
+  assert.equal(f.document.activeElement, f.get('point-title'));
+  assert.match(f.get('point-review').textContent, /钥匙在船上.*钥匙在岸上/);
+  assert.equal(f.get('point-apply').disabled, true);
+  assert.equal(savedExpectations(f).checkpoints[1].text, '钥匙在船上');
+  f.get('point-confirm').checked = true; f.get('point-confirm').onchange();
+  await f.get('point-apply').click();
+  assert.equal(savedExpectations(f).checkpoints[1].text, clue);
+  assert.equal(savedExpectations(f).lastDialogue.text, '天亮了');
+  await caseAction(f, 'run').click();
+  assert.equal(caseAction(f, 'update').hidden, false);
+  await caseAction(f, 'update').click();
+  assert.equal(savedExpectations(f).lastDialogue.text, ending);
+  assert.equal(savedExpectations(f).checkpoints[1].text, clue);
+  assert.equal(f.calls.some(call => call.action === 'commit'), false);
+  f.assertSerialized();
+});
+
+test('a mixed catalog or a revised scene invalidates the entire batch before any passing result is shown', async () => {
+  let runs = 0, changed = false, mixed = false;
+  const f = await fixture({ runStory(input) {
+    const result = caseReport(input);
+    if (mixed && ++runs === 2) result.sources[1].revision = 'c'.repeat(64);
+    return result;
+  }, inspect(game) {
+    const result = report(game);
+    if (changed) result.scenes.pop();
+    return result;
+  } });
+  await saveRouteCase(f, '甲'); await saveRouteCase(f, '乙');
+  mixed = true;
+  await f.get('case-run-all').click();
+  assert.match(f.get('case-progress').textContent, /已过期/);
+  assert.doesNotMatch(f.get('case-list').textContent, /符合预期/);
+  mixed = false;
+  const hold = f.defer('inspect'), operation = f.get('case-run-all').click(); await hold.entered.promise;
+  assert.match(f.get('case-list').textContent, /待复核版本/);
+  assert.doesNotMatch(f.get('case-list').textContent, /符合预期/);
+  changed = true; hold.result.resolve(f.normal('inspect', { gameName: 'alpha' }));
+  await operation;
+  assert.match(f.get('case-progress').textContent, /已过期.*运行后源码版本已变化/);
+  assert.equal(f.get('case-sources').hidden, true);
+  changed = false; await f.get('case-run-all').click();
+  assert.match(f.get('case-progress').textContent, /2 条符合预期/);
+  f.assertSerialized();
+});
+
+test('a late scene change blocks saving, explicit baseline updates and navigation to stale lines', async () => {
+  let staleCatalog = false, staleLine = false, clue = '原线索', ending = '旧终点';
+  const f = await fixture({ runStory: input => checkpointReport(input, clue, ending),
+    source(game, path) { return { ...source(game, path), revision: (staleLine ? 'b' : 'a').repeat(64) }; },
+    inspect(game) {
+      const result = report(game);
+      if (staleCatalog) result.scenes[1].revision = 'd'.repeat(64);
+      return result;
+    } });
+  staleCatalog = true; await saveRouteCase(f, '过期版本');
+  assert.equal(routeKey(f), undefined); assert.match(f.get('case-progress').textContent, /已过期/);
+  staleCatalog = false; await saveRouteCase(f, '原稿');
+  await caseAction(f, 'edit-points').click();
+  f.get('point-event').value = '1'; await f.get('point-add').click();
+  await f.get('point-apply').click();
+  ending = '新终点'; await caseAction(f, 'run').click();
+  staleCatalog = true; await caseAction(f, 'update').click();
+  assert.equal(savedExpectations(f).lastDialogue.text, '旧终点');
+  assert.equal(caseAction(f, 'update').hidden, true);
+  staleCatalog = false; clue = '改后的线索'; await caseAction(f, 'run').click();
+  staleLine = true; await caseAction(f, 'locate').click();
+  assert.equal(f.get('panel-edit').hidden, true);
+  assert.match(f.get('status').textContent, /请重新运行后定位/);
+  assert.equal(caseAction(f, 'locate'), undefined);
+  f.assertSerialized();
+});
+
+test('a simultaneous edit to a local route invalidates delayed results without overwriting either expectation', async () => {
+  const f = await fixture({ runStory: caseReport });
+  await saveRouteCase(f, '保留旧例');
+  const hold = f.defer('inspect'), replay = f.get('case-run-all').click(); await hold.entered.promise;
+  const key = routeKey(f), current = JSON.parse(f.storage.getItem(key));
+  current.item.expected.lastDialogue.text = '另一窗口核对的版本';
+  f.storage.setItem(key, JSON.stringify(current));
+  hold.result.resolve(report('alpha')); await replay;
+  assert.match(f.get('case-progress').textContent, /已过期.*刷新用例库/);
+  assert.equal(savedExpectations(f).lastDialogue.text, '另一窗口核对的版本');
+});
 test('route case survives reopening, loads the executed inputs and adopts a changed ending explicitly', async () => {
   const storage = storageFixture();
   const first = await fixture({ storage, runStory: caseReport });

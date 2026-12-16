@@ -10,8 +10,10 @@ import { REPO_ROOT, sealGame } from '../game-manifest/manifest.mjs';
 import { writePack } from '../game-manifest/pack-writer.mjs';
 import { verifyPack } from '../game-manifest/pack-reader.mjs';
 
-const [playerDirectory, studioDirectory] = process.argv.slice(2);
-if (!playerDirectory) throw new Error('Expected: native.mjs <player-directory> [studio-directory]');
+const [playerDirectory, studioDirectory, upgradeFlag, previousPlayer, ...extra] = process.argv.slice(2);
+if (!playerDirectory || (upgradeFlag && (upgradeFlag !== '--upgrade-from' || !previousPlayer)) || extra.length) {
+  throw new Error('Expected: native.mjs <new-player> [studio-directory [--upgrade-from <previous-player>]]');
+}
 const require = createRequire(import.meta.url);
 const { _electron } = require(process.env.MAKENOVEL_PLAYWRIGHT_CORE || 'playwright-core');
 const parent = path.join(REPO_ROOT, '.scratch/game-pack-windows');
@@ -105,8 +107,8 @@ async function exportFromStudio(root) {
   } finally { await studio.close(); }
 }
 
-async function launch(file, data = profile) {
-  const root = path.resolve(playerDirectory);
+async function launch(file, data = profile, program = playerDirectory) {
+  const root = path.resolve(program);
   app = await _electron.launch({ executablePath: path.join(root, 'MakeNovel Player.exe'), cwd: root,
     args: ['--user-data-dir=' + data, ...(file ? [file] : [])], env, timeout: 30000 });
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), data);
@@ -220,9 +222,9 @@ async function close() {
   app = shelf = page = undefined;
 }
 
-async function restoreInFreshProfile(file) {
+async function exportBackup(file, program = playerDirectory) {
   const backup = path.join(run, '玩家备份 #100%.json');
-  await launch(file);
+  await launch(file, profile, program);
   await titleButton('options').click();
   const win = await app.browserWindow(page);
   await win.evaluate((w, output) => {
@@ -236,7 +238,10 @@ async function restoreInFreshProfile(file) {
   assert.equal(await win.evaluate(w => w.backupState), 'completed');
   assert.match(await fs.readFile(backup, 'utf8'), /CHECKPOINT_A/);
   await close();
+  return backup;
+}
 
+async function restoreInFreshProfile(file, backup, checkpoint = 'C') {
   await launch(file, path.join(run, 'restored'));
   const entry = page.url();
   await titleButton('options').click();
@@ -254,7 +259,7 @@ async function restoreInFreshProfile(file) {
   ]);
   assert.equal(page.url(), entry);
   await openTitle();
-  await enter('continue', 'C');
+  await enter('continue', checkpoint);
   await page.getByText(/^(快速读档|Quick Load)$/).first().click();
   await show('A');
   // Chromium reports the attempted navigation even when Electron cancels
@@ -271,9 +276,59 @@ async function restoreInFreshProfile(file) {
   assert.equal(blocked, true);
   assert.equal(await current.evaluate(w => w.webContents.getURL()), entry);
   await back();
-  step('restore backup in a fresh profile, reload the same entry only, resume C and quick-load A');
+  step('restore backup in a fresh profile, reload the same entry only, resume ' + checkpoint + ' and quick-load A');
 }
 
+// Use two complete program directories with one disposable profile. Never
+// start an installer, replace an executable or open a personal data folder.
+async function upgradePlayback(original, copy) {
+  const version = async root => JSON.parse(await fs.readFile(path.join(root, 'resources/app/package.json'), 'utf8')).version;
+  const from = await version(previousPlayer), to = await version(playerDirectory);
+  assert.notEqual(from, to, 'Use different Player versions for upgrade acceptance');
+  assert.equal(await version(studioDirectory), from, 'Use a pack produced by the old Studio');
+  result.upgrade = { from, to };
+  await launch(original, profile, previousPlayer);
+  await enter('start', 'A');
+  await page.getByText(/^(快速存档|快速保存|Quick Save)$/i).first().click();
+  await wait(500);
+  await advance('B');
+  await page.getByText(/^(存档|Save)$/i).first().click();
+  const slot = page.locator('#Save_content_page_1 > div').first();
+  await slot.click();
+  await slot.getByText(/CHECKPOINT_B/).first().waitFor();
+  await page.screenshot({ path: path.join(run, 'previous-slot.png') });
+  await back(true);
+  await close();
+  const previousBackup = await exportBackup(original, previousPlayer);
+  const before = await fs.readFile(previousBackup);
+  assert.match(before.toString('utf8'), /CHECKPOINT_B/);
+  step(from + ' created a pack, quick save at A, regular slot and continue at B, then exported a full backup');
+  await launch();
+  await shelf.locator('#books .open').first().click();
+  await setupGame();
+  await enter('continue', 'B');
+  await page.screenshot({ path: path.join(run, 'upgraded-resume.png') });
+  await page.getByText(/^(快速读档|Quick Load)$/i).first().click();
+  await show('A');
+  await back();
+  await close();
+  await launch(copy);
+  await page.getByText(/^(读取存档|Load Game)$/i).first().locator('..').click();
+  const saved = page.locator('#Load_content_page_1 > div').first();
+  await saved.getByText(/CHECKPOINT_B/).first().waitFor();
+  await saved.click();
+  await show('B');
+  await back();
+  await close();
+  step(to + ' reopened the old shelf entry and continued at B, quick-loaded A and read slot 1 from a second copy');
+  await restoreInFreshProfile(original, previousBackup, 'B');
+  await close();
+  assert.deepEqual(await fs.readFile(previousBackup), before);
+  assert.deepEqual(await verifyPack(original), result.original);
+  assert.deepEqual(await verifyPack(copy), result.original);
+  assert.deepEqual(result.errors, []);
+  result.passed = true;
+}
 async function check() {
   await makeFixture();
   let original, copy;
@@ -288,6 +343,7 @@ async function check() {
   const a = await verifyPack(original);
   assert.deepEqual(a, await verifyPack(copy));
   result.original = a;
+  if (previousPlayer) return upgradePlayback(original, copy);
   await launch();
   await pick(original);
   await enter('start', 'A');
@@ -332,8 +388,12 @@ async function check() {
   await back();
   step('restart, recent record resumes C');
   await pick(updated);
-  await titleButton('continue').click();
-  await wait(400);
+  // A different seal has no Continue slot. Verify the actual accessible
+  // control after the title has loaded rather than trying to activate it.
+  const resume = page.getByRole('button', { name: /^(继续游戏|Continue)$/ });
+  await resume.waitFor();
+  assert.equal(await resume.isDisabled(), true);
+  assert.equal(await resume.getAttribute('tabindex'), '-1');
   assert.equal(await marker('C').isVisible(), false);
   await enter('start', 'A');
   await back();
@@ -362,7 +422,7 @@ async function check() {
   await back();
   step('file drop on shelf resolves the native path and keeps the same save');
   await close();
-  await restoreInFreshProfile(original);
+  await restoreInFreshProfile(original, await exportBackup(original));
   assert.deepEqual(result.errors, []);
   result.passed = true;
 }

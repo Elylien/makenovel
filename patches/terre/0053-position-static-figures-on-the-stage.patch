@@ -1,0 +1,875 @@
+diff --git a/packages/origine2/src/config/themes/theme.css b/packages/origine2/src/config/themes/theme.css
+index 750cbbd5870f69a22a559b4c58de5892c194d9c6..90c1992f95d68c1ce6ea3d39063526d890576261 100644
+--- a/packages/origine2/src/config/themes/theme.css
++++ b/packages/origine2/src/config/themes/theme.css
+@@ -124,6 +124,9 @@
+     --bg-button-hover: #2b3854;
+     --bg-input: #1c1f25;
+     --bg-divider: #3a404b;
++    --bg-scrollbar: #1b1e24;
++    --bg-scrollbar-thumb: #566275;
++    --bg-scrollbar-thumb-hover: #8290a5;
+     --mn-rule: #7c889c;
+     --mn-surface-soft: #2b3854;
+     --mn-focus: #a9c5ff;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+index 0aa55973bb5ddc2c4d4f45c8d07b91b19960f850..fd92040f9db157032c844ff4c4486f7d561839a1 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+@@ -11,6 +11,7 @@ import ChooseFile from '../../ChooseFile/ChooseFile';
+ import { extNameMap, stageImageExtensions } from '../../ChooseFile/chooseFileConfig';
+ import { combineSubmitString } from '@/utils/combineSubmitString';
+ import { isLineBreakPlaceholder, sceneTextPreProcess } from 'webgal-parser';
++import { StageBoard } from './StageBoard';
+ import styles from './directorPanel.module.scss';
+ 
+ interface DirectorPanelProps {
+@@ -101,6 +102,8 @@ function SourceRow({ title, fact, onLocate }: { title: string; fact: DirectorSou
+ export function DirectorPanel({ initialSession, document, targetPath, onClose, onLocate }: DirectorPanelProps) {
+   const [session, setSession] = useState(initialSession);
+   const sessionRef = useRef(session);
++  const [layout, setLayout] = useState<DirectorSession | null>(null);
++  const launchLayout = useRef<HTMLButtonElement | null>(null);
+   const [errors, setErrors] = useState<Record<string, string>>({});
+   const errorsRef = useRef(errors);
+   const [message, setMessage] = useState('');
+@@ -366,6 +369,39 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+     }));
+   };
+ 
++  const openLayout = () => {
++    queueMicrotask(() => queueMicrotask(() => {
++      if (closed.current || composing.current || document.getSnapshot().isComposing) return;
++      if (pendingAdditionRef.current || deleteReviewRef.current || Object.keys(errorsRef.current).length) {
++        setMessage('请先完成选材或处理未确认的修改。');
++        return;
++      }
++      setMessage('');
++      setLayout(sessionRef.current);
++    }));
++  };
++  const finishLayout = (base: DirectorSession, result: DirectorSession, submit: boolean) => {
++    if (closed.current || layout !== base) return;
++    if (base !== sessionRef.current) {
++      setLayout(null);
++      setMessage('舞台设置已改变，请重新打开摆放工具。');
++      return;
++    }
++    if (result !== base) {
++      const epochs = { ...controlEpochsRef.current };
++      for (const node of result.nodes) {
++        if (node.command === 'changeFigure' && base.nodes.find(n => n.nodeId === node.nodeId)?.raw !== node.raw) {
++          epochs[node.nodeId] = (epochs[node.nodeId] ?? 0) + 1;
++        }
++      }
++      controlEpochsRef.current = epochs;
++      setControlEpochs(epochs);
++      setLocalSession(result);
++    }
++    setLayout(null);
++    if (submit) apply();
++    else requestAnimationFrame(() => launchLayout.current?.focus({ preventScroll: true }));
++  };
+   const selected = session.nodes.find(node => node.nodeId === session.selectedNodeId)!;
+   const editableCount = session.nodes.filter(node => node.editable && node.role !== 'dialogue').length;
+ 
+@@ -373,17 +409,17 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+     if (data.open) return;
+     // A native asset picker closes on its first click. A second click can land
+     // on the backdrop; an outside click must never discard this transaction.
+-    if (data.type === 'backdropClick' || composing.current || document.getSnapshot().isComposing
++    if (layout || data.type === 'backdropClick' || composing.current || document.getSnapshot().isComposing
+       || (data.type === 'escapeKeyDown' && (data.event.nativeEvent.isComposing || data.event.keyCode === 229))) {
+       event.preventDefault(); return;
+     }
+     cancel();
+   }}>
+-    <DialogSurface className={styles.surface} data-makenovel-director-panel="true"
++    <DialogSurface className={styles.surface} data-makenovel-director-panel="true" data-layout={layout ? "active" : undefined}
+       onCompositionStartCapture={() => { composing.current = true; }}
+       onCompositionEndCapture={() => { queueMicrotask(() => { composing.current = false; }); }}
+       onKeyDownCapture={event => {
+-        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
++        if (layout || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+         const key = event.key.toLowerCase();
+         if (!['s', 'z', 'y'].includes(key)) return;
+         event.stopPropagation();
+@@ -396,11 +432,14 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+         apply();
+       }}>
+       <DialogBody className={styles.body}>
+-        <DialogTitle>舞台与声音</DialogTitle>
++        <DialogTitle>{layout ? '摆放立绘' : '舞台与声音'}</DialogTitle>
+         <div className={styles.heading}>
+           <p className={styles.dialogue} title={selected.sentence.content}>{selected.sentence.content || '（空白对白）'}</p>
++          {!layout && session.nodes.some(node => node.command === 'changeFigure' && !!node.sentence.content) &&
++            <Button ref={launchLayout} size="small" onClick={openLayout}>摆放立绘</Button>}
+         </div>
+-        <DialogContent className={styles.content}>
++        {layout && <StageBoard initial={layout} finish={finishLayout} />}
++        <DialogContent className={styles.content} hidden={!!layout} style={layout ? { display: 'none' } : undefined}>
+           <details className={styles.sources}>
+             <summary>前文来源 <span>只读</span></summary>
+             <div className={styles.sourceContent}>
+@@ -541,7 +580,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+           })}
+         </DialogContent>
+         {message && <p role="alert" className={styles.error}>{message}</p>}
+-        <DialogActions className={styles.actions}>
++        <DialogActions className={styles.actions} hidden={!!layout} style={layout ? { display: 'none' } : undefined}>
+           <span className={styles.pending}>{deleteReview ? '请确认移除影响' : pendingAddition ? '请选择素材' : session.changed ? 'Ctrl+S 应用到草稿' : 'F1 帮助'}</span>
+           <Button onClick={cancel}>取消</Button>
+           <Button appearance="primary" disabled={!!pendingAddition || !!deleteReview} onClick={apply}>应用到草稿</Button>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/StageBoard.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/StageBoard.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9ed5d23d0f98a4e3209a0c6e4dc7b2d9997cdaf
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/StageBoard.tsx
+@@ -0,0 +1,313 @@
++import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
++import { Button, DialogActions, DialogContent } from '@fluentui/react-components';
++import useEditorStore from '@/store/useEditorStore';
++import { assetUrlLabel } from '@/utils/encodeFilePath';
++import ChooseFile from '../../ChooseFile/ChooseFile';
++import { stageImageExtensions } from '../../ChooseFile/chooseFileConfig';
++import { directorLayout, editDirectorPose, editDirectorSession, type DirectorSession } from '../../SceneDocument/directorSession';
++import { dragPose, figureBox, movePose, scaleFrom, stageLimits, stageSize, validPose, stageAssetUrl, type Pose, type ScaleAnchor, type Size } from '../../SceneDocument/stageLayout';
++import styles from './stageBoard.module.scss';
++
++type Figure = ReturnType<typeof directorLayout>['figures'][number];
++type Step = { session: DirectorSession; key: string };
++type History = { current: Step; undo: Step[]; redo: Step[] };
++type Gesture = {
++  pointer: number; point: { x: number; y: number }; view: Size; figure: Figure;
++  box: ReturnType<typeof figureBox>; peers: ReturnType<typeof figureBox>[];
++  preview: ReturnType<typeof dragPose>; target: HTMLButtonElement;
++};
++type LayoutProps = {
++  initial: DirectorSession;
++  finish: (initial: DirectorSession, result: DirectorSession, apply: boolean) => void;
++};
++
++const pct = (n: number, total: number) => (100 * n / total) + '%';
++const { width, height } = stageSize;
++const label = (f: Figure) => f.key === 'fig-left' ? '左侧' : f.key === 'fig-right' ? '右侧' : f.key === 'fig-center' ? '居中' : f.key;
++const samePose = (a: Pose, b: Pose) => a.x === b.x && a.y === b.y && a.scale === b.scale && a.zIndex === b.zIndex;
++
++export function StageBoard({ initial, finish }: LayoutProps) {
++  const project = useEditorStore.use.subPage();
++  const [history, setHistory] = useState<History>({ current: { session: initial, key: '' }, undo: [], redo: [] });
++  const live = useRef(history);
++  const put = (next: History) => { live.current = next; setHistory(next); };
++  const session = history.current.session;
++  const layout = useMemo(() => directorLayout(session, project), [session, project]);
++  const [images, setImages] = useState<Record<string, Size | null>>({});
++  const [anchor, setAnchor] = useState<ScaleAnchor>('bottom');
++  const [snap, setSnap] = useState(true);
++  const [guides, setGuides] = useState(true);
++  const [dialogue, setDialogue] = useState(false);
++  const [message, setMessage] = useState('');
++  const [preview, setPreview] = useState<Gesture['preview'] | null>(null);
++  const moving = useRef<Gesture | null>(null);
++  const [field, setField] = useState<{ name: keyof Pose; raw: string } | null>(null);
++  const board = useRef<HTMLDivElement>(null);
++  const root = useRef<HTMLDivElement>(null);
++  const active = layout.figures.find(f => f.local && f.key === history.current.key) ?? layout.figures.find(f => f.local);
++  const size = active && images[active.src];
++  const pose = preview?.pose ?? active?.pose;
++  const box = active && size && pose && figureBox(size, active.position, pose);
++  const hasBroken = layout.figures.some(f => images[f.src] === null) || (layout.background && images[layout.background] === null);
++  const capacity = Math.max(1, Math.min(40, Math.floor(4_000_000 / Math.max(session.source.length, 1))));
++
++  useLayoutEffect(() => {
++    root.current?.focus({ preventScroll: true });
++    return () => { moving.current = null; };
++  }, []);
++
++  const dimensions = (src: string, image?: HTMLImageElement) => {
++    const value = image && image.naturalWidth > 0 && image.naturalHeight > 0
++      ? { width: image.naturalWidth, height: image.naturalHeight } : null;
++    setImages(previous => ({ ...previous, [src]: value }));
++  };
++
++  function commit(f: Figure, edit: (draft: DirectorSession, id: string) => DirectorSession) {
++    const h = live.current;
++    if (!f.nodeId || h.current.session !== session) return;
++    try {
++      const next = edit(session, f.nodeId);
++      if (next.source !== session.source) {
++        const before = { session, key: f.key };
++        put({ current: { session: next, key: f.key }, undo: [...h.undo, before].slice(-capacity), redo: [] });
++      }
++      setMessage('');
++    } catch (error) {
++      setMessage(error instanceof Error ? error.message : '立绘未更改，请重试。');
++    }
++  }
++  function place(f: Figure, next: Pose) {
++    if (!samePose(f.pose, next)) commit(f, (draft, id) => editDirectorPose(draft, id, next));
++  }
++  function historyStep(direction: 'undo' | 'redo') {
++    if (moving.current || invalid) return;
++    const h = live.current;
++    const step = h[direction].at(-1);
++    if (!step) return;
++    const other = direction === 'undo' ? 'redo' : 'undo';
++    put({ ...h, current: step, [direction]: h[direction].slice(0, -1), [other]: [...h[other], h.current] });
++    setMessage(''); setField(null);
++  }
++
++  function fieldPose() {
++    if (!field || !active || !size || !box) return null;
++    const value = Number(field.raw);
++    if (!field.raw.trim() || !Number.isFinite(value)) return null;
++    const next = field.name === 'scale' ? scaleFrom(active.pose, box, anchor, value / 100)
++      : { ...active.pose, [field.name]: value };
++    return validPose(next) ? next : null;
++  }
++  const invalid = !!field && !fieldPose();
++  function acceptField() {
++    const next = fieldPose();
++    if (!active || !next) return;
++    place(active, next);
++    setField(null);
++  }
++  function numberControl(name: keyof Pose, title: string, min: number, max: number, step = 'any') {
++    if (!pose) return null;
++    const value = name === 'scale' ? Math.round(pose.scale * 100000) / 1000 : pose[name];
++    const editing = field?.name === name;
++    return <label>{title}
++      <input type="number" step={step} min={min} max={max} value={editing ? field.raw : value}
++        disabled={!box || !!preview || (!editing && invalid)} aria-invalid={editing && invalid}
++        onChange={e => setField({ name, raw: e.target.value })}
++        onBlur={acceptField} onKeyDown={event => {
++          if (event.nativeEvent.isComposing) return;
++          if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
++          if (event.key === 'Escape') {
++            event.stopPropagation(); event.preventDefault(); setField(null);
++          }
++        }} />
++    </label>;
++  }
++  function complete(apply: boolean) {
++    if (invalid || moving.current) return;
++    const focused = globalThis.document.activeElement;
++    if (focused instanceof HTMLInputElement) focused.blur();
++    finish(initial, live.current.current.session, apply);
++  }
++  function select(f: Figure) {
++    if (!f.local || invalid || moving.current) return;
++    const h = live.current;
++    put({ ...h, current: { session: h.current.session, key: f.key } });
++    setMessage('');
++  }
++
++  function begin(event: PointerEvent<HTMLButtonElement>, f: Figure) {
++    const measured = images[f.src];
++    if (!board.current || !measured || invalid || !event.isPrimary || event.button !== 0 || moving.current || !f.local) return;
++    if (field) { (globalThis.document.activeElement as HTMLElement | null)?.blur(); return; }
++    event.preventDefault();
++    select(f);
++    event.currentTarget.focus({ preventScroll: true });
++    event.currentTarget.setPointerCapture(event.pointerId);
++    const peers = layout.figures.flatMap(other => {
++      const dim = images[other.src];
++      return other.key !== f.key && dim ? [figureBox(dim, other.position, other.pose)] : [];
++    });
++    moving.current = {
++      pointer: event.pointerId, point: { x: event.clientX, y: event.clientY },
++      view: board.current.getBoundingClientRect(), target: event.currentTarget, figure: f, peers,
++      box: figureBox(measured, f.position, f.pose), preview: { pose: f.pose, guideX: null, guideY: null },
++    };
++  }
++  function move(event: PointerEvent<HTMLButtonElement>) {
++    const drag = moving.current;
++    if (!drag || drag.pointer !== event.pointerId) return;
++    const view = board.current?.getBoundingClientRect();
++    if (!view || view.width !== drag.view.width || view.height !== drag.view.height) { end(); return; }
++    const delta = { x: event.clientX - drag.point.x, y: event.clientY - drag.point.y };
++    drag.preview = dragPose(drag.figure.pose, drag.box, drag.view, delta, snap && !event.altKey, drag.peers);
++    setPreview(drag.preview);
++  }
++  function end(event?: PointerEvent<HTMLButtonElement>, save = false) {
++    const drag = moving.current;
++    if (!drag || (event && drag.pointer !== event.pointerId)) return;
++    moving.current = null;
++    if (drag.target.hasPointerCapture(drag.pointer)) drag.target.releasePointerCapture(drag.pointer);
++    setPreview(null);
++    if (save) place(drag.figure, drag.preview.pose);
++  }
++  function keyboard(event: KeyboardEvent<HTMLDivElement>) {
++    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
++    if (!event.currentTarget.contains(event.target as Node)) return;
++    const key = event.key.toLowerCase();
++    if (key === 'escape') {
++      event.preventDefault(); event.stopPropagation();
++      if (moving.current) end();
++      else if (field) setField(null);
++      else complete(false);
++      return;
++    }
++    if ((event.ctrlKey || event.metaKey) && !event.altKey && ['s', 'z', 'y'].includes(key)) {
++      event.stopPropagation();
++      if (key !== 's' && event.target instanceof HTMLInputElement) return;
++      event.preventDefault();
++      if (key === 's') complete(true);
++      else historyStep(key === 'y' || event.shiftKey ? 'redo' : 'undo');
++      return;
++    }
++    if (!active || !box || invalid || event.altKey || event.ctrlKey || event.metaKey || moving.current ||
++        !(event.target instanceof HTMLElement && event.target.closest('[data-move-figure]'))) return;
++    const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
++    if (delta) {
++      event.preventDefault(); event.stopPropagation();
++      const step = event.shiftKey ? 10 : 1;
++      place(active, movePose(active.pose, delta[0] * step, delta[1] * step));
++    }
++  }
++  function replaceImage(f: Figure, path: string) {
++    commit(f, (draft, id) => {
++      const node = draft.nodes.find(n => n.nodeId === id);
++      if (!node || !stageAssetUrl(project, 'figure', path) || /[;\r\n]| -/.test(path)) {
++        throw new Error('无法使用该图片，请检查文件名。');
++      }
++      const args = node.sentence.args.map(arg => ' -' + arg.key + '=' + arg.value).join('');
++      const next = editDirectorSession(draft, id, 'changeFigure:' + path + args + ';');
++      const after = directorLayout(next, project).figures.find(item => item.nodeId === id);
++      if (!after || after.file !== path || after.key !== f.key || after.position !== f.position || !samePose(after.pose, f.pose)) {
++        throw new Error('无法保留原始位置，请在命令列表更换立绘。');
++      }
++      return next;
++    });
++  }
++
++  return <div className={styles.layout} data-stage-board="" ref={root} tabIndex={-1} onKeyDown={keyboard}>
++    <DialogContent className={styles.content}>
++      <div className={styles.toolbar}>
++        <div className={styles.tools}>
++          <Button size="small" disabled={!history.undo.length || invalid || !!preview} onClick={() => historyStep('undo')}>撤销摆放</Button>
++          <Button size="small" disabled={!history.redo.length || invalid || !!preview} onClick={() => historyStep('redo')}>重做</Button>
++        </div>
++        <div className={styles.tools}>
++          <label><input type="checkbox" checked={guides} onChange={e => setGuides(e.target.checked)} />参考线</label>
++          <label><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} />吸附</label>
++          <label><input type="checkbox" checked={dialogue} onChange={e => setDialogue(e.target.checked)} />对白区参考</label>
++        </div>
++      </div>
++      <div className={styles.workspace}>
++        <div className={styles.canvasArea}>
++          <div className={styles.canvas} data-stage-canvas="" ref={board} role="group" aria-label="立绘位置">
++            {layout.background && <img className={styles.background} src={layout.background} alt="" draggable={false}
++              onLoad={e => dimensions(layout.background!, e.currentTarget)} onError={() => dimensions(layout.background!)} />}
++            {layout.figures.map(f => {
++              const current = active?.key === f.key;
++              const dim = images[f.src];
++              const target = current ? pose! : f.pose;
++              const frame = dim && figureBox(dim, f.position, target);
++              return <button type="button" key={f.key} data-move-figure={f.key}
++                className={styles.figure} disabled={!f.local || !dim || invalid} aria-pressed={current}
++                aria-label={label(f) + ' · ' + assetUrlLabel(f.file)}
++                style={frame ? { left: pct(frame.x, width), top: pct(frame.y, height), width: pct(frame.width, width),
++                  height: pct(frame.height, height), zIndex: target.zIndex } : { visibility: 'hidden' }}
++                onPointerDown={e => begin(e, f)} onPointerMove={move} onPointerUp={e => { move(e); end(e, true); }}
++                onPointerCancel={e => end(e)} onLostPointerCapture={e => end(e)}
++                onFocus={() => select(f)} onClick={() => select(f)}>
++                <img src={f.src} key={f.src} alt="" draggable={false}
++                  onLoad={e => dimensions(f.src, e.currentTarget)} onError={() => dimensions(f.src)} />
++              </button>;
++            })}
++            {guides && <div className={styles.guides} aria-hidden="true" />}
++            {preview && preview.guideX !== null && <i className={styles.guideX} style={{ left: pct(preview.guideX, width) }} />}
++            {preview && preview.guideY !== null && <i className={styles.guideY} style={{ top: pct(preview.guideY, height) }} />}
++            {dialogue && <div className={styles.textArea}>对白区参考</div>}
++          </div>
++          <div className={styles.caption}>
++            <span>2560 × 1440</span>
++            <span>方向键微调 · Shift 加速 · Alt 暂停吸附</span>
++          </div>
++          {layout.incomplete && <p role="status" className={styles.note}>仅显示可确定的静态素材。动态效果请在试玩中核对。</p>}
++          {hasBroken && <p role="alert" className={styles.alert}>部分图片未加载，请检查素材路径。</p>}
++        </div>
++        <aside className={styles.inspector} aria-label="立绘属性">
++          <div className={styles.list} role="group" aria-label="选择立绘">
++            {layout.figures.map(f => <button key={f.key} type="button" aria-pressed={f.key === active?.key}
++              data-move-figure={f.key} aria-label={'选中' + label(f) + '立绘'} title={assetUrlLabel(f.file)}
++              disabled={!f.local || invalid || !!preview} onClick={() => select(f)} onFocus={() => select(f)}>
++              <img src={f.src} alt="" draggable={false} />
++              <span>{assetUrlLabel(f.file)}<small>{label(f)}{f.local ? '' : ' · 前文只读'}</small></span>
++            </button>)}
++          </div>
++          {!active && <p className={styles.note}>请在命令列表为当前对白添加静态立绘。</p>}
++          {active && pose && <>
++            <div className={styles.replace}>
++              <span>更换立绘</span>
++              <ChooseFile key={active.nodeId} title="选择立绘文件" basePath={['figure']} assetUrl selectedFilePath={active.file}
++                extNames={[...stageImageExtensions]} onChange={file => {
++                  if (file?.name && !invalid && !moving.current) replaceImage(active, file.name);
++                }} />
++            </div>
++            <div className={styles.values}>
++              {numberControl('x', 'X 偏移', -stageLimits.x, stageLimits.x)}
++              {numberControl('y', 'Y 偏移', -stageLimits.y, stageLimits.y)}
++              {numberControl('scale', '缩放 %', 5, 400)}
++              {numberControl('zIndex', '层级', 0, stageLimits.zIndex, '1')}
++            </div>
++            {invalid && <p role="alert" className={styles.alert}>请输入范围内的数值，或按 Esc 恢复。</p>}
++            <label className={styles.anchor}>缩放基点
++              <select value={anchor} onChange={e => setAnchor(e.target.value as ScaleAnchor)}>
++                <option value="bottom">底部中心</option>
++                <option value="center">中心</option>
++                <option value="top">顶部中心</option>
++              </select>
++            </label>
++            <div className={styles.align}>
++              <Button size="small" disabled={!box || invalid || !!preview}
++                onClick={() => box && place(active, movePose(pose, width / 2 - box.x, 0))}>水平居中</Button>
++              <Button size="small" disabled={!box || invalid || !!preview}
++                onClick={() => box && place(active, movePose(pose, 0, height - box.y - box.height / 2))}>贴底</Button>
++              <Button size="small" disabled={!box || invalid || !!preview} onClick={() => place(active, { ...pose, x: 0, y: 0, scale: 1 })}>复位</Button>
++            </div>
++          </>}
++        </aside>
++      </div>
++    </DialogContent>
++    {message && <p role="alert" className={styles.alert}>{message}</p>}
++    <DialogActions className={styles.actions}>
++      <Button appearance="subtle" onClick={() => finish(initial, initial, false)}>取消摆放</Button>
++      <Button disabled={invalid || !!preview} onClick={() => complete(false)}>返回设置</Button>
++      <Button appearance="primary" disabled={invalid || !!preview} onClick={() => complete(true)}>应用到草稿</Button>
++    </DialogActions>
++  </div>;
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss
+index 53513e90c3f3af0ab4863a238403f7205f0a834c..6eb77f4cb8a6c81384f869549ca69041457e8a20 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss
+@@ -15,8 +15,11 @@
+ }
+ 
+ .body.body > :not(.content) { flex-shrink: 0; min-width: 0; }
+-.heading { min-width: 0; }
+-.dialogue { font-weight: 600; margin: 0 0 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
++.heading { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
++.heading > button { flex-shrink: 0; }
++.surface.surface[data-layout="active"] { width: min(1190px, calc(100vw - 32px)); max-width: 1190px; }
++.body.body > [data-stage-board] { flex-shrink: 1; }
++.dialogue { font-weight: 600; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+ .explanation, .hint { margin: 4px 0; font-size: 12px; color: var(--text-sub); line-height: 1.6; }
+ .content.content { flex: 1 1 auto; overflow-y: auto; min-height: 0; margin: 0; padding: 2px 6px 2px 2px; }
+ .sources { border: var(--border-md); border-radius: var(--radius-md); margin-bottom: 12px; }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/stageBoard.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/stageBoard.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..00c7861d9ff8423129737e1a573eb992519050b8
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/stageBoard.module.scss
+@@ -0,0 +1,135 @@
++.layout {
++  display: flex;
++  flex-direction: column;
++  min-height: 0;
++  gap: 14px;
++  outline: none;
++  color: var(--text);
++  font-size: 13px;
++}
++.content.content { flex: 1 1 auto; min-height: 0; padding: 2px 6px 2px 2px; margin: 0; overflow: auto; }
++.actions.actions { align-self: stretch; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
++.actions.actions > :first-child { margin-right: auto; }
++.toolbar, .tools, .caption, .replace, .anchor, .align {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 8px;
++  flex-wrap: wrap;
++}
++.toolbar { padding-bottom: 12px; }
++.tools label { display: flex; align-items: center; gap: 5px; padding: 4px; cursor: pointer; }
++.tools input { margin: 0; width: 15px; height: 15px; accent-color: var(--primary); }
++.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: 18px; align-items: start; }
++.canvasArea { min-width: 0; }
++.canvas {
++  position: relative;
++  width: 100%;
++  aspect-ratio: 16 / 9;
++  background-color: #303644;
++  overflow: hidden;
++  isolation: isolate;
++  border-radius: 5px;
++  user-select: none;
++}
++.background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
++.figure {
++  appearance: none;
++  background: none;
++  border: 0;
++  position: absolute;
++  transform: translate(-50%, -50%);
++  cursor: grab;
++  padding: 0;
++  margin: 0;
++  touch-action: none;
++  outline: 0;
++  &:active { cursor: grabbing; }
++  &:disabled { pointer-events: none; opacity: 1; }
++  img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
++  &[aria-pressed="true"], &:hover {
++    outline: 1px solid white;
++    outline-offset: -2px;
++    box-shadow: inset 0 0 0 3px #2557c6;
++  }
++  &:focus-visible { outline: 2px solid white; outline-offset: -3px; box-shadow: inset 0 0 0 5px #2557c6; }
++}
++.guides, .textArea, .guideX, .guideY { position: absolute; pointer-events: none; z-index: 10001; }
++.guides {
++  inset: 0;
++  background:
++    linear-gradient(90deg, transparent calc(50% - .5px), #ffffff80 calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)),
++    linear-gradient(transparent calc(50% - .5px), #ffffff80 calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px));
++  &::before { content: ''; position: absolute; inset: 0 25%; border-inline: 1px dashed #ffffff6e; }
++}
++.textArea {
++  inset: 73% 4% 3%;
++  border-radius: 6px;
++  padding: 1.5% 3%;
++  border: 1px dashed #fff9;
++  background: #171b2799;
++  color: white;
++  font-size: 12px;
++}
++.guideX, .guideY { background: #69efff; box-shadow: 0 0 0 1px #1846847a; }
++.guideX { top: 0; bottom: 0; width: 1px; }
++.guideY { left: 0; right: 0; height: 1px; }
++.caption, .note, .alert { font-size: 12px; color: var(--text-sub); margin: 8px 0 0; line-height: 1.6; }
++.alert { color: var(--danger); }
++.inspector { min-width: 0; display: grid; gap: 12px; align-content: start; }
++.list {
++  display: grid;
++  gap: 4px;
++  max-height: 168px;
++  overflow-y: auto;
++  button {
++    border-radius: 5px;
++    padding: 6px 10px;
++    font: inherit;
++    display: flex;
++    align-items: center;
++    gap: 12px;
++    width: 100%;
++    text-align: left;
++    border: 1px solid transparent;
++    color: var(--text);
++    background-color: var(--bg-root);
++    cursor: pointer;
++    min-width: 0;
++    &:hover { background-color: var(--bg-button-hover); }
++    &[aria-pressed="true"] { background: var(--primary-10pct); border-color: var(--primary); }
++    &:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
++    &:disabled { color: var(--text-sub); cursor: default; }
++  }
++  img { width: 34px; height: 38px; object-fit: contain; }
++  span, small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++  small { display: block; color: var(--text-sub); }
++}
++.values { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
++.values label { min-width: 0; display: grid; gap: 3px; color: var(--text-sub); font-size: 12px; }
++.values input, .anchor select {
++  font: inherit;
++  font-size: 13px;
++  font-variant-numeric: tabular-nums;
++  min-width: 0;
++  box-sizing: border-box;
++  border: var(--border-md);
++  border-radius: 4px;
++  color: var(--text);
++  background-color: var(--bg-input);
++  padding: 5px 6px;
++  &:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; }
++  &[aria-invalid="true"] { border-color: var(--danger); }
++}
++.values input { width: 100%; }
++.anchor select { min-width: 110px; }
++.align { gap: 6px; }
++.align button { min-width: 0; flex: auto; }
++@media (max-width: 825px) {
++  .workspace { grid-template-columns: 1fr; gap: 10px; }
++  .inspector { grid-template-columns: 1fr 1fr; align-items: start; }
++  .list { grid-column: 1; grid-row: 1 / span 2; }
++}
++@media (max-width: 540px) {
++  .inspector { display: flex; flex-direction: column; align-items: stretch; }
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/directorSession.ts b/packages/origine2/src/pages/editor/SceneDocument/directorSession.ts
+index 7bd86f32882eea3477f38b443a41ec8a51accb59..a1725975aac771d4b09af46c23b996c8ce0dde4f 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/directorSession.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/directorSession.ts
+@@ -1,5 +1,6 @@
+ import type { ISentence } from 'webgal-parser/src/interface/sceneInterface';
+ import { sceneTextPreProcess } from 'webgal-parser';
++import { readPose, stageAssetUrl, validPose, writePose, type Pose } from './stageLayout';
+ import { analyzeScene, assignMissingNodeIds, inspectSceneIdentity, insertSceneStatement, deleteNode, type SceneBlock, type SourceNode } from './sceneContract';
+ import { editGraphicalStatement, freshNodeId, nativeRanges } from './graphicalSourceEdits';
+ import { applySourceChanges } from '../../../../../terre2/src/Modules/scene-identity/scene-identity';
+@@ -106,7 +107,7 @@ export const directorFigureTransitionMaximum = directorBackgroundTransitionMaxim
+ const backgroundDurationKeys = ['duration', 'enterDuration', 'exitDuration'] as const;
+ const backgroundTransitionArguments = new Set([...backgroundDurationKeys, 'next', 'order']);
+ const figurePositionKeys = ['left', 'center', 'right'] as const;
+-const figureTransitionArguments = new Set([...backgroundTransitionArguments, ...figurePositionKeys, 'id', 'zIndex']);
++const figureTransitionArguments = new Set([...backgroundTransitionArguments, ...figurePositionKeys, 'id', 'zIndex', 'transform']);
+ const backgroundDurationReason = `转场时长请留空或填写 0 至 ${directorBackgroundTransitionMaximum} 的十进制整数，单位为毫秒。`;
+ /** This is the editor's supported timer range, not the full native language. */
+ export const directorWaitMaximum = 2147483647;
+@@ -172,6 +173,13 @@ export function directorBackgroundTransitionState(node: DirectorSessionNode): Di
+     reason: state.reason ?? '该背景超出本面板支持的单行范围，请使用原有编辑方式。' };
+ }
+ 
++function hasDynamicStageValue(sentence: ISentence) {
++  return /[{}\r\n]/.test(sentence.content) || sentence.args.some(arg =>
++    arg.key === 'transform' && sentence.commandRaw === 'changeFigure'
++      ? !readPose(arg.value)
++      : /[{}\r\n]/.test(String(arg.value)));
++}
++
+ function figureTransitionState(sentence: ISentence): DirectorFigureTransitionState {
+   const argument = (key: string) => sentence.args.find(arg => arg.key === key)?.value;
+   const duration = (key: string) => argument(key) === undefined ? '' : String(argument(key));
+@@ -187,8 +195,7 @@ function figureTransitionState(sentence: ISentence): DirectorFigureTransitionSta
+   const validId = id === undefined || (typeof id === 'string' && id.length > 0
+     && !/[\s{};\\]/.test(id) && !/^(?:bg-main(?:-|$)|fig-)/.test(id));
+   const next = argument('next');
+-  const dynamic = [sentence.content, ...sentence.args.map(arg => String(arg.value))]
+-    .some(value => /[{}\r\n]/.test(value));
++  const dynamic = hasDynamicStageValue(sentence);
+   const supportedArgs = sentence.args.every(arg => figureTransitionArguments.has(arg.key))
+     && new Set(sentence.args.map(arg => arg.key)).size === sentence.args.length;
+   const reason = sentence.commandRaw !== 'changeFigure' ? '该行不是立绘切换命令。'
+@@ -210,6 +217,59 @@ export function directorFigureTransitionState(node: DirectorSessionNode): Direct
+     reason: state.reason ?? '该立绘超出本面板支持的单行范围，请使用原有编辑方式。' };
+ }
+ 
++/** Project only the last known static declarations. Earlier dialogue groups remain read-only. */
++export function directorLayout(session: DirectorSession, project: string) {
++  const ranges = new Map(nativeRanges(session.source).filter(row => !row.isLineBreakHolder).map(row => [row.startLine, row]));
++  let incomplete = !!session.inheritance.boundary || session.nodes.some(node => node.command === 'setAnimation');
++  const bg = session.inheritance.background;
++  const bgSentence = bg.startLine === undefined ? null : ranges.get(bg.startLine);
++  const background = bgSentence && bg.status === 'source' && backgroundTransitionState(bgSentence).editable
++    ? stageAssetUrl(project, 'background', bgSentence.content) : null;
++  if (bg.status === 'source' && !background) incomplete = true;
++  const figures = session.inheritance.figures.flatMap(fact => {
++    if (fact.startLine === undefined || fact.status === 'none') return [];
++    const sentence = ranges.get(fact.startLine);
++    if (!sentence || fact.status !== 'source') { incomplete = true; return []; }
++    const state = figureTransitionState(sentence);
++    const src = stageAssetUrl(project, 'figure', sentence.content);
++    const pose = readPose(sentence.args.find(arg => arg.key === 'transform')?.value, sentence.args.find(arg => arg.key === 'zIndex')?.value);
++    if (!state.editable || !src || !pose) { incomplete = true; return []; }
++    const node = session.nodes.find(item => item.startLine === fact.startLine && item.editable && item.role === 'stage');
++    return [{
++      nodeId: node?.nodeId, key: state.target, position: state.position, src, pose,
++      file: sentence.content, line: fact.startLine, local: !!node,
++    }];
++  }).sort((a, b) => a.line - b.line);
++  return { background, figures, incomplete };
++}
++
++/** A gesture only changes position/scale/layer. Token editing preserves unmodified spelling and comments. */
++export function editDirectorPose(session: DirectorSession, nodeId: string, pose: Pose): DirectorSession {
++  const node = session.nodes.find(item => item.nodeId === nodeId);
++  if (!node || !directorFigureTransitionState(node).editable ||
++      !session.inheritance.figures.some(fact => fact.scope === 'local' && fact.nodeId === nodeId && fact.status === 'source')) {
++    throw new Error('立绘来源已改变，请重新选择。');
++  }
++  const values = new Map(node.sentence.args.map(arg => [arg.key, arg.value]));
++  const current = readPose(values.get('transform'), values.get('zIndex'));
++  if (!current || !validPose(pose)) throw new Error('请检查立绘位置、缩放和层级。');
++  if (pose.x !== current.x || pose.y !== current.y || pose.scale !== current.scale) {
++    values.set('transform', writePose(pose));
++  }
++  if (pose.zIndex !== current.zIndex) values.set('zIndex', pose.zIndex);
++  const next = editDirectorSession(session, nodeId, backgroundProposal(backgroundProposalHead(node.raw), values));
++  const result = next.nodes.find(item => item.nodeId === nodeId);
++  if (!result || !directorFigureTransitionState(result).editable || result.sentence.content !== node.sentence.content) {
++    throw new Error('无法保留立绘命令，原稿未变。');
++  }
++  const verified = readPose(result.sentence.args.find(arg => arg.key === 'transform')?.value,
++    result.sentence.args.find(arg => arg.key === 'zIndex')?.value);
++  if (!verified || verified.x !== pose.x || verified.y !== pose.y || verified.scale !== pose.scale || verified.zIndex !== pose.zIndex) {
++    throw new Error('立绘参数核对失败，原稿未变。');
++  }
++  return next;
++}
++
+ const animationArguments = new Set(['target', 'next', 'keep', 'parallel', 'transformFrom']);
+ const animationTargets = new Set(['fig-left', 'fig-center', 'fig-right', 'bg-main']);
+ const animationInputReason = '请选择完整的静态动画，并填写左、中、右立绘、背景或自定义 ID；不能包含动态值、换行或额外参数。';
+@@ -295,7 +355,7 @@ function validateInsertedStage(block: SceneBlock, sentence: ISentence) {
+   const command = block.command as DirectorInsertCommand;
+   const fileType = command === 'changeBg' || command === 'changeFigure' ? imageFile : audioFile;
+   if (!directorInsertCommands.includes(command) || !acceptedStage(block, sentence)
+-    || [sentence.content, ...sentence.args.map(arg => String(arg.value))].some(value => /[{}\r\n]/.test(value))
++    || hasDynamicStageValue(sentence)
+     || (!explicitlyNone(block, sentence) && !fileType.test(sentence.content))) {
+     throw new Error('请为新增命令选择完整的静态图片或音频素材，或明确选择关闭；差分、模型、视频和高级命令请使用原有编辑方式。');
+   }
+@@ -341,7 +401,7 @@ function sourceInheritance(source: string, nodes: readonly DirectorSessionNode[]
+   for (const block of before.reverse()) {
+     if (block.kind === 'comment' || block.kind === 'blank') continue;
+     const sentence = ranges.find(item => item.startLine === block.startLine - 1 && !item.isLineBreakHolder);
+-    const interpolated = sentence && [sentence.content, ...sentence.args.map(arg => String(arg.value))].some(value => /[{}]/.test(value));
++    const interpolated = sentence && hasDynamicStageValue(sentence);
+     if (!sentence || interpolated || (!isSimpleDialogue(block, sentence) && !acceptedStage(block, sentence))) {
+       boundary = { startLine: block.startLine - 1, command: block.command ?? sentence?.commandRaw ?? 'unknown', reason: '遇到不能证明线性来源的语句，已停止向前查找。' };
+       break;
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/stageLayout.ts b/packages/origine2/src/pages/editor/SceneDocument/stageLayout.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..29554c2ac471dacd8b3bc3a33a246d6a905b3295
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/stageLayout.ts
+@@ -0,0 +1,120 @@
++/** WebGAL SCREEN_CONSTANTS, PixiController.addFigure and getFigureBaseX. */
++export const stageSize = { width: 2560, height: 1440 } as const;
++export type BasePosition = 'left' | 'right' | '';
++export type Size = { width: number; height: number };
++export type Point = { x: number; y: number };
++export type Pose = Point & { scale: number; zIndex: number };
++export type ScaleAnchor = 'bottom' | 'center' | 'top';
++export const stageLimits = { x: 10240, y: 5760, zIndex: 9999, minScale: 0.05, maxScale: 4 };
++const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
++const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
++const round = (n: number) => Math.round(n * 1000) / 1000;
++const keysWithin = (obj: unknown, keys: string[]): obj is Record<string, unknown> =>
++  !!obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(k => keys.includes(k));
++
++export function validPose(p: Pose) {
++  return finite(p.x) && Math.abs(p.x) <= stageLimits.x && finite(p.y) && Math.abs(p.y) <= stageLimits.y
++    && finite(p.scale) && p.scale >= stageLimits.minScale && p.scale <= stageLimits.maxScale
++    && Number.isInteger(p.zIndex) && p.zIndex >= 0 && p.zIndex <= stageLimits.zIndex;
++}
++
++/** Only explicit, uniform static transforms may be round-tripped. Leave arbitrary animation JSON alone. */
++export function readPose(transform: unknown, zIndex: unknown = 0): Pose | null {
++  const p = { x: 0, y: 0, scale: 1, zIndex: zIndex as number };
++  if (transform === undefined) return validPose(p) ? p : null;
++  if (typeof transform !== 'string' || transform.length > 400 || /[\\\r\n]/.test(transform)) return null;
++  let raw: unknown;
++  try { raw = JSON.parse(transform); } catch { return null; }
++  if (!keysWithin(raw, ['position', 'scale']) || (!raw.position && !raw.scale)) return null;
++  let fields = Object.keys(raw).length;
++  if (raw.position !== undefined) {
++    const position = raw.position;
++    if (!keysWithin(position, ['x', 'y']) || !finite(position.x) || !finite(position.y)) return null;
++    p.x = position.x;
++    p.y = position.y;
++    fields += 2;
++  }
++  if (raw.scale !== undefined) {
++    const scale = raw.scale;
++    if (!keysWithin(scale, ['x', 'y']) || !finite(scale.x) || scale.x !== scale.y) return null;
++    p.scale = scale.x;
++    fields += 2;
++  }
++  // JSON.parse would silently discard duplicate keys. Keys and values above never contain colons.
++  return validPose(p) && transform.split(':').length === fields + 1 ? p : null;
++}
++
++export function writePose(p: Pose) {
++  if (!validPose(p)) throw new Error('请检查立绘位置、缩放和层级。');
++  return JSON.stringify({ position: { x: p.x, y: p.y }, scale: { x: p.scale, y: p.scale } });
++}
++
++export function figureBox(size: Size, position: BasePosition, pose: Pose) {
++  if (!finite(size.width) || !finite(size.height) || size.width <= 0 || size.height <= 0) {
++    throw new Error('无法读取图片尺寸。');
++  }
++  const fit = Math.min(stageSize.width / size.width, stageSize.height / size.height);
++  const width = size.width * fit;
++  const height = size.height * fit;
++  const baseX = position === 'left' ? width / 2 : position === 'right' ? stageSize.width - width / 2 : stageSize.width / 2;
++  const baseY = stageSize.height - height / 2;
++  return { x: baseX + pose.x, y: baseY + pose.y, width: width * pose.scale, height: height * pose.scale };
++}
++
++export function scaleFrom(p: Pose, box: Size, anchor: ScaleAnchor, scale: number): Pose {
++  const delta = (box.height - box.height * scale / p.scale) / 2;
++  const y = anchor === 'center' ? p.y : round(p.y + (anchor === 'bottom' ? delta : -delta));
++  return { ...p, y, scale };
++}
++
++export function movePose(p: Pose, dx: number, dy: number): Pose {
++  return {
++    ...p,
++    x: clamp(round(p.x + dx), -stageLimits.x, stageLimits.x),
++    y: clamp(round(p.y + dy), -stageLimits.y, stageLimits.y),
++  };
++}
++
++type Box = Point & Size;
++export function dragPose(p: Pose, box: Box, view: Size, delta: Point, snap: boolean, peers: Box[]) {
++  if (!(view.width > 0 && view.height > 0)) return { pose: p, guideX: null, guideY: null };
++  const ratioX = stageSize.width / view.width;
++  const ratioY = stageSize.height / view.height;
++  const dx = Math.round(delta.x * ratioX), dy = Math.round(delta.y * ratioY);
++  const nearest = (axis: 'x' | 'y', shift: number, extent: number, tolerance: number) => {
++    let fix = 0, guide: number | null = null;
++    if (!snap || !shift) return { shift, guide };
++    const half = axis === 'x' ? box.width / 2 : box.height / 2;
++    const center = box[axis] + shift;
++    const targets = [
++      [extent / 2, center],
++      [extent / 4, center],
++      [extent * 3 / 4, center],
++      [0, center - half],
++      [extent, center + half],
++    ];
++    for (const peer of peers) {
++      const radius = (axis === 'x' ? peer.width : peer.height) / 2;
++      targets.push([peer[axis], center], [peer[axis] - radius, center - half], [peer[axis] + radius, center + half]);
++    }
++    for (const [line, edge] of targets) {
++      if (line < 0 || line > extent || Math.abs(edge - line) > tolerance) continue;
++      if (guide === null || Math.abs(line - edge) < Math.abs(fix)) { guide = line; fix = line - edge; }
++    }
++    return { shift: shift + fix, guide };
++  };
++  const x = nearest('x', dx, stageSize.width, Math.min(24, 5 * ratioX));
++  const y = nearest('y', dy, stageSize.height, Math.min(24, 5 * ratioY));
++  return { pose: movePose(p, x.shift, y.shift), guideX: x.guide, guideY: y.guide };
++}
++
++/** A scene stores encoded paths relative to one media directory, never arbitrary request URLs. */
++export function stageAssetUrl(project: string, folder: 'figure' | 'background', content: string) {
++  if (!project || !content || !/\.(?:png|webp|jpe?g|svg)$/i.test(content) || /[?#]/.test(content)) return null;
++  const safe = (name: string) => !!name && !/[/\\:{}\u0000-\u001f\u007f]/.test(name) && !/^\.+$/.test(name);
++  try {
++    const parts = content.split('/').map(part => decodeURIComponent(part));
++    if (!safe(project) || !parts.every(safe)) return null;
++    return '/games/' + encodeURIComponent(project) + '/game/' + folder + '/' + parts.map(encodeURIComponent).join('/');
++  } catch { return null; }
++}
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss b/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss
+index fbea425497bf0e48f11955b8c653bd52a26415da..aa1bb27a5d8f3476cae520d45d6969e3a44b294d 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss
+@@ -7,11 +7,11 @@
+   overflow: auto;
+   display: flex;
+   margin: 0 4px 8px 4px;
+-  padding: 4px 8px 0 8px;
++  padding: 4px 4px 0;
+ 
+   &::-webkit-scrollbar {
+     //width: 3px;
+-    height: 8px;
++    height: 6px;
+   }
+ 
+   &::-webkit-scrollbar-thumb {
+@@ -21,7 +21,7 @@
+     border: 2px solid transparent;
+   }
+ 
+-  ::-webkit-scrollbar-track {
++  &::-webkit-scrollbar-track {
+     background-color: transparent;
+   }
+ 

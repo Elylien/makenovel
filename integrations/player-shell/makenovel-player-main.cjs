@@ -1,12 +1,32 @@
 // MakeNovel's main-process entry adapter. The reviewed upstream main.js stays intact.
 // Keep app.name and userData unchanged so existing player data remains in place.
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, Menu } = require('electron');
 const path = require('node:path');
 const { realpathSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
+const { confirmProgressClose } = require('./close-progress.cjs');
+const { createHandbook } = require('./help-window.cjs');
 
 function ownPackagePath() {
   const location = path.resolve(app.getAppPath());
   try { return realpathSync.native(location); } catch { return location; }
+}
+
+// The locked main.js calls loadFile('./public/index.html') after construction.
+// Electron can interpret a literal %20 in a directory name as a space. Adapt
+// only that first call on this game window. Never change shared prototypes,
+// the reviewed shell files or the profile used for player saves.
+function protectEntryPath(win) {
+  const root = app.getAppPath();
+  if (!root.includes('%')) return;
+  const original = win.loadFile;
+  win.loadFile = function (file, ...args) {
+    win.loadFile = original;
+    if (file === './public/index.html' && args.length === 0) {
+      return win.loadURL(pathToFileURL(path.join(root, 'public', 'index.html')).href);
+    }
+    return original.call(win, file, ...args);
+  };
 }
 
 // Each launch resolves only its own package so junction aliases compare equally.
@@ -23,30 +43,28 @@ if (!app.requestSingleInstanceLock({ makenovelPlayerGuard: 1, packagePath })) {
   let showingConflict = false;
   let savingBeforeQuit = false;
   let readyToQuit = false;
+  const handbook = createHandbook({ BrowserWindow, host: 'standalone' });
+  const gameWindows = () => BrowserWindow.getAllWindows().filter(win => !win.isDestroyed() && !handbook.owns(win));
 
   function finishPlayerProgress(event) {
     if (readyToQuit) return;
-    const windows = BrowserWindow.getAllWindows().filter(window => !window.isDestroyed());
+    const windows = gameWindows();
     if (windows.length === 0) return;
     event.preventDefault();
     if (savingBeforeQuit) return;
     savingBeforeQuit = true;
 
-    let deadline;
-    const timeout = new Promise(resolve => { deadline = setTimeout(resolve, 5000); });
-    const saved = Promise.allSettled(windows.map(async window => {
-      await window.webContents.executeJavaScript('window.__makenovelFlushPlayerProgress?.()');
-    }));
-    void Promise.race([saved, timeout]).then(() => {
-      clearTimeout(deadline);
+    void Promise.all(windows.map(window => confirmProgressClose(window, dialog))).then(results => {
+      savingBeforeQuit = false;
+      if (!results.every(Boolean) || gameWindows().some(win => !windows.includes(win))) return;
       readyToQuit = true;
       app.quit();
-    });
+    }).catch(() => { savingBeforeQuit = false; });
   }
 
   function activate() {
     if (!pendingActivation) return;
-    const window = BrowserWindow.getAllWindows().find(candidate => !candidate.isDestroyed());
+    const [window] = gameWindows();
     if (!window) return; // A second launch may arrive before upstream creates its window.
     if (window.isMinimized()) window.restore();
     window.show();
@@ -72,10 +90,36 @@ if (!app.requestSingleInstanceLock({ makenovelPlayerGuard: 1, packagePath })) {
   });
   app.on('before-quit', finishPlayerProgress);
   app.on('browser-window-created', (_event, window) => {
+    if (handbook.owns(window)) return;
+    protectEntryPath(window);
+    const showHelp = topic => {
+      if (savingBeforeQuit || readyToQuit) return;
+      void handbook.openGame(window, topic).catch(error => dialog.showErrorBox('帮助中心', error.message));
+    };
+    handbook.bind(window, () => showHelp('play'));
+    if (Menu) {
+      window.setMenu(Menu.buildFromTemplate([{ label: '帮助', submenu: [
+        { label: '操作与帮助', click: () => showHelp('play') },
+        { label: '存档与备份', click: () => showHelp('saves') },
+        { label: '常见问题', click: () => showHelp('troubleshooting') },
+      ] }]));
+      window.setAutoHideMenuBar(true);
+      window.setMenuBarVisibility(false);
+    }
     window.on('close', finishPlayerProgress);
     window.once('ready-to-show', activate);
     window.webContents.once('did-finish-load', activate);
   });
   void app.whenReady().then(activate);
+  const existingQuitHooks = new Set(app.listeners('before-quit'));
   require('./main.js');
+  // The locked shell calls app.quit() from the window's close listener too.
+  // Its Steam/shortcut teardown must not run when the player chooses to stay.
+  for (const listener of app.listeners('before-quit')) {
+    if (existingQuitHooks.has(listener)) continue;
+    app.removeListener('before-quit', listener);
+    app.on('before-quit', function (...args) {
+      if (readyToQuit || !gameWindows().length) listener.apply(this, args);
+    });
+  }
 }

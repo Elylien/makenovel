@@ -11,11 +11,47 @@ if (process.isMainFrame) {
   let gameName = '';
   try { gameName = decodeURIComponent(argument('--makenovel-project')); } catch {}
   const previewSessionId = argument('--makenovel-preview-session');
+  // The library may still be loading its project list when the menu asks to
+  // show the tutorial. Only its own subscriber can consume that request.
+  let pendingWelcome = false;
+  if (gameName) ipcRenderer.on('makenovel-context-help', () => {
+    const topic = document.querySelector('[data-makenovel-director-panel]') ? 'stage'
+      : document.querySelector('[data-makenovel-branch-wizard]') ? 'branches'
+      : document.querySelector('[data-makenovel-ai-branch-editor]') ? 'ai'
+      : 'writing';
+    void ipcRenderer.invoke('makenovel-studio', 'help', topic).catch(error => console.warn(error.message));
+  });
+  if (!gameName) ipcRenderer.on('makenovel-experience', (_event, action) => {
+    if (action === 'reopen') pendingWelcome = true;
+    if (action === 'visit' || action === 'catalog') pendingWelcome = false;
+  });
   contextBridge.exposeInMainWorld('makenovelDesktop', {
-    version: '0.0.30', kind: gameName ? 'editor' : 'library', gameName,
+    version: '0.0.33', kind: gameName ? 'editor' : 'library', gameName,
+    studio: (action, value) => ipcRenderer.invoke('makenovel-studio', action, value),
+    onExperience: (listener, replayWelcome = false) => {
+      let active = true;
+      const changed = (_event, action) => {
+        if (replayWelcome && action === 'reopen') pendingWelcome = false;
+        listener(action);
+      };
+      ipcRenderer.on('makenovel-experience', changed);
+      if (replayWelcome && pendingWelcome) queueMicrotask(() => {
+        if (active && pendingWelcome) changed(null, 'reopen');
+      });
+      return () => { active = false; ipcRenderer.removeListener('makenovel-experience', changed); };
+    },
     previewSessionId,
     openProject: name => ipcRenderer.invoke('makenovel-open-project', name),
     openAssetManager: path => ipcRenderer.invoke('makenovel-open-asset-manager', path),
+    onAssetWriteCheck: listener => {
+      const check = (_event, token) => {
+        let clean = false;
+        try { clean = listener() === true; } catch { /* An unavailable editor cannot consent to a write. */ }
+        ipcRenderer.send('makenovel-asset-write-state', token, clean);
+      };
+      ipcRenderer.on('makenovel-asset-write-check', check);
+      return () => ipcRenderer.removeListener('makenovel-asset-write-check', check);
+    },
     onAssetChanged: listener => {
       const changed = (_event, change) => listener(change);
       ipcRenderer.on('makenovel-asset-changed', changed);

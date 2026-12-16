@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import playerShell from '../../integrations/player-shell/prepare-shell.cjs';
 import { buildStoryRuntime } from '../../integrations/story-runner/build-runtime.mjs';
+import { desktopGuides, renderGuide } from './package-guides.mjs';
 
 export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export const inside = (root, filename) => {
@@ -163,7 +164,8 @@ export async function adaptPackagedPlayerShell({ outputRoot, packagedBackend, pl
   for (const [filename, value] of Object.entries(plan.sourceHashes)) sources.set(filename, value);
   for (const [filename, bytes] of Object.entries(plan.files)) {
     generated[slash(path.relative(outputRoot, path.join(appRoot, filename)))] = {
-      sha256: hash(bytes), source: ['integrations/player-shell/prepare-shell.cjs', plan.receipt.guard.source],
+      sha256: hash(bytes), source: plan.receipt.help[filename] ? [plan.receipt.help[filename].source] :
+        ['integrations/player-shell/prepare-shell.cjs', plan.receipt.guard.source, plan.receipt.close.source],
     };
   }
 }
@@ -215,7 +217,9 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   }
   await copyTree(runtimeRoot, outputRoot, relative => !['electron.exe', 'makenovel-runtime.json', 'resources/default_app.asar'].includes(relative));
   await copyFile(path.join(runtimeRoot, 'electron.exe'), path.join(outputRoot, 'MakeNovel.exe'));
-  await copyTree(desktopRoot, path.join(outputRoot, 'resources/app'), relative => !/(^|\/)(node_modules|\.git|test|tests)(\/|$)/.test(relative) && !/\.test\.[cm]?js$/.test(relative) && relative !== 'package.json');
+  await copyTree(desktopRoot, path.join(outputRoot, 'resources/app'), relative =>
+    !/(^|\/)(node_modules|\.git|test|tests)(\/|$)/.test(relative) && !/\.test\.[cm]?js$/.test(relative) &&
+    (!relative.startsWith('lesson-assets/') || relative.endsWith('.png')) && relative !== 'package.json');
   await writeGenerated('resources/app/package.json', JSON.stringify({ ...appManifest, version: rootManifest.version }, null, 2) + '\n', 'desktop/package.json + root version');
   await copyFile(nodePath, path.join(outputRoot, 'resources/node/node.exe'));
   await copyFile(path.join(path.dirname(nodePath), 'LICENSE'), path.join(outputRoot, 'resources/node/LICENSE'));
@@ -223,7 +227,9 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   const packagedBackend = path.join(servicesRoot, 'terre');
   await copyTree(path.join(backendRoot, 'dist'), path.join(packagedBackend, 'dist'));
   await copyFile(path.join(backendRoot, 'package.json'), path.join(packagedBackend, 'package.json'));
-  for (const name of ['WebGAL_Template', 'WebGAL_Default_Template']) await copyTree(path.join(backendRoot, 'assets/templates', name), path.join(packagedBackend, 'assets/templates', name));
+  for (const name of ['WebGAL_Template', 'WebGAL_Default_Template', 'MakeNovel_Blank']) {
+    await copyTree(path.join(backendRoot, 'assets/templates', name), path.join(packagedBackend, 'assets/templates', name));
+  }
   await fs.mkdir(path.join(packagedBackend, 'assets/templates/Derivative_Engine'), { recursive: true });
   await fs.mkdir(path.join(packagedBackend, 'public/games'), { recursive: true });
   // Only versioned built-in template files are included, never user games.
@@ -248,7 +254,7 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
     await copyFile(path.join(repoRoot, 'integrations/story-runner', name), path.join(outputRoot, 'resources/story-runner', name));
   await writeGenerated('resources/story-runner/runtime.mjs', storyRuntime.outputFiles[0].contents, storyRuntime.sourcePaths.map(filename => slash(path.relative(repoRoot, filename))));
   await writeGenerated('resources/story-runner/load-runtime.mjs', "export function loadRuntime() { return import('./runtime.mjs'); }\n", 'Precompiled native control-flow runtime; disposable worker; no runtime compiler, rendering or player storage.');
-  for (const name of ['cli.mjs', 'pack-cli.mjs', 'pack-reader.mjs', 'pack-writer.mjs'])
+  for (const name of ['cli.mjs', 'pack-cli.mjs', 'pack-reader.mjs', 'pack-writer.mjs', 'offline-branches.mjs'])
     await copyFile(path.join(repoRoot, 'integrations/game-manifest', name), path.join(outputRoot, 'resources/game-manifest', name));
   const manifestSource = path.join(repoRoot, 'integrations/game-manifest/manifest.mjs');
   const manifestBytes = await fs.readFile(manifestSource);
@@ -258,11 +264,13 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await copyFile(path.join(repoRoot, 'vendor/WebGAL/node_modules/@pixi/unsafe-eval/LICENSE'), path.join(outputRoot, 'resources/notices/LICENSE.PixiStaticShaders.txt'));
   for (const [source, target] of [['LICENSE', 'LICENSE.MakeNovel.txt'], ['vendor/WebGAL/LICENSE', 'LICENSE.WebGAL.txt'], ['vendor/WebGAL_Terre/LICENSE', 'LICENSE.Terre.txt'], ['upstream.lock.json', 'upstream.lock.json'], ['scripts/desktop/runtime.lock.json', 'desktop-runtime.lock.json'], ['.local/runtime-sync/runtime-build.json', 'runtime-build.json'], ['.local/runtime-sync/editor-build.json', 'editor-build.json']]) await copyFile(path.join(repoRoot, source), path.join(outputRoot, 'resources/notices', target));
   await writeGenerated('使用说明.txt', 'MakeNovel 桌面创作套件\r\n\r\n双击 MakeNovel.exe。请保留整个文件夹，不能只复制 EXE。\r\n编辑器、预览与导出游戏均为独立程序窗口。首次使用的数据与日志位于用户 AppData 的 MakeNovel Studio 目录。\r\n本包不含本地旧作品或私有输入；使用菜单导入作品副本。\r\n本开发包没有发行签名；Windows 游戏导出仍使用锁定上游 Electron 29.3.3 壳。\r\n来源、依赖和逐文件校验见 makenovel-desktop.json 与 resources/notices。\r\n', 'Generated package instructions');
-  await copyFile(path.join(repoRoot, 'docs/DESKTOP_GUIDE.md'), path.join(outputRoot, '使用指南.md'));
-  // Keep both the top-level user guide and resources/author-tools/README links usable offline.
-  for (const name of ['AI_AUTHORING.md', 'PERFORMANCE_PRESETS.md', 'RUNTIME_AI_BRANCH.md', 'VOICE_PRODUCTION.md', 'PLAYER_FAVORITES.md']) {
-    await copyFile(path.join(repoRoot, 'docs', name), path.join(outputRoot, name));
-    await copyFile(path.join(repoRoot, 'docs', name), path.join(outputRoot, 'docs', name));
+  for (const name of desktopGuides) {
+    const source = path.join(repoRoot, 'docs', name);
+    const bytes = await fs.readFile(source);
+    sources.set(source, hash(bytes));
+    for (const [target, content] of renderGuide(name, bytes.toString('utf8'))) {
+      await writeGenerated(target, content, `docs/${name} (offline edition)`);
+    }
   }
   const backendImportSmoke = smokePackagedBackend(outputRoot, path.join(outputRoot, 'resources/node/node.exe'));
   const storyRunnerSmoke = smokePackagedStoryRunner(outputRoot, path.join(outputRoot, 'resources/node/node.exe'));

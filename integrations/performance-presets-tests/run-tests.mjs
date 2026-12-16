@@ -30,7 +30,9 @@ await build({ entryPoints: [fileURLToPath(new URL('./runtime-entry.ts', import.m
   }); } }],
 });
 await build({ entryPoints: [fileURLToPath(new URL('./editor-entry.ts', import.meta.url))], outfile: path.join(out, 'editor.mjs'),
-  bundle: true, format: 'esm', platform: 'node', target: 'node22', alias: { 'webgal-parser': terreRequire.resolve('webgal-parser') } });
+  // Match the package directory so both its entry and the native command enum resolve.
+  bundle: true, format: 'esm', platform: 'node', target: 'node22',
+  alias: { 'webgal-parser': path.dirname(terreRequire.resolve('webgal-parser/package.json')) } });
 const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./presets.test.mjs', import.meta.url))], {
   stdio: 'inherit', env: { ...process.env, PERFORMANCE_PRESETS_TEST_BUNDLE: out },
 });

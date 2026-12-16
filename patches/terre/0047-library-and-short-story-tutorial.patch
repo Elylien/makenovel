@@ -1,0 +1,1031 @@
+diff --git a/packages/origine2/src/components/Studio/GettingStarted.tsx b/packages/origine2/src/components/Studio/GettingStarted.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c91e3a7ac115930ab83e44535bb5d8ad5c8ec867
+--- /dev/null
++++ b/packages/origine2/src/components/Studio/GettingStarted.tsx
+@@ -0,0 +1,280 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++import { getDesktopBridge, type StudioState } from '@/utils/desktopBridge';
++import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
++import { useGameEditorContext } from '@/store/useGameEditorStore';
++import styles from './StudioGuide.module.scss';
++
++const describe = (error: unknown) => String(error instanceof Error ? error.message : error)
++  .replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
++const bridge = getDesktopBridge();
++const studio = bridge?.studio;
++const notice = '本次设置已生效，但暂时无法记住偏好。请检查 Studio 资料目录。';
++
++function useEscape(active: boolean, close: () => void) {
++  useEffect(() => {
++    if (!active) return;
++    const escape = (event: KeyboardEvent) => {
++      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || isImeKeyEvent(event)) return;
++      if (document.querySelector('[role="dialog"], [role="menu"], dialog[open], [aria-expanded="true"][aria-haspopup]') ||
++        (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"],.monaco-editor'))) return;
++      event.preventDefault();
++      event.stopPropagation();
++      close();
++    };
++    window.addEventListener('keydown', escape, true);
++    return () => window.removeEventListener('keydown', escape, true);
++  }, [active, close]);
++}
++
++export function useLibrary(ready: boolean, hasWorks: boolean, reopen: () => void, refresh: () => void) {
++  const [state, setState] = useState<StudioState>();
++  const [offer, setOffer] = useState<'welcome' | 'small' | 'closed'>('closed');
++  const [serial, setSerial] = useState(0);
++  const actions = useRef({ reopen, refresh });
++  actions.current = { reopen, refresh };
++  useEffect(() => {
++    if (!studio || !ready) return;
++    let active = true;
++    let generation = 0;
++    async function reload(initial = false) {
++      if (!studio) return;
++      const current = ++generation;
++      const value = await studio('state');
++      if (!active || generation !== current) return;
++      setState(value);
++      if (initial && value.first) {
++        setOffer(previous => previous === 'welcome' ? previous : hasWorks ? 'small' : 'welcome');
++        await studio('seen');
++      }
++    }
++    void reload(true).catch(() => {});
++    const off = bridge?.onExperience?.(event => {
++      if (event === 'reopen') {
++        actions.current.reopen();
++        setOffer('welcome');
++        setSerial(value => value + 1);
++      }
++      if (event === 'catalog' || event === 'visit') {
++        if (event === 'catalog') actions.current.refresh();
++        setOffer('closed');
++      }
++      void reload(event === 'reopen').catch(() => {});
++    }, true);
++    return () => { active = false; off?.(); };
++  }, [ready]);
++  return { state, offer, setOffer, serial };
++}
++export type LibraryView = ReturnType<typeof useLibrary>;
++
++export function LibraryWelcome({ library, names, blank }: { library: LibraryView; names: string[]; blank: () => void }) {
++  const { state, offer, setOffer } = library;
++  const [mode, setMode] = useState<'start' | 'create' | 'locate'>('start');
++  const [busy, setBusy] = useState(false);
++  const [name, setName] = useState('末班船');
++  const [error, setError] = useState('');
++  const [locate, setLocate] = useState('');
++  const lesson = state?.lesson;
++  const resume = lesson && (lesson.mode === 'active' || lesson.mode === 'paused');
++  const expanded = offer === 'welcome' || mode !== 'start';
++  const close = () => { setMode('start'); setOffer('closed'); setError(''); };
++  useEscape(expanded && !busy, close);
++  if (!studio || !state) return null;
++  async function run(action: 'create' | 'resume' | 'import', target?: string) {
++    if (!studio || busy) return;
++    setError('');
++    setBusy(true);
++    try {
++      if (action === 'import') await studio('import');
++      else if (await studio(action, target)) close();
++    } catch (error) {
++      setError(describe(error));
++      if (action === 'resume') { setMode('locate'); setOffer('welcome'); }
++    } finally { setBusy(false); }
++  }
++  function create() {
++    let suggested = '末班船';
++    for (let n = 2; names.includes(suggested); n++) suggested = '末班船 ' + n;
++    setName(suggested);
++    setError('');
++    setMode('create');
++  }
++  const help = <button onClick={() => void studio('help', 'getting-started')}>只看步骤</button>;
++  const resumeButton = lesson && <button className={styles.primary} disabled={busy} onClick={() => void run('resume')}>
++    继续练习 · 第 {lesson.step} 步
++  </button>;
++  if (!expanded) return <>
++    {state.unsaved && <p className={styles.alert} role="status">{notice}</p>}
++    {(offer === 'small' || resume) && <div className={styles.reminder}>
++      <span>{resume ? `《${lesson.gameName}》` : '初次使用 MakeNovel？'}</span>
++      {resume ? resumeButton : <button onClick={() => setOffer('welcome')}>跟着做一部短篇</button>}
++      {!resume && <button onClick={close}>关闭引导</button>}
++      {resume && <button onClick={() => setOffer('welcome')}>更多选项</button>}
++    </div>}
++  </>;
++  return <section className={styles.welcome} aria-label="新手教程">
++    <button className={styles.dismiss} disabled={busy} onClick={close}>关闭引导</button>
++    {mode === 'start' && <>
++      <h1>写下你的第一幕</h1>
++      <p>两个人，一座渡口。写下他们的对白，<br/>让玩家决定登上末班船，还是留下。</p>
++      <div className={styles.actions}>
++        {lesson && resumeButton}
++        <button className={lesson ? undefined : styles.gold} onClick={create}>{lesson ? '新建练习副本' : '跟着做一部短篇'}</button>
++        <button onClick={() => { close(); blank(); }}>新建空白作品</button>
++        <button disabled={busy} onClick={() => void run('import')}>导入已有作品</button>
++        {help}
++      </div>
++    </>}
++    {mode === 'create' && <form onSubmit={event => { event.preventDefault(); void run('create', name.trim()); }}>
++      <h1>给第一部短篇起名</h1>
++      <p>这是一份单独的工程，附渡口背景和两名角色。下一步会列出位置、大小和素材，确认才会建立。</p>
++      <div className={styles.actions}>
++        <input autoFocus aria-label="练习名称" maxLength={128} value={name} disabled={busy}
++          onChange={event => { setName(event.target.value); setError(''); }}
++          onKeyDown={event => {
++            if (isImeKeyEvent(event)) return;
++            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
++          }}/>
++        <button type="submit" disabled={!name.trim() || busy} className={styles.gold}>确认练习信息</button>
++        <button type="button" disabled={busy} onClick={() => { setMode('start'); setError(''); }}>上一步</button>
++      </div>
++    </form>}
++    {mode === 'locate' && <><h1>重新定位练习</h1>
++      <p>如果练习改名了，请在本库中选择新名称。核对身份后才会继续，不会改写作品。</p>
++      <div className={styles.actions}>
++        <select value={locate} onChange={event => setLocate(event.target.value)} aria-label="重新定位练习">
++          <option value="">选择工程</option>{names.map(name => <option key={name}>{name}</option>)}
++        </select>
++        <button disabled={!locate || busy} className={styles.gold} onClick={() => void run('resume', locate)}>重新定位</button>
++        <button onClick={create}>新建练习</button>{help}
++      </div>
++    </>}
++    {(error || state.unsaved) && <p role="alert" className={styles.alert}>{error || notice}</p>}
++  </section>;
++}
++
++function useOpening() {
++  const tags = useGameEditorContext(state => state.tags);
++  const add = useGameEditorContext(state => state.addTag);
++  const select = useGameEditorContext(state => state.updateCurrentTag);
++  const folder = useGameEditorContext(state => state.updateCurrentSidebarTab);
++  const current = useGameEditorContext(state => state.currentTag);
++  const path = 'scene/start.txt';
++  const legacyPath = 'games/' + bridge?.gameName + '/game/' + path;
++  const tag = tags.find(item => item.path === path || item.path === legacyPath);
++  return {
++    active: !!tag && current?.path === tag.path,
++    open() {
++      const target = tag ?? { name: 'start.txt', path, type: 'scene' as const };
++      if (!tag) add(target);
++      folder('scene');
++      select(target);
++    },
++  };
++}
++
++export function EditorStart() {
++  const [message, setMessage] = useState('');
++  const opening = useOpening();
++  const launch = (action: 'play' | 'help' | 'workbench', topic?: string) => {
++    setMessage('');
++    void studio?.(action, topic).catch(error => setMessage(describe(error)));
++  };
++  return <section className={styles.start} aria-label="创作起点">
++    <div>
++      <h2>从开场写起</h2>
++      <p>第一幕从 <strong>scene / start.txt</strong> 开始。也可以从左侧「场景」中打开其他章节。</p>
++      <div className={styles.actions}>
++        <button className={styles.primary} onClick={opening.open}>打开 start.txt</button>
++        <button onClick={() => launch('help', 'writing')}>查看写作示例</button>
++      </div>
++      <div className={styles.shortcuts}>
++        <button onClick={() => launch('play')}>试玩已保存的版本 <kbd>F6</kbd></button>
++        <button onClick={() => launch('workbench')}>检查作品与路线 <kbd>Ctrl Shift K</kbd></button>
++      </div>
++      {message && <p role="status" className={styles.alert}>{message}</p>}
++    </div>
++  </section>;
++}
++
++const steps = [
++  ['建立练习', '你正在编辑独立工程。打开 scene 下的 start.txt，保留最后的结束命令。', 'getting-started'],
++  ['写两句对白', '在 start.txt 的结束命令前加两句对白，让阿棠和林舟各说一句。按 Ctrl + S 保存。', 'writing'],
++  ['布置渡口', '在第一句前放入渡口背景，让阿棠、林舟分站左右。用“舞台与声音”应用到草稿，再保存脚本。', 'stage'],
++  ['给玩家一个选择', '在结束命令前“创建选择分支”，给“上船”和“留下”各写一个不同的收尾，再保存脚本。', 'branches'],
++  ['试玩两条路线', '按 F6 从标题试玩两个结局，F7 回编辑器。若游玩窗口已打开，按 F8 确认重新载入已保存的版本。', 'preview'],
++  ['检查并制包', '在“创作工具”检查作品和署名，再选“制作当前作品的轻量作品包”。确认封存后定位生成的文件。', 'delivery'],
++  ['交给朋友', '用 MakeNovel Player 打开成品并走到结局。把 .mnpkg 交给朋友，提醒对方直接打开，无需解压。', 'delivery'],
++];
++
++export function EditorLesson() {
++  const opening = useOpening();
++  const [view, setView] = useState<StudioState>();
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [collapsed, setCollapsed] = useState(false);
++  const request = useRef(0);
++  const check = useCallback(async () => {
++    if (!studio) return;
++    const id = ++request.current;
++    try {
++      const value = await studio('check');
++      if (id === request.current) setView(value);
++    } catch (error) {
++      if (id === request.current) setError(describe(error));
++    }
++  }, []);
++  useEffect(() => {
++    void check();
++    const off = bridge?.onExperience?.(action => {
++      if (action === 'reopen') setCollapsed(false);
++      if (action !== 'theme') void check();
++    });
++    return () => { request.current++; off?.(); };
++  }, [check]);
++  const lesson = view?.lesson;
++  async function move(action: string) {
++    if (!studio || !lesson || busy) return;
++    setBusy(true);
++    setError('');
++    try {
++      await studio('step', { action, step: lesson.step });
++      if (action === 'finish') {
++        const skipped = (await studio('state')).lesson?.skipped;
++        setError(skipped?.length ? '练习已结束。第 ' + skipped.join('、') + ' 步尚未核对，可从作品库重看。'
++          : '第一部短篇完成了！可继续创作，或在帮助中心重看步骤。');
++      }
++    } catch (error) { setError(describe(error)); }
++    finally { await check(); setBusy(false); }
++  }
++  useEscape(lesson?.mode === 'active' && !busy, () => void move('dismiss'));
++  if (!studio) return null;
++  if (!lesson || lesson.mode !== 'active') {
++    return error ? <div role="status" className={styles.reminder}>{error}<button onClick={() => setError('')}>关闭</button></div> : null;
++  }
++  const [title, task, topic] = steps[lesson.step - 1];
++  const complete = lesson.checks?.[lesson.step - 1];
++  return <aside className={styles.step} aria-label="短篇练习">
++    <div className={styles.heading}>
++      <b aria-live="polite">练习 {lesson.step} / 7　{title}</b>
++      <button onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开步骤' : '收起'}</button>
++      <button onClick={() => void studio('help', topic)}>查看图解</button>
++      <button disabled={busy} onClick={() => void move('pause')}>稍后继续</button>
++      <button disabled={busy} onClick={() => void move('dismiss')}>关闭引导</button>
++    </div>
++    {!collapsed && <div className={styles.body}>
++      <p>{task}</p>
++      <div className={styles.actions}>
++        {lesson.step < 5 && !opening.active && <button onClick={opening.open}>打开开场</button>}
++        {lesson.step === 5 && <button onClick={() => void studio('play').catch(error => setError(describe(error)))}>试玩 F6</button>}
++        {lesson.step === 6 && <button onClick={() => void studio('workbench').catch(error => setError(describe(error)))}>检查作品</button>}
++        {complete && <span>✓ 已核对</span>}
++        <button disabled={busy || lesson.step === 1} onClick={() => void move('back')}>上一步</button>
++        <button disabled={busy} onClick={() => void move('skip')}>跳过这步</button>
++        <button disabled={busy} className={styles.primary} onClick={() => void move(lesson.step === 7 ? 'finish' : 'next')}>
++          {lesson.step === 7 ? '我已在成品中试玩' : lesson.step === 5 ? '我已看过两个结局' : complete ? '下一步' : '核对并继续'}
++        </button>
++      </div>
++    </div>}
++    {(lesson.problem || error || view?.unsaved) && <p role="status" className={styles.alert}>{lesson.problem || error || notice}</p>}
++  </aside>;
++}
+diff --git a/packages/origine2/src/components/Studio/StudioGuide.module.scss b/packages/origine2/src/components/Studio/StudioGuide.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a2c95358255c1256d7473b97eb5034ca3ff370e
+--- /dev/null
++++ b/packages/origine2/src/components/Studio/StudioGuide.module.scss
+@@ -0,0 +1,112 @@
++.welcome, .step, .reminder, .start {
++  color: var(--text);
++  font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", sans-serif;
++  overflow-wrap: anywhere;
++  button, input, select {
++    font: inherit;
++    color: var(--primary);
++    background: transparent;
++    border: 1px solid transparent;
++    border-radius: 7px;
++    padding: 6px 11px;
++    min-height: 34px;
++    cursor: pointer;
++  }
++  button:hover:enabled { background: var(--mn-surface-soft); }
++  button:disabled { opacity: .6; cursor: default; }
++  button.primary { color: #fffefb; background: #215850; }
++  button.primary:hover:enabled { background: #19433d; }
++  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
++  p { margin: 0; }
++}
++:global(.dark) .step, :global(.dark) .reminder, :global(.dark) .start {
++  button.primary { background: #95dbca; color: #153833; }
++  button.primary:hover:enabled { background: #adebdd; }
++}
++.start {
++  min-height: 100%;
++  display: grid;
++  place-items: center;
++  padding: clamp(16px, 4cqh, 42px) 24px;
++  text-align: left;
++  background: var(--mn-surface);
++  > div { max-width: 462px; }
++  h2 { font: 600 clamp(24px, 3.4cqw, 31px)/1.5 "STSong", "SimSun", serif; margin: 0; }
++  p { margin: 6px 0 18px; max-width: 28em; line-height: 1.8; }
++  .actions button { padding: 7px 15px; font-weight: 600; }
++  .shortcuts {
++    border-top: 1px solid var(--mn-border);
++    margin-top: 26px;
++    padding-top: 10px;
++    display: grid;
++    button { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--text); }
++    kbd { color: var(--mn-muted); border: 1px solid var(--mn-border); border-radius: 5px; font: 12px/1.6 "Segoe UI", sans-serif; padding: 1px 6px; }
++  }
++}
++.welcome {
++  isolation: isolate;
++  background: #153f3e url('./horizon.svg') right center / auto 100% no-repeat;
++  position: relative;
++  border-radius: 16px;
++  padding: clamp(24px, 3vw, 46px) 4%;
++  color: #fffefb;
++  margin: 0 0 6px;
++  &::before {
++    content: '';
++    position: absolute;
++    inset: 0;
++    border-radius: inherit;
++    background: linear-gradient(96deg, #153f3e 10%, #153f3ef2 39%, #153f3e00 80%);
++    z-index: -1;
++  }
++  h1 { color: inherit; font: 600 clamp(29px, 2.8vw, 39px)/1.4 "STSong", "SimSun", serif; letter-spacing: .06em; margin: 0; }
++  p { font-size: 15px; letter-spacing: .02em; margin: 8px 0 22px; max-width: min(52%, 440px); line-height: 1.8; color: #e7f0e8; }
++  input, select {
++    color: #183e3a;
++    background: #fffefb;
++    max-width: min(340px, 95%);
++    font-size: 16px;
++    cursor: auto;
++  }
++  button { color: #fffefb; background: #153f3ee8; border-color: #83a89b; padding: 9px 14px; }
++  button:hover:enabled { background: #296c61; }
++  button.gold, button.primary { color: #183e3a; background: #ffdf9c; border-color: #ffdf9c; font-weight: 600; }
++  button.gold:hover:enabled, button.primary:hover:enabled { background: #ffebbd; }
++  button:focus-visible, input:focus-visible, select:focus-visible { outline-color: #ffdf9c; }
++  button.dismiss { position: absolute; right: 16px; top: 16px; padding: 5px 12px; background: #153f3eeb; }
++  .alert { background: #fff4de; color: #74390b; padding: 5px 12px; border-radius: 6px; margin: 12px 0 0; max-width: 72%; font-size: 14px; }
++}
++.reminder, .actions, .heading, .body { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
++.reminder {
++  border-radius: 10px;
++  padding: 10px 16px;
++  background: var(--mn-surface);
++  border: 1px solid var(--mn-border);
++  span { font-weight: 600; }
++}
++.step {
++  flex-shrink: 0;
++  padding: 8px 18px 11px;
++  background: var(--mn-surface);
++  border-left: 5px solid var(--primary);
++  border-bottom: 1px solid var(--mn-border);
++  max-height: 35vh;
++  overflow-y: auto;
++  button { min-height: 30px; padding: 4px 9px; }
++  .heading { gap: 4px; margin-bottom: 4px; }
++  .heading b { color: var(--primary); margin-right: auto; font-size: 16px; }
++  .body > p { flex: 1 1 360px; color: var(--text); }
++  .actions { gap: 4px; margin-left: auto; }
++  .actions span { color: var(--success); font-size: 13px; }
++}
++.alert { color: var(--warning); margin: 6px 0; }
++@media (max-width: 1100px) {
++  .welcome::before { background: linear-gradient(95deg, #153f3e 14%, #153f3eec 48%, transparent 97%); }
++  .welcome p { max-width: 67%; }
++  .welcome button { padding: 8px 10px; }
++}
++@media (forced-colors: active) {
++  .welcome, .step, .reminder { background: Canvas; color: CanvasText; }
++  .welcome::before { display: none; }
++  .welcome button, .step button, .reminder button { border-color: ButtonText; }
++}
+diff --git a/packages/origine2/src/components/Studio/horizon.svg b/packages/origine2/src/components/Studio/horizon.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..4567a897e03e9c9cb883dcd3a153648d0c10226d
+--- /dev/null
++++ b/packages/origine2/src/components/Studio/horizon.svg
+@@ -0,0 +1,44 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 635 260" fill="none">
++  <defs>
++    <linearGradient id="fade"><stop stop-color="#153f3e"/><stop offset=".3" stop-color="#153f3e" stop-opacity="0"/></linearGradient>
++    <linearGradient id="sky" x2=".15" y2="1">
++      <stop stop-color="#477e80"/><stop offset=".46" stop-color="#a9c5ac"/><stop offset=".76" stop-color="#fbe1af"/>
++    </linearGradient>
++    <linearGradient id="lake" x2=".02" y2="1">
++      <stop stop-color="#f3d49f"/><stop offset=".34" stop-color="#83ada0"/><stop offset="1" stop-color="#427577"/>
++    </linearGradient>
++    <path id="pine" d="M0 0 8 21H4L14 39H8L20 59H12L23 76H2V88H-2V76H-23L-12 59H-20L-8 39H-14L-4 21H-8Z"/>
++    <path id="wing" d="M0 0Q8 0 12 6Q15 0 25-2Q13 3 12 10Q8 3 0 0" fill="#2c5654"/>
++  </defs>
++  <path fill="url(#sky)" d="M0 0H635V260H0Z"/>
++  <circle cx="421" cy="108" r="63" fill="#f9da9e" opacity=".15"/>
++  <circle cx="421" cy="108" r="49" fill="#ffdfa2" opacity=".31"/>
++  <circle cx="421" cy="108" r="37" fill="#ffe7ae"/>
++  <path d="M244 100h143m-60-4h42m84 26h97m-81-4h39m-72 13h52" stroke="#fff2d2" stroke-linecap="round" opacity=".63"/>
++  <use href="#wing" transform="translate(304 59) scale(.65)"/><use href="#wing" transform="translate(325 48) scale(.91)"/><use href="#wing" transform="translate(360 70) scale(.48)"/>
++  <path d="M0 112 94 58l63 28 41-23 87 53 36-5 39 21 28-3 31 15 53-33 17 5 55-40 91 38v94H0Z" fill="#85a498"/>
++  <path d="M0 66 140 100l63 39 76-15 66 32 41-9 70 32 179-42v55H0Z" fill="#65918a"/>
++  <path d="M635 81 607 67l-65 49-16-2-36 28-36 13-41 28h222Z" fill="#467977"/>
++  <path d="M0 176H635V260H0Z" fill="url(#lake)"/>
++  <path opacity=".8" d="M378 180h62m-65 4h85m-76 4h49m-28 4h36m-65 4h44m-11 4h61m-83 4h45m-12 5h19m-68 6h50m-11 6h39m-50 7h27" stroke="#ffe3ab" stroke-width="2" stroke-linecap="round"/>
++  <path d="M0 79Q127 54 219 138L356 178H0ZM635 114Q588 133 554 150L469 178H635Z" fill="#2d6261"/>
++  <path d="M635 141 509 170 468 183H635Z" fill="#1e514f"/>
++  <g fill="#1e514f">
++    <use href="#pine" transform="translate(553 111) scale(.56 .66)"/><use href="#pine" transform="translate(567 127) scale(.4 .5)"/>
++    <use href="#pine" transform="translate(588 87) scale(.69 .9)"/><use href="#pine" transform="translate(617 70) scale(.7 1.1)"/>
++    <use href="#pine" transform="translate(262 116) scale(.4 .66)"/><use href="#pine" transform="translate(282 138) scale(.4 .4)"/>
++  </g>
++  <path d="m485 171 16-17 36 1 13 15-1 3h-63Z" fill="#3a3936"/>
++  <path d="m491 168 10-11 9 11v9h-19Z" fill="#bb7751"/><path d="M510 169h34v9h-34Z" fill="#8c5239"/>
++  <path d="M497 167h6v7h-6zm19 4h5v4h-5zm14 0h7v4h-7z" fill="#ffdf8f"/>
++  <path d="M253 188h55m-8 5h37m135-4h66m-12 6h80m-22 9h-80m-146 8h-58m33 9h27m85 12h31" stroke="#cce3cf" stroke-linecap="round" opacity=".6"/>
++  <g fill="#153f3e">
++    <path d="M0 155Q154 148 258 206L380 260H0ZM635 179Q593 205 542 218L460 260H635Z"/>
++    <use href="#pine" transform="translate(101 23) scale(1.6 2.3)"/>
++    <use href="#pine" transform="translate(179 87) scale(.86 1.5)"/><use href="#pine" transform="translate(216 128) scale(.74 1.2)"/>
++    <use href="#pine" transform="translate(250 156) scale(.47 .75)"/><use href="#pine" transform="translate(284 177) scale(.5 .64)"/>
++    <use href="#pine" transform="translate(606 129) scale(1.02 1.4)"/><use href="#pine" transform="translate(574 172) scale(.57 .88)"/>
++    <use href="#pine" transform="translate(548 185) scale(.44 .65)"/>
++  </g>
++  <rect width="635" height="260" fill="url(#fade)"/>
++</svg>
+diff --git a/packages/origine2/src/pages/dashboard/DashBoard.tsx b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+index 59fe3908972b5468a8b2d0c8487471aa6ed415af..b682e99b18e69ccdf33ceed8217285d8bb4e809a 100644
+--- a/packages/origine2/src/pages/dashboard/DashBoard.tsx
++++ b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+@@ -59,6 +59,9 @@ import {
+   userDataStatusFetcher
+ } from "@/components/AppSettings/AppSettingsDialog";
+ import { getMigrationGuideUrl } from "@/utils/language";
++import { getDesktopBridge } from '@/utils/desktopBridge';
++import { setAppearance } from '@/utils/studioAppearance';
++import { useLibrary } from '@/components/Studio/GettingStarted';
+ 
+ export interface DateTimeFormatOptions {
+   year: 'numeric' | '2-digit';
+@@ -132,6 +135,11 @@ export default function DashBoard() {
+   const {data: userDataStatus} = useSWR(USER_DATA_STATUS_KEY, userDataStatusFetcher);
+   const hasLoadedUserLists = Array.isArray(gameList) && Array.isArray(templateList);
+   const hasExistingUserData = (gameList?.length ?? 0) > 0 || (templateList ?? []).some((template) => !template.builtIn);
++  const studio = getDesktopBridge()?.studio;
++  const library = useLibrary(hasLoadedUserLists, hasExistingUserData, () => {
++    setCurrentGame(null);
++    if (selectedValue !== 'game') goTo('dashboard', 'game');
++  }, () => void mutate('game-list'));
+ 
+   const refreash = () => {
+     setCurrentGame(null);
+@@ -203,7 +211,7 @@ export default function DashBoard() {
+   useEffect(
+     () => {
+       if (
+-        !hasLoadedUserLists ||
++        studio || !hasLoadedUserLists ||
+         hasExistingUserData ||
+         !userDataStatus?.legacyMigration.needsMigrationNotice ||
+         migrationHasNotified.current
+@@ -229,14 +237,21 @@ export default function DashBoard() {
+       );
+       migrationHasNotified.current = true;
+     },
+-    [hasLoadedUserLists, hasExistingUserData, migrationGuideUrl, userDataStatus?.legacyMigration.needsMigrationNotice]
++    [studio, hasLoadedUserLists, hasExistingUserData, migrationGuideUrl, userDataStatus?.legacyMigration.needsMigrationNotice]
+   );
+ 
+   return (
+     <div className={styles.dashboard_container}>
+       <div className={styles.topBar}>
+-        WebGAL Terre
++        {studio ? <div className={styles.brand}>
++          <svg width="31" height="30" viewBox="0 0 31 30" aria-hidden="true">
++            <path d="M2 5q8-1 12 4v17Q9 22 2 23zM29 5q-8-1-12 4v17q5-4 12-3z" fill="currentColor"/>
++            <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#f2b159"/>
++          </svg>
++          MakeNovel <span>Studio</span>
++        </div> : 'WebGAL Terre'}
+         <Toolbar>
++          {studio && <ToolbarButton onClick={() => void studio('help', 'library')}>帮助中心</ToolbarButton>}
+           <About/>
+           <ToolbarButton
+             aria-label={t`用户数据`}
+@@ -266,8 +281,9 @@ export default function DashBoard() {
+             </MenuTrigger>
+             <MenuPopover>
+               <MenuList>
+-                <MenuItem onClick={() => updateIsDarkMode(false)}>{t`浅色`}</MenuItem>
+-                <MenuItem onClick={() => updateIsDarkMode(true)}>{t`深色`}</MenuItem>
++                {studio && <MenuItem onClick={() => setAppearance('system', updateIsDarkMode)}>跟随系统</MenuItem>}
++                <MenuItem onClick={() => setAppearance('light', updateIsDarkMode)}>{t`浅色`}</MenuItem>
++                <MenuItem onClick={() => setAppearance('dark', updateIsDarkMode)}>{t`深色`}</MenuItem>
+               </MenuList>
+             </MenuPopover>
+           </Menu>
+@@ -277,7 +293,7 @@ export default function DashBoard() {
+         <div className={styles.tabListContainer}>
+           <TabList selectedValue={selectedValue} onTabSelect={onTabSelect} vertical size="large">
+             <Tab className={classNames(styles.tabItem, selectedValue === 'game' ? styles.active : '')} id="Game"
+-              icon={<GameIcon fontSize={24}/>} value="game">{t`游戏`}</Tab>
++              icon={<GameIcon fontSize={24}/>} value="game">{studio ? '作品' : t`游戏`}</Tab>
+             <Tab className={classNames(styles.tabItem, selectedValue === 'template' ? styles.active : '')}
+               id="Template" icon={<AlbumIcon fontSize={24}/>} value="template">{t`模板`}</Tab>
+           </TabList>
+@@ -285,6 +301,8 @@ export default function DashBoard() {
+         {selectedValue === "game" && <div className={styles.dashboard_main}>
+           <Message ref={messageRef}/>
+           <Sidebar
++            library={library}
++            loading={!Array.isArray(gameList)}
+             refreash={refreash}
+             createGame={createGame}
+             setCurrentGame={setCurrentGame}
+@@ -292,7 +310,7 @@ export default function DashBoard() {
+             gameList={gameList ? gameList : []}
+           />
+           {
+-            currentGame.value && gameList &&
++            currentGame.value && gameList?.some(item => item.dir === currentGame.value) &&
+             <GamePreview
+               currentGame={currentGame.value}
+               setCurrentGame={setCurrentGame}
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index faea84280401eb9080da14276a7f33b18d9e056f..e6a2c8d21d2ba2b9ae18096e3fe8e830868156e8 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -1,6 +1,6 @@
+ import styles from './gameElement.module.scss';
+ import { useValue } from '../../hooks/useValue';
+-import { useMemo } from 'react';
++import { useMemo, useState } from 'react';
+ import { api } from '@/api';
+ import {
+   Button,
+@@ -41,6 +41,8 @@ import useEditorStore from '@/store/useEditorStore';
+ import useTrashFailedToast from '@/hooks/useTrashFailedToast';
+ 
+ interface IGameElementProps {
++  compact: boolean;
++  recent: boolean;
+   gameInfo: GameInfoDto;
+   checked: boolean;
+   onClick: () => void;
+@@ -59,6 +61,8 @@ export default function GameElement(props: IGameElementProps) {
+   const literalCover = !/^https?:\/\//i.test(cover) && !cover.includes('?') ? coverUrl.replace(/#/g, '%23') : coverUrl;
+ 
+   let className = styles.gameElement_main;
++  if (props.compact) className += ' ' + styles.compact;
++  const [missing, setMissing] = useState('');
+   if (props.checked) {
+     className = className + ' ' + styles.gameElement_checked;
+   }
+@@ -67,7 +71,9 @@ export default function GameElement(props: IGameElementProps) {
+   useMemo(() => {
+     props.checked &&
+       setTimeout(() => {
+-        document.getElementById(props.gameInfo.dir)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
++        document.getElementById(props.gameInfo.dir)?.scrollIntoView({
++          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center',
++        });
+       }, 50);
+   }, [props.gameInfo.dir, props.checked]);
+ 
+@@ -113,19 +119,23 @@ export default function GameElement(props: IGameElementProps) {
+   return (
+     <>
+       <div onClick={props.onClick} className={className} id={props.gameInfo.dir}>
+-        <img
++        <button type="button" className={styles.book} aria-label={`预览《${props.gameInfo.name}》`} aria-pressed={props.checked}>
++          {cover && missing !== literalCover ? <img
+           src={literalCover}
+           onError={({ currentTarget }) => {
+             if (literalCover !== coverUrl && currentTarget.getAttribute('src') === literalCover) currentTarget.src = coverUrl;
++            else setMissing(literalCover);
+           }}
+-          alt={props.gameInfo.name}
++          alt=""
+           className={styles.gameElement_cover}
+-        />
++        /> : <span>{Array.from(props.gameInfo.name || props.gameInfo.dir)[0]}</span>}
++        </button>
+         <div className={styles.gameElement_title}>
+-          <span>{props.gameInfo.name}</span>
++          {props.recent && <small>最近打开</small>}
++          <span title={props.gameInfo.name}>{props.gameInfo.name}</span>
++          <span title={props.gameInfo.dir} className={styles.gameElement_dir}>{props.gameInfo.dir}</span>
+         </div>
+         <div className={styles.gameElement_sub}>
+-          <span className={styles.gameElement_dir}>{props.gameInfo.dir}</span>
+           <div className={styles.gameElement_action} onClick={(event) => event.stopPropagation()}>
+             <Button appearance="primary" as="a" href={`${routes.game.url}/${encodeURIComponent(props.gameInfo.dir)}`}
+               onClick={event => { if (openDesktopPage('game', props.gameInfo.dir)) event.preventDefault(); }}>
+@@ -133,7 +143,7 @@ export default function GameElement(props: IGameElementProps) {
+             </Button>
+             <Menu>
+               <MenuTrigger>
+-                <MenuButton appearance="subtle" icon={<MoreVerticalIcon />} />
++                <MenuButton aria-label={`管理《${props.gameInfo.name}》`} appearance="subtle" icon={<MoreVerticalIcon />} />
+               </MenuTrigger>
+               <MenuPopover>
+                 <MenuList>
+diff --git a/packages/origine2/src/pages/dashboard/Sidebar.tsx b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+index 8fa5c014135b4b4bf8f993a700fcf6d340415d88..7d3de9a2e6daf5e468749bc5a7ebbb8a5b786afa 100644
+--- a/packages/origine2/src/pages/dashboard/Sidebar.tsx
++++ b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+@@ -1,7 +1,7 @@
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+ import GameElement from "./GameElement";
+ import styles from "./sidebar.module.scss";
+-import {useState} from "react";
++import {useEffect, useRef, useState} from "react";
+ import {
+   Button, Checkbox, Dropdown,
+   Input,
+@@ -18,8 +18,12 @@ import useSWR from "swr";
+ import {api} from "@/api";
+ import {CreateGameDto, GameInfoDto} from "@/api/Api";
+ import normalizeFileName from "@/utils/normalizeFileName";
++import { getDesktopBridge } from '@/utils/desktopBridge';
++import { LibraryWelcome, type LibraryView } from '@/components/Studio/GettingStarted';
+ 
+ interface ISidebarProps {
++  library: LibraryView;
++  loading: boolean;
+   gameList: GameInfoDto[];
+   currentSetGame: string | null;
+   setCurrentGame: (currentGame: string) => void;
+@@ -39,6 +43,22 @@ export default function Sidebar(props: ISidebarProps) {
+   const [derivative, setDerivative] = useState<string | undefined>(undefined);
+   const [templateDir, setTemplateDir] = useState<string | undefined>(undefined);
+   const [ignoreTemplate, setIgnoreTemplate] = useState<boolean>(false);
++  const [query, setQuery] = useState('');
++  const studio = getDesktopBridge()?.studio;
++  const library = props.library;
++  const wrapper = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    if (library.offer === 'welcome') {
++      setQuery('');
++      wrapper.current?.scrollTo({ top: 0 });
++    }
++  }, [library.serial, library.offer]);
++  const recent = library.state?.recent;
++  const list = !!library.state?.list || !!props.currentSetGame;
++  const needle = query.trim().toLocaleLowerCase();
++  const games = props.gameList.filter(game => !needle ||
++    (game.name + '\n' + game.dir).toLocaleLowerCase().includes(needle))
++    .sort((a, b) => Number(b.dir === recent) - Number(a.dir === recent));
+ 
+   // 可用的衍生版
+   const derivativeEnginesResp = useSWR('derivativeEngines', async () => {
+@@ -94,27 +114,42 @@ export default function Sidebar(props: ISidebarProps) {
+         templateDir,
+         ignoreTemplate,
+       });
++      library.setOffer('closed');
+       setCreateGameFormOpen(false);
+       setGameName(t`新的游戏`);
+     }
+   }
+ 
+-  return <div className={`${styles.sidebar_main} ${!props.currentSetGame ? styles.sidebar_main_fullwidth : ""}`}>
++  return <div ref={wrapper} className={`${styles.sidebar_main} ${!props.currentSetGame ? styles.sidebar_main_fullwidth : ""}`}>
++    {!props.currentSetGame && <LibraryWelcome key={library.serial} library={library}
++      names={props.gameList.map(game => game.dir)} blank={() => {
++        setIgnoreTemplate(true);
++        setCreateGameFormOpen(true);
++      }} />}
+     <div className={styles.sidebar_top}>
+-      <span className={styles.sidebar_top_title}>{t`游戏列表`}</span>
++      <span className={styles.sidebar_top_title}>{studio ? '作品库' : t`游戏列表`}
++        {!props.loading && <small>{props.gameList.length} 部</small>}
++      </span>
+       <div className={styles.sidebar_top_buttons}>
++        {studio && !props.currentSetGame && props.gameList.length > 0 && <>
++          <Input aria-label="查找作品" placeholder="作品名或目录" value={query} className={styles.search}
++            onChange={(_, data) => setQuery(data.value)}/>
++          <Button appearance="subtle" onClick={() => void studio('list', !list)}>{list ? '封面视图' : '紧凑列表'}</Button>
++        </>}
++        {studio && <Button appearance="secondary" onClick={() => void studio('import').catch(error =>
++          window.alert(error instanceof Error ? error.message : String(error)))}>导入作品</Button>}
+         <Popover
+           withArrow
+           trapFocus
+           open={createGameFormOpen}
+-          onOpenChange={() => setCreateGameFormOpen(!createGameFormOpen)}
++          onOpenChange={(_, data) => setCreateGameFormOpen(data.open)}
+         >
+           <PopoverTrigger>
+-            <Button appearance='primary' icon={<AddIcon/>}>{t`新建游戏`}</Button>
++            <Button appearance='primary' icon={<AddIcon/>}>{studio ? '新建作品' : t`新建游戏`}</Button>
+           </PopoverTrigger>
+           <PopoverSurface>
+-            <form style={{display: "flex", flexDirection: "column", gap: '16px'}}>
+-              <Subtitle1>{t`创建新游戏`}</Subtitle1>
++            <form onSubmit={event => event.preventDefault()} style={{display: "flex", flexDirection: "column", gap: '16px'}}>
++              <Subtitle1>{studio ? '新建作品' : t`创建新游戏`}</Subtitle1>
+               {t`游戏名称`}
+               <Input
+                 value={gameName}
+@@ -161,12 +196,19 @@ export default function Sidebar(props: ISidebarProps) {
+             </form>
+           </PopoverSurface>
+         </Popover>
+-        <Button appearance='secondary' onClick={props.refreash} icon={<ArrowSyncIcon/>}/>
++        <Button aria-label="刷新作品列表" title="刷新" appearance='subtle' onClick={props.refreash} icon={<ArrowSyncIcon/>}/>
+       </div>
+     </div>
+-    <div className={styles.game_list}>
++    <div className={`${styles.game_list} ${list ? styles.compact : ''}`}>
++      {props.loading ? <p role="status" className={styles.empty}>正在读取作品库…</p> : games.length === 0 && library.offer !== 'welcome' &&
++        <section className={styles.empty}>
++          <b>{needle ? '没有找到这部作品' : '从第一句对白开始'}</b>
++          <p>{needle ? '换个关键词，或清空搜索查看所有作品。' : '新建作品，或导入包含 game/config.txt 的作品文件夹。'}</p>
++          {needle ? <Button onClick={() => setQuery('')}>清空搜索</Button> : studio &&
++            <Button onClick={() => library.setOffer('welcome')}>新手教程</Button>}
++        </section>}
+       {
+-        props.gameList.map(e => {
++        games.map(e => {
+           const checked = props.currentSetGame === e.dir;
+           return <GameElement
+             onClick={() => props.setCurrentGame(e.dir)}
+@@ -174,6 +216,8 @@ export default function Sidebar(props: ISidebarProps) {
+             gameInfo={e}
+             key={e.dir}
+             checked={checked}
++            compact={list}
++            recent={e.dir === recent}
+           />;
+         })
+       }
+diff --git a/packages/origine2/src/pages/dashboard/dashboard.module.scss b/packages/origine2/src/pages/dashboard/dashboard.module.scss
+index 2e0ff334b311583db301b4618f0d24de01edbcf1..7ae50493542833b214f0ec7ba62e7a2a54fbb2eb 100644
+--- a/packages/origine2/src/pages/dashboard/dashboard.module.scss
++++ b/packages/origine2/src/pages/dashboard/dashboard.module.scss
+@@ -1,9 +1,20 @@
+ .dashboard_container {
++  color: var(--text);
++  background: var(--bg-root);
+   height: 100%;
+   width: 100%;
+   display: flex;
+   flex-flow: column;
+ }
++.brand {
++  display: flex;
++  align-items: center;
++  color: var(--primary);
++  font: 700 20px/1.4 "Segoe UI", "Microsoft YaHei UI", sans-serif;
++  letter-spacing: -.3px;
++  svg { margin-right: 10px; }
++  span { margin-left: 5px; font-weight: 400; }
++}
+ 
+ .container_main {
+   width: 100%;
+@@ -27,7 +38,7 @@
+ }
+ 
+ .topBar {
+-  padding: 10px 16px 10px 24px;
++  padding: 15px 18px 15px 24px;
+   font-family: inherit;
+   font-size: 20px;
+   font-weight: 600;
+@@ -38,8 +49,8 @@
+ }
+ 
+ .tabListContainer {
+-  padding: 20px 14px 0 14px;
+-  min-width: 176px;
++  padding: 16px 12px 0;
++  min-width: 152px;
+ }
+ 
+ .tabItem {
+diff --git a/packages/origine2/src/pages/dashboard/gameElement.module.scss b/packages/origine2/src/pages/dashboard/gameElement.module.scss
+index 6d6b23a65c9053dfe30e33bb59cec346129e125e..c7944642beb7f9e310b1772e71c8e992fea5fe14 100644
+--- a/packages/origine2/src/pages/dashboard/gameElement.module.scss
++++ b/packages/origine2/src/pages/dashboard/gameElement.module.scss
+@@ -5,11 +5,13 @@
+   text-align: left;
+   border: var(--border-md);
+   transition: background-color .15s, border-color .15s, box-shadow .15s;
+-  display: flex;
+-  flex-direction: column;
++  display: grid;
++  grid-template-rows: 1fr auto;
++  grid-template-columns: 102px minmax(0, 1fr);
++  gap: 9px 17px;
++  padding: 15px;
+   background: var(--mn-surface);
+   min-width: 0;
+-  box-shadow: var(--mn-shadow);
+ }
+ 
+ .gameElement_main:hover {
+@@ -17,36 +19,56 @@
+   box-shadow: var(--shadow-md);
+ }
+ 
+-.gameElement_main:hover:has(.gameElement_action:hover) {
+-  background: none;
+-}
+-
+ .gameElement_checked {
+   outline: 2px solid var(--primary);
+   outline-offset: 2px;
+ }
+ 
++.book {
++  position: relative;
++  grid-row: 1 / 3;
++  width: 100%;
++  aspect-ratio: 3 / 4;
++  align-self: center;
++  display: grid;
++  place-items: center;
++  padding: 0;
++  cursor: pointer;
++  background: linear-gradient(125deg, #507f74, #1d4945);
++  color: #fff5df;
++  font: 600 34px "SimSun", serif;
++  border-radius: 3px 7px 7px 3px;
++  border: 0;
++  overflow: hidden;
++  box-shadow: 0 2px 5px #193e3c24;
++  &::before, &::after { content: ''; position: absolute; top: 0; }
++  &::before { left: 0; height: 100%; width: 6%; background: #0002; border-right: 1px solid #fff4; }
++  &::after { width: 12%; height: 21%; right: 13%; background: #ffdf9c; clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%); }
++}
+ .gameElement_cover {
+-  height: auto;
+-  border-radius: var(--mn-radius) var(--mn-radius) 0 0;
++  width: 100%;
++  height: 100%;
++  min-height: 0;
+   object-fit: cover;
+-  aspect-ratio: 16 / 9;
+ }
+ 
+ .gameElement_title {
+   display: flex;
+   flex-direction: column;
+-  padding: 12px 14px 8px;
++  align-self: center;
+   font-weight: 600;
+-  line-height: 1.6;
++  font-size: 17px;
++  line-height: 1.5;
+   overflow-wrap: anywhere;
++  min-width: 0;
++  span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
++  small { color: var(--primary); font-weight: 500; font-size: 13px; }
+ }
+ 
+ .gameElement_sub {
+   display: flex;
+   justify-content: space-between;
+   align-items: center;
+-  padding: 0 14px 12px;
+   gap: 0.5rem;
+ }
+ 
+@@ -59,6 +81,15 @@
+   text-overflow: ellipsis;
+ }
+ 
++.compact {
++  grid-template: auto / 42px minmax(0, 1fr) auto;
++  gap: 12px;
++  align-items: center;
++  padding: 12px;
++  .book { grid-row: auto; font-size: 21px; }
++  .gameElement_title { font-size: 15px; }
++}
++
+ @media (prefers-reduced-motion: reduce) {
+   .gameElement_main { transition: none; }
+ }
+diff --git a/packages/origine2/src/pages/dashboard/sidebar.module.scss b/packages/origine2/src/pages/dashboard/sidebar.module.scss
+index 11e5109a74a79fa66014360347ebcba518f276c5..a794f64e0e7aead3f34a8dffb1637263551370dc 100644
+--- a/packages/origine2/src/pages/dashboard/sidebar.module.scss
++++ b/packages/origine2/src/pages/dashboard/sidebar.module.scss
+@@ -1,21 +1,29 @@
+ .sidebar_main{
+   width: 30%;
+-  min-width: 18rem;
++  min-width: 22rem;
+   height: 100%;
+-  overflow-y: hidden;
++  overflow-y: auto;
+   display: flex;
+   flex-direction: column;
+   border-right: 1px solid var(--mn-border);
++  padding: 0 14px;
++  background: var(--bg-card);
++  > * { flex-shrink: 0; }
+ }
+ 
+ .sidebar_main_fullwidth {
+   width: 100%;
++  padding: 22px 26px;
++  border-right: 0;
++  @media (max-width: 1080px) { padding: 18px; }
+ }
+ 
+ .sidebar_top{
+   display: flex;
+-  flex-direction: column;
+-  padding: 20px 18px 16px;
++  align-items: center;
++  justify-content: space-between;
++  flex-wrap: wrap;
++  padding: 16px 0;
+   gap: 12px;
+ }
+ 
+@@ -24,21 +32,30 @@
+   font-weight: 600;
+   color: var(--text);
+   display: block;
+-  width: 100%;
+-  padding: 0.5rem 0.5rem 0.5rem 0.25rem;
++  small { font: 400 13px/1.5 "Microsoft YaHei UI", sans-serif; color: var(--mn-muted); margin-left: 12px; }
+ }
+ .sidebar_top_buttons{
+   display: flex;
+   flex-direction: row;
+   gap: 0.5rem;
+   flex-wrap: wrap;
++  button { min-height: 36px; }
+ }
++.search { max-width: clamp(152px, 17vw, 250px); }
+ 
+ .game_list{
+   display: grid;
+-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+-  grid-gap: 14px;
+-  padding: 4px 18px 20px;
+-  overflow-y: auto;
+-  scrollbar-gutter: stable;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
++  gap: 15px;
++  padding: 4px 2px 16px;
++}
++.compact { grid-template-columns: 1fr; gap: 8px; }
++.empty {
++  grid-column: 1 / -1;
++  border: 1px dashed var(--mn-rule);
++  border-radius: 12px;
++  text-align: center;
++  padding: 32px 22px;
++  b { font-size: 17px; color: var(--text); }
++  p { margin: 8px 0 12px; color: var(--mn-muted); }
+ }
+diff --git a/packages/origine2/src/pages/editor/Editor.tsx b/packages/origine2/src/pages/editor/Editor.tsx
+index a962e5fd6e77f615131fe0e6072314936661b6df..43af6709eca400bf55b69714fab61dc5e2c3648f 100644
+--- a/packages/origine2/src/pages/editor/Editor.tsx
++++ b/packages/origine2/src/pages/editor/Editor.tsx
+@@ -5,6 +5,7 @@ import MainArea from "./MainArea/MainArea";
+ import useEditorStore from "@/store/useEditorStore";
+ import { useGameEditorContext } from "@/store/useGameEditorStore";
+ import FastPreviewTimeoutDialog from "./FastPreviewTimeoutDialog";
++import { EditorLesson } from '@/components/Studio/GettingStarted';
+ 
+ export default function Editor() {
+   const isAutoHideToolbar = useEditorStore.use.isAutoHideToolbar();
+@@ -16,6 +17,7 @@ export default function Editor() {
+     <div className={styles.editor}>
+       <FastPreviewTimeoutDialog />
+       <TopBar />
++      <EditorLesson />
+       <div className={styles.container} onClick={()=>handleMainAreaClick()}>
+         <EditorSideBar />
+         <MainArea />
+diff --git a/packages/origine2/src/pages/editor/MainArea/EditArea.tsx b/packages/origine2/src/pages/editor/MainArea/EditArea.tsx
+index 39cadf55a3495bc502618ee03f44d003ab443b78..5c7a800e23ff6fbd8aeeaf379ab0acf594f834f2 100644
+--- a/packages/origine2/src/pages/editor/MainArea/EditArea.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/EditArea.tsx
+@@ -10,6 +10,8 @@ import { ITag } from "@/types/gameEditor";
+ import { t } from "@lingui/macro";
+ import useEditorStore from "@/store/useEditorStore";
+ import { useMemo } from "react";
++import { EditorStart } from '@/components/Studio/GettingStarted';
++import { getDesktopBridge } from '@/utils/desktopBridge';
+ 
+ export default function EditArea() {
+   const gameDir = useEditorStore.use.subPage();
+@@ -56,8 +58,9 @@ export default function EditArea() {
+ 
+   return <>
+     <div className={styles.editArea_main}>
+-      {tag?.path === "" && <div className={styles.none_text}>{t`目前没有打开任何文件`}</div>}
+-      {tag?.path !== "" && tagPage}
++      {tag?.path ? tagPage : getDesktopBridge()?.studio
++        ? <EditorStart />
++        : <div className={styles.none_text}>{t`目前没有打开任何文件`}</div>}
+     </div>
+     {isScene && isShowDebugger && <EditorDebugger/>}
+     {isScene && <EditorToolbar/>}

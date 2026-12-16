@@ -110,7 +110,7 @@
       byId('scope').textContent = gameName ? '当前作品 · ' + gameName : '本地作品库 · 全部作品';
       byId('create-form').hidden = !gameName;
       renderList(selected?.id);
-      notify('已读取本地还原点。');
+      notify('');
     });
   }
 

@@ -187,6 +187,23 @@ test('old debounced work is cancelled when the namespace changes', async () => {
   await delay(140); assert.deepEqual(ctx.calls, []); assert.deepEqual(ctx.errors, []);
 });
 
+test('an immediate close drains the last settings edit, including a rejected deferred write', async () => {
+  const { ctx, user } = await fixture();
+  user.setStorage();
+  ctx.state.userData.optionData.speed = 81;
+  user.setStorage();
+  await user.settlePlayerStorageWrites();
+  assert.equal(ctx.db.get(A).optionData.speed, 81);
+  assert.equal(ctx.calls.filter(([method]) => method === 'set').length, 1);
+  assert.equal(user.getPlayerWriteFailures(), 0);
+  ctx.write = async () => { throw new Error('cannot persist'); };
+  ctx.state.userData.optionData.speed = 20;
+  user.setStorage();
+  await user.settlePlayerStorageWrites();
+  assert.ok(user.getPlayerWriteFailures() > 0);
+  assert.equal(ctx.db.get(A).optionData.speed, 81);
+});
+
 test('legacy namespace remains protected even if a caller mistakenly enables storage', async () => {
   const { ctx, saves, user } = await fixture(); ctx.WebGAL.gameKey = 'legacy-game-key';
   await assert.rejects(user.getStorageAsync(), /没有继续读写/);

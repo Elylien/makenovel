@@ -26,7 +26,8 @@ class WorkbenchSession {
       if (action === 'asset-preview') {
         this.assetPlan = null;
         const report = await runCurrent(action, value);
-        if (report.canCommit) this.assetPlan = { input: value, hash: report.planHash };
+        if (report.canCommit) this.assetPlan = { input: value, hash: report.planHash,
+          destination: report.destination, files: report.files?.map(file => file.path) ?? [] };
         return report;
       }
       if (action === 'asset-commit') {
@@ -34,6 +35,7 @@ class WorkbenchSession {
         if (!plan || value?.planHash !== plan.hash) throw new Error('请重新预览本次素材更改。');
         this.assetPlan = null;
         this.committing = true;
+        if (plan.destination) this.validatedHash = null;
         return await runCurrent(action, { ...plan.input, expectedPlanHash: plan.hash });
       }
       if (action === 'propose' || action === 'import') {

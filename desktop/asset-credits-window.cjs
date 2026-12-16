@@ -16,7 +16,7 @@ function openCreditsWindow({ parent, gameName, authorToolsRoot, origin, verified
     existing.show(); existing.focus(); return existing;
   }
   const win = new BrowserWindow({ parent, show: false, width: 1150, height: 790, minWidth: 700, minHeight: 520,
-    title: gameName + ' · 素材署名与发行清单', backgroundColor: '#f4f7fb', webPreferences: {
+    title: gameName + ' · 素材署名与发行清单', backgroundColor: '#f5f6f8', webPreferences: {
       preload: path.join(__dirname, 'asset-credits-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
   const file = path.join(__dirname, 'asset-credits.html');
   const page = pathToFileURL(file).href;
@@ -67,7 +67,7 @@ function openCreditsWindow({ parent, gameName, authorToolsRoot, origin, verified
   });
   win.on('close', event => { if (writes.has(win)) event.preventDefault(); });
   win.once('closed', () => { windows.delete(parent); ipcMain.removeHandler(channel); });
-  void win.loadFile(file).catch(error => {
+  void win.loadURL(page).catch(error => {
     if (!win.isDestroyed()) { dialog.showErrorBox('打开素材署名失败', error.message); win.close(); }
   });
   return win;

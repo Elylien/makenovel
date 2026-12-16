@@ -1,0 +1,644 @@
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index 6ef768282900979296fdd7fa723c0944b28e8f4c..1fbab450e8b3c16c6aef25312f856a6d8e25dabb 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -158,9 +158,8 @@ export default function ChooseFile(props: IChooseFile) {
+       onOpenChange={toggleIsCalloutVisible}
+     >
+       <PopoverTrigger>
+-        <div style={{ display: 'inline-block' }}>
+-          {props.button ?? <Button style={{ minWidth: 0 }}>{isShowChooseFileCallout.value ? t`取消` : t`选择`}</Button>}
+-        </div>
++        {props.button ? <div style={{ display: 'inline-block' }}>{props.button}</div> :
++          <Button style={{ minWidth: 0 }}>{isShowChooseFileCallout.value ? t`取消` : t`选择`}</Button>}
+       </PopoverTrigger>
+       <PopoverSurface style={{ padding: 0 }}>
+         <div className={styles.chooseFileContentWarpper}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index a04daac0d9d38c5044cd26ab2df32b668166e83d..525a38a5b759e022eca4513e2dc6b3dacb1c3044 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -166,8 +166,8 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+           placeholder={t`默认值0`}
+         />
+       </CommonOptions>}
+-      {props.backgroundTransition && <section className={styles.backgroundTransition} aria-label="背景转场">
+-        <strong>背景转场</strong>
++      {props.backgroundTransition && <details className={styles.backgroundTransition} open={!props.backgroundTransition.editable} aria-label="背景转场">
++        <summary>背景转场 {props.backgroundTransition.editable ? <span>入场 {enterDuration.value || duration.value || '1500'} ms · 下次退场 {exitDuration.value || '1500'} ms</span> : <span>已保留原文</span>}</summary>
+         {props.backgroundTransition.editable ? <>
+           <div className={styles.transitionFields}>
+             {([
+@@ -181,14 +181,12 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+                 className={styles.sayInput} placeholder="留空使用回退值" />
+             </label>)}
+           </div>
+-          <p>填写 0–2147483647 的整数毫秒，留空移除该项配置。入场时间优先于入场回退；两项均空时，当前引擎默认为 1500 毫秒。</p>
+-          <p>下次退场用于这个背景之后被替换或关闭时，留空默认为 1500 毫秒。当前旧背景仍按它之前的配置退出。</p>
+-          <p>切换到不同背景，或关闭后重新显示，才能看到新的转场。连续执行会立即处理后续命令，演出可能重叠；关闭连续执行后，按原生玩家或自动播放方式推进。</p>
++          <p>入场时间优先于回退值。退场时间在下次换图或关闭背景时生效。</p>
+         </> : <p>{props.backgroundTransition.reason} 转场配置保留原文；请应用或取消后在原语句中设置。</p>}
+-      </section>}
+-      <CommonOptions key="23" title={t`显示效果`}>
+-        <Button disabled={props.disableEffectEditor} onClick={showEffectEditor}>{t`打开效果编辑器`}</Button>
+-      </CommonOptions>
++      </details>}
++      {!props.disableEffectEditor && <CommonOptions key="23" title={t`显示效果`}>
++        <Button onClick={showEffectEditor}>{t`打开效果编辑器`}</Button>
++      </CommonOptions>}
+       <IgnoreDefaultOption value={ignoreDefault.value} onChange={(value) => {
+         ignoreDefault.set(value);
+         submit();
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index 252e39773f1641f7e39c89b4c464b97dea6f9bd2..addd4edf9b0ce79ddcf647870dc4e5fd6d11eafe 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -566,8 +566,8 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+           style={{ width: "100%" }}
+         />
+       </CommonOptions>
+-      {props.figureTransition && <section className={styles.backgroundTransition} aria-label="立绘转场">
+-        <strong>立绘转场</strong>
++      {props.figureTransition && <details className={styles.backgroundTransition} open={!props.figureTransition.editable} aria-label="立绘转场">
++        <summary>立绘转场 {props.figureTransition.editable ? <span>入场 {enterDuration.value || duration.value || '200'} ms · 下次退场 {exitDuration.value || '160'} ms</span> : <span>已保留原文</span>}</summary>
+         {props.figureTransition.editable ? <>
+           <div className={styles.transitionFields}>
+             {([
+@@ -581,20 +581,17 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 className={styles.sayInput} placeholder="留空使用回退值" />
+             </label>)}
+           </div>
+-          <p>填写 0–2147483647 的整数毫秒，留空移除该项配置。入场时间优先于入场回退；两项均空时，当前引擎默认为 200 毫秒。</p>
+-          <p>下次退场用于这张立绘之后被替换或关闭时，留空默认为 160 毫秒。当前旧立绘仍按它之前的配置退出。</p>
+-          <p>修改位置或 ID 会改变本句目标。ID 决定独立立绘，位置决定基准位置；无 ID 时换位置不会自动关闭旧位置的立绘。</p>
+-          <p>同一目标、图片和位置再次执行不会重新淡入；可关闭后重新显示来观察。连续执行会立即处理后续命令，演出可能重叠。</p>
++          <p>入场时间优先于回退值。退场时间在下次换图或关闭立绘时生效。</p>
+         </> : <p>{props.figureTransition.reason} 转场配置保留原文；动画及更多选项请应用或取消后在原语句中设置。</p>}
+-      </section>}
+-      <CommonOptions key="23" title={t`显示效果`}>
+-        <Button disabled={props.disableEffectEditor} onClick={showEffectEditor}>{t`打开效果编辑器`}</Button>
+-      </CommonOptions>
++      </details>}
++      {!props.disableEffectEditor && <CommonOptions key="23" title={t`显示效果`}>
++        <Button onClick={showEffectEditor}>{t`打开效果编辑器`}</Button>
++      </CommonOptions>}
+       <IgnoreDefaultOption value={ignoreDefault.value} onChange={(value) => {
+         ignoreDefault.set(value);
+         submit();
+       }} />
+-      {shouldRenderMoreOptions && (
++      {shouldRenderMoreOptions && !props.disableEffectEditor && (
+         <CommonOptions key="moreOptions" title={t`更多选项`}>
+           <Button disabled={props.disableEffectEditor} onClick={() => {
+             if (props.disableEffectEditor) return;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+index 6d842e4619440d30dbaec6f461e4bbf761c7a14b..1613f0cad3a5023f515dd4755c4369bcbe4bb6af 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+@@ -203,137 +203,147 @@ export default function Say(props: ISentenceEditorProps) {
+           )}
+         </div>
+       ))}
+-      {currentValue.value.length < 3 && (
+-        <Button onClick={() => {
+-          const newList = cloneDeep(currentValue.value);
+-          if (newList.length < 3) {
+-            newList.push('');
+-          }
+-          currentValue.set(newList);
+-          submit();
+-        }}>{t`添加新行`}</Button>
+-      )}
+-      <div className={styles.editItem}>
+-        <CommonOptions key="isNoDialog" title={t`旁白模式`}>
+-          <TerreToggle
+-            title=""
+-            onChange={(newValue) => {
+-              isNoSpeaker.set(newValue);
+-              submit();
+-            }}
+-            onText={t`旁白模式，不显示角色名`}
+-            offText={t`普通对话，显示角色名`}
+-            isChecked={isNoSpeaker.value}
+-          />
+-        </CommonOptions>
+-        <CommonOptions key="clearSpeaker" title={t`执行后清除角色名`}>
+-          <TerreToggle
+-            title=""
+-            onChange={(newValue) => {
+-              isClearSpeaker.set(newValue);
+-              submit();
+-            }}
+-            onText={t`清除角色名，留空角色名的语句不再显示角色名`}
+-            offText={t`保留角色名，留空角色名的语句沿用上句的角色名`}
+-            isChecked={isClearSpeaker.value}
+-          />
+-        </CommonOptions>
+-        <CommonOptions key="isConcat" title={t`拼接模式`}>
+-          <TerreToggle
+-            title=""
+-            onChange={(newValue) => {
+-              isConcat.set(newValue);
+-              submit();
+-            }}
+-            onText={t`拼接先前文本框内的语句`}
+-            offText={t`不拼接先前文本框内的语句`}
+-            isChecked={isConcat.value}
+-          />
+-        </CommonOptions>
+-        <CommonOptions key="isNotend" title={t`文本展示后连续执行`}>
+-          <TerreToggle
+-            title=""
+-            onChange={(newValue) => {
+-              isNotend.set(newValue);
+-              submit();
+-            }}
+-            onText={t`文字展示完执行下一句`}
+-            offText={t`文字展示完等待`}
+-            isChecked={isNotend.value}
+-          />
+-        </CommonOptions>
+-        <CommonOptions key="Vocal" title={t`语音`}>
+-          <>
+-            {vocal.value !== "" ? `${vocal.value}\u00a0\u00a0` : ""}
+-            <ChooseFile
+-              title={t`选择语音文件`}
+-              basePath={['vocal']}
+-              selectedFilePath={vocal.value}
+-              onChange={(newName) => {
+-                vocal.set(newName?.name ?? "");
+-                vocal.value === "" ? volume.set("") : volume.set(volume.value);
+-                submit();
+-              }}
+-              extNames={extNameMap.get('audio')}
+-            />
+-          </>
+-        </CommonOptions>
+-        {vocal.value !== "" && <CommonOptions key="VocalVolume" title={t`语音音量`}>
+-          <input
+-            value={volume.value}
+-            onChange={(ev) => {
+-              const newValue = ev.target.value;
+-              volume.set(newValue ?? "");
+-              triggerSubmit();
+-            }}
+-            onBlur={submit}
+-            className={styles.sayInput}
+-            placeholder={t`百分比。 0-100 有效`}
+-            style={{ width: "100%" }}
+-          />
+-        </CommonOptions>}
+-        <CommonOptions title={t`关联立绘`}>
+-          <WheelDropdown
+-            options={figurePositions}
+-            value={figurePosition.value}
+-            onValueChange={(newValue) => {
+-              figurePosition.set(newValue as FigurePosition ?? "");
+-              submit();
+-            }}
+-          />
+-        </CommonOptions>
+-        {figurePosition.value === 'id' && (
+-          <CommonOptions title={t`立绘插图的ID`}>
+-            <input
+-              value={figureId.value}
+-              onChange={(ev) => {
+-                const newValue = ev.target.value;
+-                figureId.set(newValue ?? "");
+-                triggerSubmit();
+-              }}
+-              onBlur={() => {
+-                submitDebounced.cancel();
+-                submit();
+-              }}
+-              onCompositionStart={handleCompositionStart}
+-              onCompositionEnd={handleCompositionEnd}
+-              className={styles.sayInput}
+-              placeholder={t`立绘 ID`}
+-              style={{ width: "100%" }}
+-            />
+-          </CommonOptions>
++      <div className={styles.dialogueTools}>
++        {currentValue.value.length < 3 && (
++          <Button size="small" onClick={() => {
++            const newList = cloneDeep(currentValue.value);
++            if (newList.length < 3) {
++              newList.push('');
++            }
++            currentValue.set(newList);
++            submit();
++          }}>{t`添加新行`}</Button>
+         )}
+-        <CommonOptions title={t`文字大小`}>
+-          <WheelDropdown
+-            options={fontSizes}
+-            value={fontSize.value}
+-            onValueChange={(newValue) => {
+-              newValue && fontSize.set(newValue as FontSize);
+-              submit();
+-            }}
+-          />
+-        </CommonOptions>
+-        {props.extraOptions}
++        <details className={styles.dialogueOptions}>
++          <summary>对白设置 <span>{[
++            isNoSpeaker.value && t`旁白模式`, isClearSpeaker.value && !isNoSpeaker.value && t`执行后清除角色名`,
++            isConcat.value && t`拼接模式`, isNotend.value && t`文本展示后连续执行`,
++            vocal.value && t`语音`, figurePosition.value && t`关联立绘`,
++            fontSize.value !== 'default' && fontSizes.get(fontSize.value), getArgByKey(props.sentence, 'when') && '有条件',
++          ].filter(Boolean).join(' · ')}</span></summary>
++          <div className={styles.editItem}>
++            <CommonOptions key="isNoDialog" title={t`旁白模式`}>
++              <TerreToggle
++                title=""
++                onChange={(newValue) => {
++                  isNoSpeaker.set(newValue);
++                  submit();
++                }}
++                onText={t`旁白模式，不显示角色名`}
++                offText={t`普通对话，显示角色名`}
++                isChecked={isNoSpeaker.value}
++              />
++            </CommonOptions>
++            <CommonOptions key="clearSpeaker" title={t`执行后清除角色名`}>
++              <TerreToggle
++                title=""
++                onChange={(newValue) => {
++                  isClearSpeaker.set(newValue);
++                  submit();
++                }}
++                onText={t`清除角色名，留空角色名的语句不再显示角色名`}
++                offText={t`保留角色名，留空角色名的语句沿用上句的角色名`}
++                isChecked={isClearSpeaker.value}
++              />
++            </CommonOptions>
++            <CommonOptions key="isConcat" title={t`拼接模式`}>
++              <TerreToggle
++                title=""
++                onChange={(newValue) => {
++                  isConcat.set(newValue);
++                  submit();
++                }}
++                onText={t`拼接先前文本框内的语句`}
++                offText={t`不拼接先前文本框内的语句`}
++                isChecked={isConcat.value}
++              />
++            </CommonOptions>
++            <CommonOptions key="isNotend" title={t`文本展示后连续执行`}>
++              <TerreToggle
++                title=""
++                onChange={(newValue) => {
++                  isNotend.set(newValue);
++                  submit();
++                }}
++                onText={t`文字展示完执行下一句`}
++                offText={t`文字展示完等待`}
++                isChecked={isNotend.value}
++              />
++            </CommonOptions>
++            <CommonOptions key="Vocal" title={t`语音`}>
++              <>
++                {vocal.value !== "" ? `${vocal.value}\u00a0\u00a0` : ""}
++                <ChooseFile
++                  title={t`选择语音文件`}
++                  basePath={['vocal']}
++                  selectedFilePath={vocal.value}
++                  onChange={(newName) => {
++                    vocal.set(newName?.name ?? "");
++                    vocal.value === "" ? volume.set("") : volume.set(volume.value);
++                    submit();
++                  }}
++                  extNames={extNameMap.get('audio')}
++                />
++              </>
++            </CommonOptions>
++            {vocal.value !== "" && <CommonOptions key="VocalVolume" title={t`语音音量`}>
++              <input
++                value={volume.value}
++                onChange={(ev) => {
++                  const newValue = ev.target.value;
++                  volume.set(newValue ?? "");
++                  triggerSubmit();
++                }}
++                onBlur={submit}
++                className={styles.sayInput}
++                placeholder={t`百分比。 0-100 有效`}
++                style={{ width: "100%" }}
++              />
++            </CommonOptions>}
++            <CommonOptions title={t`关联立绘`}>
++              <WheelDropdown
++                options={figurePositions}
++                value={figurePosition.value}
++                onValueChange={(newValue) => {
++                  figurePosition.set(newValue as FigurePosition ?? "");
++                  submit();
++                }}
++              />
++            </CommonOptions>
++            {figurePosition.value === 'id' && (
++              <CommonOptions title={t`立绘插图的ID`}>
++                <input
++                  value={figureId.value}
++                  onChange={(ev) => {
++                    const newValue = ev.target.value;
++                    figureId.set(newValue ?? "");
++                    triggerSubmit();
++                  }}
++                  onBlur={() => {
++                    submitDebounced.cancel();
++                    submit();
++                  }}
++                  onCompositionStart={handleCompositionStart}
++                  onCompositionEnd={handleCompositionEnd}
++                  className={styles.sayInput}
++                  placeholder={t`立绘 ID`}
++                  style={{ width: "100%" }}
++                />
++              </CommonOptions>
++            )}
++            <CommonOptions title={t`文字大小`}>
++              <WheelDropdown
++                options={fontSizes}
++                value={fontSize.value}
++                onValueChange={(newValue) => {
++                  newValue && fontSize.set(newValue as FontSize);
++                  submit();
++                }}
++              />
++            </CommonOptions>
++            {props.extraOptions}
++          </div>
++        </details>
+       </div>
+     </div>
+   );
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+index 1b9ae13952171acca6ea22ebebedf5fe3aa1d1a6..239d6f58f0b8cb71507d1332b0bea1a2eb3ba802 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+@@ -52,7 +52,10 @@
+   color: var(--text);
+   background: var(--bg-input);
+   border: var(--border-md);
+-  width: 75%;
++  width: 100%;
++  flex: 1;
++  min-width: 0;
++  box-sizing: border-box;
+   font-family: inherit;
+   box-shadow: none;
+   outline: none;
+@@ -60,7 +63,27 @@
+   padding: 6px 6px 6px 6px;
+   border-radius: var(--radius-md);
+   // font-size: 95%;
+-  height: 5em;
++  height: 4.5em;
++}
++
++.sayArea:focus, .sayInput:focus { border-color: var(--primary); }
++.dialogueTools {
++  display: flex;
++  width: 100%;
++  align-items: flex-start;
++  flex-wrap: wrap;
++  gap: 6px 12px;
++}
++.dialogueOptions {
++  flex: 1 1 160px;
++  min-width: 0;
++  padding-top: 3px;
++  .editItem { padding: 8px 0 4px; gap: 8px; }
++}
++.dialogueOptions, .backgroundTransition {
++  summary { cursor: pointer; color: var(--text); font-size: 13px; font-weight: 500; }
++  summary span { color: var(--text-sub); padding-left: 8px; font-weight: 400; font-size: 12px; overflow-wrap: anywhere; }
++  summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+ }
+ 
+ .iconParkIcon > svg > path{
+@@ -266,9 +289,9 @@
+ .backgroundTransition {
+   width: 100%;
+   box-sizing: border-box;
+-  padding: 14px 16px;
++  padding: 9px 12px;
+   margin: 8px 0;
+-  border: 1px solid var(--black-10pct);
++  border: var(--border-md);
+   border-radius: 8px;
+   background: var(--bg);
+ 
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+index 0d27273a26408bbb3bb1d4323653bd03c026a27e..36ed85dd7b2e8b3adc5dd4ec3781df4b69423a1d 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+@@ -281,7 +281,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     })}
+     <div className={styles.lineFooter}>
+       <Button size="small" data-branch-add={optionId === null ? 'merge' : optionId} aria-label={`${title.trim()}增加对白`} disabled={isComposing || lines.length >= MAX_BRANCH_DIALOGUES} onClick={() => addLine(optionId)}>增加对白</Button>
+-      <span className={styles.hint}>{lines.length}/{MAX_BRANCH_DIALOGUES} 句{optionId === null ? '，可不填写' : '，至少保留一句'}</span>
++      <span className={styles.hint}>{lines.length}/{MAX_BRANCH_DIALOGUES} 句</span>
+     </div>
+   </div>;
+ 
+@@ -306,7 +306,6 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+       }}>
+       <DialogBody className={styles.body}>
+         <DialogTitle>创建选择分支</DialogTitle>
+-        <p className={styles.intro}>填写选项、出现条件和路线对白，再决定汇合或进入其他场景。至少保留一个始终可选的选项。</p>
+         <DialogContent className={styles.content}>
+           <label className={styles.field}>
+             <span>插入位置</span>
+@@ -319,8 +318,8 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+               {session.insertionPoints.map(point => <option key={point.line ?? 'end'} value={point.line === null ? 'end' : String(point.line)}>{point.title}</option>)}
+             </select>
+           </label>
+-          {!session.emptyScene && session.beforeLine === null && <p className={styles.notice}>已选择场景末尾。如果原剧情先结束或跳走，新分支可能不会出现；可改为某句之前。</p>}
+-          {session.emptyScene && <p className={styles.hint}>空场景会在汇合后结束游戏。添加完成后，可在图形编辑器继续扩写每条路线。</p>}
++          {!session.emptyScene && session.beforeLine === null && <p className={styles.notice}>若前文已结束或跳转，新分支可能不会出现。请核对插入位置。</p>}
++          {session.emptyScene && <p className={styles.hint}>空场景会在汇合后结束游戏。</p>}
+           <div className={styles.options}>
+             {input.options.map((option, index) => <fieldset className={styles.option} key={option.id} disabled={isApplying}>
+               <legend>选项 {index + 1}</legend>
+@@ -355,7 +354,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+                     onChange={event => updateOption(option.id, { value: event.target.value })} />
+                 </label>
+               </div>}
+-              {option.conditionMode !== 'always' && <p className={styles.hint}>变量名使用英文字母、数字和下划线；请在此前剧情中设置数值。{option.conditionMode === 'hide' ? '条件不满足时隐藏此选项。' : '条件不满足时显示但不可选择。'}</p>}
++              {option.conditionMode !== 'always' && <p className={styles.hint}>请在前文设置变量。{option.conditionMode === 'hide' ? '条件不满足时隐藏。' : '条件不满足时禁用。'}</p>}
+               {dialogueList(option.dialogues, option.id, `选项 ${index + 1} `)}
+               <div className={styles.destination}>
+                 <label className={styles.field}><span>对白结束后</span>
+@@ -393,11 +392,11 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+             <Button size="small" disabled={input.options.length <= 2 || isComposing || isApplying} onClick={() => {
+               if (canChangeStructure() && inputRef.current.options.length > 2) update({ ...inputRef.current, options: inputRef.current.options.slice(0, -1) });
+             }}>移除最后一个选项</Button>
+-            <span className={styles.hint}>支持 2–4 个选项</span>
++            <span className={styles.hint}>{input.options.some(option => option.conditionMode !== 'always') ? '至少保留一个始终可选的选项。' : '2–4 个选项'}</span>
+           </div>
+           <fieldset className={styles.merge} disabled={isApplying}>
+             <legend>路线汇合</legend>
+-            <p className={styles.hint}>进入汇合或调用后返回的路线会来到这里；切换场景的路线不会。可添加最多 8 句共同对白，也可直接继续原剧情。</p>
++            <p className={styles.hint}>公共对白可留空。切换场景的路线不在这里汇合。</p>
+             {dialogueList(input.mergeDialogues, null, '汇合')}
+           </fieldset>
+           <div className={styles.flow} aria-label="分支结构预览">
+@@ -408,8 +407,8 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+           {message && <p className={styles.error} role="alert">{message}</p>}
+           {isApplying && <p className={styles.hint} role="status">正在检查目标场景，请稍候；可取消并保留原草稿。</p>}
+         </DialogContent>
+-        <p className={styles.hint}>创建只进入场景草稿，可一次撤销；保存后才能预览。Ctrl+S 也只应用到草稿。</p>
+-        <DialogActions>
++        <DialogActions className={styles.actions}>
++          <span className={styles.hint}>Ctrl+S 加入草稿</span>
+           <Button onClick={cancel} disabled={isComposing}>取消</Button>
+           <Button appearance="primary" onClick={apply} disabled={isComposing || isApplying}>创建并加入草稿</Button>
+         </DialogActions>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+index f1201de6ba7e5db45d748999d98c315c6c78dba6..0aa55973bb5ddc2c4d4f45c8d07b91b19960f850 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+@@ -399,15 +399,12 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+         <DialogTitle>舞台与声音</DialogTitle>
+         <div className={styles.heading}>
+           <p className={styles.dialogue} title={selected.sentence.content}>{selected.sentence.content || '（空白对白）'}</p>
+-          <p className={styles.explanation}>集中编辑本句前的 {editableCount} 项设置与本句语音。可移除设置或交换相邻舞台命令；等待可改时长与跳过方式；独立动画可改资源、目标与立即继续；排序不能跨越动画、等待、独立注释或对白。</p>
+-          <p className={styles.hint}>面板打开期间不能执行到此句或修改舞台预览。应用只进入场景草稿；保存后再预览。Ctrl+S 同样只应用到草稿。</p>
+         </div>
+         <DialogContent className={styles.content}>
+           <details className={styles.sources}>
+-            <summary>本场景前文来源 <span>只读参考</span></summary>
++            <summary>前文来源 <span>只读</span></summary>
+             <div className={styles.sourceContent}>
+-              <p className={styles.hint}>列出本句之前最近可确认的脚本设置，随面板草稿更新；不代表素材已经上屏或音效仍在播放。</p>
+-              <p className={styles.hint}>定位会关闭面板并选中原语句，可返回当前对白。请先应用或取消未完成的修改。</p>
++              <p className={styles.hint}>这里只列出剧本中的最近设置。定位前请先应用或取消修改。</p>
+               <SourceRow title="背景" fact={session.inheritance.background} onLocate={locateSource} />
+               <SourceRow title="背景音乐" fact={session.inheritance.bgm} onLocate={locateSource} />
+               {session.inheritance.figures.map(fact => <SourceRow key={fact.target} title={`立绘 · ${sourceTarget(fact.target)}`} fact={fact} onLocate={locateSource} />)}
+@@ -418,9 +415,9 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+             </div>
+           </details>
+           <details className={styles.sources}>
+-            <summary>执行顺序 <span>按源码顺序阅读</span></summary>
++            <summary>执行顺序 <span>{editableCount} 项可编辑设置</span></summary>
+             <div className={styles.sourceContent}>
+-              <p className={styles.hint}>“立即继续”允许演出与后续命令重叠。下方是脚本配置说明，不累加总时长；实际效果请保存后播放确认。</p>
++              <p className={styles.hint}>立即继续时，演出可能重叠。只能交换相邻的舞台命令。</p>
+               <ol className={styles.executionOrder} aria-label="本句执行顺序">
+                 {session.nodes.filter(node => node.role !== 'comment').map(node => <li key={node.nodeId}>
+                   <strong>{rowTitle(node)} · 第 {node.startLine + 1} 行</strong>
+@@ -432,7 +429,6 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+           <section className={styles.additions} aria-label="新增舞台与声音设置">
+             <div className={styles.additionHeading}>
+               <span className={styles.rowTitle}>在本句前新增</span>
+-              <span className={styles.hint}>静态图片与音频；可撤掉本次新增项</span>
+             </div>
+             <div className={styles.additionActions}>
+               {additions.map(definition => <Button key={definition.command} disabled={!!pendingAddition}
+@@ -440,7 +436,6 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+             </div>
+             {pendingAddition && <div className={styles.pendingAddition} data-director-pending-addition="true">
+               <strong>待添加 · {pendingAddition.definition.title}</strong>
+-              <span className={styles.hint}>选择素材后可继续设置参数；未选素材的项目不能应用。</span>
+               <div className={styles.additionActions}>
+                 <ChooseFile title={`选择${pendingAddition.definition.title}`} basePath={[pendingAddition.definition.basePath]}
+                   assetUrl={pendingAddition.definition.basePath === 'background' || pendingAddition.definition.basePath === 'figure'}
+@@ -480,8 +475,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+               </summary>
+               <div className={styles.controls}>
+                 {node.role === 'wait' && <>
+-                  <p className={styles.hint}>等待时间使用 0–2147483647 的整数毫秒。自动播放始终等它结束；禁止跳过还会阻止点击和快进提前结束等待。</p>
+-                  <p className={styles.hint}>菜单打开时计时仍继续；等待结束后的剧情推进会延后到菜单关闭。此处保持等待的位置，应用后可连同其他修改一次撤销。</p>
++                  <p className={styles.hint}>自动播放会等到计时结束。禁止跳过也会阻止点击和快进提前结束等待。</p>
+                 </>}
+                 {addition && (!node.sentence.content || node.sentence.content === 'none' || errors[node.nodeId]) && <div className={styles.recoveryPicker}>
+                   <span className={styles.hint}>重新选择素材以显示或播放；其余参数会保留。</span>
+@@ -527,7 +521,6 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+                       disabled={!structure.canDelete || !!deleteReview || !!pendingAddition} title={structure.deleteReason || '先查看影响，再从面板草稿移除'}
+                       onClick={() => changeStructure(node.nodeId, 'review')}>移除设置…</Button>}
+                   </div>
+-                  <p className={styles.hint}>交换会改变原生执行先后及等待效果；同一位置的后一个设置可能覆盖前一个。只允许交换紧邻舞台命令。</p>
+                   {reviewing && <section className={styles.deleteReview} aria-label="移除设置影响" role="region">
+                     <strong>移除{rowTitle(node)} · {rowSummary(node)}</strong>
+                     <p>这条命令将不再执行，也可能影响后续对白。移除最后一条本地设置可能恢复较早来源，并不会自动清空舞台；请保存后预览确认。</p>
+@@ -549,7 +542,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+         </DialogContent>
+         {message && <p role="alert" className={styles.error}>{message}</p>}
+         <DialogActions className={styles.actions}>
+-          <span className={styles.pending}>{deleteReview ? '请确认移除影响' : pendingAddition ? '新增设置待选素材' : session.changed ? '面板修改尚未应用' : '尚未修改场景'}</span>
++          <span className={styles.pending}>{deleteReview ? '请确认移除影响' : pendingAddition ? '请选择素材' : session.changed ? 'Ctrl+S 应用到草稿' : 'F1 帮助'}</span>
+           <Button onClick={cancel}>取消</Button>
+           <Button appearance="primary" disabled={!!pendingAddition || !!deleteReview} onClick={apply}>应用到草稿</Button>
+         </DialogActions>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+index 0a2e60771b1e0b9f4a60f2b0e912532dcfd848a5..4c6248eb19135efbb8f244ab6bf48e2dc6f2e921 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+@@ -1,7 +1,8 @@
+ .surface.surface { width: min(920px, calc(100vw - 32px)); max-width: 920px; max-height: calc(100dvh - 32px); padding: 24px; overflow: hidden; }
+ .body.body { display: flex; flex-direction: column; min-height: 0; max-height: calc(100dvh - 82px); gap: 8px; }
+ .body.body > :not(.content) { flex-shrink: 0; min-width: 0; }
+-.intro { margin: 6px 0 12px; color: var(--text-sub); }
++.actions.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
++.actions .hint { margin-right: auto; }
+ .content.content { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0; padding: 2px 4px 4px 0; }
+ .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
+ .option, .merge { min-width: 0; margin: 0; padding: 12px; border: var(--border-md); border-radius: 8px; }
+diff --git a/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx b/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
+index b40ee9dc973e787eb755fe2e79608a0eeebdd1cc..74f084771e2e5792b9486ca31a1384922ce0897d 100644
+--- a/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
+@@ -27,15 +27,18 @@ export default function EditorToolbar() {
+   const handleSetGraphMode = () => updateIsCodeMode(false);
+ 
+   useEffect(() => {
+-    const handleUpdagteScene = ({ scene }: { scene: string }) => {
+-      const wordsAndChars = scene.match(/[\w]+|[^\s\w]/g) || [];
+-      setTextNum(wordsAndChars.length);
+-      setLineNum(scene.split('\n').length);
++    const handleUpdateScene = ({ scene }: { scene: string }) => {
++      const script = scene.replace(/^\uFEFF/, '').replace(/\r?\n$/, '');
++      const authored = script.replace(/;[ \t]*@makenovel-node[ \t]+[\w.-]+[ \t]*\r?$/gm, '');
++      let count = 0;
++      for (const char of authored) if (!/\s/.test(char)) count++;
++      setTextNum(count);
++      setLineNum(script ? script.split('\n').length : 0);
+     };
+ 
+-    eventBus.on('editor:update-scene', handleUpdagteScene);
++    eventBus.on('editor:update-scene', handleUpdateScene);
+     return () => {
+-      eventBus.off('editor:update-scene', handleUpdagteScene);
++      eventBus.off('editor:update-scene', handleUpdateScene);
+     };
+   }, []);
+ 
+@@ -48,7 +51,7 @@ export default function EditorToolbar() {
+       <Terminal theme="outline" size="20" fill={isShowDebugger ? 'var(--primary)' : "var(--text)"} strokeWidth={3}/>
+       调试
+     </button>
+-    <div className={s.toolbar_button}>
++    <div className={s.toolbar_button} title="当前脚本，包含指令，不计空白和节点标记">
+       <DataSheet theme="outline" size="20" fill="var(--text)" strokeWidth={3}/>
+       {lineNumString} {t`行脚本`}, {textNumString} {t`个字`}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/useSceneDocument.ts b/packages/origine2/src/pages/editor/SceneDocument/useSceneDocument.ts
+index e2f738b3e7b7213b0ce38c863216720fefd9835d..3e149f7ddfa17fb58e84b01621c35784da8d92c5 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/useSceneDocument.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/useSceneDocument.ts
+@@ -12,6 +12,11 @@ export function useSceneDocument(path: string) {
+     globalThis.document.addEventListener('visibilitychange', refresh);
+     return () => { window.removeEventListener('focus', refresh); globalThis.document.removeEventListener('visibilitychange', refresh); };
+   }, [document]);
+-  useEffect(() => { if (state.status === 'saved') eventBus.emit('editor:update-scene', { scene: state.text }); }, [state.status, state.text]);
++  useEffect(() => {
++    // Count the working draft. Wait for composition and rapid edits to settle.
++    if (state.isComposing || !state.revision) return;
++    const timer = setTimeout(() => eventBus.emit('editor:update-scene', { scene: state.text }), 180);
++    return () => clearTimeout(timer);
++  }, [state.revision, state.isComposing, state.text]);
+   return { document, state };
+ }

@@ -4,6 +4,7 @@
 
 | 报告 | 内容 |
 | --- | --- |
+| [0.0.33 创作、帮助与退出存档](STUDIO_PLAYER_0033.md) | 空白创作、离线选项、跨窗口外观与帮助、舞台操作、带前文预览、素材改名与撤销、三种交付核对、搬迁与续玩、两种播放器退出故障与本地重建 |
 | [轻量作品包与 MakeNovel Player](GAME_PACKAGE_PLAYER.md) | Studio 制作、离线书架、存档隔离、Windows 安装包内容核对及交付保护 |
 | [Windows 交付与素材路径复核](REVIEW_WINDOWS_DELIVERY.md) | 署名、立绘、转场与提案路径，导出拒绝对照、交付收据和完整回归 |
 | [主线合并前 Windows 复核](PRE_MERGE_WINDOWS_REVIEW.md) | 全量自动回归、独立补丁重放、Studio 构建与原生窗口、本机界面导出拒绝 |
@@ -39,7 +40,7 @@
 | [ROUND34_RUNTIME_AI_BRANCH](ROUND34_RUNTIME_AI_BRANCH.md) | 游戏内自由表达分支、Studio 预览和独立 Windows 样片 |
 | [ROUND33_PRESET_LAYOUT](ROUND33_PRESET_LAYOUT.md) | 演出预设参数提示、窄窗编辑和保存 |
 | [ROUND32_CONFIG_INPUT](ROUND32_CONFIG_INPUT.md) | 配置冲突后载入磁盘、窗口内非法输入的保留与修正 |
-| [测试代理识别](local/test-agent-configuration/config-discovery-20261106-192136.json) · [执行记录](local/test-agent-config-20261106-192115-979/summary.json) | 2026-11-06 核对项目角色和测试委派，配置与导航测试 11 项通过，未计入产品回归 |
+| [旧测试代理识别](local/test-agent-configuration/config-discovery-20261106-192136.json) · [执行记录](local/test-agent-config-20261106-192115-979/summary.json) | 2026-11-06 核对项目角色和测试委派，配置与导航测试 11 项通过，未计入产品回归。该项目专用规则已于 2026-12-16 移除 |
 | [ROUND31_TEMPLATE_PRESETS_AND_DELIVERY](ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md) | 第三十一轮：模板首次预览、演出预设与游戏交付 |
 | [ROUND30_MULTIWORK_AUTHORING](ROUND30_MULTIWORK_AUTHORING.md) | 第三十轮：同一 Studio 多作品创作与 AI 新建接口 |
 | [ROUND29_CAPABILITY_AUDIT](ROUND29_CAPABILITY_AUDIT.md) | 第二十九轮：桌面创作能力核验与便捷预览 |

@@ -24,6 +24,100 @@ async function page(t, files, disk) {
   await harness.reset(scenes, { disk });
   return { ...harness, files: scenes };
 }
+
+test('production close checks version, keeps A after write failure and continues B only after successful retry', async t => {
+  const p = await page(t, new Map([['game/scene/start.txt', 'say:A;\nsay:B;\nend;']]));
+  await p.advance();
+  assert.equal((await p.runtime.flushPlayerProgressOnClose()).status, 'saved');
+  const key = p.h.WebGAL.gameKey + '-saves-fast';
+  const old = structuredClone(p.h.disk.get(key));
+  assert.equal(old.nowStageState.showText, 'A');
+  await p.advance();
+  p.h.beforeWrite = () => { throw new DOMException('fixture quota', 'QuotaExceededError'); };
+  assert.deepEqual(await p.runtime.flushPlayerProgressOnClose(), { status: 'failed', reason: 'quota' });
+  assert.deepEqual(p.h.disk.get(key), old);
+  p.h.beforeWrite = null;
+  const original = p.h.files.get('game/scene/start.txt');
+  p.h.files.set('game/scene/start.txt', original + 'say:unsealed;');
+  assert.deepEqual(await p.runtime.flushPlayerProgressOnClose(), { status: 'failed', reason: 'verification' });
+  assert.deepEqual(p.h.disk.get(key), old);
+  p.h.files.set('game/scene/start.txt', original);
+  assert.equal((await p.runtime.flushPlayerProgressOnClose()).status, 'saved');
+  await p.reset(p.files, { disk: p.h.disk });
+  assert.equal(await p.runtime.loadFastSaveGame(), true);
+  assert.equal(p.h.stage.showText, 'B');
+});
+
+test('exit waits for a queued slot write and observes its rejection, even at the title', async t => {
+  const p = await page(t, new Map([['game/scene/start.txt', 'say:A;\nend;']]));
+  await p.advance();
+  const slot = p.runtime.generateCurrentStageData(1, false);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let queued = 0;
+  p.h.beforeWrite = async () => { if (++queued === 1) await gate; else throw new Error('failed second write'); };
+  const first = p.runtime.writeSaveSlot(1, slot);
+  const second = assert.rejects(p.runtime.writeSaveSlot(1, null), /failed second/);
+  p.h.storeState.GUI.showTitle = true;
+  const closing = p.runtime.flushPlayerProgressOnClose();
+  release();
+  assert.deepEqual(await closing, { status: 'failed', reason: 'write' });
+  await Promise.all([first, second]);
+  assert.deepEqual(p.h.disk.get(p.h.WebGAL.gameKey + '-saves1'), slot);
+  assert.deepEqual(await p.runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'title' });
+});
+
+const offlineChoice = 'choose:(trust>1)->隐藏:hidden|[trust>1]->禁用:disabled|留下:stay|离开:leave|无目标:missing|重复:dup|坏场景:missing.txt|换场:夜.txt';
+const branchArg = ' -aiBranch=' + JSON.stringify({
+  scope: '留在渡口或者离开', context: '雨停了', clarify: '能说清楚些吗？',
+  routes: [{ id: 'stay', intent: '留下', target: 'stay' }, { id: 'leave', intent: '离开', target: 'leave' }],
+});
+const offlineFiles = choice => new Map([
+  ['game/scene/start.txt', ['setVar:trust=0;', choice + branchArg + ';', 'label:stay;', 'say:在此等候。;', 'end;',
+    'label:leave;', 'say:转身离开。;', 'end;', 'label:dup;', 'label:dup;', 'label:hidden;', 'label:disabled;'].join('\n')],
+  ['game/scene/夜.txt', 'say:到了夜晚。;\nend;'],
+]);
+test('packed choices use the real offline view, visibility, labels, verified scenes and fixed callbacks', async t => {
+  const p = await page(t, offlineFiles(offlineChoice));
+  window.location = new URL('mnplay://book/index.html');
+  await p.advance();
+  const ui = JSON.stringify(p.h.tree);
+  assert.match(ui, /离线游玩/);
+  assert.doesNotMatch(ui, /API 密钥|测试连接|分支调试|提交自由表达|textarea|隐藏/);
+  assert.deepEqual(p.choices().map(c => [c.text, c.enabled]), [
+    ['禁用', false], ['留下', true], ['离开', true], ['无目标', false],
+    ['重复', false], ['坏场景', false], ['换场', true],
+  ]);
+  const previous = p.choices().find(c => c.text === '离开');
+  await p.click('禁用');
+  assert.ok(p.h.choice);
+  await p.click('留下');
+  assert.equal(p.h.stage.showText, '在此等候。');
+  previous.click();
+  assert.deepEqual(p.h.dialogues, ['在此等候。']);
+});
+
+test('no available offline choice offers recovery without disclosing hidden choices or advancing', async t => {
+  const p = await page(t, offlineFiles('choose:(trust>1)->秘密:stay|[trust>1]->禁用:leave'));
+  window.location = new URL('mnplay://book/index.html');
+  await p.advance();
+  assert.doesNotMatch(JSON.stringify(p.h.tree), /秘密|API 密钥/);
+  await p.click('打开读档菜单');
+  assert.equal(p.h.storeState.GUI.showMenuPanel, true);
+  assert.ok(p.h.choice);
+  assert.deepEqual(p.h.dialogues, []);
+});
+for (const content of ['', 'none', '没有目标', '未完成:']) {
+  test('missing offline destinations cannot advance or strand the player: ' + JSON.stringify(content), async t => {
+    const p = await page(t, offlineFiles('choose:' + content));
+    window.location = new URL('mnplay://book/index.html');
+    await p.advance();
+    assert.match(JSON.stringify(p.h.tree), /当前没有可用的剧情选项/);
+    await p.click('打开读档菜单');
+    assert.equal(p.h.storeState.GUI.showMenuPanel, true);
+    assert.deepEqual(p.h.dialogues, []);
+  });
+}
 async function enterMemory(p) {
   await p.advance(); await p.click('高信任');
   assert.deepEqual(p.choices().map(({ text, enabled }) => ({ text, enabled })), [

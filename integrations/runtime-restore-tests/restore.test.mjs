@@ -47,7 +47,7 @@ test('closing after a manual quick-load saves the restored dialogue for Continue
   h.storeState.saveData.saveData[0] = manual;
   h.storeState.saveData.quickSaveData = snapshot('later automatic record');
   assert.equal(await runtime.loadGame(0), true);
-  await runtime.flushPlayerProgressOnClose();
+  assert.equal((await runtime.flushPlayerProgressOnClose()).status, 'saved');
   assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'older manual slot');
   assert.equal(h.storeState.saveData.saveData[0], manual);
 });
@@ -77,11 +77,101 @@ test('closing at the title or during an unsafe performance preserves the last ch
   const saved = snapshot('last stable dialogue');
   h.storeState.saveData.quickSaveData = saved;
   h.storeState.GUI.showTitle = true;
-  await runtime.flushPlayerProgressOnClose();
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'title' });
   h.storeState.GUI.showTitle = false;
   h.currentStage.PerformList = [{ id: 'pending', isHoldOn: false, script: { command: runtime.commandType.wait, args: [] } }];
-  await runtime.flushPlayerProgressOnClose();
+  assert.equal((await runtime.flushPlayerProgressOnClose()).status, 'blocked');
   assert.equal(h.storeState.saveData.quickSaveData, saved);
+  assert.deepEqual(h.writes, []);
+});
+
+test('immediate title close waits for validation; retry uses the pre-title snapshot only', async () => {
+  const check = deferred();
+  h.validateSave = () => check.promise;
+  h.currentStage.showText = 'before returning to title';
+  runtime.backToTitle();
+  h.currentStage.showText = 'title is not a save';
+  let result;
+  const closing = runtime.flushPlayerProgressOnClose().then(value => { result = value; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(result, undefined);
+  check.reject(new Error('verify failed'));
+  await closing;
+  assert.deepEqual(result, { status: 'failed', reason: 'verification' });
+  h.validateSave = async () => metadata;
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'saved' });
+  assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'before returning to title');
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'title' });
+});
+
+test('exit also waits for manual saves that have not yet entered the write queue', async () => {
+  const check = deferred();
+  h.validateSave = () => check.promise;
+  const manual = runtime.saveGame(0);
+  h.validateSave = async () => metadata;
+  let result;
+  const closing = runtime.flushPlayerProgressOnClose().then(value => { result = value; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(result, undefined);
+  check.reject(new Error('manual failed'));
+  assert.equal(await manual, false);
+  await closing;
+  assert.deepEqual(result, { status: 'failed', reason: 'write' });
+});
+
+test('close reports failed version checks and quota, preserves the last slot, then permits retry', async () => {
+  const old = snapshot('prior');
+  h.storeState.saveData.quickSaveData = old;
+  h.validateSave = async () => { throw new Error('untrusted manifest path'); };
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'failed', reason: 'verification' });
+  assert.equal(h.storeState.saveData.quickSaveData, old);
+  assert.deepEqual(h.writes, []);
+  h.validateSave = async () => metadata;
+  h.dumpFast = async () => { throw new DOMException('disk full', 'QuotaExceededError'); };
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'failed', reason: 'quota' });
+  assert.equal(h.storeState.saveData.quickSaveData, old);
+  h.dumpFast = async () => {};
+  assert.equal((await runtime.flushPlayerProgressOnClose()).status, 'saved');
+  assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'active');
+});
+
+test('close cannot acknowledge a position or session that changed while checking files', async () => {
+  const check = deferred();
+  h.validateSave = () => check.promise;
+  const pending = runtime.flushPlayerProgressOnClose();
+  h.WebGAL.sceneManager.sceneData.currentSentenceId++;
+  check.resolve(metadata);
+  assert.equal((await pending).status, 'blocked');
+  assert.deepEqual(h.writes, []);
+  h.validateSave = async () => h.WebGAL.sceneManager.invalidateSession();
+  assert.equal((await runtime.flushPlayerProgressOnClose()).status, 'blocked');
+  assert.deepEqual(h.writes, []);
+});
+
+test('close deduplicates concurrent calls, and returning after timeout cancels only the matching attempt', async () => {
+  const check = deferred();
+  let checks = 0;
+  h.validateSave = () => { checks++; return check.promise; };
+  const first = runtime.flushPlayerProgressOnClose(21);
+  const duplicate = runtime.flushPlayerProgressOnClose(21);
+  assert.equal(checks, 1);
+  runtime.cancelPlayerProgressClose(21);
+  h.validateSave = async () => metadata;
+  const second = runtime.flushPlayerProgressOnClose(22);
+  runtime.cancelPlayerProgressClose(21);
+  assert.equal((await second).status, 'saved');
+  check.resolve(metadata);
+  for (const attempt of [first, duplicate]) assert.equal((await attempt).status, 'blocked');
+  assert.deepEqual(h.writes, [['fast']]);
+});
+
+test('restored data is not overwritten by a stale exit snapshot; import in progress is not a safe skip', async () => {
+  h.saveStatus = { restartRequired: true, importInProgress: true };
+  assert.equal((await runtime.flushPlayerProgressOnClose()).status, 'blocked');
+  h.saveStatus = { restartRequired: true, importInProgress: false };
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'restart' });
+  h.saveStatus = { preview: true };
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'preview' });
   assert.deepEqual(h.writes, []);
 });
 test('completed animation behind a menu is not saved before its deferred story continuation', async () => {
@@ -175,6 +265,7 @@ const state = () =>
 beforeEach(() => {
   runtime.autoFastSaveGame.cancel();
   h.errors = [];
+  h.saveStatus = {};
   h.deferredStory = false;
   h.stops = [];
   h.next = 0;

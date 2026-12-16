@@ -14,16 +14,23 @@
       <div class="brand">
         <svg width="31" height="30" viewBox="0 0 31 30" aria-hidden="true">
           <path d="M2 5q8-1 12 4v17Q9 22 2 23zM29 5q-8-1-12 4v17q5-4 12-3z" fill="currentColor"/>
-          <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#f2b159"/>
+          <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#82adff"/>
         </svg>
         MakeNovel <span>Player</span>
       </div>
-      <span class="offline"><i></i>本地书架</span>
+      <nav aria-label="书架工具">
+        <select id="theme" aria-label="书架外观">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+        <button id="guide-toggle" aria-expanded="false" aria-controls="guide">新手指引</button>
+        <button id="help" aria-keyshortcuts="F1">帮助 <kbd>F1</kbd></button>
+      </nav>
     </header>
     <section class="hero" aria-labelledby="headline">
       <div class="intro">
-        <h1 id="headline">翻开一段新故事</h1>
-        <p>选择 <strong>.mnpkg</strong> 文件，或将它拖到这里。</p>
+        <div><h1 id="headline">作品库</h1><p>拖入 .mnpkg 文件即可打开</p></div>
         <button id="pick">
           <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
             <path d="M3 19h16l3-9H6L3 19V5h6l2 2h8v3"/>
@@ -32,10 +39,20 @@
         </button>
       </div>
     </section>
+    <aside id="guide" hidden aria-label="第一次游玩">
+      <div class="guide-title"><h2 tabindex="-1">快速入门</h2><button id="guide-close" aria-label="关闭新手指引">关闭</button></div>
+      <ol>
+        <li><b>打开</b><p>直接打开可信作品包，无需解压。</p></li>
+        <li><b>续玩</b><p>按 <kbd>F10</kbd> 返回书架。重开同一版本后选择「继续游戏」。</p></li>
+        <li><b>备份</b><p>在游戏选项中导出存档。<button id="save-help" class="subtle">恢复步骤</button></p></li>
+      </ol>
+    </aside>
+    <p id="preference-error" role="status" hidden>本次选择已生效。暂时无法保存偏好，下次打开可能需要重新设置。</p>
     <div id="status" hidden>
       <span role="status" id="message"></span>
       <progress id="progress" max="100" aria-label="核验进度"></progress>
       <button class="subtle" id="cancel">取消</button>
+      <button class="subtle" id="trouble">查看帮助</button>
     </div>
     <section aria-labelledby="recent">
       <div class="section-title">
@@ -49,10 +66,9 @@
           <rect x="31" y="10" width="8" height="26" rx="1.8" transform="rotate(-19 31 10)"/>
           <path d="M5 36h48M10 15h8m2 14h10m6-4 7-2"/>
         </svg>
-        <div><b>你的书架还是空的</b><p>打开第一部作品后，就能从这里再次进入。</p></div>
+        <b>暂无游玩记录</b>
       </div>
     </section>
-    <footer>游玩时按 <kbd>F10</kbd> 返回书架。移除记录会保留本机存档和作品文件。</footer>
   </main>
   <div id="drop" hidden>松开以打开作品包</div>
   <template id="book">

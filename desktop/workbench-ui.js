@@ -16,13 +16,13 @@ const inputDrafts = window.WorkbenchDrafts.create({
   removeItem: key => window.localStorage.removeItem(key),
 });
 const selectedNodes = new Map();
-const tabs = ['check', 'references', 'search', 'edit', 'review'];
+const tabs = ['check', 'routes', 'references', 'search', 'edit', 'review'];
 const referenceView = { report: null, page: 0, pages: 0, expanded: null };
 const referencePageSize = 50;
 const referenceStatuses = { present: '文件存在', missing: '缺失文件', dynamic: '动态路径', external: '外部资源', unresolved: '待人工判断' };
 const assetManager = createWorkbenchAssets();
 const storySearch = createWorkbenchSearch();
-const dialogueReplace = createWorkbenchReplace({ getContext: routeCaseContext, perform, request, onWrite: afterDialogueReplace });
+const dialogueReplace = createWorkbenchReplace({ getContext: routeCaseContext, perform, request, onWrite: afterSavedEdits });
 const routeMap = createWorkbenchRouteMap({ locate: locateMapLine });
 const caseLibrary = createWorkbenchCases({
   getContext: routeCaseContext,
@@ -34,6 +34,15 @@ const caseLibrary = createWorkbenchCases({
     renderRoute();
     byId('run-story').focus();
   },
+  editRoute(input, afterRun) {
+    if (!view.scenes.some(scene => scene.path === input.entryPath)) {
+      status('用例的起始场景已移除，请检查作品目录。', 'error'); return;
+    }
+    applyRouteInput(input);
+    return runRoute(input, afterRun);
+  },
+  verify: verifyCaseVersion,
+  locate: locateCaseDifference,
   runBatch: replayCases,
 });
 let routeChoiceButtons = [];
@@ -78,7 +87,7 @@ function restoreInputs() {
     const result = inputDrafts.read(inputContext(kind), view.source.revision);
     byId(kind).value = result.current?.text ?? ''; view.input.seen[kind] = byId(kind).value;
     view.input.refs[kind] = result.current; view.input.candidates[kind] = result.stale[0] || null;
-    byId(`draft-${kind}-state`).textContent = result.current ? (result.localOnly ? '已恢复当前窗口中的输入，尚未持久保存。' : result.current.text ? '已恢复此保存版本的本机输入稿。' : '已恢复此保存版本的空白输入。') : '输入会保存在本机，不会直接写入作品。';
+    byId(`draft-${kind}-state`).textContent = result.current ? (result.localOnly ? '已恢复当前窗口中的输入，尚未持久保存。' : result.current.text ? '已恢复此保存版本的本机输入稿。' : '已恢复此保存版本的空白输入。') : '仅保存到本机。';
     if (result.error) error = result.error;
   }
   draftWarning(error); renderInputDrafts(); controls();
@@ -148,7 +157,7 @@ async function perform(message, task, { epoch = view.epoch, replace = false, com
     if (view.review && !preserveReview) { byId('review-state').textContent = error.code === 'REVISION_CONFLICT' ? '提案已过期' : '需要重新校验'; byId('review-state').className = 'pill warning'; }
     const messages = { REVISION_CONFLICT: '场景已被其他操作修改。请重新读取场景，并根据新版本生成提案。', WORKSPACE_CHANGED: '作品目录已经变化，请刷新后重新准备提案。' };
     status((preserveReview ? null : messages[error.code]) || error.message, 'error', { code: error.code, message: error.message, details: error.details });
-  } finally { if (view.operation === operation) { view.busy = false; view.committing = false; controls(); void assetManager.openPending(); } }
+  } finally { if (view.operation === operation) { view.busy = false; view.committing = false; controls(); if (!openReleaseLine()) void assetManager.openPending(); } }
 }
 function controls() {
   const blocked = view.busy || view.discarding;
@@ -190,15 +199,24 @@ function controls() {
   byId('context-state').textContent = view.source ? '已读取保存版本' : view.path ? '尚未读取 / 需刷新' : '尚未选择';
   byId('context-state').className = 'pill' + (view.source ? ' good' : '');
 }
-function selectTab(name, focus = false) {
+const tabScroll = new Map();
+let returnTab = 'check';
+function selectTab(name, focus = false, restoreScroll = false) {
+  const scroll = document.scrollingElement;
+  const switchPanel = view.tab !== name;
+  if (switchPanel && scroll) tabScroll.set(view.tab, scroll.scrollTop);
+  if (name === 'check' || name === 'routes') returnTab = name;
+  else if (name !== 'edit' && name !== 'review') returnTab = 'check';
   view.tab = name;
-  byId('return-check').hidden = name === 'check';
+  byId('return-check').hidden = name !== 'edit' && name !== 'review';
+  byId('return-check').textContent = returnTab === 'routes' ? '返回路线测试' : '返回作品检查';
   for (const item of tabs) {
     const active = item === name; byId('tab-' + item).setAttribute('aria-selected', String(active)); byId('tab-' + item).tabIndex = active ? 0 : -1; byId('panel-' + item).hidden = !active;
   }
   if (focus) byId('tab-' + name).focus();
+  if (restoreScroll && switchPanel && scroll) scroll.scrollTop = tabScroll.get(name) || 0;
 }
-byId('return-check').onclick = () => { selectTab('check', true); byId('panel-check').scrollIntoView({ block: 'start' }); };
+byId('return-check').onclick = () => selectTab(returnTab, true, true);
 byId('return-editor').onclick = async () => {
   if (view.committing || view.returningEditor) return;
   const epoch = view.epoch; view.returningEditor = true; controls();
@@ -212,13 +230,13 @@ byId('return-editor').onclick = async () => {
   } finally { view.returningEditor = false; controls(); }
 };
 for (const name of tabs) {
-  byId('tab-' + name).onclick = () => selectTab(name);
+  byId('tab-' + name).onclick = () => selectTab(name, false, true);
   byId('tab-' + name).onkeydown = event => {
     let index = tabs.indexOf(name);
     if (event.key === 'ArrowRight') index = (index + 1) % tabs.length;
     else if (event.key === 'ArrowLeft') index = (index + tabs.length - 1) % tabs.length;
     else if (event.key === 'Home') index = 0; else if (event.key === 'End') index = tabs.length - 1; else return;
-    event.preventDefault(); selectTab(tabs[index], true);
+    event.preventDefault(); selectTab(tabs[index], true, true);
   };
 }
 function renderScenes() {
@@ -228,7 +246,8 @@ function renderScenes() {
   const buttons = [];
   for (const scene of visible) {
     const button = element('button', undefined, 'scene-item'); button.type = 'button'; button.dataset.scenePath = scene.path;
-    button.setAttribute('aria-current', String(scene.path === view.path)); button.append(element('strong', scene.name), element('span', scene.relativePath));
+    button.setAttribute('aria-current', String(scene.path === view.path)); button.append(element('strong', scene.name));
+    if (scene.relativePath !== scene.name) button.append(element('span', scene.relativePath));
     button.onclick = () => selectScene(scene.path); button.disabled = view.committing;
     buttons.push(button); const li = element('li'); li.append(button); byId('scene-list').append(li);
   }
@@ -243,8 +262,13 @@ function renderScenes() {
 function renderReport() {
   const report = view.report; const summary = report?.summary;
   routeMap.render(report);
-  for (const [id, key] of [['metric-scenes', 'sceneCount'], ['metric-dialogues', 'dialogueCount'], ['metric-errors', 'errorCount'], ['metric-warnings', 'warningCount']]) byId(id).textContent = summary ? String(summary[key]) : id === 'metric-scenes' && view.scenes.length ? String(view.scenes.length) : '—';
-  byId('check-state').textContent = report ? `已检查 ${summary.sceneCount} 个场景、${summary.routeCount} 处引用。静态检查不运行剧情、不计算条件结果；文件在此后仍可能被修改。` : '尚未检查。检查只读取已保存的文件，不运行剧情。';
+  for (const [id, key] of [['metric-scenes', 'sceneCount'], ['metric-dialogues', 'dialogueCount'], ['metric-errors', 'errorCount'], ['metric-warnings', 'warningCount']]) {
+    const number = byId(id);
+    number.textContent = summary ? String(summary[key]) : id === 'metric-scenes' && view.scenes.length ? String(view.scenes.length) : '—';
+    number.dataset.active = String(summary?.[key] > 0);
+  }
+  byId('check-state').textContent = report ? `已检查 ${summary.sceneCount} 个场景、${summary.routeCount} 处引用。静态检查不运行剧情。` : '尚未检查。仅读取已保存的剧本。';
+  byId('inspection-issues').hidden = !report?.diagnostics.length;
   byId('check-state').className = 'hint check-note'; byId('inspection-detail').hidden = !report;
   byId('inspection-json').textContent = report ? JSON.stringify(report, null, 2) : '';
   const filter = byId('issue-filter').value || 'all';
@@ -267,12 +291,13 @@ function renderReport() {
     const li = element('li'); li.append(button); byId('issues').append(li);
   }
   byId('issues-empty').hidden = issues.length > 0;
-  byId('issues-empty').textContent = !report ? '运行一次作品检查，了解场景之间的连接与源码问题。' : (report.diagnostics.length ? '当前筛选下没有问题。' : '本次静态检查未发现问题。实际条件与演出效果仍需在程序内预览。');
+  byId('issues-empty').textContent = !report ? '检查后显示结果。' : (report.diagnostics.length ? '当前筛选下没有问题。' : '未发现静态问题。按 F6 试玩。');
   byId('scene-cards').replaceChildren();
   for (const scene of report?.scenes || view.scenes) {
     const button = element('button', undefined, 'scene-card'); button.type = 'button'; button.dataset.scenePath = scene.path;
-    button.append(element('strong', scene.name), element('small', scene.relativePath));
-    button.append(element('small', report ? `${scene.dialogueCount} 句对白 · ${scene.choiceCount} 处选择 · ${scene.lineCount} 行` : '尚未检查 · 点击查看已保存内容', 'scene-numbers'));
+    button.append(element('strong', scene.name));
+    if (scene.relativePath !== scene.name) button.append(element('small', scene.relativePath));
+    button.append(element('small', report ? `${scene.dialogueCount} 句对白 · ${scene.choiceCount} 处选择 · ${scene.lineCount} 行` : '查看场景', 'scene-numbers'));
     button.onclick = () => selectScene(scene.path); button.disabled = view.committing; byId('scene-cards').append(button);
   }
 }
@@ -396,25 +421,26 @@ async function readSource(epoch, line) {
   const source = await request('source', target(), epoch); current(epoch);
   showSource(source, line);
 }
-async function afterDialogueReplace(epoch) {
+async function afterSavedEdits(epoch, reason) {
   current(epoch);
   saveInputs();
   if (view.review) {
     view.validated = false;
-    byId('review-state').textContent = '剧本已批改，请重新校验提案';
+    byId('review-state').textContent = reason === 'asset' ? '素材已更改，请重新校验提案' : '剧本已批改，请重新校验提案';
     byId('review-state').className = 'pill warning';
     byId('validation-results').replaceChildren();
   }
   storySearch.clear('剧本已更新，可重新查找。');
   clearReferences('剧本已更新，可重新检查素材引用。');
   assetManager.reset(false);
+  caseLibrary.expire();
   view.report = null; renderReport();
   view.routeReport = null; renderRoute();
   if (view.path) {
     try { await readSource(epoch); }
     catch (error) {
       current(epoch);
-      clearSource('读取批改后的版本失败，请点击「重新读取场景」。');
+      clearSource('读取保存版本失败，请重新读取场景。');
       status(error.message, 'error');
     }
   }
@@ -478,7 +504,9 @@ function changeGame(gameName) {
   if (view.committing) { byId('game').value = view.gameName; return; }
   storySearch.clear('', true);
   view.gameName = gameName; view.path = ''; view.scenes = []; resetRouteInputs(); byId('scene-search').value = ''; const epoch = resetContext(); renderScenes(); selectTab('check');
-  return perform('正在读取作品场景…', async () => { await readCatalog(epoch); if (view.path) await readSource(epoch); else clearSource('作品中还没有场景。请先在编辑器新建场景。'); status(view.path ? '场景目录已就绪。可以检查作品，或选择场景准备修改。' : '作品中还没有场景，请先在编辑器创建。'); }, { epoch, replace: true });
+  tabScroll.clear();
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  return perform('正在读取作品场景…', async () => { await readCatalog(epoch); if (view.path) await readSource(epoch); else clearSource('作品中还没有场景。请先在编辑器新建场景。'); status(view.path ? '' : '作品中还没有场景，请先在编辑器创建。'); }, { epoch, replace: true });
 }
 async function refreshProjects() {
   if (view.committing) return;
@@ -487,17 +515,18 @@ async function refreshProjects() {
     const init = await request('init', undefined, epoch); const allProjects = await request('projects', undefined, epoch); current(epoch);
     if (init.openSearch) storySearch.open();
     if (init.assetTarget) assetManager.queue(init.assetTarget);
+    if (init.sourceTarget) pendingReleaseLine = init.sourceTarget;
     view.pinnedGame = typeof init.pinnedGame === 'string' ? init.pinnedGame : '';
     const projects = view.pinnedGame ? allProjects.filter(project => project.gameName === view.pinnedGame) : allProjects;
     view.projects = projects; byId('game').replaceChildren();
-    byId('project-note').textContent = view.pinnedGame ? '此工作台与所属作品窗口绑定；编辑器中的草稿请先保存。' : '检查磁盘已保存版本；编辑器草稿请先保存。';
-    for (const project of projects) { const option = element('option', `${project.name} · ${project.gameName}`); option.value = project.gameName; byId('game').append(option); }
+    byId('project-note').textContent = view.pinnedGame ? '与所属作品窗口绑定。' : '切换作品前请先保存。';
+    for (const project of projects) { const option = element('option', project.name && project.name !== project.gameName ? `${project.name} · ${project.gameName}` : project.gameName); option.value = project.gameName; byId('game').append(option); }
     view.gameName = projects.some(project => project.gameName === previousGame) ? previousGame : projects.some(project => project.gameName === init.currentGame) ? init.currentGame : projects[0]?.gameName || '';
     if (previousGame && previousGame !== view.gameName) storySearch.clear('', true);
     byId('game').value = view.gameName;
     if (!view.gameName) { const message = view.pinnedGame ? '所属作品已不在当前目录中。请返回编辑器核对作品，再刷新工作台。' : '尚无作品，请先在编辑器中新建或导入。'; clearSource(message); renderScenes(); status(message, view.pinnedGame ? 'error' : ''); return; }
     await readCatalog(epoch, previousGame === view.gameName ? previousPath : ''); if (view.path) await readSource(epoch);
-    else clearSource('作品中还没有场景。请先在编辑器新建场景。'); status('作品目录已刷新，旧提案已清除。检查只读取已保存的内容。');
+    else clearSource('作品中还没有场景。请先在编辑器新建场景。'); status(previousGame ? '已刷新，旧提案已清除。' : '');
   }, { epoch, replace: true });
 }
 function reviewSummary(review, intent = []) {
@@ -566,7 +595,7 @@ function renderRouteEntries() {
 }
 function readRouteInput() {
   const variables = (id, label) => {
-    let value; try { value = JSON.parse(byId(id).value || '{}'); } catch { throw new Error(`${label}不是有效 JSON，请填写对象，例如 {"trust":5}。`); }
+    let value; try { value = JSON.parse(byId(id).value || '{}'); } catch { throw new Error(`${label}不是有效 JSON，请填写对象，例如 {"count":5}。`); }
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(item => !['string', 'number', 'boolean'].includes(typeof item) || (typeof item === 'number' && !Number.isFinite(item)))) throw new Error(`${label}必须是仅含字符串、有限数字或布尔值的对象。`);
     return value;
   };
@@ -583,15 +612,37 @@ function renderRoute() {
   const result = view.routeReport; routeChoiceButtons = []; byId('route-choices').replaceChildren(); byId('route-dialogues').replaceChildren(); byId('route-dialogue-scroll').scrollTop = 0;
   byId('route-result').hidden = !result; byId('route-pending').hidden = !result?.pendingChoice;
   byId('route-state').className = 'route-state';
-  if (!result) { byId('route-state').textContent = '尚未运行。默认遇到演出指令会停下。'; byId('route-context').textContent = ''; byId('route-summary').textContent = ''; byId('route-json').textContent = ''; return; }
+  if (!result) { byId('route-state').textContent = ''; byId('route-context').textContent = ''; byId('route-summary').textContent = ''; byId('route-json').textContent = ''; return; }
   const labels = { completed: '本次剧情控制流已走到结束', 'completed-with-omissions': '本次剧情控制流已走到结束（省略了演出）', 'choice-required': '等待选择下一条路线', blocked: '本次路线在此停下', 'limit-reached': '已达到本次执行步数上限' };
   const reasons = { end: '到达结束指令', 'scene-exhausted': '当前场景已读完', 'choice-required': '还没有提供下一次选择', 'unsupported-command': '遇到尚不支持的指令', 'unsupported-presentation': '遇到画面或音频演出指令', 'unknown-statement': '遇到无法识别的语句', 'missing-scene': '目标场景缺失', 'missing-label': '目标标签缺失', 'invalid-source': '场景源码无法安全运行', 'unsupported-state-access': '读取了本次运行不支持的玩家或舞台状态', 'runtime-stalled': '剧情没有继续推进', 'invalid-choice': '提供的选择不存在或不可选', 'no-visible-choice': '当前条件下没有可见选项', 'all-choices-disabled': '当前可见选项全部被禁用', 'runtime-error': '剧情运行发生错误', 'step-limit': '可以检查循环或调整执行上限' };
   byId('route-state').textContent = `${labels[result.status] || result.status}：${reasons[result.reason] || result.reason}。`;
   byId('route-state').className = 'route-state' + (result.status === 'completed' ? '' : ' warning');
   byId('route-context').textContent = `本次入口：${relative(result.input.entryPath)} · 选择序列：${result.input.choices.length ? result.input.choices.join(', ') : '尚未选择'}。`;
-  byId('route-summary').textContent = `${result.summary.steps} 步 · ${result.summary.dialogues} 句对白 · 已使用 ${result.summary.choicesUsed} 次选择 · ${result.summary.omissions} 项演出省略。结果仅对应本次保存版本与初态；不代表完整游戏演出已验证。`;
+  byId('route-summary').textContent = `仅核对剧情路径 · ${result.summary.steps} 步 · ${result.summary.dialogues} 句对白 · ${result.summary.choicesUsed} 次选择 · 省略 ${result.summary.omissions} 项演出`;
   for (const dialogue of result.dialogues) {
-    const li = element('li'); li.append(element('strong', dialogue.speaker ? `${dialogue.speaker}：` : '（无显示说话人）'), element('span', dialogue.text), element('small', `${relative(dialogue.path)} · 第 ${dialogue.line} 行`)); byId('route-dialogues').append(li);
+    const li = element('li'); li.append(element('strong', dialogue.speaker ? `${dialogue.speaker}：` : ''), element('span', dialogue.text), element('small', `${relative(dialogue.path)} · 第 ${dialogue.line} 行`));
+    if (result.previewKey) {
+      const preview = element('button', '带前文预览', 'route-preview');
+      const choices = result.choices.filter(item => item.step < dialogue.step && item.selectedIndex);
+      const visit = result.checkpointTrace?.events.find(e => e.kind === 'dialogue' && e.step === dialogue.step)?.visit;
+      if (visit > 1) li.append(element('small', `第 ${visit} 次到达`));
+      preview.title = choices.length ? choices.map(item => {
+        const picked = item.options[item.selectedIndex - 1];
+        return `${relative(item.path)} 第 ${item.line} 行 · ${item.selectedIndex}. ${picked.text}`;
+      }).join('\n') : '从起始场景还原到这句对白';
+      preview.onclick = () => {
+        if (view.busy || view.discarding || result !== view.routeReport) return;
+        return perform('正在核对已保存的剧本…', async epoch => {
+          await request('preview-route', { gameName: view.gameName, input: result.input, previewKey: result.previewKey, step: dialogue.step }, epoch);
+          status('');
+        }, { preserveReview: true });
+      };
+      routeChoiceButtons.push({ button: preview, enabled: true });
+      li.append(preview);
+    }
+    const mark = caseLibrary.buttonFor(dialogue.step);
+    if (mark) li.append(mark);
+    byId('route-dialogues').append(li);
   }
   if (!result.dialogues.length) byId('route-dialogues').append(element('li', '本次尚未经过对白。'));
   for (const option of result.pendingChoice?.options || []) {
@@ -612,23 +663,62 @@ function routeCaseContext() {
   return source?.workspaceId && source.gameName === view.gameName
     ? { workspaceId: source.workspaceId, gameName: source.gameName } : null;
 }
+function verifyCaseVersion(report, done) {
+  return perform('正在核对本次路线的保存版本…', async epoch => {
+    try {
+      const latest = await request('inspect', { gameName: report.gameName }, epoch);
+      if (window.RouteCases.sourceKey(report) !== window.RouteCases.sourceKey(latest)) {
+        throw new Error('资料库、作品或源码版本已变化。');
+      }
+    } catch (error) {
+      current(epoch);
+      const expired = Object.assign(new Error('无法确认当前路线版本，请重新试走或重跑。' + error.message), { code: 'CASE_STALE' });
+      done(expired);
+      throw expired;
+    }
+    done();
+    status('已核对路线版本。请在路线用例库查看保存结果。');
+  }, { preserveReview: true });
+}
+function locateCaseDifference(reference, { path, line }) {
+  return perform('正在核对检查点位置…', async epoch => {
+    const expected = reference.sources.find(file => file.path === path);
+    const latest = await request('inspect', { gameName: reference.gameName }, epoch);
+    if (window.RouteCases.sourceKey(reference) !== window.RouteCases.sourceKey(latest)) {
+      caseLibrary.expire();
+      throw new Error('本批次源码版本已过期，请重新运行后定位。');
+    }
+    const source = await request('source', { gameName: reference.gameName, path }, epoch);
+    if (!expected || source.workspaceId !== reference.workspaceId || source.gameName !== reference.gameName ||
+        source.path !== path || source.revision !== expected.revision || !Number.isInteger(line) ||
+        line < 1 || line > source.text.split(/\r\n|\n|\r/).length) {
+      caseLibrary.expire();
+      throw new Error('检查点场景或行号已变化，请重新运行后定位。');
+    }
+    byId('back-to-search').hidden = true;
+    openLocatedSource(source, line);
+    status(`已定位 ${relative(path)} 第 ${line} 行。`);
+  }, { preserveReview: true });
+}
 function replayCases(task) {
   const context = routeCaseContext();
   if (!context || view.busy || view.discarding) return;
   return perform('正在复跑保存的路线用例…', async epoch => {
-    await task(input => request('run-story', { ...input, gameName: context.gameName }, epoch));
+    await task(input => request('run-story', { ...input, gameName: context.gameName }, epoch),
+      () => request('inspect', { gameName: context.gameName }, epoch));
     current(epoch);
     status('本次复跑已结束，可在路线用例库查看每条路线的结果。');
   }, { preserveReview: true });
 }
-function runRoute(replayInput) {
+function runRoute(replayInput, afterRun) {
   if (!view.gameName || view.busy || view.discarding) return;
   return perform('正在从初态试走剧情路线…', async epoch => {
     view.routeReport = null; renderRoute();
     try {
-      const input = replayInput || readRouteInput(); byId('route-state').textContent = '正在读取保存版本并运行剧情控制流…';
-      const result = await request('run-story', input, epoch); view.routeReport = result; renderRoute(); status('本次路线记录已就绪。画面与声音仍需返回编辑器打开该作品，再按 F6 验证。');
-    } catch (error) { if (epoch === view.epoch) { byId('route-state').textContent = '本次路线未能完成请求。请查看错误信息后重试，未显示部分结果。'; byId('route-state').className = 'route-state warning'; } throw error; }
+      const input = replayInput || readRouteInput(); byId('route-state').textContent = '正在试走…';
+      const result = await request('run-story', input, epoch); view.routeReport = result; renderRoute(); status('');
+      afterRun?.();
+    } catch (error) { if (epoch === view.epoch) { byId('route-state').textContent = '试走未完成，请处理错误后重试。'; byId('route-state').className = 'route-state warning'; } throw error; }
   });
 }
 byId('run-story').onclick = () => runRoute();
@@ -668,7 +758,7 @@ byId('inspect').onclick = () => {
   if (!view.gameName || view.busy || view.discarding) return;
   const gameName = view.gameName; view.report = null; renderReport(); byId('check-state').textContent = '正在检查已保存的场景与引用，请稍候…';
   return perform('正在检查整个作品…', async epoch => {
-    try { const report = await request('inspect', { gameName }, epoch); view.report = report; renderReport(); status(`作品检查完成：${report.summary.errorCount} 个需要修复、${report.summary.warningCount} 个需要留意。点击问题可定位源场景。`); }
+    try { const report = await request('inspect', { gameName }, epoch); view.report = report; renderReport(); status(report.diagnostics.length ? '点击问题定位源场景。' : ''); }
     catch (error) { if (epoch === view.epoch) { byId('check-state').textContent = '本次检查未完成。请处理错误后重新检查；未显示部分结果。'; byId('check-state').className = 'hint check-note stale'; } throw error; }
   }, { preserveReview: true });
 };
@@ -721,12 +811,32 @@ byId('commit').onclick = () => {
       assetManager.reset(false);
       clearReview('提案已提交。可以回到场景编辑重新读取，核对刚保存的内容。');
       if (reviewingCurrentScene) clearSource('提案已写入。点击上方“重新读取场景”核对内容。');
+      caseLibrary.expire();
       view.report = null; renderReport(); view.routeReport = null; renderRoute();
       if (!consumed.ok) draftWarning(consumed.error);
       status('提案已提交。请重新读取核对，并在编辑器重新打开该场景；导出前需重新封存作品。');
     } else { byId('review-state').textContent = '提交已取消 · 请重新校验'; byId('review-state').className = 'pill warning'; status('已取消提交，作品没有改变。'); }
   }, { commit: true });
 };
+let pendingReleaseLine;
+function openReleaseLine() {
+  if (!pendingReleaseLine || view.busy || view.discarding || !view.gameName) return false;
+  const { path, line, revision, workspaceId, gameName } = pendingReleaseLine;
+  pendingReleaseLine = null;
+  void perform('正在核对发布检查位置…', async epoch => {
+    const source = await request('source', { gameName: view.gameName, path }, epoch);
+    if (gameName !== view.gameName || source.gameName !== gameName || !workspaceId || source.workspaceId !== workspaceId ||
+        source.revision !== revision || source.path !== path || !Number.isSafeInteger(line) || line < 1 ||
+        line > source.text.split(/\r\n|\n|\r/).length) {
+      throw new Error('作品或剧本已变化，请回到发布页重新检查。');
+    }
+    byId('back-to-search').hidden = true;
+    openLocatedSource(source, line);
+    status('已定位 ' + relative(path) + ' 第 ' + line + ' 行。');
+  }, { preserveReview: true });
+  return true;
+}
+window.authorWorkbench.onSourceTarget?.(target => { pendingReleaseLine = target; openReleaseLine(); });
 window.authorWorkbench.onAssetTarget?.(path => { assetManager.queue(path); void assetManager.openPending(); });
 window.authorWorkbench.onOpenSearch?.(storySearch.open);
 controls(); void refreshProjects();

@@ -7,10 +7,33 @@ const load = name => import(pathToFileURL(path.join(process.env.SCENE_DOCUMENT_T
 const { SceneDocument, parseScenePath } = await load('sceneDocument');
 const { applySourceEdits } = await load('sourceEdits');
 const { splitToArray, mergeToString, replaceLineRange, sceneBody, mergeSceneLines } = await load('graphText');
-const { registerSceneNodes, editGraphicalStatement, confirmSpeakerDialogue, nativeRanges } = await load('graphEdits');
+const { registerSceneNodes, editGraphicalStatement, confirmSpeakerDialogue, insertGraphicalStatement, nativeRanges } = await load('graphEdits');
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
 const C = 'c'.repeat(64);
+
+test('quick dialogue insertion stays playable in new projects, including the second insertion', () => {
+  const first = insertGraphicalStatement('end;\n', 'say:第一句;', null);
+  const second = insertGraphicalStatement(first.source, 'say:第二句;', null);
+  assert.notEqual(first.nodeId, second.nodeId);
+  assert.equal(second.source, `say:第一句;; @makenovel-node ${first.nodeId}\nsay:第二句;; @makenovel-node ${second.nodeId}\nend;\n`);
+});
+
+test('default additions preserve BOM, nested branches, terminal markers, comments and line endings', () => {
+  const head = '\uFEFF; 注释\r\nsay:开头;\nend;\nlabel:next;\r\n';
+  const tail = '; @makenovel-node old-end\r\nend; 结尾\r\n; 备注\r\n\r\n';
+  const added = insertGraphicalStatement(head + tail, 'say:最后一句;', null);
+  assert.equal(added.source, `${head}say:最后一句;; @makenovel-node ${added.nodeId}\r\n${tail}`);
+});
+
+test('conditional endings and explicit insertions keep their original ordering', () => {
+  for (const source of ['end: -when=a>1;\n', 'end;\nlabel:more;\n', 'say:原文;\n']) {
+    assert.ok(insertGraphicalStatement(source, 'say:新增;', null).source.startsWith(source));
+  }
+  const explicit = insertGraphicalStatement('say:原文;\nend;\n', 'say:新增;', 0);
+  assert.ok(explicit.source.startsWith('say:新增;'));
+  assert.ok(explicit.source.endsWith('\nsay:原文;\nend;\n'));
+});
 function deferred() {
   let resolve;
   let reject;

@@ -38,6 +38,7 @@ for (const entry of entryPaths) {
   }
 }
 const mocks = {
+  '@/utils/desktopBridge': 'export const getDesktopBridge = () => globalThis.__authorDesktop, getAssetEditorBridge = () => undefined;',
   react: `const h=()=>globalThis.__authorInputHooks;
     export const useState=x=>h().state(x),useRef=x=>h().ref(x),useMemo=fn=>fn(),useEffect=()=>{};
     export const useSyncExternalStore=(_subscribe,getSnapshot)=>getSnapshot();

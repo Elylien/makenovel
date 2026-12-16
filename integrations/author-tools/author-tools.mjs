@@ -144,10 +144,12 @@ export function getCapabilities() {
     creationOperations: ['getWorkspace', 'createProject', 'createScene'],
     creationLimits: { projectPlatform: 'win32', projectTemplate: 'installed-WebGAL-game-template', sceneMaxBytes: MAX_TEXT_BYTES, overwrite: false, workspaceRequired: true },
     assetOperations: ['listAssetCatalog', 'listAssetReferences', 'importAsset', 'previewAssetChange', 'commitAssetChange'], configOperations: ['readConfig', 'updateConfig'],
+    assetChange: { operations: ['replace', 'delete', 'move', 'undo-move'], workspaceAndPlanRequiredForCommit: true,
+      move: { maxBytes: 128 * 1024 * 1024, maxReferenceFiles: 128, sameCategory: true, sameFormat: true, overwrite: false } },
     assetImport: { maxBytes: 16 * 1024 * 1024, overwrite: false, expectedRevision: null, validation: 'extension-and-basic-signature-not-decoding' },
     configUpdate: { modes: ['preview', 'commit'], workspaceAndRevisionRequired: true, identityReadOnly: ['Game_key'] },
     presetOperations: ['getPresets', 'createPresetOperations'], presetInsertion: 'insertPreset only uses the shared graphical preset builder; arbitrary setTempAnimation insertion is not enabled',
-    unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'multi-file source edits', 'asset renaming', 'automatic merge', 'preview or Windows acceptance'],
+    unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'arbitrary multi-file source edits', 'batch asset moves', 'automatic merge', 'preview or Windows acceptance'],
   };
 }
 const storyInspector = createStoryInspector({ request, checkedSnapshot, validLiteralSegment, existingGame, target, fail, AuthorToolError, loadNative, sha256 });
@@ -305,6 +307,17 @@ function assetTarget(gameName, path) {
   if (!validAssetPath(path)) fail('INVALID_PATH', 'Choose a plain game/<category>/<file> path.');
   return { gameName, path };
 }
+function movePaths(path, destination) {
+  const category = path?.split('/')?.[1];
+  const extension = value => value.match(/\.[^.\/]+$/)?.[0]?.toLowerCase();
+  return validAssetPath(destination) && !['scene', 'animation'].includes(category)
+    && destination.startsWith('game/' + category + '/') && extension(path) && extension(path) === extension(destination)
+    && !/[;{}$]/.test(destination) && destination.normalize('NFC').toLowerCase() !== path.normalize('NFC').toLowerCase();
+}
+function referenceFile(path) {
+  return typeof path === 'string' && path.split('/').every(validLiteralSegment)
+    && /^(?:game\/(?:scene\/.+\.txt|config\.txt)|makenovel-(?:asset-credits\.json|figure-layouts\/[^/]+\.json))$/i.test(path);
+}
 export async function listAssetCatalog(client, { gameName, category = 'all' } = {}) {
   existingGame(gameName);
   if (![...CATEGORIES, 'all'].includes(category)) fail('INVALID_ARGUMENT', 'Unknown asset category.');
@@ -319,6 +332,21 @@ export async function listAssetCatalog(client, { gameName, category = 'all' } = 
         || (category !== 'all' && entry.category !== category) || seen.has(entry.path)) fail('INVALID_SERVER_RESPONSE', 'Invalid asset catalog entry.');
     try { assetTarget(gameName, entry.path); } catch { fail('INVALID_SERVER_RESPONSE', 'The catalog contains an unsafe asset path.'); }
     seen.add(entry.path);
+  }
+  const ids = new Set();
+  if ((value.moveHistoryUnavailable !== undefined && typeof value.moveHistoryUnavailable !== 'boolean') ||
+      (value.moves !== undefined && (!Array.isArray(value.moves) || value.moves.length > 50))) {
+    fail('INVALID_SERVER_RESPONSE', 'Invalid asset move history.');
+  }
+  for (const item of value.moves ?? []) {
+    if (!record(item) || typeof item.id !== 'string' || !HASH.test(item.id) || ids.has(item.id)
+        || !validAssetPath(item.path) || !movePaths(item.path, item.destination)
+        || category !== 'all' && category !== item.path.split('/')[1] || !['pending', 'complete'].includes(item.state)
+        || typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt))
+        || !Number.isSafeInteger(item.references) || item.references < 0 || item.references > 128) {
+      fail('INVALID_SERVER_RESPONSE', 'Invalid asset move record.');
+    }
+    ids.add(item.id);
   }
   if (sha256(JSON.stringify(value.assets)) !== value.revision) fail('INVALID_SERVER_RESPONSE', 'Asset catalog revision does not match its entries.');
   return value;
@@ -361,16 +389,24 @@ export async function importAsset(client, { gameName, path, contentBase64, expec
       || value.revision !== revision || value.size !== bytes.length || value.requiresReseal !== true) fail('INVALID_SERVER_RESPONSE', 'Asset import response is ambiguous; inspect the catalog before retrying.');
   return value;
 }
-async function changeAsset(client, mode, { gameName, path, operation, expectedWorkspaceId, contentBase64, expectedPlanHash } = {}) {
+async function changeAsset(client, mode, { gameName, path, operation, expectedWorkspaceId, contentBase64, expectedPlanHash, destination, moveId } = {}) {
   assetTarget(gameName, path);
   creationWorkspace(expectedWorkspaceId);
   if (['scene', 'animation'].includes(path.split('/')[1])) fail('INVALID_PATH', 'Choose an existing image, audio or video asset.');
-  if (!['replace', 'delete'].includes(operation)) fail('INVALID_ARGUMENT', 'Choose replace or delete.');
+  if (!['replace', 'delete', 'move', 'undo-move'].includes(operation)) fail('INVALID_ARGUMENT', 'Choose replace, delete, move or undo-move.');
+  if (operation === 'move' ? !movePaths(path, destination) : destination !== undefined) {
+    fail('INVALID_ARGUMENT', 'Only move takes --to, in the same category and file format.');
+  }
+  if (operation === 'undo-move' ? typeof moveId !== 'string' || !HASH.test(moveId) : moveId !== undefined) {
+    fail('INVALID_ARGUMENT', 'Only undo-move takes --move-id from the asset catalog.');
+  }
   const commit = mode === 'commit';
   if (commit && (typeof expectedPlanHash !== 'string' || !HASH.test(expectedPlanHash))) fail('INVALID_ARGUMENT', 'Commit requires the planHash from the preview.');
   if (!commit && expectedPlanHash !== undefined) fail('INVALID_ARGUMENT', 'Provide a planHash only when committing.');
-  if (operation === 'delete' && contentBase64 !== undefined) fail('INVALID_ARGUMENT', 'A deletion has no replacement file.');
+  if (operation !== 'replace' && contentBase64 !== undefined) fail('INVALID_ARGUMENT', 'Only a replacement accepts file content.');
   const body = { gameName, path, operation, expectedWorkspaceId, mode };
+  if (operation === 'move') body.destination = destination;
+  if (operation === 'undo-move') body.moveId = moveId;
   let replacement = null;
   if (operation === 'replace') {
     const bytes = decodeMedia(contentBase64);
@@ -387,6 +423,15 @@ async function changeAsset(client, mode, { gameName, path, operation, expectedWo
       || (replacement ? plan.replacement?.revision !== replacement.revision || plan.replacement?.size !== replacement.size : plan.replacement !== null)
       || !Array.isArray(plan.blockers) || plan.blockers.some(blocker => typeof blocker !== 'string') || !Array.isArray(plan.impacts)) {
     fail('INVALID_SERVER_RESPONSE', 'Invalid asset change response. Inspect the target before retrying a commit.');
+  }
+  if (operation === 'move' || operation === 'undo-move') {
+    if (!movePaths(path, plan.destination) || operation === 'move' && plan.destination !== destination
+        || (operation === 'undo-move' ? plan.moveId !== moveId : commit ? typeof plan.moveId !== 'string' || !HASH.test(plan.moveId) : plan.moveId !== null)
+        || !Array.isArray(plan.files) || plan.files.length > 128
+        || plan.files.some(file => !record(file) || !referenceFile(file.path) || !HASH.test(file.before) || !HASH.test(file.after))
+        || new Set(plan.files.map(file => file.path)).size !== plan.files.length) {
+      fail('INVALID_SERVER_RESPONSE', 'Invalid destination, journal or reference files for this asset move.');
+    }
   }
   for (const impact of plan.impacts) {
     if (!record(impact) || typeof impact.sourcePath !== 'string' || typeof impact.raw !== 'string' || typeof impact.reason !== 'string'

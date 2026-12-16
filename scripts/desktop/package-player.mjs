@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adaptGameManifest, hash, inside, listFiles } from './package-desktop.mjs';
 import { loadEngine } from '../../player/protocol.mjs';
+import handbook from '../../desktop/help-window.cjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const receiptName = 'makenovel-player.json';
@@ -71,10 +72,14 @@ export async function buildPlayer(runtime, output) {
     await copy(path.join(runtime, name), name === 'electron.exe' ? 'MakeNovel Player.exe' : name, digest);
   }
   if (!files['MakeNovel Player.exe']) throw new Error('Missing Electron executable.');
-  for (const name of ['main.mjs', 'library.mjs', 'protocol.mjs', 'preload.cjs', 'shelf.css', 'shelf.html', 'shelf.js', 'horizon.svg']) {
+  for (const name of ['main.mjs', 'library.mjs', 'protocol.mjs', 'preload.cjs', 'game-preload.cjs', 'shelf.css', 'shelf.html', 'shelf.js']) {
     await copy(`player/${name}`, `resources/app/${name}`);
   }
   await copy('player/package.json', 'resources/app/package.json', null, bytes => pretty({ ...JSON.parse(bytes), version }));
+  await copy('integrations/player-shell/close-progress.cjs', 'resources/integrations/player-shell/close-progress.cjs');
+  for (const name of ['help-window.cjs', ...handbook.HELP_FILES.map(file => 'help/' + file)]) {
+    await copy('desktop/' + name, 'resources/desktop/' + name);
+  }
   await copy('integrations/game-manifest/manifest.mjs', 'resources/game-manifest/manifest.mjs', null, adaptGameManifest);
   await copy('integrations/game-manifest/pack-reader.mjs', 'resources/game-manifest/pack-reader.mjs');
   await copy('vendor/WebGAL/packages/parser/build/cjs/index.cjs', 'resources/game-manifest/native-parser/index.cjs');

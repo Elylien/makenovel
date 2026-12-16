@@ -1,9 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, nativeTheme } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createLibrary, isPackPath, packageArgument } from './library.mjs';
 import { createGameProtocol, loadEngine } from './protocol.mjs';
+import closeProgress from '../integrations/player-shell/close-progress.cjs';
+import handbooks from '../desktop/help-window.cjs';
 
 const name = 'MakeNovel Player';
 const root = import.meta.dirname;
@@ -20,6 +22,14 @@ let shelf, engine, openPack, active, opening;
 let pendingFile, quitting = false, initialized = false;
 let notice = '';
 let refreshId = 0;
+let appearance = 'system';
+let explainShelf = !initialFile;
+const handbook = handbooks.createHandbook({ BrowserWindow, host: 'player', theme: () => appearance });
+function openHelp(win, topic) {
+  if (!win || win.isDestroyed() || active?.saving) return;
+  const opening = win === shelf ? handbook.open(win, topic) : handbook.openGame(win, topic);
+  void opening.catch(error => dialog.showErrorBox('帮助中心', error.message));
+}
 const gameSession = () => session.fromPartition('persist:makenovel-books');
 
 function focus(win) {
@@ -37,7 +47,7 @@ async function refresh(message = notice) {
   const id = ++refreshId;
   notice = '';
   const entries = await library.list();
-  if (id === refreshId && !opening && !active) publish({ entries, message, busy: false });
+  if (id === refreshId && !opening && !active) publish({ entries, message, busy: false, explainShelf });
 }
 
 function protect(win, gameEntry) {
@@ -59,36 +69,25 @@ async function leaveGame(game) {
   if (game.saving) return;
   game.saving = true;
   const win = game.win;
-  let timer;
-  try {
-    await Promise.race([
-      win.webContents.executeJavaScript('window.__makenovelFlushPlayerProgress?.()'),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('保存进度超时')), 15000);
-      }),
-    ]);
-  } catch {
-    // Keep the current window alive for a retry if the player has not responded.
-    if (!win.isDestroyed() && !win.webContents.isCrashed()) {
-      const choice = await dialog.showMessageBox(win, {
-        type: 'warning', title: '尚未确认保存', message: '暂时无法确认最新进度是否已保存。',
-        detail: '可以返回游戏手动存档，或放弃等待并离开。', buttons: ['返回游戏', '仍然离开'], cancelId: 0,
-      });
-      if (choice.response !== 1) { game.saving = false; quitting = false; return; }
-    }
-  } finally { clearTimeout(timer); }
-  if (!win.isDestroyed()) win.destroy();
+  const leave = await closeProgress.confirmProgressClose(win, dialog, {
+    leave: quitting ? '退出播放器' : '返回书架',
+  }).catch(() => false);
+  if (active !== game || win.isDestroyed()) return;
+  if (leave) win.destroy();
+  else { game.saving = false; quitting = false; }
 }
 
 async function play(file, pack) {
   const game = { pack, file, protocol: createGameProtocol(pack, engine), saving: false };
   const win = game.win = new BrowserWindow({
     title: `${pack.summary.title} · ${name}`, width: 1280, height: 720, useContentSize: true,
-    minWidth: 640, minHeight: 360, backgroundColor: '#101819', show: false,
-    webPreferences: { session: gameSession(), sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true },
+    minWidth: 640, minHeight: 360, backgroundColor: '#111318', show: false,
+    webPreferences: { session: gameSession(), preload: path.join(root, 'game-preload.cjs'),
+      sandbox: true, nodeIntegration: false, contextIsolation: true, webSecurity: true },
   });
   active = game;
   protect(win, game.protocol.url);
+  handbook.bind(win, () => openHelp(win, 'play'));
   win.on('page-title-updated', event => event.preventDefault());
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || input.isAutoRepeat) return;
@@ -100,14 +99,15 @@ async function play(file, pack) {
   win.on('close', event => { event.preventDefault(); void leaveGame(game); });
   win.once('closed', () => {
     active = null;
+    explainShelf = true;
     void pack.close().catch(console.error);
     if (quitting) { app.quit(); return; }
     focus(shelf);
     void refresh();
   });
   win.webContents.once('render-process-gone', () => {
-    notice = '游戏窗口意外关闭，请重新打开作品包。';
-    if (!win.isDestroyed()) win.destroy();
+    notice = '游戏窗口已停止响应。最新进度无法确认，请从上一次成功保存的位置继续。';
+    if (!win.isDestroyed()) win.close();
   });
   try {
     await win.loadURL(game.protocol.url);
@@ -176,7 +176,10 @@ async function open({ file, recent, locate = false } = {}) {
     opening = null;
     if (!shelf.isDestroyed()) {
       shelf.setProgressBar(-1);
-      if (!active && !quitting) await refresh();
+      if (!active && !quitting) {
+        explainShelf = true;
+        await refresh();
+      }
     }
   }
 }
@@ -209,10 +212,17 @@ async function launch() {
   });
   notice = await library.load() || '';
   shelf = new BrowserWindow({
-    width: 990, height: 720, minWidth: 620, minHeight: 540, show: false, backgroundColor: '#f6f4ee', title: name,
+    width: 990, height: 720, minWidth: 620, minHeight: 540, show: false, backgroundColor: '#f5f6f8', title: name,
     webPreferences: { preload: path.join(root, 'preload.cjs'), sandbox: true, nodeIntegration: false, contextIsolation: true },
   });
   protect(shelf);
+  handbook.bind(shelf, () => openHelp(shelf, 'shelf'));
+  onShelf('help', topic => { if (!active) openHelp(shelf, topic); });
+  onShelf('theme', value => {
+    appearance = handbooks.themeName(value);
+    nativeTheme.themeSource = appearance;
+    handbook.syncTheme();
+  });
   onShelf('pick', () => open());
   onShelf('drop', file => open({ file }));
   onShelf('cancel', () => opening?.abort());
@@ -228,6 +238,7 @@ async function launch() {
     opening?.abort();
   });
   await shelf.loadURL(homeURL);
+  if (pendingFile) explainShelf = false;
   focus(shelf);
   await refresh();
   initialized = true;

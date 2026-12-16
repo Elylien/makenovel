@@ -1,0 +1,1182 @@
+diff --git a/packages/origine2/src/App.tsx b/packages/origine2/src/App.tsx
+index 8c431fa3257180c85b9b4ccf0e01eed9e55f291d..47581c5892e59a3ef2ea3f7adcff1689eb42f083 100644
+--- a/packages/origine2/src/App.tsx
++++ b/packages/origine2/src/App.tsx
+@@ -22,7 +22,7 @@ function App() {
+ 
+   const page = useEditorStore.use.page();
+   const subPage = useEditorStore.use.subPage();
+-  document.title = useMemo(() => `${page !== 'dashboard' ? `${subPage} - ` : ''}WebGAL Terre`, [page, subPage]);
++  document.title = useMemo(() => `${page !== 'dashboard' ? `${subPage} - ` : ''}MakeNovel Studio`, [page, subPage]);
+   const language = useEditorStore.use.language();
+   const [appKeyLang, setAppKeyLang] = useState(language);
+ 
+diff --git a/packages/origine2/src/components/Studio/GettingStarted.tsx b/packages/origine2/src/components/Studio/GettingStarted.tsx
+index c91e3a7ac115930ab83e44535bb5d8ad5c8ec867..43135f4d4f8ead1f7a4ad9ecc4f76805c89ec619 100644
+--- a/packages/origine2/src/components/Studio/GettingStarted.tsx
++++ b/packages/origine2/src/components/Studio/GettingStarted.tsx
+@@ -8,7 +8,7 @@ const describe = (error: unknown) => String(error instanceof Error ? error.messa
+   .replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+ const bridge = getDesktopBridge();
+ const studio = bridge?.studio;
+-const notice = '本次设置已生效，但暂时无法记住偏好。请检查 Studio 资料目录。';
++const notice = '偏好未保存，请检查资料目录权限。';
+ 
+ function useEscape(active: boolean, close: () => void) {
+   useEffect(() => {
+@@ -66,11 +66,11 @@ export function useLibrary(ready: boolean, hasWorks: boolean, reopen: () => void
+ }
+ export type LibraryView = ReturnType<typeof useLibrary>;
+ 
+-export function LibraryWelcome({ library, names, blank }: { library: LibraryView; names: string[]; blank: () => void }) {
++export function LibraryWelcome({ library, names }: { library: LibraryView; names: string[] }) {
+   const { state, offer, setOffer } = library;
+   const [mode, setMode] = useState<'start' | 'create' | 'locate'>('start');
+   const [busy, setBusy] = useState(false);
+-  const [name, setName] = useState('末班船');
++  const [name, setName] = useState('练习项目');
+   const [error, setError] = useState('');
+   const [locate, setLocate] = useState('');
+   const lesson = state?.lesson;
+@@ -79,54 +79,57 @@ export function LibraryWelcome({ library, names, blank }: { library: LibraryView
+   const close = () => { setMode('start'); setOffer('closed'); setError(''); };
+   useEscape(expanded && !busy, close);
+   if (!studio || !state) return null;
+-  async function run(action: 'create' | 'resume' | 'import', target?: string) {
++  async function run(action: 'create' | 'resume', target?: string) {
+     if (!studio || busy) return;
+     setError('');
+     setBusy(true);
+     try {
+-      if (action === 'import') await studio('import');
+-      else if (await studio(action, target)) close();
++      if (await studio(action, target)) close();
+     } catch (error) {
+       setError(describe(error));
+       if (action === 'resume') { setMode('locate'); setOffer('welcome'); }
+     } finally { setBusy(false); }
+   }
+   function create() {
+-    let suggested = '末班船';
+-    for (let n = 2; names.includes(suggested); n++) suggested = '末班船 ' + n;
++    let suggested = '练习项目';
++    for (let n = 2; names.includes(suggested); n++) suggested = '练习项目 ' + n;
+     setName(suggested);
+     setError('');
+     setMode('create');
+   }
+-  const help = <button onClick={() => void studio('help', 'getting-started')}>只看步骤</button>;
++  const help = <button onClick={() => void studio('help', 'getting-started')}>查看步骤</button>;
+   const resumeButton = lesson && <button className={styles.primary} disabled={busy} onClick={() => void run('resume')}>
+     继续练习 · 第 {lesson.step} 步
+   </button>;
+   if (!expanded) return <>
+     {state.unsaved && <p className={styles.alert} role="status">{notice}</p>}
+     {(offer === 'small' || resume) && <div className={styles.reminder}>
+-      <span>{resume ? `《${lesson.gameName}》` : '初次使用 MakeNovel？'}</span>
+-      {resume ? resumeButton : <button onClick={() => setOffer('welcome')}>跟着做一部短篇</button>}
++      {resume && <span>{lesson.gameName}</span>}
++      {resume ? resumeButton : <button onClick={() => setOffer('welcome')}>新手教程</button>}
+       {!resume && <button onClick={close}>关闭引导</button>}
+       {resume && <button onClick={() => setOffer('welcome')}>更多选项</button>}
+     </div>}
+   </>;
+-  return <section className={styles.welcome} aria-label="新手教程">
+-    <button className={styles.dismiss} disabled={busy} onClick={close}>关闭引导</button>
++  return <section className={styles.welcome} aria-label="新手教程" data-empty={!names.length}>
++    <button className={styles.dismiss} aria-label="关闭引导" title="关闭引导 · Esc" disabled={busy} onClick={close}>
++      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M16 4L4 16" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
++    </button>
+     {mode === 'start' && <>
+-      <h1>写下你的第一幕</h1>
+-      <p>两个人，一座渡口。写下他们的对白，<br/>让玩家决定登上末班船，还是留下。</p>
++      <div className={styles.guideMark} aria-hidden="true">
++        <svg width="29" height="29" viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
++          <path d="M3 5h7q4 0 4 4 0-4 4-4h7v17h-7q-4 0-4 2 0-2-4-2H3zM14 9v15M6 10h5M6 14h5M17 10h5M17 14h5"/>
++        </svg>
++      </div>
++      <div><h1>新手教程</h1>
++      <p>在独立项目中练习剧本编辑、分支预览和制包。</p></div>
+       <div className={styles.actions}>
+         {lesson && resumeButton}
+-        <button className={lesson ? undefined : styles.gold} onClick={create}>{lesson ? '新建练习副本' : '跟着做一部短篇'}</button>
+-        <button onClick={() => { close(); blank(); }}>新建空白作品</button>
+-        <button disabled={busy} onClick={() => void run('import')}>导入已有作品</button>
++        <button className={lesson ? undefined : styles.primary} onClick={create}>{lesson ? '新建练习' : '开始练习'}</button>
+         {help}
+       </div>
+     </>}
+     {mode === 'create' && <form onSubmit={event => { event.preventDefault(); void run('create', name.trim()); }}>
+-      <h1>给第一部短篇起名</h1>
+-      <p>这是一份单独的工程，附渡口背景和两名角色。下一步会列出位置、大小和素材，确认才会建立。</p>
++      <h1>新建练习项目</h1>
+       <div className={styles.actions}>
+         <input autoFocus aria-label="练习名称" maxLength={128} value={name} disabled={busy}
+           onChange={event => { setName(event.target.value); setError(''); }}
+@@ -134,17 +137,17 @@ export function LibraryWelcome({ library, names, blank }: { library: LibraryView
+             if (isImeKeyEvent(event)) return;
+             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+           }}/>
+-        <button type="submit" disabled={!name.trim() || busy} className={styles.gold}>确认练习信息</button>
++        <button type="submit" disabled={!name.trim() || busy} className={styles.primary}>下一步</button>
+         <button type="button" disabled={busy} onClick={() => { setMode('start'); setError(''); }}>上一步</button>
+       </div>
+     </form>}
+     {mode === 'locate' && <><h1>重新定位练习</h1>
+-      <p>如果练习改名了，请在本库中选择新名称。核对身份后才会继续，不会改写作品。</p>
++      <p>选择改名后的项目。仅核对项目标识。</p>
+       <div className={styles.actions}>
+         <select value={locate} onChange={event => setLocate(event.target.value)} aria-label="重新定位练习">
+           <option value="">选择工程</option>{names.map(name => <option key={name}>{name}</option>)}
+         </select>
+-        <button disabled={!locate || busy} className={styles.gold} onClick={() => void run('resume', locate)}>重新定位</button>
++        <button disabled={!locate || busy} className={styles.primary} onClick={() => void run('resume', locate)}>重新定位</button>
+         <button onClick={create}>新建练习</button>{help}
+       </div>
+     </>}
+@@ -181,15 +184,15 @@ export function EditorStart() {
+   };
+   return <section className={styles.start} aria-label="创作起点">
+     <div>
+-      <h2>从开场写起</h2>
+-      <p>第一幕从 <strong>scene / start.txt</strong> 开始。也可以从左侧「场景」中打开其他章节。</p>
++      <h2>场景编辑</h2>
++      <p>从左侧选择场景，或打开入口脚本。</p>
+       <div className={styles.actions}>
+         <button className={styles.primary} onClick={opening.open}>打开 start.txt</button>
+-        <button onClick={() => launch('help', 'writing')}>查看写作示例</button>
++        <button onClick={() => launch('help', 'writing')}>剧本编辑帮助</button>
+       </div>
+       <div className={styles.shortcuts}>
+-        <button onClick={() => launch('play')}>试玩已保存的版本 <kbd>F6</kbd></button>
+-        <button onClick={() => launch('workbench')}>检查作品与路线 <kbd>Ctrl Shift K</kbd></button>
++        <button onClick={() => launch('play')}>试玩 <kbd>F6</kbd></button>
++        <button onClick={() => launch('workbench')}>作品检查 <kbd>Ctrl Shift K</kbd></button>
+       </div>
+       {message && <p role="status" className={styles.alert}>{message}</p>}
+     </div>
+@@ -197,13 +200,13 @@ export function EditorStart() {
+ }
+ 
+ const steps = [
+-  ['建立练习', '你正在编辑独立工程。打开 scene 下的 start.txt，保留最后的结束命令。', 'getting-started'],
+-  ['写两句对白', '在 start.txt 的结束命令前加两句对白，让阿棠和林舟各说一句。按 Ctrl + S 保存。', 'writing'],
+-  ['布置渡口', '在第一句前放入渡口背景，让阿棠、林舟分站左右。用“舞台与声音”应用到草稿，再保存脚本。', 'stage'],
+-  ['给玩家一个选择', '在结束命令前“创建选择分支”，给“上船”和“留下”各写一个不同的收尾，再保存脚本。', 'branches'],
+-  ['试玩两条路线', '按 F6 从标题试玩两个结局，F7 回编辑器。若游玩窗口已打开，按 F8 确认重新载入已保存的版本。', 'preview'],
+-  ['检查并制包', '在“创作工具”检查作品和署名，再选“制作当前作品的轻量作品包”。确认封存后定位生成的文件。', 'delivery'],
+-  ['交给朋友', '用 MakeNovel Player 打开成品并走到结局。把 .mnpkg 交给朋友，提醒对方直接打开，无需解压。', 'delivery'],
++  ['创建项目', '打开入口脚本 scene/start.txt。', 'getting-started'],
++  ['添加对白', '在结束命令前添加两句对白，分别填写不同的角色名，再保存脚本。', 'writing'],
++  ['布置舞台', '在第一句对白旁打开「舞台与声音」。添加背景和两张不同站位的立绘，应用后保存。', 'stage'],
++  ['创建分支', '在结束命令前创建选择分支。填写两个选项和各自的对白，再保存。', 'branches'],
++  ['预览分支', '按 F6 试玩，按 F8 重载并验证另一条路线。按 F7 返回。', 'preview'],
++  ['检查并制包', '检查作品和署名，在「创作工具」中制作轻量作品包。', 'delivery'],
++  ['验证成品', '用 MakeNovel Player 打开 .mnpkg 并走完一条路线。', 'delivery'],
+ ];
+ 
+ export function EditorLesson() {
+@@ -240,8 +243,8 @@ export function EditorLesson() {
+       await studio('step', { action, step: lesson.step });
+       if (action === 'finish') {
+         const skipped = (await studio('state')).lesson?.skipped;
+-        setError(skipped?.length ? '练习已结束。第 ' + skipped.join('、') + ' 步尚未核对，可从作品库重看。'
+-          : '第一部短篇完成了！可继续创作，或在帮助中心重看步骤。');
++        setError(skipped?.length ? '第 ' + skipped.join('、') + ' 步未核对。'
++          : '练习完成。');
+       }
+     } catch (error) { setError(describe(error)); }
+     finally { await check(); setBusy(false); }
+@@ -253,25 +256,25 @@ export function EditorLesson() {
+   }
+   const [title, task, topic] = steps[lesson.step - 1];
+   const complete = lesson.checks?.[lesson.step - 1];
+-  return <aside className={styles.step} aria-label="短篇练习">
++  return <aside className={styles.step} aria-label="项目练习">
+     <div className={styles.heading}>
+       <b aria-live="polite">练习 {lesson.step} / 7　{title}</b>
+       <button onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开步骤' : '收起'}</button>
+-      <button onClick={() => void studio('help', topic)}>查看图解</button>
++      <button onClick={() => void studio('help', topic)}>帮助</button>
+       <button disabled={busy} onClick={() => void move('pause')}>稍后继续</button>
+       <button disabled={busy} onClick={() => void move('dismiss')}>关闭引导</button>
+     </div>
+     {!collapsed && <div className={styles.body}>
+       <p>{task}</p>
+       <div className={styles.actions}>
+-        {lesson.step < 5 && !opening.active && <button onClick={opening.open}>打开开场</button>}
++        {lesson.step < 5 && !opening.active && <button onClick={opening.open}>打开脚本</button>}
+         {lesson.step === 5 && <button onClick={() => void studio('play').catch(error => setError(describe(error)))}>试玩 F6</button>}
+         {lesson.step === 6 && <button onClick={() => void studio('workbench').catch(error => setError(describe(error)))}>检查作品</button>}
+         {complete && <span>✓ 已核对</span>}
+         <button disabled={busy || lesson.step === 1} onClick={() => void move('back')}>上一步</button>
+-        <button disabled={busy} onClick={() => void move('skip')}>跳过这步</button>
++        <button disabled={busy} onClick={() => void move('skip')}>跳过</button>
+         <button disabled={busy} className={styles.primary} onClick={() => void move(lesson.step === 7 ? 'finish' : 'next')}>
+-          {lesson.step === 7 ? '我已在成品中试玩' : lesson.step === 5 ? '我已看过两个结局' : complete ? '下一步' : '核对并继续'}
++          {lesson.step === 7 ? '已验证成品' : lesson.step === 5 ? '已验证两条路线' : complete ? '下一步' : '核对并继续'}
+         </button>
+       </div>
+     </div>}
+diff --git a/packages/origine2/src/components/Studio/StudioGuide.module.scss b/packages/origine2/src/components/Studio/StudioGuide.module.scss
+index 6a2c95358255c1256d7473b97eb5034ca3ff370e..532a2e42cc577d2d46fc728efbdca8053501199a 100644
+--- a/packages/origine2/src/components/Studio/StudioGuide.module.scss
++++ b/packages/origine2/src/components/Studio/StudioGuide.module.scss
+@@ -1,27 +1,27 @@
+ .welcome, .step, .reminder, .start {
+   color: var(--text);
+-  font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", sans-serif;
++  font: 14px/1.55 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+   overflow-wrap: anywhere;
+   button, input, select {
+     font: inherit;
+-    color: var(--primary);
++    color: var(--text);
+     background: transparent;
+     border: 1px solid transparent;
+-    border-radius: 7px;
++    border-radius: 6px;
+     padding: 6px 11px;
+     min-height: 34px;
+-    cursor: pointer;
+   }
++  button, select { cursor: pointer; }
+   button:hover:enabled { background: var(--mn-surface-soft); }
+-  button:disabled { opacity: .6; cursor: default; }
+-  button.primary { color: #fffefb; background: #215850; }
+-  button.primary:hover:enabled { background: #19433d; }
++  button:disabled { opacity: .58; cursor: default; }
++  button.primary { color: #fff; background: #2459c9; font-weight: 600; }
++  button.primary:hover:enabled { background: #1d4cb1; }
+   button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
+   p { margin: 0; }
+ }
+-:global(.dark) .step, :global(.dark) .reminder, :global(.dark) .start {
+-  button.primary { background: #95dbca; color: #153833; }
+-  button.primary:hover:enabled { background: #adebdd; }
++:global(.dark) :is(.welcome, .step, .reminder, .start) {
++  button.primary { background: #3467d7; }
++  button.primary:hover:enabled { background: #3b70db; }
+ }
+ .start {
+   min-height: 100%;
+@@ -30,83 +30,89 @@
+   padding: clamp(16px, 4cqh, 42px) 24px;
+   text-align: left;
+   background: var(--mn-surface);
+-  > div { max-width: 462px; }
+-  h2 { font: 600 clamp(24px, 3.4cqw, 31px)/1.5 "STSong", "SimSun", serif; margin: 0; }
+-  p { margin: 6px 0 18px; max-width: 28em; line-height: 1.8; }
+-  .actions button { padding: 7px 15px; font-weight: 600; }
++  > div { width: min(350px, 100%); }
++  h2 { font-size: 21px; font-weight: 600; margin: 0; }
++  p { color: var(--mn-muted); margin: 6px 0 18px; }
++  .actions button { padding: 7px 14px; }
+   .shortcuts {
+     border-top: 1px solid var(--mn-border);
+-    margin-top: 26px;
+-    padding-top: 10px;
++    margin-top: 22px;
++    padding-top: 9px;
+     display: grid;
+-    button { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--text); }
+-    kbd { color: var(--mn-muted); border: 1px solid var(--mn-border); border-radius: 5px; font: 12px/1.6 "Segoe UI", sans-serif; padding: 1px 6px; }
++    button { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--text); padding-inline: 6px; }
++    kbd { color: var(--mn-muted); border: 1px solid var(--mn-border); border-radius: 4px; font: 12px/1.6 "Segoe UI", sans-serif; padding: 1px 6px; }
+   }
+ }
+ .welcome {
+-  isolation: isolate;
+-  background: #153f3e url('./horizon.svg') right center / auto 100% no-repeat;
+   position: relative;
+-  border-radius: 16px;
+-  padding: clamp(24px, 3vw, 46px) 4%;
+-  color: #fffefb;
+-  margin: 0 0 6px;
+-  &::before {
+-    content: '';
+-    position: absolute;
+-    inset: 0;
+-    border-radius: inherit;
+-    background: linear-gradient(96deg, #153f3e 10%, #153f3ef2 39%, #153f3e00 80%);
+-    z-index: -1;
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 17px;
++  padding: 20px 58px 20px 22px;
++  margin: 4px 0 18px;
++  border: 1px solid var(--mn-border);
++  border-radius: 9px;
++  background: var(--bg-root);
++  h1 { font-size: 17px; font-weight: 600; margin: 0; }
++  p { color: var(--mn-muted); margin-top: 4px; }
++  .guideMark {
++    width: 48px; height: 48px; display: grid; place-items: center; border-radius: 10px;
++    background: var(--mn-surface-soft); color: var(--primary);
+   }
+-  h1 { color: inherit; font: 600 clamp(29px, 2.8vw, 39px)/1.4 "STSong", "SimSun", serif; letter-spacing: .06em; margin: 0; }
+-  p { font-size: 15px; letter-spacing: .02em; margin: 8px 0 22px; max-width: min(52%, 440px); line-height: 1.8; color: #e7f0e8; }
++  .actions { margin-left: auto; }
++  form { width: min(100%, 540px); }
++  form .actions { margin-top: 12px; }
+   input, select {
+-    color: #183e3a;
+-    background: #fffefb;
+-    max-width: min(340px, 95%);
+-    font-size: 16px;
+-    cursor: auto;
++    background: var(--bg-card);
++    border: 1px solid var(--mn-rule);
++    width: min(300px, 100%);
++    text-align: left;
++  }
++  button:not(.primary, .dismiss) { background: var(--bg-card); border-color: var(--mn-border); }
++  button.dismiss { position: absolute; right: 12px; top: 12px; display: grid; place-items: center; padding: 6px; color: var(--mn-muted); }
++  .alert { color: var(--warning); flex-basis: 100%; }
++  &[data-empty='true'] {
++    flex-direction: column;
++    justify-content: center;
++    gap: 16px;
++    background: var(--mn-surface);
++    border: 0;
++    text-align: center;
++    padding: clamp(44px, 12vh, 132px) 32px 40px;
++    h1 { font-size: 21px; }
++    .actions { margin: 4px auto 0; justify-content: center; }
++    .guideMark { width: 56px; height: 56px; border-radius: 14px; }
++    form .actions { margin-top: 18px; }
+   }
+-  button { color: #fffefb; background: #153f3ee8; border-color: #83a89b; padding: 9px 14px; }
+-  button:hover:enabled { background: #296c61; }
+-  button.gold, button.primary { color: #183e3a; background: #ffdf9c; border-color: #ffdf9c; font-weight: 600; }
+-  button.gold:hover:enabled, button.primary:hover:enabled { background: #ffebbd; }
+-  button:focus-visible, input:focus-visible, select:focus-visible { outline-color: #ffdf9c; }
+-  button.dismiss { position: absolute; right: 16px; top: 16px; padding: 5px 12px; background: #153f3eeb; }
+-  .alert { background: #fff4de; color: #74390b; padding: 5px 12px; border-radius: 6px; margin: 12px 0 0; max-width: 72%; font-size: 14px; }
+ }
+ .reminder, .actions, .heading, .body { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+ .reminder {
+-  border-radius: 10px;
+-  padding: 10px 16px;
+-  background: var(--mn-surface);
++  padding: 9px 14px;
++  margin-bottom: 12px;
++  border-radius: 8px;
++  background: var(--bg-root);
+   border: 1px solid var(--mn-border);
+-  span { font-weight: 600; }
++  span { font-weight: 600; margin-right: auto; }
+ }
+ .step {
+   flex-shrink: 0;
+-  padding: 8px 18px 11px;
++  padding: 5px 16px 8px;
+   background: var(--mn-surface);
+-  border-left: 5px solid var(--primary);
++  border-left: 3px solid var(--primary);
+   border-bottom: 1px solid var(--mn-border);
+-  max-height: 35vh;
++  max-height: 36vh;
+   overflow-y: auto;
+-  button { min-height: 30px; padding: 4px 9px; }
+-  .heading { gap: 4px; margin-bottom: 4px; }
+-  .heading b { color: var(--primary); margin-right: auto; font-size: 16px; }
+-  .body > p { flex: 1 1 360px; color: var(--text); }
+-  .actions { gap: 4px; margin-left: auto; }
++  button { min-height: 30px; padding: 4px 9px; font-size: 13px; }
++  .heading { gap: 4px; margin-bottom: 3px; }
++  .heading button { color: var(--mn-muted); }
++  .heading b { margin-right: auto; font-weight: 600; }
++  .body > p { flex: 1 1 335px; color: var(--text); }
++  .actions { gap: 3px; margin-left: auto; }
+   .actions span { color: var(--success); font-size: 13px; }
+ }
+ .alert { color: var(--warning); margin: 6px 0; }
+-@media (max-width: 1100px) {
+-  .welcome::before { background: linear-gradient(95deg, #153f3e 14%, #153f3eec 48%, transparent 97%); }
+-  .welcome p { max-width: 67%; }
+-  .welcome button { padding: 8px 10px; }
+-}
+ @media (forced-colors: active) {
+-  .welcome, .step, .reminder { background: Canvas; color: CanvasText; }
+-  .welcome::before { display: none; }
+-  .welcome button, .step button, .reminder button { border-color: ButtonText; }
++  .welcome, .step, .reminder, .start { background: Canvas; color: CanvasText; }
++  .welcome button, .step button, .reminder button, .start button { border-color: ButtonText; }
+ }
+diff --git a/packages/origine2/src/components/Studio/horizon.svg b/packages/origine2/src/components/Studio/horizon.svg
+deleted file mode 100644
+index 4567a897e03e9c9cb883dcd3a153648d0c10226d..0000000000000000000000000000000000000000
+--- a/packages/origine2/src/components/Studio/horizon.svg
++++ /dev/null
+@@ -1,44 +0,0 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 635 260" fill="none">
+-  <defs>
+-    <linearGradient id="fade"><stop stop-color="#153f3e"/><stop offset=".3" stop-color="#153f3e" stop-opacity="0"/></linearGradient>
+-    <linearGradient id="sky" x2=".15" y2="1">
+-      <stop stop-color="#477e80"/><stop offset=".46" stop-color="#a9c5ac"/><stop offset=".76" stop-color="#fbe1af"/>
+-    </linearGradient>
+-    <linearGradient id="lake" x2=".02" y2="1">
+-      <stop stop-color="#f3d49f"/><stop offset=".34" stop-color="#83ada0"/><stop offset="1" stop-color="#427577"/>
+-    </linearGradient>
+-    <path id="pine" d="M0 0 8 21H4L14 39H8L20 59H12L23 76H2V88H-2V76H-23L-12 59H-20L-8 39H-14L-4 21H-8Z"/>
+-    <path id="wing" d="M0 0Q8 0 12 6Q15 0 25-2Q13 3 12 10Q8 3 0 0" fill="#2c5654"/>
+-  </defs>
+-  <path fill="url(#sky)" d="M0 0H635V260H0Z"/>
+-  <circle cx="421" cy="108" r="63" fill="#f9da9e" opacity=".15"/>
+-  <circle cx="421" cy="108" r="49" fill="#ffdfa2" opacity=".31"/>
+-  <circle cx="421" cy="108" r="37" fill="#ffe7ae"/>
+-  <path d="M244 100h143m-60-4h42m84 26h97m-81-4h39m-72 13h52" stroke="#fff2d2" stroke-linecap="round" opacity=".63"/>
+-  <use href="#wing" transform="translate(304 59) scale(.65)"/><use href="#wing" transform="translate(325 48) scale(.91)"/><use href="#wing" transform="translate(360 70) scale(.48)"/>
+-  <path d="M0 112 94 58l63 28 41-23 87 53 36-5 39 21 28-3 31 15 53-33 17 5 55-40 91 38v94H0Z" fill="#85a498"/>
+-  <path d="M0 66 140 100l63 39 76-15 66 32 41-9 70 32 179-42v55H0Z" fill="#65918a"/>
+-  <path d="M635 81 607 67l-65 49-16-2-36 28-36 13-41 28h222Z" fill="#467977"/>
+-  <path d="M0 176H635V260H0Z" fill="url(#lake)"/>
+-  <path opacity=".8" d="M378 180h62m-65 4h85m-76 4h49m-28 4h36m-65 4h44m-11 4h61m-83 4h45m-12 5h19m-68 6h50m-11 6h39m-50 7h27" stroke="#ffe3ab" stroke-width="2" stroke-linecap="round"/>
+-  <path d="M0 79Q127 54 219 138L356 178H0ZM635 114Q588 133 554 150L469 178H635Z" fill="#2d6261"/>
+-  <path d="M635 141 509 170 468 183H635Z" fill="#1e514f"/>
+-  <g fill="#1e514f">
+-    <use href="#pine" transform="translate(553 111) scale(.56 .66)"/><use href="#pine" transform="translate(567 127) scale(.4 .5)"/>
+-    <use href="#pine" transform="translate(588 87) scale(.69 .9)"/><use href="#pine" transform="translate(617 70) scale(.7 1.1)"/>
+-    <use href="#pine" transform="translate(262 116) scale(.4 .66)"/><use href="#pine" transform="translate(282 138) scale(.4 .4)"/>
+-  </g>
+-  <path d="m485 171 16-17 36 1 13 15-1 3h-63Z" fill="#3a3936"/>
+-  <path d="m491 168 10-11 9 11v9h-19Z" fill="#bb7751"/><path d="M510 169h34v9h-34Z" fill="#8c5239"/>
+-  <path d="M497 167h6v7h-6zm19 4h5v4h-5zm14 0h7v4h-7z" fill="#ffdf8f"/>
+-  <path d="M253 188h55m-8 5h37m135-4h66m-12 6h80m-22 9h-80m-146 8h-58m33 9h27m85 12h31" stroke="#cce3cf" stroke-linecap="round" opacity=".6"/>
+-  <g fill="#153f3e">
+-    <path d="M0 155Q154 148 258 206L380 260H0ZM635 179Q593 205 542 218L460 260H635Z"/>
+-    <use href="#pine" transform="translate(101 23) scale(1.6 2.3)"/>
+-    <use href="#pine" transform="translate(179 87) scale(.86 1.5)"/><use href="#pine" transform="translate(216 128) scale(.74 1.2)"/>
+-    <use href="#pine" transform="translate(250 156) scale(.47 .75)"/><use href="#pine" transform="translate(284 177) scale(.5 .64)"/>
+-    <use href="#pine" transform="translate(606 129) scale(1.02 1.4)"/><use href="#pine" transform="translate(574 172) scale(.57 .88)"/>
+-    <use href="#pine" transform="translate(548 185) scale(.44 .65)"/>
+-  </g>
+-  <rect width="635" height="260" fill="url(#fade)"/>
+-</svg>
+diff --git a/packages/origine2/src/config/themes/monokai-light-vs.json b/packages/origine2/src/config/themes/monokai-light-vs.json
+index 55a43d5a831ed11e7272aaaa41395ecace9c787b..9ad437f13e704cd64c20d304f01b73c6190ece89 100644
+--- a/packages/origine2/src/config/themes/monokai-light-vs.json
++++ b/packages/origine2/src/config/themes/monokai-light-vs.json
+@@ -2,13 +2,15 @@
+   "$schema": "vscode://schemas/color-theme",
+   "name": "Monokai Light Theme",
+   "colors": {
+-    "editor.background": "#fafafa",
+-    "editor.lineHighlightBackground": "#e6e3c3",
+-    "editor.selectionBackground": "#ccc9ad8e",
++    "editor.background": "#ffffff",
++    "editor.foreground": "#202530",
++    "editor.lineHighlightBackground": "#f5f7fb",
++    "editor.selectionBackground": "#ccddff",
+     "editor.wordHighlightBackground": "#00000011",
+     "editorCursor.foreground": "#666663",
+     "editorIndentGuide.background1": "#D3D4D5",
+-    "editorLineNumber.foreground": "#a2a19c",
++    "editorLineNumber.foreground": "#697487",
++    "editorLineNumber.activeForeground": "#2459c9",
+     "editorWhitespace.foreground": "#bbbbb7"
+   },
+   "tokenColors": [
+@@ -81,7 +83,7 @@
+         "foreground": "#49483e",
+         "caret": "#666663",
+         "invisibles": "#49483E",
+-        "lineHighlight": "#e6e3c3",
++        "lineHighlight": "#f5f7fb",
+         "selection": "#ccc9ad"
+       }
+     },
+diff --git a/packages/origine2/src/config/themes/theme.css b/packages/origine2/src/config/themes/theme.css
+index 2307e2ce853d4ed8bf8998b9edad5c4d0e6c5f66..750cbbd5870f69a22a559b4c58de5892c194d9c6 100644
+--- a/packages/origine2/src/config/themes/theme.css
++++ b/packages/origine2/src/config/themes/theme.css
+@@ -26,26 +26,26 @@
+     --blue-navy: rgba(11, 52, 110, 1);
+     --white: rgba(255, 255, 255, 1);
+ 
+-    --primary: #215850;
+-    --primary-5pct: rgba(33, 88, 80, 0.06);
+-    --primary-10pct: rgba(33, 88, 80, 0.12);
+-    --primary-90pct: rgba(33, 88, 80, 0.9);
++    --primary: #2459c9;
++    --primary-5pct: rgba(36, 89, 201, 0.06);
++    --primary-10pct: rgba(36, 89, 201, 0.12);
++    --primary-90pct: rgba(36, 89, 201, 0.9);
+     --success: #236948;
+     --warning: #8a4c10;
+     --warning-75pct: rgba(138, 76, 16, 0.75);
+     --danger: #a13732;
+-    --text: #203936;
+-    --text-sub: #526660;
+-    --text-weak: #586c64;
+-    --bg-base: #fffefb;
++    --text: #202530;
++    --text-sub: #596272;
++    --text-weak: #626c7e;
++    --bg-base: #ffffff;
+     --bg-primary: var(--primary);
+-    --bg-root: #f6f4ee;
+-    --bg-card: #fffefb;
+-    --bg-card-hover: #f2f6f2;
+-    --bg-button: #fffefb;
+-    --bg-button-hover: #e5efea;
+-    --bg-input: #f6f4ee;
+-    --bg-divider: #d7ddd4;
++    --bg-root: #f5f6f8;
++    --bg-card: #ffffff;
++    --bg-card-hover: #f1f4fa;
++    --bg-button: #ffffff;
++    --bg-button-hover: #eaf0ff;
++    --bg-input: #f5f6f8;
++    --bg-divider: #dce0e6;
+     --bg-scrollbar: var(--gray-242);
+     --bg-scrollbar-thumb: var(--gray-204);
+     --bg-scrollbar-thumb-hover: var(--gray-153);
+@@ -75,10 +75,10 @@
+     --mn-border: var(--bg-divider);
+     --mn-muted: var(--text-sub);
+     --mn-surface: var(--bg-card);
+-    --mn-surface-soft: #e5efea;
+-    --mn-focus: #117366;
++    --mn-surface-soft: #eaf0ff;
++    --mn-focus: #215ed5;
+     --mn-shadow: 0 2px 8px rgba(20, 53, 48, .045);
+-    --mn-rule: #778983;
++    --mn-rule: #86909f;
+ }
+ 
+ :root.dark {
+@@ -109,24 +109,24 @@
+     --blue-navy: rgba(199, 223, 255, 1);
+     --white: rgb(0, 0, 0);
+ 
+-    --primary: #95dbca;
+-    --primary-5pct: rgba(149, 219, 202, .07);
+-    --primary-10pct: rgba(149, 219, 202, .14);
+-    --primary-90pct: rgba(149, 219, 202, .9);
+-    --text: #edf3ed;
+-    --text-sub: #afc6bf;
+-    --text-weak: #a3bab3;
+-    --bg-base: #151f20;
+-    --bg-root: #151f20;
+-    --bg-card: #1e2b2c;
+-    --bg-card-hover: #233634;
+-    --bg-button: #1e2b2c;
+-    --bg-button-hover: #253e3b;
+-    --bg-input: #192526;
+-    --bg-divider: #405553;
+-    --mn-rule: #7c9990;
+-    --mn-surface-soft: #253e3b;
+-    --mn-focus: #aadfce;
++    --primary: #a2bfff;
++    --primary-5pct: rgba(162, 191, 255, .07);
++    --primary-10pct: rgba(162, 191, 255, .14);
++    --primary-90pct: rgba(162, 191, 255, .9);
++    --text: #edf0f6;
++    --text-sub: #b0b9c9;
++    --text-weak: #aab5c6;
++    --bg-base: #181a1f;
++    --bg-root: #181a1f;
++    --bg-card: #22252b;
++    --bg-card-hover: #2a303b;
++    --bg-button: #22252b;
++    --bg-button-hover: #2b3854;
++    --bg-input: #1c1f25;
++    --bg-divider: #3a404b;
++    --mn-rule: #7c889c;
++    --mn-surface-soft: #2b3854;
++    --mn-focus: #a9c5ff;
+     --success: #98d6b3;
+     --warning: #ffcf88;
+     --danger: #ffada4;
+diff --git a/packages/origine2/src/config/themes/vscode-dark-modern.json b/packages/origine2/src/config/themes/vscode-dark-modern.json
+index bf13ee3a4dc8fda086ca02a43d7438e846d40340..09f81c44b2555b5c08aaa6841a7312975719a310 100644
+--- a/packages/origine2/src/config/themes/vscode-dark-modern.json
++++ b/packages/origine2/src/config/themes/vscode-dark-modern.json
+@@ -6,9 +6,9 @@
+ 		"editorIndentGuide.background1": "#404040",
+ 		"editorIndentGuide.activeBackground1": "#707070",
+ 		"editor.selectionHighlightBackground": "#ADD6FF26",
+-		"editor.lineHighlightBackground": "#212831",
++		"editor.lineHighlightBackground": "#252a33",
+ 		"editor.lineHighlightBorder": "#00000000",
+-		"editor.selectionBackground": "#338bff45",
++		"editor.selectionBackground": "#334d7e",
+ 		"editorCursor.foreground": "#ffffff",
+ 		"list.dropBackground": "#383B3D",
+ 		"menu.foreground": "#CCCCCC",
+@@ -47,19 +47,20 @@
+ 		"dropdown.border": "#3C3C3C",
+ 		"dropdown.foreground": "#CCCCCC",
+ 		"dropdown.listBackground": "#1F1F1F",
+-		"editor.background": "#1F1F1F",
++		"editor.background": "#1c1f25",
+ 		"editor.findMatchBackground": "#9E6A03",
+-		"editor.foreground": "#CCCCCC",
++		"editor.foreground": "#edf0f6",
+ 		"editorGroup.border": "#FFFFFF17",
+ 		"editorGroupHeader.tabsBackground": "#181818",
+ 		"editorGroupHeader.tabsBorder": "#2B2B2B",
+ 		"editorGutter.addedBackground": "#2EA043",
+ 		"editorGutter.deletedBackground": "#F85149",
+ 		"editorGutter.modifiedBackground": "#0078D4",
+-		"editorLineNumber.activeForeground": "#CCCCCC",
+-		"editorLineNumber.foreground": "#6E7681",
++		"editorLineNumber.activeForeground": "#a2bfff",
++		"editorLineNumber.foreground": "#96a2b6",
+ 		"editorOverviewRuler.border": "#010409",
+-		"editorWidget.background": "#202020",
++		"editorWidget.background": "#22252b",
++		"editorWidget.border": "#3a404b",
+ 		"errorForeground": "#F85149",
+ 		"focusBorder": "#0078D4",
+ 		"foreground": "#CCCCCC",
+diff --git a/packages/origine2/src/main.tsx b/packages/origine2/src/main.tsx
+index a6f769c2de74f039e4245d32a831028c1a9f8d88..30ee563f39bbf7293116168bd816f36d48b77e44 100644
+--- a/packages/origine2/src/main.tsx
++++ b/packages/origine2/src/main.tsx
+@@ -37,26 +37,26 @@ export async function i18nActivate(locale: string) {
+ }
+ 
+ const terre: BrandVariants = {
+-  10: "#071615", 20: "#0D2422", 30: "#102F2B", 40: "#163D38",
+-  50: "#19453F", 60: "#1D4D46", 70: "#20554D", 80: "#215850",
+-  90: "#296C61", 100: "#3F8176", 110: "#57998B", 120: "#74B7A8",
+-  130: "#95DBCA", 140: "#B9E5D9", 150: "#D6EEE6", 160: "#E5EFEA"
++  10: "#0c1529", 20: "#101c3b", 30: "#142754", 40: "#18336f",
++  50: "#1a3d86", 60: "#1d469e", 70: "#214eb2", 80: "#2459c9",
++  90: "#3467d7", 100: "#4879e6", 110: "#608ff0", 120: "#80a7f6",
++  130: "#a2bfff", 140: "#bbd1ff", 150: "#d7e4ff", 160: "#eaf0ff"
+ };
+ 
+ const lightTheme: Theme = {
+   ...createLightTheme(terre),
+-  colorNeutralBackground1: '#fffefb', colorNeutralBackground2: '#f6f4ee',
+-  colorNeutralForeground1: '#203936', colorNeutralForeground2: '#526660',
+-  colorNeutralBackground1Hover: '#e5efea', colorStrokeFocus2: '#117366',
++  colorNeutralBackground1: '#ffffff', colorNeutralBackground2: '#f5f6f8',
++  colorNeutralForeground1: '#202530', colorNeutralForeground2: '#596272',
++  colorNeutralBackground1Hover: '#eaf0ff', colorStrokeFocus2: '#215ed5',
+   fontFamilyBase: '"Segoe UI", "Microsoft YaHei UI", sans-serif',
+ };
+ 
+ const darkTheme: Theme = {
+   ...createDarkTheme(terre),
+-  colorNeutralBackground1: '#1e2b2c', colorNeutralBackground2: '#151f20',
+-  colorNeutralForeground1: '#edf3ed', colorNeutralForeground2: '#afc6bf',
+-  colorNeutralBackground1Hover: '#253e3b', colorStrokeFocus2: '#aadfce',
+-  colorBrandBackground: '#296c61', colorBrandBackgroundHover: '#30796e',
++  colorNeutralBackground1: '#22252b', colorNeutralBackground2: '#181a1f',
++  colorNeutralForeground1: '#edf0f6', colorNeutralForeground2: '#b0b9c9',
++  colorNeutralBackground1Hover: '#2b3854', colorStrokeFocus2: '#a9c5ff',
++  colorBrandBackground: '#3467d7', colorBrandBackgroundHover: '#4074e0',
+   fontFamilyBase: lightTheme.fontFamilyBase,
+ };
+ 
+diff --git a/packages/origine2/src/pages/dashboard/DashBoard.tsx b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+index b682e99b18e69ccdf33ceed8217285d8bb4e809a..1d2bdd11f0987436370b43562d1c9cc6859c6b2e 100644
+--- a/packages/origine2/src/pages/dashboard/DashBoard.tsx
++++ b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+@@ -246,7 +246,7 @@ export default function DashBoard() {
+         {studio ? <div className={styles.brand}>
+           <svg width="31" height="30" viewBox="0 0 31 30" aria-hidden="true">
+             <path d="M2 5q8-1 12 4v17Q9 22 2 23zM29 5q-8-1-12 4v17q5-4 12-3z" fill="currentColor"/>
+-            <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#f2b159"/>
++            <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#82adff"/>
+           </svg>
+           MakeNovel <span>Studio</span>
+         </div> : 'WebGAL Terre'}
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index e6a2c8d21d2ba2b9ae18096e3fe8e830868156e8..5e837800435a101e25cb2ac192e35bc18f526860 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -34,7 +34,7 @@ import {
+ } from '@fluentui/react-icons';
+ import { localStorageRename } from '@/utils/localStorageRename';
+ import { routes } from '@/router';
+-import { openDesktopPage } from '@/utils/desktopBridge';
++import { getDesktopBridge, openDesktopPage } from '@/utils/desktopBridge';
+ import { t } from '@lingui/macro';
+ import { GameInfoDto } from '@/api/Api';
+ import useEditorStore from '@/store/useEditorStore';
+@@ -139,7 +139,7 @@ export default function GameElement(props: IGameElementProps) {
+           <div className={styles.gameElement_action} onClick={(event) => event.stopPropagation()}>
+             <Button appearance="primary" as="a" href={`${routes.game.url}/${encodeURIComponent(props.gameInfo.dir)}`}
+               onClick={event => { if (openDesktopPage('game', props.gameInfo.dir)) event.preventDefault(); }}>
+-              <span style={{ textWrap: 'nowrap' }}>{t`编辑游戏`}</span>
++              <span style={{ textWrap: 'nowrap' }}>{getDesktopBridge()?.studio ? '编辑' : t`编辑游戏`}</span>
+             </Button>
+             <Menu>
+               <MenuTrigger>
+diff --git a/packages/origine2/src/pages/dashboard/Sidebar.tsx b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+index 7d3de9a2e6daf5e468749bc5a7ebbb8a5b786afa..7ab0fd50f52874aa2d1e45f89f66b40e50078d0c 100644
+--- a/packages/origine2/src/pages/dashboard/Sidebar.tsx
++++ b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+@@ -121,14 +121,9 @@ export default function Sidebar(props: ISidebarProps) {
+   }
+ 
+   return <div ref={wrapper} className={`${styles.sidebar_main} ${!props.currentSetGame ? styles.sidebar_main_fullwidth : ""}`}>
+-    {!props.currentSetGame && <LibraryWelcome key={library.serial} library={library}
+-      names={props.gameList.map(game => game.dir)} blank={() => {
+-        setIgnoreTemplate(true);
+-        setCreateGameFormOpen(true);
+-      }} />}
+     <div className={styles.sidebar_top}>
+       <span className={styles.sidebar_top_title}>{studio ? '作品库' : t`游戏列表`}
+-        {!props.loading && <small>{props.gameList.length} 部</small>}
++        {!props.loading && props.gameList.length > 0 && <small>{props.gameList.length} 部</small>}
+       </span>
+       <div className={styles.sidebar_top_buttons}>
+         {studio && !props.currentSetGame && props.gameList.length > 0 && <>
+@@ -150,7 +145,7 @@ export default function Sidebar(props: ISidebarProps) {
+           <PopoverSurface>
+             <form onSubmit={event => event.preventDefault()} style={{display: "flex", flexDirection: "column", gap: '16px'}}>
+               <Subtitle1>{studio ? '新建作品' : t`创建新游戏`}</Subtitle1>
+-              {t`游戏名称`}
++              {studio ? '作品名称' : t`游戏名称`}
+               <Input
+                 value={gameName}
+                 onChange={(event) => {
+@@ -159,17 +154,17 @@ export default function Sidebar(props: ISidebarProps) {
+                 }}
+                 onKeyDown={(event) => (event.key === 'Enter') && !isImeKeyEvent(event) && createNewGame()}
+                 defaultValue={t`新的游戏`}
+-                placeholder={t`游戏名称`}
++                placeholder={studio ? '作品名称' : t`游戏名称`}
+               />
+-              {t`游戏目录`}
++              {studio ? '目录名称' : t`游戏目录`}
+               <Input
+                 value={gameDir}
+                 onChange={(event) => setGameDir(event.target.value)}
+                 onKeyDown={(event) => (event.key === 'Enter') && !isImeKeyEvent(event) && createNewGame()}
+                 defaultValue={gameDir}
+-                placeholder={t`游戏目录`}
++                placeholder={studio ? '目录名称' : t`游戏目录`}
+               />
+-              {t`选择游戏引擎版本`}
++              {studio ? '引擎版本' : t`选择游戏引擎版本`}
+               {selector}
+               <Checkbox
+                 checked={ignoreTemplate}
+@@ -199,11 +194,12 @@ export default function Sidebar(props: ISidebarProps) {
+         <Button aria-label="刷新作品列表" title="刷新" appearance='subtle' onClick={props.refreash} icon={<ArrowSyncIcon/>}/>
+       </div>
+     </div>
++    {!props.currentSetGame && <LibraryWelcome key={library.serial} library={library}
++      names={props.gameList.map(game => game.dir)} />}
+     <div className={`${styles.game_list} ${list ? styles.compact : ''}`}>
+       {props.loading ? <p role="status" className={styles.empty}>正在读取作品库…</p> : games.length === 0 && library.offer !== 'welcome' &&
+         <section className={styles.empty}>
+-          <b>{needle ? '没有找到这部作品' : '从第一句对白开始'}</b>
+-          <p>{needle ? '换个关键词，或清空搜索查看所有作品。' : '新建作品，或导入包含 game/config.txt 的作品文件夹。'}</p>
++          <b>{needle ? '未找到匹配作品' : '暂无作品'}</b>
+           {needle ? <Button onClick={() => setQuery('')}>清空搜索</Button> : studio &&
+             <Button onClick={() => library.setOffer('welcome')}>新手教程</Button>}
+         </section>}
+diff --git a/packages/origine2/src/pages/dashboard/dashboard.module.scss b/packages/origine2/src/pages/dashboard/dashboard.module.scss
+index 7ae50493542833b214f0ec7ba62e7a2a54fbb2eb..8f0bde4f27dd6905adbb961d65317200d26dbc25 100644
+--- a/packages/origine2/src/pages/dashboard/dashboard.module.scss
++++ b/packages/origine2/src/pages/dashboard/dashboard.module.scss
+@@ -9,10 +9,10 @@
+ .brand {
+   display: flex;
+   align-items: center;
+-  color: var(--primary);
+-  font: 700 20px/1.4 "Segoe UI", "Microsoft YaHei UI", sans-serif;
++  color: var(--text);
++  font: 650 18px/1.4 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+   letter-spacing: -.3px;
+-  svg { margin-right: 10px; }
++  svg { margin-right: 9px; color: var(--primary); }
+   span { margin-left: 5px; font-weight: 400; }
+ }
+ 
+@@ -38,7 +38,7 @@
+ }
+ 
+ .topBar {
+-  padding: 15px 18px 15px 24px;
++  padding: 11px 18px 11px 24px;
+   font-family: inherit;
+   font-size: 20px;
+   font-weight: 600;
+diff --git a/packages/origine2/src/pages/dashboard/gameElement.module.scss b/packages/origine2/src/pages/dashboard/gameElement.module.scss
+index c7944642beb7f9e310b1772e71c8e992fea5fe14..8be2624c5f14763b68aadb81f9189a857733a339 100644
+--- a/packages/origine2/src/pages/dashboard/gameElement.module.scss
++++ b/packages/origine2/src/pages/dashboard/gameElement.module.scss
+@@ -34,16 +34,16 @@
+   place-items: center;
+   padding: 0;
+   cursor: pointer;
+-  background: linear-gradient(125deg, #507f74, #1d4945);
+-  color: #fff5df;
+-  font: 600 34px "SimSun", serif;
++  background: #506386;
++  color: #fff;
++  font: 600 28px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+   border-radius: 3px 7px 7px 3px;
+   border: 0;
+   overflow: hidden;
+   box-shadow: 0 2px 5px #193e3c24;
+   &::before, &::after { content: ''; position: absolute; top: 0; }
+   &::before { left: 0; height: 100%; width: 6%; background: #0002; border-right: 1px solid #fff4; }
+-  &::after { width: 12%; height: 21%; right: 13%; background: #ffdf9c; clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%); }
++  &::after { width: 12%; height: 21%; right: 13%; background: #dce7ff; clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%); }
+ }
+ .gameElement_cover {
+   width: 100%;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
+index 2782721f95e9b765996106434df64dc50bac9f74..1dcfec7950518844917edc2b3af76aec8385332e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
+@@ -54,16 +54,16 @@ function initialRows({ choices, config }: AiBranchAuthoring): RouteRow[] {
+ }
+ 
+ const fields = [
+-  { key: 'scope', label: '匹配范围', placeholder: '只判断玩家如何回应挂灯邀请。', max: 800, rows: 2 },
+-  { key: 'context', label: '场景事实', placeholder: '末班渡船还未靠岸，守灯人邀请玩家留下帮忙。', max: 2400, rows: 3 },
+-  { key: 'clarify', label: '澄清提示', placeholder: '玩家的表达有多种解释时，想问玩家什么？', max: 240, rows: 2 },
++  { key: 'scope', label: '匹配范围', placeholder: '需要识别的玩家意图', max: 800, rows: 2 },
++  { key: 'context', label: '场景事实', placeholder: '与判断有关的场景信息', max: 2400, rows: 3 },
++  { key: 'clarify', label: '澄清提示', placeholder: '无法判断时向玩家显示的问题', max: 240, rows: 2 },
+ ] as const;
+ 
+ export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEditorProps) {
+   const [prompts, setPrompts] = useState(() => ({
+     scope: model.config?.scope ?? '',
+     context: model.config?.context ?? '',
+-    clarify: model.config?.clarify ?? '你更倾向于哪一种选择？可以说得具体一点，也可以直接点击选项。',
++    clarify: model.config?.clarify ?? '请补充说明，或直接选择选项。',
+   }));
+   const [rows, setRows] = useState(() => initialRows(model));
+   const [validation, setValidation] = useState('');
+@@ -108,7 +108,7 @@ export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEdito
+             <p>{model.problem}</p>
+             <p>请关闭此窗口，切换到源码编辑并检查这条选择的 <code>-aiBranch</code> 参数。</p>
+           </div> : <>
+-            <p className={styles.intro}>玩家可以输入自己的回答，匹配到你勾选的路线。所有可用的固定选项仍可直接点击。</p>
++            <p className={styles.intro}>独立游戏支持自由输入。离线作品包仅显示固定选项。</p>
+             {fields.map(field => <label className={styles.field} key={field.key}>
+               <span>{field.label}</span>
+               <textarea rows={field.rows} maxLength={field.max} value={prompts[field.key]} placeholder={field.placeholder}
+@@ -120,7 +120,7 @@ export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEdito
+             </label>)}
+             <fieldset className={styles.routes}>
+               <legend>参与匹配的固定选项</legend>
+-              <p className={styles.hint}>勾选 2–4 条路线，并写明什么回答应进入该路线。已勾选 {selected.length} 条。</p>
++              <p className={styles.hint}>选择 2–4 条路线。已选 {selected.length} 条。</p>
+               {rows.map((row, index) => {
+                 const limitReached = !row.selected && selected.length >= 4;
+                 const needsId = row.selected && !row.reason && (!routeId.test(row.id)
+@@ -136,7 +136,7 @@ export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEdito
+                   {row.selected && !row.reason && <label className={styles.field}>
+                     <span>匹配意图</span>
+                     <textarea rows={2} maxLength={240} value={row.intent} aria-label={`${row.text}的匹配意图`}
+-                      placeholder="答应留下，愿意帮对方把灯挂起来。"
++                      placeholder="进入此路线的意图"
+                       onChange={event => updateRow(index, { intent: event.currentTarget.value })} />
+                   </label>}
+                   {needsId && <Button size="small" onClick={() => updateRow(index, {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+index 48d01d23659656ea7efaae6fcc0e77413d55de16..0d27273a26408bbb3bb1d4323653bd03c026a27e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+@@ -267,13 +267,13 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+         </div></div>
+         <label className={styles.field}><span>说话人 <small>留空为旁白</small></span>
+           <input aria-label={`${fieldPrefix}${optionId === null ? '' : ' '}说话人`} data-branch-line={line.id} data-branch-field="speaker"
+-            maxLength={80} value={line.speaker} placeholder="例如：林"
++            maxLength={80} value={line.speaker} placeholder="角色名"
+             onFocus={event => rememberLineFocus(event.currentTarget)} onSelect={event => rememberLineFocus(event.currentTarget)}
+             onChange={event => updateLine(optionId, line.id, 'speaker', event.target.value)} />
+         </label>
+         <label className={styles.field}><span>对白</span>
+           <textarea aria-label={`${fieldPrefix}${optionId === null ? '' : ' '}对白`} data-branch-line={line.id} data-branch-field="dialogue"
+-            rows={2} maxLength={2000} value={line.dialogue} placeholder="填写一句对白；需要下一句时点击增加对白"
++            rows={2} maxLength={2000} value={line.dialogue} placeholder="对白内容"
+             onFocus={event => rememberLineFocus(event.currentTarget)} onSelect={event => rememberLineFocus(event.currentTarget)}
+             onChange={event => updateLine(optionId, line.id, 'dialogue', event.target.value)} />
+         </label>
+@@ -326,7 +326,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+               <legend>选项 {index + 1}</legend>
+               <label className={styles.field}>
+                 <span>选项文字</span>
+-                <input aria-label={`选项 ${index + 1} 文字`} maxLength={100} value={option.text} placeholder={index === 0 ? '例如：去窗边看看' : '例如：留在桌旁'}
++                <input aria-label={`选项 ${index + 1} 文字`} maxLength={100} value={option.text} placeholder="玩家看到的选项"
+                   onChange={event => updateOptionText(option.id, event.target.value)} />
+               </label>
+               <label className={styles.field}>
+@@ -340,7 +340,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+               </label>
+               {option.conditionMode !== 'always' && <div className={styles.conditionFields}>
+                 <label className={styles.field}><span>变量名</span>
+-                  <input aria-label={`选项 ${index + 1} 条件变量`} maxLength={64} value={option.variable} placeholder="例如：affection"
++                  <input aria-label={`选项 ${index + 1} 条件变量`} maxLength={64} value={option.variable} placeholder="变量名"
+                     onChange={event => updateOption(option.id, { variable: event.target.value })} />
+                 </label>
+                 <label className={styles.field}><span>比较</span>
+@@ -351,7 +351,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+                   </select>
+                 </label>
+                 <label className={styles.field}><span>数值</span>
+-                  <input aria-label={`选项 ${index + 1} 条件数值`} inputMode="decimal" value={option.value} maxLength={80} placeholder="例如：5"
++                  <input aria-label={`选项 ${index + 1} 条件数值`} inputMode="decimal" value={option.value} maxLength={80} placeholder="数值"
+                     onChange={event => updateOption(option.id, { value: event.target.value })} />
+                 </label>
+               </div>}
+diff --git a/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx b/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
+index dd67ecd44d60252dbd60aaf2d581944f80239a6e..b40ee9dc973e787eb755fe2e79608a0eeebdd1cc 100644
+--- a/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
+@@ -44,22 +44,22 @@ export default function EditorToolbar() {
+   };
+ 
+   return <div className={s.toolbar}>
+-    <div className={s.toolbar_button+ ' ' + (isShowDebugger  ? s.toolbar_button_active : '')} onClick={()=>switchDebugger()}>
++    <button type="button" aria-pressed={isShowDebugger} className={s.toolbar_button+ ' ' + (isShowDebugger  ? s.toolbar_button_active : '')} onClick={()=>switchDebugger()}>
+       <Terminal theme="outline" size="20" fill={isShowDebugger ? 'var(--primary)' : "var(--text)"} strokeWidth={3}/>
+-      DEBUGGER
+-    </div>
++      调试
++    </button>
+     <div className={s.toolbar_button}>
+       <DataSheet theme="outline" size="20" fill="var(--text)" strokeWidth={3}/>
+       {lineNumString} {t`行脚本`}, {textNumString} {t`个字`}
+     </div>
+-    <div onClick={handleSetCodeMode} className={s.toolbar_button + ' ' + (isCodeMode ? s.toolbar_button_active : '')}
++    <button type="button" aria-pressed={isCodeMode} onClick={handleSetCodeMode} className={s.toolbar_button + ' ' + (isCodeMode ? s.toolbar_button_active : '')}
+       style={{marginLeft: 'auto'}}>
+       <FileCodeOne theme="outline" size="20" fill={isCodeMode ? 'var(--primary)' : "var(--text)"} strokeWidth={3}/>
+       {t`脚本编辑器`}
+-    </div>
+-    <div onClick={handleSetGraphMode} className={s.toolbar_button + ' ' + (!isCodeMode ? s.toolbar_button_active : '')}>
++    </button>
++    <button type="button" aria-pressed={!isCodeMode} onClick={handleSetGraphMode} className={s.toolbar_button + ' ' + (!isCodeMode ? s.toolbar_button_active : '')}>
+       <ListView theme="outline" size="20" fill={isCodeMode ? "var(--text)" : 'var(--primary)'} strokeWidth={3}/>
+       {t`图形编辑器`}
+-    </div>
++    </button>
+   </div>;
+ }
+diff --git a/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss b/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss
+index b6b1608fcc25b3969b7f9d6f8596ef0437350ed5..bc1d34b82ad056219a8e17043a8a25ec14778688 100644
+--- a/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss
++++ b/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss
+@@ -2,7 +2,9 @@
+   border-top: var(--border-sm);
+   display: flex;
+   align-items: center;
+-  height: 28px;
++  min-height: 34px;
++  flex-shrink: 0;
++  flex-wrap: wrap;
+   padding: 0 8px;
+   gap: 8px;
+   background: var(--bg-card);
+@@ -10,7 +12,11 @@
+ 
+ .toolbar_button {
+   padding: 0 6px;
+-  height: 100%;
++  min-height: 30px;
++  font-family: inherit;
++  border: 0;
++  border-radius: 5px;
++  background: transparent;
+   display: flex;
+   align-items: center;
+   gap: 6px;
+@@ -25,7 +31,9 @@
+   text-wrap: nowrap;
+ }
+ 
+-.toolbar_button:hover {
++div.toolbar_button { color: var(--text-sub); cursor: default; }
++button.toolbar_button:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: -2px; }
++button.toolbar_button:hover {
+   background: var(--bg-button-hover);
+ }
+ 
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+index 4aa191878a4ad7259f8b99e85312d8b90f352211..3222e53968f056b38581cf4f29cbbc76411a9303 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+@@ -17,7 +17,7 @@ export function DocumentBar({ document, state, onLocate, onRegisterNodes, onSave
+     setBackedUp(state.text);
+   };
+   return <div className={styles.bar} data-status={state.status}>
+-    <div role="status" aria-live="polite"><strong>{labels[state.status]}</strong><span>{state.analysis.valid ? state.analysis.hasAdvanced ? '含高级代码 · 预览暂停' : '核心语法检查通过' : '脚本有错误 · 保存与预览暂停'}</span>{state.status === 'dirty' && <span>修改保留为草稿，保存后应用</span>}{state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>预览暂停，请先处理其他脚本：{pendingScenePaths(document.gameName).join('、')}</span>}{state.message && <span>{state.message}</span>}{state.recoveryWarning && <span>{state.recoveryWarning}</span>}</div>
++    <div role="status" aria-live="polite"><strong>{labels[state.status]}</strong>{!state.analysis.valid ? <span>脚本有错误 · 保存与预览暂停</span> : state.analysis.hasAdvanced && <span>含高级代码 · 预览暂停</span>}{state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>预览暂停，请先处理其他脚本：{pendingScenePaths(document.gameName).join('、')}</span>}{state.message && <span>{state.message}</span>}{state.recoveryWarning && <span>{state.recoveryWarning}</span>}</div>
+     <div className={styles.actions}>
+       {state.isComposing && <span role="status">正在输入，请先完成候选文字</span>}
+       <button type="button" disabled={state.isComposing || !state.canUndo} onClick={() => document.undo()} title="撤销本场景上一步修改，不自动保存">撤销</button>
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+index 4e64a90c6763081cbbcd9024be6e83db8ecb0e59..b6638f2cfcce77cdec58e5b8dc91dab53e2dc494 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
++++ b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+@@ -1,6 +1,6 @@
+ .bar {
+   flex: 0 0 auto;
+-  padding: 11px 14px;
++  padding: 8px 12px;
+   border-bottom: 1px solid var(--mn-border);
+   background: var(--bg-card, #f2f6fa);
+   color: var(--text, #25374c);
+diff --git a/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx b/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx
+index fee044f9cfc5df7201b6cb0cb693a6f374105a90..606034b7b85ae6e0610412e37774b298204b814c 100644
+--- a/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx
++++ b/packages/origine2/src/pages/editor/TextEditor/TextEditor.tsx
+@@ -221,7 +221,8 @@ export default function TextEditor(props: ITextEditorProps) {
+       editorRef.current?.focus();
+     }} />
+     <div style={{ flex: 1, minHeight: 0 }}>
+-      <Editor key={props.targetPath} height="100%" width="100%" onMount={handleEditorDidMount} language="webgal" defaultValue="" />
++      <Editor key={props.targetPath} height="100%" width="100%" onMount={handleEditorDidMount}
++        language="webgal" defaultValue="" />
+     </div>
+   </div>;
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+index 003efa4f93145222e6a9a0f117d332914b0c2385..76cf2023eda2801ff632c8cb902d42904d64b0a7 100644
+--- a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+@@ -103,7 +103,7 @@ export default function TopBar() {
+       {studio ? <ToolbarButton onClick={backToDashboard} title="打开作品库" aria-label="打开作品库" className={styles.library}>
+         <svg width="27" height="26" viewBox="0 0 31 30" aria-hidden="true">
+           <path d="M2 5q8-1 12 4v17Q9 22 2 23zM29 5q-8-1-12 4v17q5-4 12-3z" fill="currentColor"/>
+-          <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#f2b159"/>
++          <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#82adff"/>
+         </svg>
+       </ToolbarButton> : <BackDashboardButton onClick={backToDashboard}/>}
+       <TabList style={{padding: '0 4px'}} size="small" selectedValue={currentTopbarTab}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index 4206e4416de076a96f195318024351a5b9f43e2e..d531a832cb30b626b6f1271f19c4d0ed85941783 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -180,11 +180,12 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+   return (
+     <div className={compact ? dialogStyles.quickContent : undefined}>
+       <div className={dialogStyles.configStatus} role="status">
+-        <span>{configState.busy ? '正在读取或保存配置…' : configState.error || (configState.recovered ? '已恢复本机草稿，可继续修改后保存。' : configSession.activeDraft ? '待保存输入已暂存。' : '配置按保存版本编辑；AI 修改后请刷新。')}</span>
++        {(configState.busy || configState.error || configState.recovered || configSession.activeDraft) &&
++          <span>{configState.busy ? '正在同步…' : configState.error || (configState.recovered ? '已恢复本机草稿' : '草稿已暂存')}</span>}
+         {configState.storageWarning && <span role="alert">{configState.storageWarning}</span>}
+         {configState.recovered && <Button size="small" appearance="primary" disabled={configState.busy} onClick={() => void configSession.saveRecovered()}>保存恢复的配置</Button>}
+         {configState.conflict && <Button size="small" disabled={configState.busy} onClick={() => void configSession.compareDisk()}>对照磁盘版本</Button>}
+-        <Button size="small" disabled={configState.busy} onMouseDown={event => event.preventDefault()} onClick={() => {
++        <Button size="small" disabled={configState.busy} title="从磁盘重新读取配置" onMouseDown={event => event.preventDefault()} onClick={() => {
+           const { pendingText, fieldDrafts } = configSession.state;
+           if ((pendingText !== null || Object.keys(fieldDrafts).length > 0) &&
+             !window.confirm('载入磁盘版本将替换本窗口的待保存配置。请先复制需要保留的输入或配置副本。是否继续载入？')) return;
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
+index bb53e7f9b2c8da9b69aabe13afca1a0b9e390864..e7817df899dca16c70a9e296e89587ac43a86e9f 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/gameConfigDialog.module.scss
+@@ -19,6 +19,13 @@
+ .quickContent {
+   display: contents;
+ }
++.quickContent > .configStatus {
++  min-width: max-content;
++  flex-direction: column;
++  justify-content: center;
++  > span { max-width: 200px; }
++  button { white-space: nowrap; }
++}
+ 
+ .configFields { border: 0; margin: 0; padding: 0; min-width: 0; }
+ .configStatus {
+diff --git a/packages/origine2/src/store/useEditorStore.ts b/packages/origine2/src/store/useEditorStore.ts
+index a064e4b8fd4a24bb3f46cbd6ea04d6cac9dbb1c1..097e2f172aac41c4b3b7c55a15d22189f38f15c7 100644
+--- a/packages/origine2/src/store/useEditorStore.ts
++++ b/packages/origine2/src/store/useEditorStore.ts
+@@ -1,6 +1,5 @@
+ import { IEditorState, IEditorAction } from '@/types/editor';
+ import createSelectors from '@/utils/createSelectors';
+-import { updateUserConfiguration } from '@codingame/monaco-vscode-configuration-service-override';
+ import { create } from 'zustand';
+ import { persist, createJSONStorage } from 'zustand/middleware';
+ import { getDefaultLanguage } from '@/utils/language';
+@@ -13,7 +12,7 @@ export const registerSubPageChangedCallback = (callback: (subPage: string) => vo
+ 
+ const useEditorStoreBase = create<IEditorState & IEditorAction>()(
+   persist(
+-    (set, get) => ({
++    (set) => ({
+       page: 'dashboard',
+       subPage: '',
+       expand: 0,
+@@ -46,24 +45,8 @@ const useEditorStoreBase = create<IEditorState & IEditorAction>()(
+       },
+       updateExpand: (index) => set({ expand: index }),
+       updateLanguage: (language) => set({ language }),
+-      updateEditorFontFamily: (editorFontFamily) => {
+-        set({ editorFontFamily });
+-        updateUserConfiguration(`{
+-          "workbench.colorTheme": "${get().isDarkMode ? 'WebGAL Dark' : 'WebGAL White'}",
+-          "editor.semanticHighlighting.enabled": "configuredByTheme",
+-          "editor.fontFamily": "${get().editorFontFamily}",
+-          "editor.fontSize": ${get().editorFontSize},
+-        }`);
+-      },
+-      updateEditorFontSize: (editorFontSize) => {
+-        set({ editorFontSize });
+-        updateUserConfiguration(`{
+-          "workbench.colorTheme": "${get().isDarkMode ? 'WebGAL Dark' : 'WebGAL White'}",
+-          "editor.semanticHighlighting.enabled": "configuredByTheme",
+-          "editor.fontFamily": "${get().editorFontFamily}",
+-          "editor.fontSize": ${get().editorFontSize},
+-        }`);
+-      },
++      updateEditorFontFamily: (editorFontFamily) => set({ editorFontFamily }),
++      updateEditorFontSize: (editorFontSize) => set({ editorFontSize }),
+       updateViewType: (viewType) => set({ viewType }),
+       updateSortBy: (sortBy) => set({ sortBy }),
+       updateSortOrder: (sortOrder) => set({ sortOrder }),
+diff --git a/packages/origine2/src/webgalscript/lsp.ts b/packages/origine2/src/webgalscript/lsp.ts
+index e31743f4adc029a0f881f1ca015b73e9de6bd827..c0fcdfc71679524f88c353b69b8852babce41149 100644
+--- a/packages/origine2/src/webgalscript/lsp.ts
++++ b/packages/origine2/src/webgalscript/lsp.ts
+@@ -46,22 +46,26 @@ export const runClient = async () => {
+     },
+   });
+ 
++  // VS Code owns the theme service. Standalone Monaco themes would initialize
++  // a second set of services before the WebGAL language can be registered.
+   const applyEditorConfig = () => {
+-    const isDarkMode = useEditorStore.getState().isDarkMode;
+-    updateUserConfiguration(`{
+-      "workbench.colorTheme": "${isDarkMode ? "WebGAL Black" : "WebGAL White"}",
+-      "editor.semanticHighlighting.enabled": "configuredByTheme",
+-      "editor.fontFamily": "${useEditorStore.getState().editorFontFamily}",
+-      "editor.fontSize": ${useEditorStore.getState().editorFontSize}
+-    }`);
++    const { isDarkMode, editorFontFamily, editorFontSize } = useEditorStore.getState();
++    return updateUserConfiguration(JSON.stringify({
++      'workbench.colorTheme': isDarkMode ? 'WebGAL Black' : 'WebGAL White',
++      'editor.semanticHighlighting.enabled': 'configuredByTheme',
++      'editor.fontFamily': editorFontFamily,
++      'editor.fontSize': editorFontSize,
++    }));
+   };
+ 
+-  // 初始调用
+-  applyEditorConfig();
+-
+-  // 监听 isDarkMode 变化
+-  useEditorStore.subscribe((state) => {
+-    applyEditorConfig();
++  let pending = Promise.resolve();
++  const refresh = () => {
++    pending = pending.then(applyEditorConfig).catch(error => console.error('Editor settings', error));
++  };
++  refresh();
++  useEditorStore.subscribe((state, previous) => {
++    if (state.isDarkMode !== previous.isDarkMode || state.editorFontFamily !== previous.editorFontFamily ||
++      state.editorFontSize !== previous.editorFontSize) refresh();
+   });
+ 
+   monaco.languages.register({

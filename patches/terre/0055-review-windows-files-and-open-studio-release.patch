@@ -1,0 +1,143 @@
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index 2532589c0856792c87d650fe5216ec6fab42663c..749789e79e9765eb8bd1c2c35f5414f5f72a479a 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -4,9 +4,10 @@ import { IconWithTextItem } from '@/pages/editor/Topbar/components/IconWithTextI
+ import s from './export.module.scss';
+ import AndroidIcon from 'material-icon-theme/icons/android.svg';
+ import { api } from '@/api';
+-import { Desktop24Filled, Desktop24Regular, Globe24Filled, Globe24Regular, bundleIcon } from '@fluentui/react-icons';
++import { BoxArrowUp24Regular, Desktop24Filled, Desktop24Regular, Globe24Filled, Globe24Regular, bundleIcon } from '@fluentui/react-icons';
+ import useEditorStore from '@/store/useEditorStore';
+ import { t, Trans } from '@lingui/macro';
++import { getAssetEditorBridge } from '@/utils/desktopBridge';
+ import {
+   Link,
+   Spinner,
+@@ -23,6 +24,7 @@ import useOsInfo from '@/hooks/useOsInfo';
+ 
+ export function ExportTab() {
+   const gameDir = useEditorStore.use.subPage();
++  const studio = getAssetEditorBridge(gameDir)?.studio;
+   const GlobeIcon = bundleIcon(Globe24Filled, Globe24Regular);
+   const DesktopIcon = bundleIcon(Desktop24Filled, Desktop24Regular);
+   const toasterId = useId('toaster');
+@@ -78,6 +80,11 @@ export function ExportTab() {
+     <>
+       <TopbarTab>
+         <TabItem title={t`导出`}>
++          {studio && <IconWithTextItem
++            onClick={() => { void studio('publish').catch((error: Error) => notify('error', error.message)); }}
++            icon={<BoxArrowUp24Regular aria-hidden className={s.iconColor} />}
++            text="发布作品"
++          />}
+           <IconWithTextItem
+             onClick={() => {
+               startExport();
+@@ -100,7 +107,7 @@ export function ExportTab() {
+                     notify('success', <>
+                       {typeof result?.outputDirectory === 'string' && <div>{t`导出目录`}：{result.outputDirectory}</div>}
+                       {typeof result?.directoryOpenWarning === 'string' && <div role="status">{result.directoryOpenWarning}</div>}
+-                      {exeShowcaseHint}
++                      {!studio && exeShowcaseHint}
+                     </>);
+                   })
+                   .catch((error: unknown) => {
+diff --git a/packages/origine2/src/utils/desktopBridge.ts b/packages/origine2/src/utils/desktopBridge.ts
+index d352a5e2f438e1c099bbb9c93ddd1ab5dc033761..78f4e7981ae7a8d5c88e07ce7b749ad86982b1c0 100644
+--- a/packages/origine2/src/utils/desktopBridge.ts
++++ b/packages/origine2/src/utils/desktopBridge.ts
+@@ -17,7 +17,7 @@ interface DesktopBridge {
+     (action: 'state' | 'check'): Promise<StudioState>;
+     (action: 'theme' | 'initialTheme', mode?: Appearance): Promise<Appearance>;
+     (action: 'resume' | 'create', name?: string): Promise<boolean>;
+-    (action: 'seen' | 'import' | 'help' | 'list' | 'step' | 'workbench' | 'play', value?: unknown): Promise<unknown>;
++    (action: 'seen' | 'import' | 'help' | 'list' | 'step' | 'workbench' | 'play' | 'publish', value?: unknown): Promise<unknown>;
+   };
+   onExperience?: (callback: (event: string) => void, replayWelcome?: boolean) => () => void;
+   kind?: 'library' | 'editor';
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+index 2e811af17119b43ba83b21b5878c7688f71cb333..f0cb70441ba95a981eda64c3d4ed78b403df32a8 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
+ import * as os from 'os';
+ import { basename, dirname, join } from 'path';
+ import * as asar from '@electron/asar';
+-import { assertDesktopGameName, desktopFileHashes, exportDesktopGame, SEAL_GUIDANCE, verifyDesktopSeal } from './desktop-export';
++import { assertDesktopGameName, desktopFileHashes, exportDesktopGame, inspectDesktopFiles, SEAL_GUIDANCE, verifyDesktopSeal } from './desktop-export';
+ 
+ describe('desktop Windows export', () => {
+   let root: string;
+@@ -54,6 +54,24 @@ describe('desktop Windows export', () => {
+     await fs.rm(root, { recursive: true, force: true });
+   });
+ 
++  it('previews actual files without sealing and catches a changed template before creating any output', async () => {
++    const filename = join(sourceRoot, 'game/makenovel-manifest.json');
++    await fs.unlink(filename);
++    const review = await inspectDesktopFiles(options());
++    expect(review.publicHashes['game/scene/start.txt']).toBe(review.source['game/scene/start.txt']);
++    expect(review.publicHashes['game/scene/template.txt']).toBeUndefined();
++    expect(review.publicHashes['webgal-serviceworker.js']).toBeUndefined();
++    expect(review.publicHashes['icon.png']).toBeDefined();
++    expect(review.expected['node_modules/steamworks.js/dist/win64/steamworks.node']).toBeDefined();
++    await expect(fs.stat(filename)).rejects.toMatchObject({ code: 'ENOENT' });
++    await write(filename, '{"fixture":true}');
++    await write(join(sharedTemplateRoot, 'assets/main.js'), 'changed()');
++    await expect(exportDesktopGame({ ...options(), assertPreview: files => {
++      if (files.publicHashes['assets/main.js'] !== review.publicHashes['assets/main.js']) throw new Error('release changed');
++    } })).rejects.toThrow('release changed');
++    expect(await fs.readdir(exportRoot)).toEqual([]);
++  });
++
+   it('preserves quotes, dollar tokens and WebGAL in the exported manifest without changing the author project', async () => {
+     const before = await desktopFileHashes(sourceRoot);
+     const exportOptions = options();
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index 418ec445eaa4004deded23e67ad372b078abe279..c521811b315872c140b96dbcc1dc27ea7bbcdcc4 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -101,16 +101,17 @@ interface DesktopExportOptions {
+   config: { Game_name: string; Description: string };
+   pack: (appDirectory: string, archivePath: string) => Promise<void>;
+   verifySeal?: typeof verifyDesktopSeal;
++  assertPreview?: (files: Awaited<ReturnType<typeof inspectDesktopFiles>>) => void;
+ }
+ 
+-/** Uses the native manifest substitutions and ASAR packer, with no source writes. */
+-export async function exportDesktopGame(options: DesktopExportOptions): Promise<DesktopExportReceipt> {
+-  const { sourceRoot, sharedTemplateRoot, shellRoot, exportRoot, config } = options;
++/** The release page and the exporter compute the very same public and shell inventory.
++ * This pass never seals, writes, or opens a project in the operating system. */
++export async function inspectDesktopFiles(options: Pick<DesktopExportOptions,
++  'sourceRoot' | 'sharedTemplateRoot' | 'shellRoot' | 'gameName' | 'config'>) {
++  const { sourceRoot, sharedTemplateRoot, shellRoot, config } = options;
+   assertDesktopGameName(options.gameName);
+   const source = await desktopFileHashes(sourceRoot);
+-  if (!has(source, 'game/config.txt') || !has(source, 'game/makenovel-manifest.json'))
+-    throw new Error(`作品缺少配置或封存清单。${SEAL_GUIDANCE}`);
+-  const seal = await (options.verifySeal ?? verifyDesktopSeal)(sourceRoot);
++  if (!has(source, 'game/config.txt')) throw new Error('作品缺少配置文件。');
+   const engineRoot = has(source, 'index.html') ? sourceRoot : sharedTemplateRoot;
+   const engineSnapshot = engineRoot === sourceRoot ? source : await desktopFileHashes(engineRoot);
+   const engine = Object.fromEntries(Object.entries(engineSnapshot).filter(([name]) => !isGame(name) && !isAuthorProjectEntry(name)));
+@@ -139,6 +140,18 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+   for (const [name, value] of Object.entries(source)) if (isGame(name)) publicHashes[name] = value;
+   const expected = Object.fromEntries(Object.entries(shellApp).filter(([name]) => !name.startsWith('public/')));
+   for (const [name, value] of Object.entries(publicHashes)) expected[`public/${name}`] = value;
++  return { source, engineRoot, engineSnapshot, shell, appPrefix, expected, exportManifest, publicHashes };
++}
++
++/** Uses the native manifest substitutions and ASAR packer, with no source writes. */
++export async function exportDesktopGame(options: DesktopExportOptions): Promise<DesktopExportReceipt> {
++  const { sourceRoot, shellRoot, exportRoot } = options;
++  assertDesktopGameName(options.gameName);
++  const files = await inspectDesktopFiles(options);
++  const { source, engineRoot, engineSnapshot, shell, appPrefix, expected, exportManifest } = files;
++  if (!has(source, 'game/makenovel-manifest.json')) throw new Error(SEAL_GUIDANCE);
++  const seal = await (options.verifySeal ?? verifyDesktopSeal)(sourceRoot);
++  options.assertPreview?.(files);
+ 
+   // The parent is user data; a fresh, exclusively-created directory preserves every old export.
+   await plainDirectory(exportRoot);

@@ -74,7 +74,7 @@ node integrations/author-tools/cli.mjs source --origin http://127.0.0.1:3011 --g
 使用 `search-story` 搜索一部作品所有场景的已保存原文。参数 `--query` 接收单行字面量，空格和标点按原文匹配。需要区分大小写时加 `--case-sensitive true`。
 
 ```powershell
-node integrations/author-tools/cli.mjs search-story --game 'mistline-complete' --query '北岸' --origin http://127.0.0.1:3011
+node integrations/author-tools/cli.mjs search-story --game 'my-game' --query 'changeBg' --origin http://127.0.0.1:3011
 ```
 
 `totalMatches` 统计整部作品出现次数，`totalLines` 统计命中的物理行。用 `--offset` 和 `--limit` 按命中行翻页，默认每页 50 行。连续翻页时，将第一页的 `searchRevision` 传给 `--search-revision`。收到 `SEARCH_CHANGED` 时从第一页重新查找。每条结果含场景路径、源码修订、从 1 开始的行列、原文摘要及其 UTF-16 高亮区间。定位或准备修改前，用 `source` 核对同一资料库和场景修订。
@@ -87,7 +87,7 @@ node integrations/author-tools/cli.mjs search-story --game 'mistline-complete' -
 $origin = 'http://127.0.0.1:3011'
 $report = node integrations/author-tools/cli.mjs asset-references --origin $origin --game my-game | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw '素材引用查询失败' }
-$report.references | Where-Object path -eq 'game/background/港口/清晨.png' | Select-Object scenePath, line, raw
+$report.references | Where-Object path -eq 'game/background/第一章/背景.png' | Select-Object scenePath, line, raw
 $report.references | Where-Object { $_.command -eq 'say' -and $_.category -eq 'vocal' -and $_.status -eq 'missing' } | Select-Object path, scenePath, line, raw
 ```
 
@@ -97,7 +97,7 @@ $report.references | Where-Object { $_.command -eq 'say' -and $_.category -eq 'v
 
 原生 `playEffect` 和对白配音都从 `game/vocal/` 取文件。插入音效的提案也检查这个目录。若旧版提案把音效列为 `se`，重新用原 `operations.json` 生成并审阅提案。旧提案在重放检查时会报告 `PROPOSAL_CONTENT_MISMATCH`，保留原文件供对照。
 
-## 原位替换与删除素材
+## 替换、删除、移动与撤销素材
 
 `asset-change` 一次操作一个已有媒体文件。换图时先预览哪些场景、配置项或模板会受影响，提交后这些位置继续使用原素材路径。删除只对没有直接引用、可能引用或其他阻止原因的目标开放，提交时将文件移至系统回收站。换图和删除都针对作品已保存的内容。
 
@@ -105,8 +105,8 @@ $report.references | Where-Object { $_.command -eq 'say' -and $_.category -eq 'v
 $origin = 'http://127.0.0.1:3011'
 $workspace = node integrations/author-tools/cli.mjs workspace --origin $origin | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw '无法读取作品库' }
-$target = @('asset-change', '--origin', $origin, '--workspace', $workspace.workspaceId, '--game', 'my-game', '--path', 'game/background/港口/清晨.png')
-$replace = $target + @('--operation', 'replace', '--file', 'E:/创作素材/新版清晨.png')
+$target = @('asset-change', '--origin', $origin, '--workspace', $workspace.workspaceId, '--game', 'my-game', '--path', 'game/background/第一章/背景.png')
+$replace = $target + @('--operation', 'replace', '--file', 'E:/创作素材/新版背景.png')
 $plan = node integrations/author-tools/cli.mjs @replace --mode preview | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw '无法生成素材变更预览' }
 $plan.impacts | Format-Table sourcePath, line, kind, certainty, raw, reason
@@ -123,9 +123,26 @@ if ($plan.canCommit) {
 
 删除时改用 `--operation delete` 并省略 `--file`，先执行 `--mode preview`。阅读该次预览的 `impacts`、`blockers` 与 `canCommit` 后，再将该次摘要用于提交。目标、来源内容或引用发生变化时应重新预览。成功提交返回 `committed:true` 和 `requiresReseal:true`，需要交付新版游戏时重新封存和导出。命令超时或连接中断后可用 `asset-catalog` 核对目标存在性及字节修订。
 
+### 改名或移动一个素材
+
+使用与上面相同的 `$target`，其中 `--path` 始终是移动前的作品相对路径。先保存编辑器草稿和配置，确认没有其他进程写入作品。示例只生成预览。
+
+```powershell
+$move = $target + @('--operation', 'move', '--to', 'game/background/第一章/背景二.png')
+$review = node integrations/author-tools/cli.mjs @move --mode preview | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '无法预览移动' }
+$review.impacts | Format-Table sourcePath, line, raw, reason
+$review.blockers
+```
+
+- `--to` 是完整的新路径。目标必须在当前类别下已存在的目录内。单文件上限 128 MiB。保留原扩展名，避免仅改变大小写。遇到目录链接、重名、模板、动态或无法精确改写的引用时先处理阻止项。
+- 核对剧本、配置、署名与立绘校准的差异。确认 `canCommit` 后，执行 `node integrations/author-tools/cli.mjs @move --mode commit --plan-hash $review.planHash`，记录结果里的 `moveId`。检查退出码，再重新读取目录和受影响的文件。
+- 撤销时将操作参数改成 `--operation undo-move --move-id <moveId>`，保留原 `--path`，省略 `--to` 和 `--file`。先预览，再用**撤销预览自己的** `planHash` 提交。连续改名从最近一次开始。
+- 中断后用 `asset-catalog` 检查 `moves`。未完成记录也能用 `undo-move` 预览恢复。遇到后续编辑或版本冲突时，保留原文件、目标文件及资料库下的 `.makenovel-asset-moves` 备份。确认无误再重新封存和交付。
+
 ## 素材、配置与演出预设（0.0.31）
 
-访问已有作品时，CLI 的 `--game` 和 JSON 的 `gameName` 均使用作品文件夹的原名。例如用 `--game '心动100%'` 读取已导入作品的素材目录。`心动%20版` 和 `心动 版` 是两个不同的作品。
+访问已有作品时，CLI 的 `--game` 和 JSON 的 `gameName` 均使用作品文件夹的原名。例如用 `--game '作品100%'` 读取已导入作品的素材目录。`作品%20版` 和 `作品 版` 是两个不同的作品。
 
 新增六个命令：`asset-catalog`、`import-asset`、`config`、`config-update`、`presets`、`preset-operations`。它们使用同一作者资料库；修改不会自动封存或控制玩家。此处说明实现契约，实际程序包和 Computer Use 结果由当轮测试记录登记。
 
@@ -137,14 +154,14 @@ if ($plan.canCommit) {
 $origin = 'http://127.0.0.1:3011'
 $workspace = node integrations/author-tools/cli.mjs workspace --origin $origin | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw '未能读取作者库身份' }
-node integrations/author-tools/cli.mjs import-asset --origin $origin --game my-game --workspace $workspace.workspaceId --path 'game/background/港口/清晨.png' --file 'E:/创作素材/清晨.png'
+node integrations/author-tools/cli.mjs import-asset --origin $origin --game my-game --workspace $workspace.workspaceId --path 'game/background/第一章/背景.png' --file 'E:/创作素材/背景.png'
 node integrations/author-tools/cli.mjs asset-catalog --origin $origin --game my-game --category background
 node integrations/author-tools/cli.mjs config --origin $origin --game my-game
 ```
 
 `config` 返回 `game/config.txt` 原文、字节revision、workspaceId、原生解析字段及可编辑规则。`config-update` 接受 `--changes` JSON对象、`--revision`、`--workspace` 和明确的 `--mode preview|commit`。支持 `Game_name`、`Description`、`Package_name`、`Title_img`、`Title_bgm`、`Game_Logo`（字符串数组）和 `Textbox_theme`；`Game_key`及未知字段不能修改。只替换指定字段值或追加缺失字段，保留其余原文、BOM、换行和尾注；重复/含选项的目标字段拒绝，身份字段必须恰好一个。值为可无损表示的单行字符串，拒绝分号/竖线/控制字符/原生参数分隔符；资源必须是已存在的安全相对路径，空标题资源或空Logo数组可清空对应配置。
 
-例如 `changes.json` 为 `{"Game_name":"港口手记","Title_img":"港口/清晨.png"}`。先读取配置取得修订，再用同一组参数预览和提交：
+例如 `changes.json` 为 `{"Game_name":"新作品","Title_img":"第一章/背景.png"}`。先读取配置取得修订，再用同一组参数预览和提交：
 
 ```powershell
 $config = node integrations/author-tools/cli.mjs config --origin $origin --game my-game | ConvertFrom-Json
@@ -175,7 +192,7 @@ node integrations/author-tools/cli.mjs validate --origin $origin --proposal jump
 
 HTTP均位于 `/api/manageGame/`：POST `authorAssets`、`importAuthorAsset`、`authorConfig`、`updateAuthorConfig`。JS对应 `listAssetCatalog(client,{gameName,category?})`、`importAsset(client,{gameName,path,contentBase64,expectedWorkspaceId,expectedRevision:null})`、`readConfig(client,{gameName})`、`updateConfig(client,{gameName,changes,expectedRevision,expectedWorkspaceId,mode})`；离线 `getPresets()` 与 `createPresetOperations({preset,beforeNodeId:null|实际ID})`。文件导入失败看 `created`；发布后清理失败可能已成功，先用目录读取核实，不盲目重复。最多留下本次空父目录/隐藏临时文件，不覆盖原文件或自动清理旧残留。
 
-## 创建作品与场景（0.0.30）
+## 创建作品与场景
 
 先调用 `workspace` 取得所选资料库的 `workspaceId`，明确把该值传给每次创建。它与 `source.workspaceId` 是同一个身份；工具不会根据名称、端口或先前提案自动选择另一个库。`workspace.creation.project` 指明本平台能否原子创建作品，`creation.scene` 指明是否支持场景创建。
 
@@ -183,15 +200,17 @@ HTTP均位于 `/api/manageGame/`：POST `authorAssets`、`importAuthorAsset`、`
 $origin = 'http://127.0.0.1:3011'
 $workspace = node integrations/author-tools/cli.mjs workspace --origin $origin | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw '未能读取作者库身份' }
-node integrations/author-tools/cli.mjs create-project --origin $origin --workspace $workspace.workspaceId --game seaside-letter --title '海边来信'
+node integrations/author-tools/cli.mjs create-project --origin $origin --workspace $workspace.workspaceId --game my-game --title '新作品'
 # chapter.txt 是调用方已准备并审阅的 UTF-8 原生场景源码。
-node integrations/author-tools/cli.mjs create-scene --origin $origin --workspace $workspace.workspaceId --game seaside-letter --path 'game/scene/第一章/重逢.txt' --file chapter.txt
-node integrations/author-tools/cli.mjs source --origin $origin --game seaside-letter --path 'game/scene/第一章/重逢.txt'
+node integrations/author-tools/cli.mjs create-scene --origin $origin --workspace $workspace.workspaceId --game my-game --path 'game/scene/第一章/场景一.txt' --file chapter.txt
+node integrations/author-tools/cli.mjs source --origin $origin --game my-game --path 'game/scene/第一章/场景一.txt'
 ```
 
 API为 `getWorkspace(client)`、`createProject(client, { gameName, title, expectedWorkspaceId })` 和 `createScene(client, { gameName, path, text, expectedWorkspaceId })`。对应HTTP为GET `authorWorkspace`、POST `createAuthorProject`、POST `createAuthorScene`，均在 `/api/manageGame/` 下；HTTP创建场景另要求显式 `expectedRevision:null`，表示调用者期望目标不存在。创建是任务授权下的明确写入，无额外提案阶段；修改已存在场景仍必须走提案/审阅/校验/提交，不以创建绕开版本保护。
 
-`create-project` 使用安装包中原生默认游戏模板，保留模板资源及原生目录/配置格式，在隐藏暂存目录准备完毕后发布。每个新作品获得独立随机 `Game_key`，不会继承模板封存清单；`projectId`由后续首次封存生成。返回 `created:true`、`gameKey`、工作区身份、模板来源和起始场景摘要，不自动封存或导出。默认模板内容是上游示例，不应把它声称为AI原创。当前原子目录发布依赖Windows不替换既有目录的rename语义，非Windows明确返回 `PLATFORM_UNSUPPORTED`；不降级为覆盖式复制。模板仅接受普通文件/目录，最多10000文件、256MiB和24层；CLI为此命令等待至多60秒。
+`create-project` 用随包的 `MakeNovel_Blank` 模板、常用动画和空素材目录创建独立作品。默认入口 `game/scene/start.txt` 只有 `end;`，请在结束前插入内容。每个作品得到独立随机 `Game_key`，首次封存才会生成 `projectId`。成功返回 `created:true`、`gameKey`、工作区身份、模板来源和入口修订，不自动封存或导出。
+
+服务在隐藏目录完成准备，再通过 Windows 的禁止覆盖式重命名发布。其他系统返回 `PLATFORM_UNSUPPORTED`。模板只接受普通文件和目录，最多 10000 个文件、256 MiB、24 层。CLI 最多等待 60 秒。
 
 `create-scene` 只创建不存在的普通 `game/scene/*.txt`，可建立中文子目录；正文通过同一原生解析/身份检查，未知高级命令拒绝。UTF-8、BOM、CRLF和已有节点身份逐字节保留，不自动生成/替换ID。成功返回完整保存源码、revision、workspaceId和原生诊断。以临时文件加无覆盖硬链接发布；文件系统不支持硬链接时明确失败，不退回覆盖。失败可能留下本次创建的空父目录，源码目标仍不会被覆盖。新场景出现后在GUI刷新场景目录即可编辑；创建不会自动改写旧入口或插入跳转。
 
@@ -238,8 +257,8 @@ New-Item -ItemType Directory -Path '.local/author-proposals' -Force
 
 ```json
 [
-  { "type": "patchDialogue", "nodeId": "observed.dialogue.id", "text": "雨停以后，我们再读一页。" },
-  { "type": "insertBefore", "beforeNodeId": "observed.next.id", "statement": "say:这是新增的一句 -speaker=林;" }
+  { "type": "patchDialogue", "nodeId": "observed.dialogue.id", "text": "修订后的对白。" },
+  { "type": "insertBefore", "beforeNodeId": "observed.next.id", "statement": "say:新增的对白。 -speaker=角色名;" }
 ]
 ```
 
@@ -263,7 +282,7 @@ node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --p
 
 提交再次校验提案、当前版本、工作区与素材，携带精确的 `expectedRevision` 和 `expectedWorkspaceId`。引入素材的提案由 `saveSceneWithAssets` 在同一作品写锁内复核所需文件并保存场景；如果已经删除了素材，提交返回 `MISSING_RESOURCE` 并保留原稿。其他提案沿用 `saveTextSnapshot`。成功结果包含 `committed: true`、新修订及 `requiresReseal: true`。审阅摘要绑定此次操作的具体内容。远程调用方的身份认证需要独立提供。
 
-提交后在编辑器重开或重新读取场景，确认图形与源码视图一致；编辑器已有旧草稿时，保留其冲突副本，不强行覆盖。用原生预览检查实际行为。对正常玩家路径做验收前，应停止该作品写入，再按 [存档与封存规则](SAVE_COMPATIBILITY.md) 显式更新清单并重新打开播放器；工具不会自动封存或绕过玩家版本隔离。
+提交后在编辑器重开或重新读取场景，确认图形与源码视图一致；编辑器已有旧草稿时，保留其冲突副本，不强行覆盖。用原生预览检查实际行为。对正常玩家路径做验收前，应停止该作品写入，再按 [存档与封存规则](DESKTOP_GUIDE.md#保存封存与导出游戏) 显式更新清单并重新打开播放器；工具不会自动封存或绕过玩家版本隔离。
 
 ## 人工与 AI 接力
 
@@ -285,7 +304,7 @@ node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --p
 | 修改有限对白、登记ID、插入命令/预设 | `propose/review/validate/commit`，`presets/preset-operations` | 单场景四种操作；没有任意源码替换、节点删除/重排或完整分支向导协议 |
 | 新建作品/场景 | `workspace/create-project/create-scene` | 明确工作区、只创建不存在目标；Windows项目原子发布，场景保留原生源码字节；不自动接入入口、封存或导出 |
 | 新增媒体与有限配置修改 | `import-asset/config/config-update` | 媒体16MiB、仅新增；配置明确预览/提交及workspace/revision，Game_key只读 |
-| 原位替换或删除媒体 | `asset-change` | 预览影响，按摘要提交；删除受直接和可能引用保护 |
+| 移动、改名、替换或删除单个媒体 | `asset-change` | 预览后按摘要提交，移动支持撤销与中断恢复，删除受直接和可能引用保护 |
 | 资源重命名、模板修改 | Terre 内部 HTTP 端点 | 此作者 CLI 尚未覆盖 |
 | 作品封存/验证 | 开发仓库 `npm.cmd run game:seal -- -GamePath <作品根目录> -Action Verify/Init/Update`；包内 `resources/game-manifest/cli.mjs` | 独立工具，不属于author-tools命令；显式停止作者写入后封存，需遵守原工具的参数和结果格式 |
 | Windows游戏导出 | 开发仓库 `npm.cmd run game:export -- -GamePath <作品根目录> -OutputName <名称>`；Studio菜单 | 导出工具有独立构建/来源要求，未与author-tools的JSON错误契约统一 |
@@ -313,7 +332,13 @@ node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --p
 
 JSON成功结果写到stdout；工具异常的结构化JSON写到stderr，退出码为1。调用脚本应检查原生命令退出码，同时检查 `validate.valid` 与 `commit.committed`。`inspect` 发现内容错误仍以退出码 0 返回完整报告，须另外检查 `summary.errorCount`；`run-story` 则必须检查 `status`、`reason` 和省略项。传输、畸形响应、版本变化和检查限制失败走 stderr/退出码 1。
 
-提案与提交限制为单场景、最多64个明确操作、源码2 MiB、输入/响应16 MiB；只读 `inspect` 与 `run-story` 使用各自的多场景边界。资源支持安全静态名称及子目录；复杂动态资源、自动合并、多文件原子事务、模型/MCP、自动视觉预览取证和Windows验收均不由本工具授予完成。素材目录可能在校验后继续变化，外部非协作进程也仍有底层最终写入竞争边界；已有事务与完整限制见 [作者源码说明](DIRECTOR_EDITING.md)。
+提案与提交限制为单场景、最多64个明确操作、源码2 MiB、输入/响应16 MiB；只读 `inspect` 与 `run-story` 使用各自的多场景边界。资源支持安全静态名称及子目录；复杂动态资源、自动合并、多文件原子事务、模型/MCP、自动视觉预览取证和Windows验收均不由本工具授予完成。素材目录可能在校验后继续变化，外部非协作进程也仍有底层最终写入竞争边界。
+
+<!-- source-only -->
+
+## 源码与验证记录
+
+已有事务与完整限制见 [作者源码说明](DIRECTOR_EDITING.md)。
 
 测试入口使用真实原生解析、身份与提案代码。`author-tools.test.mjs`的HTTP层为确定性替身；`story-inspection.test.mjs`使用生产 parser/分析器，核对引用提取、目录递归、限额与版本竞争；`story-execution.test.mjs`核对路线 API 的前后快照和取消边界；`cli.test.mjs`执行真实CLI进程，并对临时模拟服务器发起真实HTTP请求。`interface-contract.test.mjs`核对发现入口与实际API的一致性、输入/产物schema区别、doctor只读请求、profile竞争、畸形修订及不自动连接其他服务。独立 `story-runner` 套件执行生产控制流函数及包布局检查。这些测试不等同于真实Terre服务、GUI、输入法、播放器或Windows包。实际接力和未完成项由 [项目状态](PROJECT_STATUS.md) 与 [测试记录](TESTING.md) 分别登记；用户提出的完整问题见[能力核验清单](CAPABILITY_AUDIT_NEXT.md)，有限接口测试不能替代逐项实机核验。
 

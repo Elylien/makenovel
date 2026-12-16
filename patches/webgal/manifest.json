@@ -104,6 +104,34 @@
     {
       "file": "0026-avoid-duplicate-packed-media-reads.patch",
       "sha256": "72ba0e01ce7f842299d76f62725bb99a0ad2f7550b2719a1f0aa1ab2f608c153"
+    },
+    {
+      "file": "0027-confirm-player-progress-on-exit.patch",
+      "sha256": "d5d4858b4e586c409f86dd5fdf6348ecf31010a82c1d303fa590887536181398"
+    },
+    {
+      "file": "0028-offline-fixed-branch-choices.patch",
+      "sha256": "531b277b59934a40030555925e031afe3e81cf6f8acadd1746b669b33c9029dd"
+    },
+    {
+      "file": "0029-wait-for-player-data-before-title-controls.patch",
+      "sha256": "e9ecc5533631450f642584480955af50ff82f35148e5035212bb951315f5cffd"
+    },
+    {
+      "file": "0030-pause-autoplay-when-reading-handbook.patch",
+      "sha256": "75d217a56dde7256d0611dd3927650057bfcdd9ea085a9f1432134ca22216d62"
+    },
+    {
+      "file": "0031-neutral-player-controls-and-version-notice.patch",
+      "sha256": "0d9929096bf1663683d07eac344abe77f7fb2c0a9fe7a19631df41ca7454b120"
+    },
+    {
+      "file": "0032-accessible-neutral-title-entry.patch",
+      "sha256": "c4e176e8f56ccf59f5fb49ed31182db64c161ce7c1371efc246aea97df2eb251"
+    },
+    {
+      "file": "0033-rehearse-a-checked-route-in-isolation.patch",
+      "sha256": "d9e9efdfeff9bb9de0a02b3bedde4ca3f831180635bd508845cf9da7a1918367"
     }
   ]
 }

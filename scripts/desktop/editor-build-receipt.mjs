@@ -9,7 +9,7 @@ const stateRoot = path.join(repoRoot, '.local/runtime-sync');
 const receiptPath = path.join(stateRoot, 'editor-build.json');
 const sourceTrees = [
   'packages/terre2/src', 'packages/origine2/src', 'packages/origine2/public',
-  'packages/editor-preview-protocol/src',
+  'packages/editor-preview-protocol/src', 'packages/terre2/assets/templates/MakeNovel_Blank',
 ];
 const sourceFiles = [
   'package.json', 'yarn.lock',

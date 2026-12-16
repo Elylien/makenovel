@@ -16,7 +16,7 @@ const mocks = {
   'Core/WebGAL.ts': ctx + 'export const WebGAL=h.WebGAL;',
   'store/store.ts': ctx + 'export const webgalStore={getState:()=>h.storeState,dispatch:action=>h.dispatch(action)};',
   'store/userDataReducer.ts': 'export const setScriptManagedGlobalVar=payload=>({type:"global",payload});',
-  'store/GUIReducer.ts': 'export const setVisibility=payload=>({type:"visibility",payload});',
+  'store/GUIReducer.ts': 'export const setVisibility=payload=>({type:"visibility",payload}); export const setMenuPanelTag=payload=>({type:"menu",payload});',
   'store/savesReducer.ts': 'export const saveActions={saveGame:payload=>({type:"save",payload}),setFastSave:payload=>({type:"fast",payload})};',
   'Core/controller/storage/storageController.ts': 'export const dumpToStorageFast=()=>{};',
   'Core/controller/gamePlay/runScript.ts': ctx + 'export const runScript=s=>h.run(s);',
@@ -24,10 +24,9 @@ const mocks = {
   'Core/controller/gamePlay/fastSkip.ts': 'export const stopAll=()=>{};',
   'Core/gameScripts/changeBg/setEbg.ts': 'export const setEbg=()=>{};',
   'Core/gameScripts/say/createSayPerform.ts': 'export const createSayPerform=()=>({performName:"restored-say",isHoldOn:false});',
-  'Core/gameScripts/choose/AiBranch.tsx': 'export const AiBranch=()=>null;',
   'Core/controller/scene/sceneFetcher.ts': ctx + 'export const sceneFetcher=async url=>{h.fetches.push(url);const v=h.files.get(url.replace(/^\\.\\//,""));if(v===undefined)throw new Error("missing scene "+url);return v;};',
   'Core/parser/sceneParser.ts': ctx + 'export const SCRIPT_CONFIG=h.parserModule.SCRIPT_CONFIG;export const ADD_NEXT_ARG_LIST=h.parserModule.ADD_NEXT_ARG_LIST;export const scriptRegistry=Object.fromEntries(SCRIPT_CONFIG.map(c=>[c.scriptType,{...c,scriptFunction(){}}]));export const sceneParser=(raw,name,url)=>h.parse(raw,name,url);',
-  'Core/Modules/visualReadiness.ts': 'export const notifyVisualReadiness=()=>{};',
+  'Core/Modules/visualReadiness.ts': 'export const notifyVisualReadiness=()=>{};export const subscribeVisualReadiness=()=>()=>{};',
   'Core/util/prefetcher/assetsPrefetcher.ts': 'export const clearPrefetchLinks=()=>{};',
   'Core/util/prefetcher/progressPrefetcher.ts': 'export const prefetchCurrentSceneByProgress=()=>{};',
   'Core/util/logger.ts': ctx + 'export const logger={debug(){},warn:(...v)=>h.warnings.push(v),error:(...v)=>h.errors.push(v)};',
@@ -36,11 +35,11 @@ const mocks = {
   'hooks/useFontFamily.ts': 'export const useFontFamily=()=>"test-font";',
 };
 const packages = {
-  react: 'export default {createElement:(type,props,...children)=>({type,props:{...props,children}})};',
+  react: 'export default {createElement:(type,props,...children)=>({type,props:{...props,children}})};export const useState=v=>[v,()=>{}],useEffect=()=>{},useRef=()=>({});',
   'react/jsx-runtime': 'export const jsx=(type,props)=>({type,props:props??{}});export const jsxs=jsx;export const Fragment="fragment";',
   'react-dom': ctx + 'export default {render:tree=>{h.tree=h.render(tree);}};',
   'react-redux': 'export const Provider=props=>props.children;',
-  localforage: ctx + 'export default {getItem:async key=>structuredClone(h.disk.get(key)??null),setItem:async(key,value)=>{h.storageWrites.push(key);h.disk.set(key,structuredClone(value));return value;},removeItem:async key=>{h.disk.delete(key);}};',
+  localforage: ctx + 'export default {getItem:async key=>structuredClone(h.disk.get(key)??null),setItem:async(key,value)=>{h.storageWrites.push(key);if(h.beforeWrite)await h.beforeWrite(key,value);h.disk.set(key,structuredClone(value));return value;},removeItem:async key=>{h.disk.delete(key);}};',
 };
 
 /**
@@ -74,8 +73,8 @@ export async function loadStoryRestoreHarness() {
       "export * from './Core/controller/storage/makenovelCompatibility';",
       "export { saveGame, generateCurrentStageData } from './Core/controller/storage/saveGame';",
       "export { loadGame, loadGameFromStageData } from './Core/controller/storage/loadGame';",
-      "export { fastSaveGame, loadFastSaveGame, autoFastSaveGame } from './Core/controller/storage/fastSaveLoad';",
-      "export { getSavesFromStorage, getFastSaveFromStorage } from './Core/controller/storage/savesController';",
+      "export { fastSaveGame, loadFastSaveGame, autoFastSaveGame, flushPlayerProgressOnClose } from './Core/controller/storage/fastSaveLoad';",
+      "export { getSavesFromStorage, getFastSaveFromStorage, writeSaveSlot } from './Core/controller/storage/savesController';",
       "export { settlePlayerStorageWrites } from './Core/controller/storage/playerStorageSession';",
       "export { scriptExecutor, whenChecker } from './Core/controller/gamePlay/scriptExecutor';",
       "export { choose } from './Core/gameScripts/choose';",
@@ -136,7 +135,7 @@ export async function loadStoryRestoreHarness() {
       if (!node || typeof node !== 'object') return;
       if (typeof node.props?.onClick === 'function') found.push({
         text: node.props.children,
-        enabled: node.props.className === 'Choose_item',
+        enabled: node.type === 'button' ? !node.props.disabled : node.props.className === 'Choose_item',
         click: node.props.onClick,
       });
       visit(node.props?.children);

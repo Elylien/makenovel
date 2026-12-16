@@ -32,7 +32,7 @@ export async function buildStoryRuntime({ write = false, outfile, metafile = tru
     'Core/parser/sceneParser.ts': ctx + 'export const scriptRegistry=h.scriptRegistry;export const SCRIPT_TAG_MAP={say:{scriptFunction:s=>h.say(s)}};export const sceneParser=(raw,name,url)=>h.parse(raw,name,url);',
     'Core/gameScripts/say/createSayPerform.ts': 'export const createSayPerform=()=>({performName:"headless-say",isHoldOn:false});',
     'Core/gameScripts/choose/AiBranch.tsx': `export const AiBranch=({getOptions,selectFixed})=>getOptions().map(option=>({
-      type:'button',props:{children:option.text,className:option.enabled?'Choose_item':'Choose_item_disabled',
+      type:'button',props:{children:option.text,'data-mn-choice':option.index+1,className:option.enabled?'Choose_item':'Choose_item_disabled',
       onClick:()=>{if(option.enabled)selectFixed(option.index);}}
     }));`,
     'Core/Modules/visualReadiness.ts': 'export const notifyVisualReadiness=()=>{};',

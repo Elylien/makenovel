@@ -14,7 +14,7 @@ function openRecoveryWindow({ parent, gameName, verifiedAuthorDataRoot, profileR
     previous.show(); previous.focus(); return previous;
   }
   const win = new BrowserWindow({ parent, show: false, width: 968, height: 720, minWidth: 640, minHeight: 480,
-    title: '作品恢复仓', backgroundColor: '#f4f7fb',
+    title: '作品恢复仓', backgroundColor: '#f5f6f8',
     webPreferences: { preload: path.join(__dirname, 'recovery-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
   const file = path.join(__dirname, 'recovery.html');
   const page = pathToFileURL(file).href;
@@ -67,7 +67,7 @@ function openRecoveryWindow({ parent, gameName, verifiedAuthorDataRoot, profileR
     }
   });
   win.once('closed', () => { windows.delete(parent); ipcMain.removeHandler(channel); });
-  void win.loadFile(file).catch(error => {
+  void win.loadURL(page).catch(error => {
     if (!win.isDestroyed()) { dialog.showErrorBox('恢复仓打开失败', error.message); win.close(); }
   });
   return win;

@@ -1,0 +1,374 @@
+diff --git a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+index 7f4b08cd1586f15374c1520d9f3a5f37a16058de..606bb91e8c9295f6dec42e9e0a62239d556cdcf5 100644
+--- a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
++++ b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+@@ -1,11 +1,12 @@
+-import { captureSaveCompatibility, validateForSave, reportSaveError, getSaveUnavailableMessage } from './makenovelCompatibility';
++import { captureSaveCompatibility, validateForSave, reportSaveError, getSaveUnavailableMessage, getSaveStatus } from './makenovelCompatibility';
+ import { webgalStore } from '@/store/store';
+ import { loadGameFromStageData } from '@/Core/controller/storage/loadGame';
+-import { generateCurrentStageData } from '@/Core/controller/storage/saveGame';
++import { generateCurrentStageData, getVisualSnapshotReadiness } from '@/Core/controller/storage/saveGame';
++import { stopAll } from '../gamePlay/fastSkip';
+ import throttle from 'lodash/throttle';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { writeFastSave, getFastSaveFromStorage } from '@/Core/controller/storage/savesController';
+-import { settlePlayerStorageWrites } from './playerStorageSession';
++import { getPlayerWriteFailures, settlePlayerStorageWrites } from './playerStorageSession';
+ 
+ export let fastSaveGameKey = '';
+ export let isFastSaveKey = '';
+@@ -21,41 +22,146 @@ export function initKey() {
+  * 用于紧急回避时的数据存储 & 快速保存
+  */
+ let latestFastSave = 0;
+-let flushingOnClose = false;
++export type CloseProgress =
++  | { status: 'saved' }
++  | { status: 'skipped'; reason: 'title' | 'not-started' | 'preview' | 'restart' }
++  | { status: 'blocked'; reason: 'scene' | 'import' | 'performance' | 'changed' }
++  | { status: 'failed'; reason: 'verification' | 'quota' | 'permission' | 'write' | 'image' | 'unavailable' };
++type ExitAttempt = { id: number; result: Promise<CloseProgress> };
++let closing: ExitAttempt | undefined;
++let lastCheckpoint: Promise<CloseProgress> | undefined;
++let retryTitle: (() => Promise<CloseProgress>) | undefined;
+ 
+-export async function fastSaveGame(silent = false): Promise<boolean> {
++const changed: CloseProgress = { status: 'blocked', reason: 'changed' };
++function writeFailure(error: unknown): CloseProgress {
++  const name = error instanceof Error ? error.name : '';
++  if (name === 'QuotaExceededError') return { status: 'failed', reason: 'quota' };
++  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'ReadOnlyError') {
++    return { status: 'failed', reason: 'permission' };
++  }
++  return { status: 'failed', reason: 'write' };
++}
++
++async function checkpoint(silent: boolean, exit = false): Promise<CloseProgress> {
+   const manager = WebGAL.sceneManager;
+-  const showTitle = webgalStore.getState().GUI.showTitle;
+-  if (showTitle || manager.sceneData.currentSentenceId === 0 || manager.lockSceneWrite) return false;
++  if (exit) {
++    const status = getSaveStatus();
++    if (status.importInProgress) return { status: 'blocked', reason: 'import' };
++    if (status.restartRequired) return { status: 'skipped', reason: 'restart' };
++    if (status.preview || status.templatePreview) return { status: 'skipped', reason: 'preview' };
++  }
++  if (webgalStore.getState().GUI.showTitle) return { status: 'skipped', reason: 'title' };
++  retryTitle = undefined;
++  if (manager.lockSceneWrite) return { status: 'blocked', reason: 'scene' };
++  const { currentSentenceId, currentScene } = manager.sceneData;
++  if (currentSentenceId === 0) return { status: 'skipped', reason: 'not-started' };
+   const sequence = ++latestFastSave;
+   const epoch = manager.getSessionEpoch();
++  const current = () => manager.isSessionCurrent(epoch) && sequence === latestFastSave && (!exit ||
++    (!manager.lockSceneWrite && !webgalStore.getState().GUI.showTitle &&
++      manager.sceneData.currentScene === currentScene && manager.sceneData.currentSentenceId === currentSentenceId));
+   try {
++    if (exit) {
++      if (!captureSaveCompatibility()) return { status: 'failed', reason: 'unavailable' };
++      let visual = getVisualSnapshotReadiness();
++      if (!visual.ready && visual.transient) {
++        // A short animation/image load may finish without advancing the story.
++        await new Promise(resolve => setTimeout(resolve, 250));
++        if (!current()) return changed;
++        visual = getVisualSnapshotReadiness();
++      }
++      if (!visual.ready) return visual.transient
++        ? { status: 'blocked', reason: 'performance' } : { status: 'failed', reason: 'image' };
++    }
+     const snapshot = generateCurrentStageData(-1, false);
+-    await validateForSave();
+-    if (!manager.isSessionCurrent(epoch) || sequence !== latestFastSave) return false;
+-    await writeFastSave(snapshot);
+-    return true;
++    const namespace = WebGAL.gameKey;
++    const persist = async (retry = false): Promise<CloseProgress> => {
++      const stillCurrent = () => current() && WebGAL.gameKey === namespace &&
++        (!retry || (webgalStore.getState().GUI.showTitle && !!captureSaveCompatibility()));
++      let writing = false;
++      try {
++        if (!stillCurrent()) return changed;
++        await validateForSave();
++        if (!stillCurrent()) return changed;
++        writing = true;
++        await writeFastSave(snapshot);
++        if (!stillCurrent()) return changed;
++        retryTitle = undefined;
++        return { status: 'saved' };
++      } catch (error) {
++        if (!silent && !retry) reportSaveError(error);
++        // Returning to the title clears the stage. Retry only its captured
++        // snapshot, never a fresh snapshot of the now empty title screen.
++        if (!exit && !silent && stillCurrent() && webgalStore.getState().GUI.showTitle) {
++          retryTitle = () => persist(true);
++        }
++        return writing ? writeFailure(error) : { status: 'failed', reason: 'verification' };
++      }
++    };
++    return persist();
+   } catch (error) {
+     if (!silent) reportSaveError(error);
+-    return false;
++    return { status: 'failed', reason: 'unavailable' };
++  }
++}
++
++export async function fastSaveGame(silent = false): Promise<boolean> {
++  const saving = checkpoint(silent);
++  if (!webgalStore.getState().GUI.showTitle) lastCheckpoint = saving;
++  try {
++    return (await saving).status === 'saved';
++  } finally {
++    if (lastCheckpoint === saving) lastCheckpoint = undefined;
+   }
+ }
+ 
+ export const autoFastSaveGame = throttle(() => {
+-  if (!flushingOnClose) void fastSaveGame(true);
++  if (!closing) void fastSaveGame(true);
+ }, 1000);
+ 
+-/** Electron waits for this promise before unloading the renderer. */
+-export async function flushPlayerProgressOnClose() {
+-  flushingOnClose = true;
++async function finishClose(): Promise<CloseProgress> {
++  stopAll();
+   autoFastSaveGame.cancel();
+-  try {
+-    await fastSaveGame(true);
+-    await settlePlayerStorageWrites();
+-  } finally {
+-    autoFastSaveGame.cancel();
+-    flushingOnClose = false;
++  const failures = getPlayerWriteFailures();
++  const manager = WebGAL.sceneManager;
++  const epoch = manager.getSessionEpoch();
++  const { currentScene, currentSentenceId } = manager.sceneData;
++  const pending = lastCheckpoint;
++  let result = await checkpoint(true, true);
++  // A return-to-title save may still be validating files, before slot enqueue.
++  if (result.status === 'skipped' && result.reason === 'title') {
++    if (pending) result = await pending;
++    else if (retryTitle) {
++      const retry = retryTitle;
++      retryTitle = undefined;
++      result = await retry();
++    }
+   }
++  await settlePlayerStorageWrites();
++  if (result.status === 'failed' || result.status === 'blocked') return result;
++  if (failures !== getPlayerWriteFailures()) return { status: 'failed', reason: 'write' };
++  if (!manager.isSessionCurrent(epoch) || currentScene !== manager.sceneData.currentScene ||
++      currentSentenceId !== manager.sceneData.currentSentenceId) return changed;
++  return result;
++}
++
++/** The shell may wait again on a slow save, or abandon only its own attempt. */
++export function flushPlayerProgressOnClose(id = 0): Promise<CloseProgress> {
++  if (closing) return closing.result;
++  const result = finishClose().finally(() => {
++    if (closing?.result !== result) return;
++    autoFastSaveGame.cancel();
++    closing = undefined;
++  });
++  closing = { id, result };
++  return result;
++}
++
++export function cancelPlayerProgressClose(id: number) {
++  if (closing?.id !== id) return;
++  latestFastSave++;
++  autoFastSaveGame.cancel();
++  closing = undefined;
+ }
+ 
+ export async function hasFastSaveRecord() {
+diff --git a/packages/webgal/src/Core/controller/storage/playerStorageSession.ts b/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
+index a9d0b7e0e69d992861970190da7a1767ba66d780..5a2dc14ae6ce0d4817f9da0e92d73e0273f9bc1d 100644
+--- a/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
++++ b/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
+@@ -5,8 +5,21 @@ type Lease = { namespace: string; release: () => void; completed: Promise<unknow
+ let lease: Lease | undefined;
+ let generation = 0;
+ const pendingWrites = new Set<Promise<unknown>>();
++let writeFailures = 0;
++export const getPlayerWriteFailures = () => writeFailures;
+ const lockName = (namespace: string) => `makenovel-player-storage:${namespace}`;
+ 
++// Include queued operations, even while they wait for an earlier slot or Web Lock.
++// Observe failures from the start of an exit attempt, not just the last batch.
++export function trackPlayerWrite<T>(task: Promise<T>): Promise<T> {
++  pendingWrites.add(task);
++  void task.then(
++    () => pendingWrites.delete(task),
++    () => { pendingWrites.delete(task); writeFailures++; },
++  );
++  return task;
++}
++
+ /** All current-runtime writers finish before an import releases this page's shared lease. */
+ function write<T>(operation: () => Promise<T>, assertCurrent: () => void): Promise<T> {
+   assertCurrent();
+@@ -14,9 +27,7 @@ function write<T>(operation: () => Promise<T>, assertCurrent: () => void): Promi
+     assertCurrent();
+     return operation();
+   });
+-  pendingWrites.add(task);
+-  void task.finally(() => pendingWrites.delete(task)).catch(() => {});
+-  return task;
++  return trackPlayerWrite(task);
+ }
+ export function setPlayerStorage<T>(key: string, value: T, assertCurrent: () => void): Promise<T> {
+   return write(() => localforage.setItem(key, value), assertCurrent);
+@@ -25,7 +36,7 @@ export function removePlayerStorage(key: string, assertCurrent: () => void): Pro
+   return write(() => localforage.removeItem(key), assertCurrent);
+ }
+ export async function settlePlayerStorageWrites(): Promise<void> {
+-  await Promise.allSettled([...pendingWrites]);
++  while (pendingWrites.size) await Promise.allSettled([...pendingWrites]);
+ }
+ async function drainBeforeRelease(): Promise<void> {
+   let timeout: ReturnType<typeof setTimeout> | undefined;
+diff --git a/packages/webgal/src/Core/controller/storage/saveGame.ts b/packages/webgal/src/Core/controller/storage/saveGame.ts
+index caa66266f5be5cfcb7dc4bffeb28d6dbdc7a9cfd..ad309f77a7018959e4de0b8c813808fb6d651245 100644
+--- a/packages/webgal/src/Core/controller/storage/saveGame.ts
++++ b/packages/webgal/src/Core/controller/storage/saveGame.ts
+@@ -4,6 +4,7 @@ import cloneDeep from 'lodash/cloneDeep';
+ 
+ import { WebGAL } from '@/Core/WebGAL';
+ import { writeSaveSlot } from '@/Core/controller/storage/savesController';
++import { trackPlayerWrite } from './playerStorageSession';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+ import { commandType } from '@/Core/controller/scene/sceneInterface';
+ import { hasPendingStageExits } from '@/Core/controller/stage/pixi/stageExitLifecycle';
+@@ -63,10 +64,12 @@ export const saveGame = async (index: number): Promise<boolean> => {
+     const sequence = ++saveSequence;
+     latestSaveBySlot.set(index, sequence);
+     const saveData = generateCurrentStageData(index);
+-    await validateForSave();
+-    if (!WebGAL.sceneManager.isSessionCurrent(epoch) || latestSaveBySlot.get(index) !== sequence) return false;
+-    await writeSaveSlot(index, saveData);
+-    return true;
++    return await trackPlayerWrite((async () => {
++      await validateForSave();
++      if (!WebGAL.sceneManager.isSessionCurrent(epoch) || latestSaveBySlot.get(index) !== sequence) return false;
++      await writeSaveSlot(index, saveData);
++      return true;
++    })());
+   } catch (error) {
+     reportSaveError(error);
+     return false;
+diff --git a/packages/webgal/src/Core/controller/storage/savesController.ts b/packages/webgal/src/Core/controller/storage/savesController.ts
+index 1484b164a7d3be7e2c8a63d4e7e40c4238494085..80bc29240ebf4b78911e8396e2678169b96a1d83 100644
+--- a/packages/webgal/src/Core/controller/storage/savesController.ts
++++ b/packages/webgal/src/Core/controller/storage/savesController.ts
+@@ -5,7 +5,7 @@ import { saveActions } from '@/store/savesReducer';
+ import { ISaveData } from '@/store/userDataInterface';
+ import cloneDeep from 'lodash/cloneDeep';
+ import { isSaveStorageEnabled, getSaveStorageEpoch, reportSaveError } from './makenovelCompatibility';
+-import { setPlayerStorage } from './playerStorageSession';
++import { setPlayerStorage, trackPlayerWrite } from './playerStorageSession';
+ 
+ const writes = new Map<string, Promise<void>>();
+ const reads = new Map<string, number>();
+@@ -58,7 +58,7 @@ function enqueue(context: StorageContext, key: string, value: ISaveData | null,
+       if (writes.get(key) === write) writes.delete(key);
+     })
+     .catch(() => {});
+-  return write;
++  return trackPlayerWrite(write);
+ }
+ export function writeSaveSlot(index: number, save: ISaveData | null): Promise<void> {
+   return observed(async () => {
+diff --git a/packages/webgal/src/Core/controller/storage/storageController.ts b/packages/webgal/src/Core/controller/storage/storageController.ts
+index 3bd8d302d7b3605104f5f68155a25956d08712e3..2d3bc22ecc3c63aaddc1a9e4b04e5c4d904306a4 100644
+--- a/packages/webgal/src/Core/controller/storage/storageController.ts
++++ b/packages/webgal/src/Core/controller/storage/storageController.ts
+@@ -7,7 +7,7 @@ import cloneDeep from 'lodash/cloneDeep';
+ import isEqual from 'lodash/isEqual';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { isSaveStorageEnabled, getSaveStorageEpoch, reportSaveError } from './makenovelCompatibility';
+-import { setPlayerStorage } from './playerStorageSession';
++import { setPlayerStorage, trackPlayerWrite } from './playerStorageSession';
+ import { mergeUserData } from './mergeUserData';
+ 
+ const writes = new Map<string, Promise<void>>();
+@@ -62,24 +62,34 @@ function enqueue(context: StorageContext, operation: (isLatest: () => boolean) =
+       if (writes.get(key) === pending) writes.delete(key);
+     })
+     .catch(() => {});
+-  return pending;
++  return trackPlayerWrite(pending);
+ }
+-function debouncedStorage(operation: () => Promise<unknown>) {
++function debouncedStorage(operation: () => Promise<unknown>, writing = false) {
+   let timeout: ReturnType<typeof setTimeout> | undefined;
++  let cancel: (() => void) | undefined;
+   return () => {
+     clearTimeout(timeout);
++    cancel?.();
++    cancel = undefined;
+     if (!isSaveStorageEnabled()) return;
+     const namespace = WebGAL.gameKey;
+     const epoch = getSaveStorageEpoch();
+-    timeout = setTimeout(() => {
+-      if (!isSaveStorageEnabled() || namespace !== WebGAL.gameKey || epoch !== getSaveStorageEpoch()) return;
+-      void operation(); // Public operations attach their own UI error handler.
+-    }, 100);
++    const task = new Promise<void>((resolve, reject) => {
++      cancel = resolve;
++      timeout = setTimeout(() => {
++        cancel = undefined;
++        if (!isSaveStorageEnabled() || namespace !== WebGAL.gameKey || epoch !== getSaveStorageEpoch()) return resolve();
++        operation().then(() => resolve(), reject);
++      }, 100);
++    });
++    // A settings edit immediately followed by a close must drain too.
++    if (writing) trackPlayerWrite(task);
++    else void task.catch(() => {}); // getStorageAsync reports its own errors.
+   };
+ }
+ 
+ /** Debounced UI persistence skips the pre-backup initialization barrier. */
+-export const setStorage = debouncedStorage(setStorageAsync);
++export const setStorage = debouncedStorage(setStorageAsync, true);
+ export const getStorage = debouncedStorage(getStorageAsync);
+ 
+ /** Persist the current user snapshot without reading an older copy over newer UI state. */
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index 08865ee01bfa386f70126a13c62184922a351b76..38efc58ddcb921defb5f94c2f1d40885bfcc0026 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -22,7 +22,7 @@ import { __INFO } from '@/config/info';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { loadTemplate } from '@/Core/util/coreInitialFunction/templateLoader';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+-import { autoFastSaveGame, flushPlayerProgressOnClose } from './controller/storage/fastSaveLoad';
++import { autoFastSaveGame, cancelPlayerProgressClose, flushPlayerProgressOnClose } from './controller/storage/fastSaveLoad';
+ 
+ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是否是 iOS 终端
+ 
+@@ -32,6 +32,7 @@ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是
+ export const initializeScript = (): void => {
+   if ((window.electronFuncs && window.location.protocol === 'file:') || window.location?.protocol === 'mnplay:') {
+     window.__makenovelFlushPlayerProgress = flushPlayerProgressOnClose;
++    window.__makenovelCancelProgressClose = cancelPlayerProgressClose;
+   }
+   // 打印初始log信息
+   logger.info(`WebGAL v${__INFO.version}`);
+diff --git a/packages/webgal/src/types/electron.d.ts b/packages/webgal/src/types/electron.d.ts
+index 11e191801f91ec7a626262824a99df7e255a6014..3f5d84c2c4f148795a3fb321303dbc01151a25f2 100644
+--- a/packages/webgal/src/types/electron.d.ts
++++ b/packages/webgal/src/types/electron.d.ts
+@@ -2,7 +2,9 @@ export {};
+ 
+ declare global {
+   interface Window {
+-    __makenovelFlushPlayerProgress?: () => Promise<void>;
++    readonly __makenovelCapabilities?: { readonly runtimeAI: boolean };
++    __makenovelFlushPlayerProgress?: typeof import('../Core/controller/storage/fastSaveLoad').flushPlayerProgressOnClose;
++    __makenovelCancelProgressClose?: (id: number) => void;
+     __WEBGAL_DEVICE_INFO__?: {
+       isIOS: boolean;
+       isIOSPhone: boolean;

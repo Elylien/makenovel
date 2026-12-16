@@ -1,0 +1,797 @@
+diff --git a/packages/origine2/src/config/themes/theme.css b/packages/origine2/src/config/themes/theme.css
+index 90c1992f95d68c1ce6ea3d39063526d890576261..19ad0256475b4c2d65520a2c5ebd360ed6a687b1 100644
+--- a/packages/origine2/src/config/themes/theme.css
++++ b/packages/origine2/src/config/themes/theme.css
+@@ -135,6 +135,15 @@
+     --danger: #ffada4;
+ }
+ 
++:root.dark :where(input, select, textarea) {
++    color-scheme: dark;
++}
++
++:root :is(input, textarea)::placeholder {
++    color: var(--text-sub);
++    opacity: 1;
++}
++
+ .App :is(button, a, [tabindex="0"]):focus-visible {
+     outline: 2px solid var(--mn-focus);
+     outline-offset: 2px;
+diff --git a/packages/origine2/src/main.tsx b/packages/origine2/src/main.tsx
+index 30ee563f39bbf7293116168bd816f36d48b77e44..e2f7e5ee5a3b271f332dd14a338b58e11f8d854d 100644
+--- a/packages/origine2/src/main.tsx
++++ b/packages/origine2/src/main.tsx
+@@ -56,7 +56,7 @@ const darkTheme: Theme = {
+   colorNeutralBackground1: '#22252b', colorNeutralBackground2: '#181a1f',
+   colorNeutralForeground1: '#edf0f6', colorNeutralForeground2: '#b0b9c9',
+   colorNeutralBackground1Hover: '#2b3854', colorStrokeFocus2: '#a9c5ff',
+-  colorBrandBackground: '#3467d7', colorBrandBackgroundHover: '#4074e0',
++  colorBrandBackground: '#3467d7', colorBrandBackgroundHover: '#3b70db',
+   fontFamilyBase: lightTheme.fontFamilyBase,
+ };
+ 
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index f3884153f80016dd2f5a3eef632a4809738ce5fd..0cf7c9bf2446914073d848b75d8624bf7ad3d7e5 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -67,6 +67,7 @@ interface SentenceRowProps {
+   labelNames: ReadonlyMap<string, string>;
+   onAddBefore: (titleText: string, insertLine: number) => void;
+   onDelete: (index: number) => void;
++  canPreview: boolean;
+   onSync: (index: number) => void;
+   onToggleShow: (index: number) => void;
+   onUpdate: (newContent: string, updateIndex: number) => void;
+@@ -106,14 +107,14 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   const [locatedSource, setLocatedSource] = useState<{
+     document: typeof document; targetPath: string; revision: string | null; generation: number;
+     source: string; historyVersion: number; startLine: number;
+-    origin?: DirectorNavigationLocator; returned: boolean; inserted?: boolean;
++    origin?: DirectorNavigationLocator; returned: boolean; edit?: 'insert' | 'delete';
+   } | null>(null);
+   const locatedSourceValid = !!locatedSource && locatedSource.document === document
+     && locatedSource.generation === editorGeneration && locatedSource.targetPath === props.targetPath && locatedSource.revision === state.revision
+     && locatedSource.source === state.text && locatedSource.historyVersion === state.historyVersion
+     && !['loading', 'saving', 'conflict'].includes(state.status);
+   useEffect(() => {
+-    if (locatedSource && !locatedSourceValid) setLocatedSource(null);
++    if (locatedSource && !locatedSourceValid) setLocatedSource(current => current === locatedSource ? null : current);
+   }, [locatedSource, locatedSourceValid]);
+   const [directorSession, setDirectorSession] = useState<{ targetPath: string; session: DirectorSession } | null>(null);
+   const [branchSession, setBranchSession] = useState<{ targetPath: string; session: BranchSession } | null>(null);
+@@ -121,7 +122,6 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     targetPath: string; startLine: number; source: string; historyVersion: number; revision: string;
+     model: ReturnType<typeof readAiBranchAuthoring>; error?: string;
+   } | null>(null);
+-  const localFormOpen = !!(aiBranch || directorSession || branchSession);
+   const aiBranchPath = aiBranch?.targetPath;
+   useLayoutEffect(() => {
+     if (aiBranchPath === props.targetPath) return holdScenePreview(aiBranchPath);
+@@ -150,7 +150,13 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     source: string;
+     generation: number;
+   } | null>(null);
+-  const insertedNode = useRef<string | null>(null);
++  const localFormOpen = !!(aiBranch || directorSession || branchSession || addSentenceDialog);
++  const commandOrigin = useRef<{ button: HTMLElement; generation: number } | null>(null);
++  const pendingFocus = useRef<({
++    kind: 'insert'; nodeId: string;
++  } | {
++    kind: 'delete'; index: number;
++  }) & { generation: number; source: string } | null>(null);
+ 
+   const fetchScene = useCallback(() => document.load(), [document]);
+   const mergedSceneText = useMemo(() => mergeToString(sentenceData.map(item => item.content)), [sentenceData]);
+@@ -204,22 +210,29 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+         throw new Error('请先完成输入或处理场景状态，再添加语句。');
+       }
+       const result = insertGraphicalStatement(current.text, newContent, insertLine);
+-      insertedNode.current = result.nodeId;
++      pendingFocus.current = { kind: 'insert', nodeId: result.nodeId, generation: editorGeneration, source: result.source };
+       return result.source;
+     });
+-  }, [document, applySource]);
++  }, [document, applySource, editorGeneration]);
+ 
+   const deleteOneSentence = useCallback((index: number) => {
+     const target = sentences[index];
+     if (!target) return;
+     applySource(() => {
+-      const source = document.getSnapshot().text;
++      const current = document.getSnapshot();
++      const source = current.text;
++      if (current.isComposing || !current.revision || ['loading', 'saving', 'conflict'].includes(current.status)) {
++        throw new Error('请先完成输入或处理场景状态，再删除语句。');
++      }
+       const ranges = nativeRanges(source);
+       const node = inspectSceneIdentity(source, ranges).nodes.find(item => item.startLine === target.startLine);
+       if (!node?.nodeId) throw new Error('请先登记节点身份，再删除。注释和高级源码请在源码模式处理。');
+-      return deleteNode(source, ranges, node.nodeId).source;
++      if (node.nodeId !== nodesByLine.get(target.startLine)?.nodeId) throw new Error('场景已变化，请重新选择语句。');
++      const result = deleteNode(source, ranges, node.nodeId);
++      pendingFocus.current = { kind: 'delete', index, generation: editorGeneration, source: result.source };
++      return result.source;
+     });
+-  }, [document, sentences, applySource]);
++  }, [document, sentences, nodesByLine, applySource, editorGeneration]);
+ 
+   const duplicateSentence = (index: number) => applySource(() => {
+     const source = document.getSnapshot().text;
+@@ -399,9 +412,28 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   }, [handleAdd]);
+ 
+   const openAddSentenceDialog = useCallback((titleText: string, insertLine: number | null) => {
++    const root = rootRef.current;
++    const button = root?.ownerDocument?.activeElement;
++    commandOrigin.current = button && root?.contains(button) && button instanceof HTMLElement
++      ? { button, generation: editorGeneration } : null;
+     setAddSentenceDialog({ titleText, insertLine, source: document.getSnapshot().text, generation: editorGeneration });
+   }, [document, editorGeneration]);
+ 
++  useEffect(() => {
++    if (addSentenceDialog || !commandOrigin.current) return;
++    const { button, generation } = commandOrigin.current;
++    commandOrigin.current = null;
++    const frame = requestAnimationFrame(() => {
++      const owner = button.ownerDocument;
++      const live = liveEditor.current;
++      // Fluent keeps the closing surface mounted while its exit animation runs.
++      const active = owner.activeElement;
++      if (live.mounted && live.generation === generation && button.isConnected && rootRef.current?.contains(button)
++        && (active === owner.body || active?.closest('[data-command-dialog]'))) button.focus({ preventScroll: true });
++    });
++    return () => cancelAnimationFrame(frame);
++  }, [addSentenceDialog, editorGeneration]);
++
+   const handleChooseSentence = useCallback((newSentence: string) => {
+     if (!addSentenceDialog) {
+       return;
+@@ -409,6 +441,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     if (addSentenceDialog.generation !== editorGeneration || addSentenceDialog.source !== document.getSnapshot().text) {
+       document.reportMessage('场景已变化，请重新选择插入位置。');
+     } else {
++      commandOrigin.current = null;
+       addOneSentence(newSentence, addSentenceDialog.insertLine);
+     }
+     setAddSentenceDialog(null);
+@@ -427,16 +460,20 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   });
+   const virtualRows = rowVirtualizer.getVirtualItems();
+ 
+-  // Follow the new node after React has parsed the new source, not a line
+-  // number guessed from the previous virtual list. Reuse navigation guards.
++  // Only follow the exact edit after parsing. A stale row must never move
++  // focus into another document or a newer revision of this scene.
+   useLayoutEffect(() => {
+-    const id = insertedNode.current;
+-    if (!id) return;
+-    insertedNode.current = null;
+-    const node = identity.nodes.find(item => item.nodeId === id);
+-    if (node) setLocatedSource({ document, targetPath: props.targetPath, revision: state.revision, generation: editorGeneration,
+-      source: state.text, historyVersion: state.historyVersion, startLine: node.startLine, returned: false, inserted: true });
+-  }, [identity, document, props.targetPath, editorGeneration, state.revision, state.historyVersion, state.text]);
++    const request = pendingFocus.current;
++    if (!request) return;
++    pendingFocus.current = null;
++    if (request.generation !== editorGeneration || request.source !== state.text) return;
++    const next = request.kind === 'insert'
++      ? identity.nodes.find(item => item.nodeId === request.nodeId)
++      : sentences[Math.min(request.index, sentences.length - 1)];
++    if (next) setLocatedSource({ document, targetPath: props.targetPath, revision: state.revision, generation: editorGeneration,
++      source: state.text, historyVersion: state.historyVersion, startLine: next.startLine, returned: false, edit: request.kind });
++    else if (request.kind === 'delete') rootRef.current?.querySelector<HTMLButtonElement>('[data-append] button')?.focus();
++  }, [identity, sentences, document, props.targetPath, editorGeneration, state.revision, state.historyVersion, state.text]);
+ 
+   const locateSourceLine = (startLine: number, origin?: DirectorNavigationLocator, returned = false) => {
+     const current = document.getSnapshot();
+@@ -504,7 +541,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       const row = scrollElementRef.current?.querySelector<HTMLDivElement>(`[data-source-start-line="${locatedSource.startLine}"]`);
+       if (row) {
+         rowVirtualizer.scrollToIndex(index, { align: 'center', behavior: 'auto' });
+-        const dialogue = locatedSource.inserted && row.querySelector<HTMLTextAreaElement>('textarea[data-dialogue-text]');
++        const dialogue = locatedSource.edit === 'insert' && row.querySelector<HTMLTextAreaElement>('textarea[data-dialogue-text]');
+         if (dialogue) {
+           dialogue.focus({ preventScroll: true });
+           dialogue.select();
+@@ -569,6 +606,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       sceneLabels, labelNames,
+       onAddBefore: openAddSentenceDialog,
+       onDelete: deleteOneSentence,
++      canPreview: document.canPreview(),
+       onSync: syncToIndex,
+       onToggleShow: changeShowSentence,
+       onUpdate: updateSentenceByIndex,
+@@ -580,6 +618,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     return rowProps && <SentenceRowContent provided={provided} {...rowProps} />;
+   };
+ 
++  const locationSuffix = !locatedSource?.edit ? ' · 已定位来源' : locatedSource.edit === 'insert' ? ' · 新语句' : '';
+   return <div ref={rootRef} className={styles.main} id="graphical-editor-main"
+     onFocusCapture={event => {
+       if (localFormOpen || !(event.target instanceof HTMLElement)) return;
+@@ -623,7 +662,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       <button type="button" onClick={() => addNewSentenceAttach(t`say:对话;`)} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>添加对白</button>
+       <button type="button" title="添加选项、分支对白和汇合" onClick={openBranchWizard} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+     </div>
+-    {locatedSourceValid && locatedSource && !locatedSource.inserted && <div className={styles.sourceLocation}>
++    {locatedSourceValid && locatedSource && !locatedSource.edit && <div className={styles.sourceLocation}>
+       <span role="status" aria-live="polite">{locatedSource.returned ? '已返回原对白' : '已定位来源'} · 第 {locatedSource.startLine + 1} 行</span>
+       {locatedSource.origin && <button type="button" onClick={returnToDialogue} disabled={state.isComposing}>返回原对白</button>}
+       <button type="button" onClick={() => setLocatedSource(null)} aria-label="关闭来源定位提示">关闭</button>
+@@ -654,7 +693,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+                   data-source-start-line={rowProps.startLine}
+                   tabIndex={-1}
+                   role="group"
+-                  aria-label={`第 ${rowProps.startLine + 1} 行${locatedSourceValid && locatedSource?.startLine === rowProps.startLine ? (locatedSource.inserted ? ' · 新语句' : ' · 已定位来源') : ''}`}
++                  aria-label={`第 ${rowProps.startLine + 1} 行${locatedSourceValid && locatedSource?.startLine === rowProps.startLine ? locationSuffix : ''}`}
+                   ref={rowVirtualizer.measureElement}
+                   style={{
+                     transform: `translateY(${virtualRow.start}px)`,
+@@ -665,7 +704,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+                 </div>;
+               })}
+             </div>
+-            <div className={styles.addWrapper}>
++            <div className={styles.addWrapper} data-append>
+               <AddSentenceButton
+                 titleText={t`添加语句`}
+                 type={addSentenceType.backward}
+@@ -731,36 +770,31 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+       </div>
+       <div className={styles.seArea}>
+         <div className={styles.head}>
+-          <div className={styles.title} title={props.node?.nodeId ? `ID ${props.node.nodeId}` : undefined}>
+-            {isChoice || props.block?.graphicalEditable ? sentenceConfig.title() : props.block?.kind === 'comment' ? '源码注释' : props.block?.kind === 'blank' ? '空行' : '高级源码 · 只读'}
+-          </div>
+-          <div className={styles.optionButton}
+-            onClick={() => props.onToggleShow(i)}>
+-            {sentenceItem.show ?
+-              <DownOne strokeWidth={3} theme="outline" size="18"
+-                fill="#005CAF" /> :
+-              <RightOne strokeWidth={3} theme="outline" size="18"
+-                fill="#005CAF" />}
+-          </div>
++          {props.block?.kind === 'blank' ? <span className={styles.title}>空行</span> :
++            <button type="button" className={`${styles.title} ${styles.optionButton}`}
++              title={props.node?.nodeId ? `ID ${props.node.nodeId}` : undefined}
++              aria-expanded={sentenceItem.show}
++              onClick={() => props.onToggleShow(i)}>
++              {isChoice || props.block?.graphicalEditable ? sentenceConfig.title() : props.block?.kind === 'comment' ? '源码注释' : '高级源码 · 只读'}
++              {sentenceItem.show ?
++                <DownOne aria-hidden="true" strokeWidth={3} theme="outline" size="18" fill="currentColor" /> :
++                <RightOne aria-hidden="true" strokeWidth={3} theme="outline" size="18" fill="currentColor" />}
++            </button>}
+           <div className={styles.optionButtonContainer}>
+             {props.block?.kind === 'dialogue' && props.block.graphicalEditable && !props.sentence.args.some(arg => ['when', 'next', 'continue', 'concat', 'notend'].includes(arg.key)) && <button type="button" onClick={() => props.onOpenDirector(i)}>舞台与声音</button>}
+             {props.node?.nodeId && props.block?.kind !== 'advanced' && <button type="button" onClick={() => props.onDuplicate(i)}>复制节点</button>}
+-            <div className={styles.optionButton}
+-              onClick={() => { if (props.block?.kind !== 'advanced') props.onDelete(i); }}>
+-              <DeleteFive strokeWidth={3} style={{ padding: "2px 4px 0 0" }} theme="outline" size="14"
+-                fill="var(--text)" />
+-              <div>
+-                {t`删除本句`}
+-              </div>
+-            </div>
+-            <div className={styles.optionButton}
++            <button type="button" disabled={!props.node?.nodeId || props.block?.kind === 'advanced'}
++              title={!props.node?.nodeId ? '请先登记节点身份' : undefined}
++              onClick={() => props.onDelete(i)}>
++              <DeleteFive aria-hidden="true" strokeWidth={3} theme="outline" size="14" fill="currentColor" />
++              {t`删除本句`}
++            </button>
++            <button type="button" disabled={!props.canPreview}
++              title={!props.canPreview ? '请先保存可预览的脚本' : undefined}
+               onClick={() => props.onSync(i)}>
+-              <Play strokeWidth={3} style={{ padding: "2px 4px 0 0" }} theme="outline" size="14"
+-                fill="var(--text)" />
+-              <div>
+-                {t`执行到此句`}
+-              </div>
+-            </div>
++              <Play aria-hidden="true" strokeWidth={3} theme="outline" size="14" fill="currentColor" />
++              {t`执行到此句`}
++            </button>
+           </div>
+         </div>
+         {sentenceItem.show && props.block?.kind !== 'blank' && <div className={styles.sentenceEditBody}>
+@@ -795,6 +829,7 @@ const SentenceRow = memo((props: SentenceRowProps) => {
+   prev.foldedSentence === next.foldedSentence &&
+   prev.linkedWithPrevious === next.linkedWithPrevious &&
+   prev.targetPath === next.targetPath &&
++  prev.canPreview === next.canPreview &&
+   prev.sceneLabels === next.sceneLabels && prev.labelNames === next.labelNames
+   && prev.node === next.node && prev.block === next.block
+   && prev.revision === next.revision
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+index edb749554205a03a9bc8decbe6be27a04b48ba32..811ff3e8abf27fd6577f97e868560e63cb3f49dc 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+@@ -1,3 +1,5 @@
++import { type KeyboardEvent, useEffect, useRef, useState } from "react";
++import { isImeKeyEvent } from "@/utils/isImeKeyEvent";
+ import { sentenceEditorConfig } from "../SentenceEditor";
+ import { useValue } from "../../../../hooks/useValue";
+ import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger } from "@fluentui/react-components";
+@@ -32,53 +34,107 @@ interface IAddSentenceProps {
+ }
+ 
+ export function AddSentenceButton(props: IAddSentenceButtonProps) {
+-  return <div className={stylesGe.optionButton} onClick={props.onClick}>
+-    <Add strokeWidth={3} style={{ padding: "2px 4px 0 0" }} theme="outline" size="16"/>
++  return <button type="button" className={stylesGe.optionButton} onClick={props.onClick}>
++    <Add aria-hidden="true" strokeWidth={3} theme="outline" size="16"/>
+     {props.titleText}
+-  </div>;
++  </button>;
+ }
+ 
++const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
++
+ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+-  const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
+-  const addSentenceButtons = sentenceEditorConfig.filter(e => e.type !== commandType.comment).map(sentenceConfig => {
+-    return <div className={stylesAs.sentenceTypeButton} key={sentenceConfig.type} onClick={() => {
+-      props.onChoose(sentenceConfig.initialText());
+-      props.onOpenChange(false);
++  const [query, setQuery] = useState('');
++  const composing = useRef(false);
++  const search = useRef<HTMLInputElement>(null);
++  const first = useRef<HTMLButtonElement>(null);
++  useEffect(() => {
++    if (!props.open) {
++      composing.current = false;
++      setQuery('');
++      return;
++    }
++    const frame = requestAnimationFrame(() => search.current?.focus());
++    return () => cancelAnimationFrame(frame);
++  }, [props.open]);
++
++  const needle = query.trim().toLowerCase();
++  const choices = props.open ? sentenceEditorConfig.filter(item => item.type !== commandType.comment)
++    .map(item => ({ item, title: item.title(), command: item.initialText().split(/[:;]/, 1)[0].trim(), description: item.descText() }))
++    .filter(({ title, command, description }) => !needle ||
++      [title, command, description, command === 'say' ? '对白' : ''].some(part => part.toLowerCase().includes(needle))) : [];
++  const moveFocus = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
++    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || isImeKeyEvent(event)) return;
++    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
++    const buttons = Array.from(event.currentTarget.parentElement?.querySelectorAll('button') ?? []);
++    if (!buttons.length) return;
++    // Read the actual row width, including narrow windows and zoom.
++    const columns = buttons.filter(button => button.offsetTop === buttons[0].offsetTop).length;
++    event.preventDefault();
++    if (event.key === 'ArrowUp' && index < columns) return search.current?.focus();
++    const targets: Record<string, number> = {
++      ArrowUp: index - columns, ArrowDown: index + columns,
++      ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1,
++    };
++    buttons[targets[event.key]]?.focus();
++  };
++  const choose = (item: typeof sentenceEditorConfig[number]) => {
++    if (composing.current || !props.open) return;
++    props.onChoose(item.initialText());
++    props.onOpenChange(false);
++  };
++  return <Dialog open={props.open} onOpenChange={(_, data) => {
++    if (!data.open && data.type === 'escapeKeyDown' && (composing.current || isImeKeyEvent(data.event))) {
++      data.event.preventDefault();
++      return;
++    }
++    props.onOpenChange(data.open);
++  }}>
++    <DialogSurface data-command-dialog="true" className={stylesAs.picker} onKeyDownCapture={event => {
++      if ((event.ctrlKey || event.metaKey) && ['s', 'z', 'y'].includes(event.key.toLowerCase())) {
++        event.stopPropagation();
++        if (event.key.toLowerCase() === 's') event.preventDefault();
++      }
+     }}>
+-      <div style={{padding:'1px 0 0 0'}}>
+-        {sentenceConfig.icon}
+-      </div>
+-      <div className={stylesAs.buttonDesc}>
+-        <div className={stylesAs.title}>
+-          {sentenceConfig.title()}
++      <DialogBody className={stylesAs.pickerBody}>
++        <div className={stylesAs.pickerHeader}>
++          <DialogTitle>{props.titleText}</DialogTitle>
++          <DialogTrigger action="close">
++            <Button appearance="subtle" aria-label="关闭" icon={<DismissIcon />} />
++          </DialogTrigger>
+         </div>
+-        <div className={stylesAs.text}>
+-          {sentenceConfig.descText()}
++        <div className={stylesAs.filter}>
++          <input ref={search} type="search" aria-label="查找语句" placeholder="名称或命令" value={query}
++            onChange={event => setQuery(event.currentTarget.value)}
++            onCompositionStart={() => { composing.current = true; }}
++            onCompositionEnd={() => { composing.current = false; }}
++            onKeyDown={event => {
++              if (composing.current || isImeKeyEvent(event) || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
++              if (event.key === 'ArrowDown' && first.current) {
++                event.preventDefault();
++                first.current.focus();
++              } else if (event.key === 'Enter' && needle) {
++                event.preventDefault();
++                const exact = choices.filter(row => row.command.toLowerCase() === needle || row.title.toLowerCase() === needle);
++                if (choices.length === 1) choose(choices[0].item);
++                else if (exact.length === 1) choose(exact[0].item);
++                else first.current?.focus();
++              }
++            }}/>
++          <span role="status">{choices.length ? `${choices.length} 项` : '未找到语句'}</span>
+         </div>
+-      </div>
+-    </div>;
+-  });
+-
+-  return <Dialog
+-    open={props.open}
+-    onOpenChange={(_, data) => props.onOpenChange(data.open)}
+-  >
+-    <DialogSurface style={{ maxWidth: "960px"}}>
+-      <DialogBody>
+-        <DialogTitle
+-          action={
+-            <DialogTrigger action="close">
+-              <Button
+-                appearance="subtle"
+-                aria-label="close"
+-                icon={<DismissIcon />}
+-              />
+-            </DialogTrigger>
+-          }
+-        >{props.titleText}</DialogTitle>
+-        <DialogContent>
++        <DialogContent className={stylesAs.pickerContent}>
+           <div className={stylesAs.sentenceTypeButtonList}>
+-            {addSentenceButtons}
++            {choices.map(({ item, title, command, description }, index) =>
++              <button type="button" key={item.type} className={stylesAs.sentenceTypeButton}
++                ref={index === 0 ? first : undefined} title={description} aria-label={title} aria-description={description}
++                onKeyDown={event => moveFocus(event, index)}
++                onClick={() => choose(item)}>
++                <span aria-hidden="true">{item.icon}</span>
++                <span className={stylesAs.buttonDesc}>
++                  <span className={stylesAs.title}>{title}</span>
++                  <code>{command}</code>
++                </span>
++              </button>)}
+           </div>
+         </DialogContent>
+       </DialogBody>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss
+index f1dc6fd60d7c3de2e0a5e6e417aa8f4d8fa3f83f..b19a6b3d3fc03f39e3cd7f1eff40bf60e3a37b3d 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss
+@@ -1,57 +1,107 @@
+-//.addSceneButton {
+-//  display: flex;
+-//  align-items: center;
+-//  box-sizing: border-box;
+-//  padding: 3px 6px 3px 6px;
+-//  border-radius: 4px;
+-//  cursor: pointer;
+-//  margin: 0 4px 0 4px;
+-//}
++.picker.picker {
++  width: min(920px, calc(100vw - 32px));
++  max-width: 920px;
++  padding: 18px 20px;
++  color: var(--text);
++  background: var(--bg-card);
++}
+ 
+-.sentenceTypeButtonList {
+-  display: grid;
+-  grid-template-columns: 1fr 1fr 1fr;
++.pickerBody.pickerBody {
++  display: flex;
++  flex-direction: column;
++  height: min(618px, calc(100dvh - 84px));
++  min-height: 0;
++  gap: 12px;
+ }
+ 
+-@media screen and (max-width: 960px) {
+-  .sentenceTypeButtonList {
+-    grid-template-columns: 1fr 1fr;
++.pickerHeader {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 12px;
++}
++
++.filter {
++  display: flex;
++  align-items: center;
++  gap: 16px;
++  padding: 2px 4px;
++  color: var(--text-sub);
++  font-size: 13px;
++  input {
++    min-width: 0;
++    flex: 1;
++    font: inherit;
++    font-size: 14px;
++    color: var(--text);
++    background: var(--bg-card);
++    padding: 7px 10px;
++    border: 1px solid var(--mn-rule);
++    border-radius: var(--radius-md);
+   }
++  span { min-width: 58px; text-align: right; }
++}
++
++.pickerContent.pickerContent {
++  overflow-y: auto;
++  min-height: 0;
++  margin: 0;
++  padding: 4px;
++}
++
++.sentenceTypeButtonList {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 186px), 1fr));
++  gap: 6px;
+ }
+ 
+ .sentenceTypeButton {
+   display: flex;
+-  flex: 0 0 270px;
+-  align-items: flex-start;
+-  padding: 6px 6px 6px 10px;
+-  box-sizing: border-box;
+-  background: var(--primary-5pct);
++  align-items: center;
++  gap: 10px;
++  padding: 7px 10px;
++  min-width: 0;
++  min-height: 52px;
++  font: inherit;
++  text-align: left;
++  color: var(--text);
++  background: var(--bg-root);
+   border-radius: var(--radius-md);
+-  margin: 0 4px 6px 2px;
+   cursor: pointer;
+-  border: var(--border-trans-sm);
+-  transition: all 0.33s;
++  border: 1px solid transparent;
++  &:hover { border-color: var(--primary); background: var(--bg-button-hover); }
++  > span:first-child { display: inline-flex; align-items: center; }
+ }
+ 
+-.sentenceTypeButton:hover {
+-  border: var(--border-primary-sm);
+-  background: var(--bg-button);
++@media (max-height: 730px) {
++  .sentenceTypeButton {
++    min-height: 46px;
++    padding-block: 4px;
++  }
++  .sentenceTypeButtonList { row-gap: 4px; }
+ }
+ 
+-.buttonDesc{
+-  padding: 0 0 0 10px;
++.picker :is(input, button):focus-visible {
++  outline: 2px solid var(--mn-focus);
++  outline-offset: 1px;
+ }
+ 
+-.title {
+-  font-size: 115%;
+-  font-weight: bold;
+-  color: var(--primary);
++.buttonDesc {
++  display: flex;
++  flex-direction: column;
++  min-width: 0;
++  line-height: 1.4;
++  overflow-wrap: anywhere;
++  code { color: var(--text-sub); font-size: 12px; }
+ }
+ 
+-.text{
+-  font-size: 90%;
++.title {
++  font-weight: 600;
++  color: var(--text);
+ }
+ 
++.text { font-size: 90%; color: var(--text-sub); }
++
+ .titleAdd {
+   font-size: 115%;
+   font-weight: bold;
+@@ -60,14 +110,14 @@
+ }
+ 
+ .addNewLargeWrapper{
+-  background: #fff;
++  background: var(--bg-card);
+   padding: 10px 20px;
+ }
+ 
+ .addNewLarge{
+   margin-top: 20px;
+   display: flex;
+-  background: #fff;
++  background: var(--bg-card);
+   justify-content: left;
+   text-align: left;
+   overflow: auto;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
+index 4c1d38f242188f60cd5c69c1792a71ea66cbeba3..4423b34b15e77617d914c6e65df539a3bcd0318c 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
+@@ -39,7 +39,7 @@
+   min-width: 0;
+   width: 100%;
+   padding: 7px 9px;
+-  border: var(--border-md);
++  border: 1px solid var(--mn-rule);
+   border-radius: 4px;
+   background: var(--bg-card);
+   color: var(--text);
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+index 4c6248eb19135efbb8f244ab6bf48e2dc6f2e921..adf89d639cf652ec3f009f7361cc1d8e200a5adc 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/branchWizard.module.scss
+@@ -10,7 +10,7 @@
+ .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+ .field > span { font-weight: 500; }
+ .field small { font-weight: 400; color: var(--text-sub); margin-left: 5px; }
+-.field input, .field textarea, .field select { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 9px; border: var(--border-md); border-radius: 4px; background: var(--bg-card); color: var(--text); font: inherit; }
++.field input, .field textarea, .field select { box-sizing: border-box; width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--mn-rule); border-radius: 4px; background: var(--bg-card); color: var(--text); font: inherit; }
+ .field textarea { resize: vertical; }
+ .conditionFields { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr); gap: 6px; }
+ .conditionFields .field { margin-bottom: 4px; }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
+index d48cd078225cd2c1c474f74db2b8aab0274873b5..283d48f60c86c2c8dbee22ee926ed16c733e25d4 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/performancePresetPicker.module.scss
+@@ -39,7 +39,7 @@
+     min-width: 0;
+     min-height: 34px;
+     padding: 4px 8px;
+-    border: var(--border-md);
++    border: 1px solid var(--mn-rule);
+     border-radius: var(--radius-md);
+     font: inherit;
+     color: var(--text);
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+index 87e8b4c1820e48046d30dc1c6a2793901980d654..bf977146deba8498e6920c485a59b48f8f978af0 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+@@ -70,54 +70,57 @@
+ .head {
+   display: flex;
+   align-items: center;
+-  box-sizing: border-box;
+-  margin: 0 0 0 0;
+-  padding: 2px 0 0 0;
++  flex-wrap: wrap;
++  gap: 4px 8px;
++  padding: 3px 0;
+ }
+ 
+ .title {
+-  color: var(--primary);
+-  padding: 0 4px 0 0;
+-  box-sizing: border-box;
+-  font-weight: bold;
+-  border-radius: var(--radius-md);
+-  display: flex;
++  display: inline-flex;
+   align-items: center;
+-  font-size: 100%;
++  color: var(--primary);
++  font-weight: 600;
+ }
+ 
+-.optionButtonContainer{
++.optionButtonContainer {
+   margin-left: auto;
+   opacity: 0;
+   display: flex;
+-  border: var(--border-md);
+-  box-shadow: var(--shadow-md);
+-  border-radius: var(--radius-md);
+-  // padding: 2px;
++  flex-wrap: wrap;
++  justify-content: flex-end;
++  gap: 3px;
++  pointer-events: none;
+ }
+ 
+-.sentenceEditorWrapper:hover .optionButtonContainer{
++.sentenceEditorWrapper:is(:hover, :focus-within) .optionButtonContainer {
+   opacity: 1;
++  pointer-events: auto;
+ }
+ 
+-.optionButton {
+-  display: flex;
++.optionButton, .optionButtonContainer button {
++  display: inline-flex;
++  gap: 4px;
+   align-items: center;
+-  box-sizing: border-box;
+-  padding: 2px 4px;
++  justify-content: center;
++  min-height: 28px;
++  padding: 3px 7px;
++  border: 1px solid transparent;
+   border-radius: var(--radius-md);
++  color: var(--text);
++  background: transparent;
++  font: inherit;
++  font-weight: 500;
+   cursor: pointer;
+-  -webkit-user-select: none;
+   user-select: none;
+-  //
+-  //&:first-child {
+-  //  border-left: 1px solid;
+-  //}
+-  transition: background-color 0.33s;
++  &:hover:enabled { background: var(--bg-button-hover); }
++  &:disabled { opacity: .55; cursor: default; }
++  &:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: -1px; }
+ }
+ 
+-.optionButton:hover {
+-  background: var(--bg-button-hover)
++.optionButton.title { color: var(--primary); padding-inline: 4px; font-weight: 600; }
++.addWrapper .optionButton { background: var(--bg-card); border: var(--border-md); }
++@media (hover: none) {
++  .optionButtonContainer { opacity: 1; pointer-events: auto; }
+ }
+ 
+ .topBar {
+@@ -183,9 +186,8 @@
+   width: 100%;
+   height: 0;
+   z-index: 1;
+-  transition: visibility 0.1s linear, opacity 0.1s linear;
+   opacity: 0;
+-  visibility: hidden;
++  pointer-events: none;
+ }
+ 
+ .addForwardAreaButton {
+@@ -197,19 +199,15 @@
+   height: max-content;
+ }
+ 
+-.addForwardArea:hover::after {
++.addForwardArea:is(:hover, :focus-within)::after {
+   opacity: 0.8;
+   visibility: visible;
+ }
+ 
+-.addForwardArea:hover .addForwardAreaButtonGroup {
+-  opacity: 1;
+-  visibility: visible;
+-}
+-
+-.sentenceEditorWrapper:hover .addForwardAreaButtonGroup {
++.sentenceEditorWrapper:hover .addForwardAreaButtonGroup,
++.addForwardAreaButtonGroup:focus-within {
+   opacity: 1;
+-  visibility: visible;
++  pointer-events: auto;
+ }
+ 
+ .sourceLocation {
+@@ -237,7 +235,6 @@
+   outline-offset: -2px;
+ }
+ 
+-.sentenceEditorWrapper:focus-within .optionButtonContainer { opacity: 1; }
+ .aiBranchTools, .aiBranchSource { width: 100%; min-width: 0; }
+ .aiBranchTools button {
+   background: var(--bg-card);

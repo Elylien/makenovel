@@ -4,8 +4,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
+const { HELP_FILES } = require('../../desktop/help-window.cjs');
 
 const ENTRY = 'makenovel-player-main.cjs';
+const CLOSE = 'close-progress.cjs';
 const RECEIPT = 'makenovel-player-guard.json';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const parse = bytes => JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
@@ -46,9 +48,17 @@ async function preparePlayerShellAdapter({ shellAppRoot, shellSourceRoot }) {
   if (runtimeManifest.main !== 'main.js' || !isDeepStrictEqual(cachedManifest, runtimeManifest))
     throw new Error('Cached wrapper package.json differs from the locked runtime manifest.');
   await absent(path.join(shellAppRoot, ENTRY));
+  await absent(path.join(shellAppRoot, CLOSE));
   await absent(path.join(shellAppRoot, RECEIPT));
   const guardSource = path.join(__dirname, ENTRY);
   const guard = await input(guardSource);
+  const close = await input(path.join(__dirname, CLOSE));
+  const manual = {};
+  for (const name of ['help-window.cjs', ...HELP_FILES.map(name => 'help/' + name)]) {
+    await absent(path.join(shellAppRoot, name));
+    manual[name] = await input(path.resolve(__dirname, '../../desktop', name));
+  }
+  await absent(path.join(shellAppRoot, 'help'));
   await input(__filename);
   const adaptedPackage = Buffer.from(JSON.stringify({ ...cachedManifest, main: ENTRY }, null, 2) + '\n');
   const receipt = {
@@ -58,9 +68,13 @@ async function preparePlayerShellAdapter({ shellAppRoot, shellSourceRoot }) {
     upstream: { ...originalHashes, sourcePackageSha256: sha256(sourcePackage), runtimePackageSha256: sha256(cachedPackage) },
     adapter: { source: 'integrations/player-shell/prepare-shell.cjs', sha256: sourceHashes[__filename] },
     guard: { source: `integrations/player-shell/${ENTRY}`, sha256: sha256(guard) },
+    close: { source: `integrations/player-shell/${CLOSE}`, sha256: sha256(close) },
+    help: Object.fromEntries(Object.entries(manual).map(([name, data]) => [name, { source: 'desktop/' + name, sha256: sha256(data) }])),
     adaptedPackageSha256: sha256(adaptedPackage),
   };
   const files = {
+    ...manual,
+    [CLOSE]: close,
     [ENTRY]: guard,
     [RECEIPT]: Buffer.from(JSON.stringify(receipt, null, 2) + '\n'),
     'package.json': adaptedPackage,
@@ -85,7 +99,11 @@ async function applyPlayerShellAdapter(appRoot, plan) {
     if (sha256(await readPlain(path.join(appRoot, name))) !== expected) throw new Error(`Player shell copy changed before adaptation: ${name}`);
   }
   await absent(path.join(appRoot, ENTRY));
+  await absent(path.join(appRoot, CLOSE));
   await absent(path.join(appRoot, RECEIPT));
+  await absent(path.join(appRoot, 'help-window.cjs'));
+  // Exclusive create: never follow an existing help/ junction in a copied shell.
+  await fs.mkdir(path.join(appRoot, 'help'));
   // Write the entry last. Any failed copy remains a diagnostic artifact only.
   for (const [name, bytes] of Object.entries(plan.files)) {
     await fs.writeFile(path.join(appRoot, name), bytes, { flag: name === 'package.json' ? 'w' : 'wx' });

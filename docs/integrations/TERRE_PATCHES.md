@@ -1,6 +1,6 @@
 # Terre 补丁重放
 
-MakeNovel `0.0.31` 的 45 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+MakeNovel `0.0.33` 的 57 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
 
 第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
 
@@ -35,6 +35,16 @@ MakeNovel `0.0.31` 的 45 份 Terre 顺序补丁使用上游提交 `cf73dd58535d
 第 43 份修复导出清单中作品名与简介的转义和误替换，并缩短过长的 Windows 导出目录名，在回执记录完整名称。[补丁](../../patches/terre/0043-export-manifest-and-output-name.patch) · [复验](../evidence/REVIEW_EXPORT_AND_PLAYER_START.md)
 
 [第 44 份](../../patches/terre/0044-export-copy-diagnostics-and-file-set.patch)补全 Windows 导出文件集合核验和复制拒绝提示。[第 45 份](../../patches/terre/0045-escape-hash-in-scene-images.patch)修复图形选图和转场预设对文件名中 `#` 的处理。
+
+第 46、47 份提供 Studio 跨窗口外观、上下文帮助、作品库与独立练习引导。第 48 份将工具文案与作品题材分离，统一源码与图形编辑配色。第 49 份增加空白模板和显式模板选择，Studio 与作者工具共用新建流程。
+
+第 50 至 52 份简化图形编辑。普通对白默认插在末尾结束命令之前，焦点进入新台词。对白、转场与分支面板按需展开，脚本统计包含尚未保存的输入。
+
+第 53 份增加静态立绘的[舞台定位与缩放](../../patches/terre/0053-position-static-figures-on-the-stage.patch)。第 54 份为[单个素材改名、移动与恢复](../../patches/terre/0054-preview-move-and-restore-media-with-references.patch)提供引用计划和版本保护。第 55 份让发布页与原导出流程共用 [Windows 文件检查](../../patches/terre/0055-review-windows-files-and-open-studio-release.patch)，在编辑器导出菜单增加入口。[本版核对记录](../evidence/STUDIO_PLAYER_0033.md) · [清单](../../patches/terre/manifest.json)
+
+第 56 份整理[空作品库和分支目标的显示](../../patches/terre/0056-read-branch-destinations-and-empty-library.patch)。向导生成的唯一标签按分支、汇合点与实际行号显示，原始名称保留在展开项与源码中。重复、未找到或自定义的标签仍按原文显示。选择跳转、路线匹配、存盘和恢复始终使用原值。
+
+第 57 份加入[语句查找、键盘操作与输入框显示](../../patches/terre/0057-keyboard-command-picker-and-readable-actions.patch)。按名称或命令筛选，方向键浏览。取消返回来源按钮，插入与删除按更新后的场景定位，场景切换或改稿时不沿用旧焦点。深色模式统一提示文字、字段边界和主按钮悬停色。
 
 WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 

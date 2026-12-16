@@ -82,6 +82,11 @@ async function fixture(t, source = original) {
       output = { schemaVersion: 1, workspaceId, gameName, operation, path: target, planHash: hash('media change'),
         current: { size: 5, revision: hash('prior') }, replacement: bytes ? { size: bytes.length, revision: hash(bytes) } : null,
         impacts: [], blockers: [], canCommit: true, committed: mode === 'commit', requiresReseal: mode === 'commit' };
+      if (operation === 'move' || operation === 'undo-move') {
+        output.destination = payload.destination || 'game/background/新 封面.jpg';
+        output.moveId = payload.moveId || (mode === 'commit' ? hash('move') : null);
+        output.files = [{ path: 'game/config.txt', before: hash('before'), after: hash('after') }];
+      }
     } else if (request.url === '/api/manageGame/saveTextSnapshot' && request.method === 'POST') {
       saves.push(payload);
       if (payload.expectedRevision !== hash(text) || payload.expectedWorkspaceId !== workspaceId) {
@@ -167,6 +172,27 @@ test('CLI asset-change selects same-format bytes and sends the plan hash only fo
   refusal(await run([...base, '--operation', 'replace', '--file', file + '.png', '--mode', 'preview']), 'INVALID_ARGUMENT');
   refusal(await run([...base, '--operation', 'delete', '--mode', 'commit']), 'INVALID_ARGUMENT');
   assert.equal(f.requests.length, 2);
+});
+
+test('CLI move uses the original asset path for a separately reviewed undo', async t => {
+  const f = await fixture(t), workspace = hash('isolated CLI protocol fixture');
+  const base = ['asset-change', '--origin', f.origin, '--game', gameName, '--workspace', workspace, '--path', 'game/background/封面.jpg'];
+  const target = 'game/background/新 封面.jpg';
+  const move = [...base, '--operation', 'move', '--to', target];
+  const plan = success(await run([...move, '--mode', 'preview']));
+  const done = success(await run([...move, '--mode', 'commit', '--plan-hash', plan.planHash]));
+  assert.equal(f.requests[1].body.destination, target);
+  assert.equal(done.moveId, hash('move'));
+  const undo = [...base, '--operation', 'undo-move', '--move-id', done.moveId];
+  const back = success(await run([...undo, '--mode', 'preview']));
+  assert.equal(back.files[0].path, 'game/config.txt');
+  success(await run([...undo, '--mode', 'commit', '--plan-hash', back.planHash]));
+  assert.equal(f.requests[3].body.moveId, done.moveId);
+  assert.equal(f.requests[3].body.destination, undefined);
+  refusal(await run([...base, '--operation', 'move', '--mode', 'preview']), 'INVALID_ARGUMENT');
+  refusal(await run([...move, '--mode', 'preview', '--move-id', done.moveId]), 'INVALID_ARGUMENT');
+  refusal(await run([...undo, '--mode', 'preview', '--to', target]), 'INVALID_ARGUMENT');
+  assert.equal(f.requests.length, 4);
 });
 
 test('CLI doctor checks one selected HTTP service and source without mutating fixture source', async t => {

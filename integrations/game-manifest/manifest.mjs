@@ -176,14 +176,21 @@ export async function scanGame(gameRoot) {
   return files;
 }
 
-function nativeConfigParser() {
+export function nativeGameParser() {
   const require = createRequire(import.meta.url);
   const modulePath = path.join(REPO_ROOT, 'vendor/WebGAL/packages/parser/build/cjs/index.cjs');
   let parser;
   try { parser = require(modulePath); }
   catch (cause) { throw error('PARSER_UNAVAILABLE', `Build the locked WebGAL parser before sealing: ${cause.message}`); }
-  const instance = new parser.default(undefined, (value) => value, parser.ADD_NEXT_ARG_LIST, parser.SCRIPT_CONFIG);
-  return (text) => instance.parseConfig(text);
+  return {
+    parser: new parser.default(undefined, (value) => value, parser.ADD_NEXT_ARG_LIST, parser.SCRIPT_CONFIG),
+    commands: Object.fromEntries(parser.SCRIPT_CONFIG.map(({ scriptString, scriptType }) => [scriptString, scriptType])),
+  };
+}
+
+function nativeConfigParser() {
+  const { parser } = nativeGameParser();
+  return text => parser.parseConfig(text);
 }
 
 export async function readGameKey(gameRoot, files, parseConfig = nativeConfigParser()) {
@@ -225,6 +232,26 @@ export async function verifyGame(gameRoot, options = {}) {
   const finalBytes = await optionalRead(path.join(root, MANIFEST_PATH));
   if (!finalBytes?.equals(bytes)) throw error('SOURCE_CHANGED', 'Manifest changed during verification.');
   return manifest;
+}
+
+// A Studio prompt may span arbitrary edits. Bind both the file inventory and
+// any pre-existing identity to that prompt, including a project's first seal.
+const reviewRevision = (files, previous) => sha256(JSON.stringify([previous?.manifestHash ?? null, files]));
+
+export async function reviewSavedGame(gameRoot, { includePrevious = false } = {}) {
+  const root = await assertPlainDirectory(gameRoot);
+  const files = await scanGame(root);
+  const bytes = await optionalRead(path.join(root, MANIFEST_PATH));
+  const previous = bytes && parseManifest(bytes);
+  const key = await readGameKey(root, files);
+  if (previous && previous.gameKey !== key) throw error('IDENTITY_CHANGED', 'Game_key differs from the sealed project identity.');
+  const unchanged = previous && computeManifestHash({ ...previous, files }) === previous.manifestHash;
+  return {
+    files, revision: reviewRevision(files, previous),
+    ...(includePrevious ? { previous: previous ?? null } : {}),
+    sealAction: unchanged ? null : previous ? 'update' : 'init',
+    manifestHash: unchanged ? previous.manifestHash : null,
+  };
 }
 
 async function writeExclusive(filename, bytes) {
@@ -269,6 +296,9 @@ export async function sealGame(gameRoot, options = {}) {
     if (options.init && previousBytes) throw error('IDENTITY_EXISTS', 'Manifest already exists; --init never replaces project identity.');
     if (options.update && !previousBytes) throw error('MISSING_MANIFEST', 'No existing identity to update; use --init for a new project.');
     const previous = previousBytes ? parseManifest(previousBytes) : undefined;
+    if (options.expectedRevision !== undefined && options.expectedRevision !== reviewRevision(files, previous)) {
+      throw error('SOURCE_CHANGED', 'Game files or identity changed after review.');
+    }
     const gameKey = await readGameKey(root, files, options.parseConfig);
     if (previous && previous.gameKey !== gameKey) throw error('IDENTITY_CHANGED', 'Game_key changed. Existing project identity was preserved; create a distinct project explicitly.');
     const manifest = {

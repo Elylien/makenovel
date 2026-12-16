@@ -1,0 +1,213 @@
+diff --git a/packages/webgal/index.html b/packages/webgal/index.html
+index 374b8ccd1bbd374551652dc7a7393711b5589fb2..d66523c6b018ad90628aee3a4151b2a0cf696c81 100644
+--- a/packages/webgal/index.html
++++ b/packages/webgal/index.html
+@@ -50,32 +50,34 @@
+         top: 0;
+         z-index: 14;
+         opacity: 1;
+-        transition: opacity 1.5s;
++        transition: opacity 280ms;
++        cursor: pointer;
++        --entry-paper: #f5f6f8;
++        --entry-button: #fff;
++        --entry-line: #ccd3df;
++        --entry-text: #202530;
++        --entry-link: #596272;
++        --entry-play: #2459c9;
++      }
++
++      @media (prefers-color-scheme: dark) {
++        .html-body__title-enter {
++          --entry-paper: #181a1f;
++          --entry-button: #22252b;
++          --entry-line: #414958;
++          --entry-text: #edf0f6;
++          --entry-link: #b0b9c9;
++          --entry-play: #a2bfff;
++        }
+       }
+ 
+       .title-enter__initial-background {
+         height: 100%;
+         width: 100%;
+         position: absolute;
+-        background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
++        background: var(--entry-paper);
+         top: 0;
+         opacity: 1;
+-        transition: opacity 1s;
+-      }
+-
+-      .title-enter__white-background {
+-        width: 100%;
+-        height: 100%;
+-        position: absolute;
+-        top: 0;
+-        opacity: 0;
+-        background: linear-gradient(
+-          165deg,
+-          rgba(255, 255, 255, 0.25) 0%,
+-          rgba(255, 255, 255, 1) 50%,
+-          rgba(255, 255, 255, 0.25) 100%
+-        );
+-        transition: opacity 1s;
+       }
+ 
+       .title-enter__container {
+@@ -85,9 +87,8 @@
+         height: 100%;
+         opacity: 1;
+         font-size: 175%;
+-        transition: opacity 1s;
+         z-index: 15;
+-        font-family: '思源宋体', Georgia, serif;
++        font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+       }
+ 
+       .title-enter-container__center-text {
+@@ -98,32 +99,37 @@
+         align-items: center;
+       }
+ 
+-      .title-enter-container__center-text > div {
+-        letter-spacing: 0.25em;
+-        padding: 2em 2em 2em 2em;
+-        text-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+-        transition: text-shadow 1s;
+-        font-size: 175%;
+-        animation: title-enter-container__center-text--blink 4s infinite;
++      .title-enter-container__center-text button {
++        display: flex;
++        align-items: center;
++        gap: 26px;
++        padding: 40px 68px;
++        border: 3px solid var(--entry-line);
++        border-radius: 32px;
++        background: var(--entry-button);
++        color: var(--entry-text);
++        font: 600 54px/1.5 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
++        cursor: pointer;
++      }
++      .title-enter-container__center-text button::before {
++        content: '';
++        border-block: 27px solid transparent;
++        border-left: 43px solid var(--entry-play);
++      }
++      .title-enter-container__center-text button:hover {
++        border-color: var(--entry-play);
+       }
+ 
+-      @keyframes title-enter-container__center-text--blink {
+-        0% {
+-          text-shadow: 0 0 15px rgba(0, 0, 0, 0.65);
+-        }
+-        50% {
+-          text-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
+-        }
+-        100% {
+-          text-shadow: 0 0 15px rgba(0, 0, 0, 0.65);
+-        }
++      .html-body__title-enter :focus-visible {
++        outline: 7px solid var(--entry-play);
++        outline-offset: 8px;
+       }
+ 
+       .title-enter-container__link-to-github {
+         position: absolute;
+         bottom: 1em;
+-        color: #999;
+-        font-size: 75%;
++        color: var(--entry-link);
++        font-size: 32px;
+         display: flex;
+         justify-content: center;
+         width: 100%;
+@@ -134,6 +140,7 @@
+       .title-enter-container__link-to-github > div {
+         padding: 0 0 0.25em 0;
+       }
++      .title-enter-container__link-to-github a { color: inherit; }
+ 
+     </style>
+   </head>
+@@ -145,10 +152,9 @@
+     <!-- 落地页 -->
+     <div class="html-body__title-enter">
+       <div class="title-enter__initial-background"></div>
+-      <div class="title-enter__white-background"></div>
+       <div class="title-enter__container">
+         <div class="title-enter-container__center-text">
+-          <div>PRESS THE SCREEN TO START</div>
++          <button type="button">Start</button>
+         </div>
+         <div class="title-enter-container__link-to-github">
+           <div>Powered by <a> WebGAL </a> Framework</div>
+@@ -388,9 +394,12 @@
+     <script>
+       (() => {
+         const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false;
+-        const enterConfig = isIOS
+-          ? { skipAnimation: true, hideDelay: 0 }
+-          : { skipAnimation: false, hideDelay: 2000 };
++        const skipAnimation = isIOS || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
++        const embedded = window.self !== window.top;
++        const entryButton = document.querySelector('.title-enter-container__center-text button');
++        const labels = { zh: ['点击屏幕开始', '开始预览'], ja: ['スタート', 'プレビュー'], ko: ['시작', '미리보기'], en: ['Start', 'Preview'] };
++        const language = (navigator.language || 'en').split('-')[0];
++        if (entryButton) entryButton.textContent = (labels[language] || labels.en)[embedded ? 1 : 0];
+         let enterPromiseResolve;
+         const enterPromise = new Promise((res) => {
+           enterPromiseResolve = res;
+@@ -414,9 +423,13 @@
+           }
+         });
+         /** 点击屏幕，进入引擎主界面 */
++        let entered = false;
+         const enter = () => {
++          if (entered) return;
++          entered = true;
+           const titleEnter = document.querySelector('.html-body__title-enter');
+-          if (enterConfig.skipAnimation) {
++          if (titleEnter) titleEnter.inert = true;
++          if (skipAnimation) {
+             if (titleEnter) {
+               titleEnter.style.pointerEvents = 'none';
+               titleEnter.style.transition = 'none';
+@@ -426,32 +439,15 @@
+             enterPromiseResolve();
+             return;
+           }
+-          const initialBackground = document.querySelector('.title-enter__initial-background');
+-          if (initialBackground) {
+-            initialBackground.style.opacity = '0';
+-          }
+-          const container = document.querySelector('.title-enter__container');
+-          if (container) {
+-            container.style.opacity = '0';
+-          }
+-          const whiteBackground = document.querySelector('.title-enter__white-background');
+-          setTimeout(() => {
+-            if (whiteBackground) {
+-              whiteBackground.style.opacity = '1';
+-            }
+-          }, 50); // 在50ms后开始显示白色渐变
+-          setTimeout(() => {
+-            if (titleEnter) titleEnter.style.opacity = '0';
+-          }, 500); // 500ms后开始降低落地页透明度
+-          if (!isIOS && titleEnter) {
+-            titleEnter.style.pointerEvents = 'none'; // 落地页不再响应点击
+-            titleEnter.style.background = 'linear-gradient( #a1c4fd 0%, #c2e9fb 100%)'; // 改变标题渐变效果
++          if (titleEnter) {
++            titleEnter.style.opacity = '0';
++            titleEnter.style.pointerEvents = 'none';
+           }
+           setTimeout(() => {
+             if (titleEnter) {
+               titleEnter.style.display = 'none';
+             }
+-          }, enterConfig.hideDelay); // 将落地页设置为不显示
++          }, 300);
+           enterPromiseResolve();
+         };
+         const titleEnter = document.querySelector('.html-body__title-enter');

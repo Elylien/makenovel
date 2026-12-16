@@ -199,9 +199,9 @@ test('real figure and background controls cannot open shared effect or advanced 
   const h=await harness();let expanded=0,effects=0;globalThis.__figureExpand=()=>expanded++;globalThis.__figureEffect=()=>effects++;
   for(const [Component,command] of [[Figure,'changeFigure'],[Bg,'changeBg']]) {
     const hooks=new Hooks(),props=form(h.tree,command).props;let tree=hooks.render(Component,props);hooks.commit();
-    const effect=button(tree,'打开效果编辑器');assert.equal(effect.props.disabled,true);effect.props.onClick();
+    assert.equal(button(tree,'打开效果编辑器'),undefined);
     if(command==='changeFigure') {
-      const more=button(tree,'编辑更多选项');assert.equal(more.props.disabled,true);more.props.onClick();
+      assert.equal(button(tree,'编辑更多选项'),undefined);
       tree=hooks.render(Component,props);assert.equal(collect(tree,node=>node.type==='shared-panel').length,0);
     }
     hooks.unmount();

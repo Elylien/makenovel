@@ -8,13 +8,13 @@ const { EventEmitter } = require('node:events');
 const { createRequire } = require('node:module');
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
-async function fixture() {
+async function fixture(dataRoot = path.resolve(__dirname, '../.scratch/multiwindow-fixture-desktop')) {
   const instances = [], handlers = new Map(), dialogs = [];
   let focused, menu, starts = 0, stops = 0, releases = 0;
   let pendingWrite = false;
   const authorData = path.resolve(__dirname, '../.scratch/multiwindow-fixture-author');
   const config = { origin: 'http://127.0.0.1:3011', port: 3011, repoRoot: null, authorData,
-    dataRoot: path.resolve(__dirname, '../.scratch/multiwindow-fixture-desktop'), browserData: '/not-written',
+    dataRoot, browserData: '/not-written',
     icon: '/missing-icon', nodePath: process.execPath, backendRoot: '/backend', logRoot: '/logs' };
   class BrowserWindow extends EventEmitter {
     constructor(options) {
@@ -37,7 +37,6 @@ async function fixture() {
     setTitle(title) { this.title = title; }
     getTitle() { return this.title; }
     setMenu(value) { this.menu = value; }
-    async loadFile(file) { this.file = file; this.url = 'file://' + file; this.webContents.mainFrame.url = this.url; }
     async loadURL(url) { this.url = url; this.webContents.mainFrame.url = url; }
     close() {
       let prevented = false;
@@ -77,7 +76,8 @@ async function fixture() {
       return win;
     },
   };
-  const electron = { app, BrowserWindow, Menu: { buildFromTemplate: value => value, setApplicationMenu: value => { menu = value; } },
+  const electron = { app, BrowserWindow, nativeTheme: { themeSource: 'system' },
+    Menu: { buildFromTemplate: value => value, setApplicationMenu: value => { menu = value; } },
     ipcMain: { handle: (name, value) => handlers.set(name, value) },
     dialog: { showMessageBox: async (win, options) => { dialogs.push(options); return { response: 0 }; }, showMessageBoxSync: () => 0,
       showErrorBox: (title, message) => { throw new Error(title + ': ' + message); } },
@@ -105,8 +105,24 @@ async function fixture() {
   const invoke = (name, win, ...args) => handlers.get(name)({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, ...args);
   const click = async label => { const item = menu.flatMap(group => group.submenu).find(i => i.label === label); assert.ok(item, label); await item.click(); await settle(); };
   return { ...sandbox.module.exports, instances, invoke, handlers, click, app, config, dialogs, workbenches,
+    appearance: () => menu.flatMap(group => group.submenu).find(item => item.label === '外观').submenu,
+    nativeTheme: electron.nativeTheme,
     focused: () => focused, counts: () => ({ starts, stops, releases }), pending: value => { pendingWrite = value; } };
 }
+
+test('Studio restores the chosen native theme at startup and follows changes in the appearance menu', async t => {
+  const dataRoot = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mn-appearance-'));
+  t.after(() => fs.rmSync(dataRoot, { recursive: true, force: true }));
+  const f = await fixture(dataRoot);
+  assert.equal(f.nativeTheme.themeSource, 'system');
+  f.appearance().find(item => item.label === '深色').click();
+  assert.equal(f.nativeTheme.themeSource, 'dark');
+  const reopened = await fixture(dataRoot);
+  assert.equal(reopened.nativeTheme.themeSource, 'dark');
+  assert.equal(reopened.appearance().find(item => item.checked).label, '深色');
+  reopened.appearance().find(item => item.label === '跟随系统').click();
+  assert.equal(reopened.nativeTheme.themeSource, 'system');
+});
 
 test('one Studio backend serves a library and two unique bound editors with isolated preview sessions', async () => {
   const f = await fixture(), library = f.windows.library;

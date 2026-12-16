@@ -27,7 +27,7 @@ export async function checkDeliveryDirectory(parent, gamesRoot) {
   return destination;
 }
 
-async function requireSharedEngine(root) {
+export async function requireSharedEngine(root) {
   try { await fs.lstat(path.join(root, 'index.html')); }
   catch (error) { if (error.code === 'ENOENT') return; throw error; }
   throw new Error('此作品自带引擎。为保留定制功能，请在编辑器中导出独立 EXE。');

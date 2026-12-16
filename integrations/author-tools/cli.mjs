@@ -27,9 +27,9 @@ async function localAsset(filename) {
 }
 const mediaExtension = path => extname(path).toLowerCase().replace(/^\.jpeg$/, '.jpg');
 async function assetChange(client, options) {
-  const { game, path, workspace, operation, mode, file, 'plan-hash': expectedPlanHash } = options;
+  const { game, path, workspace, operation, mode, file, to: destination, 'move-id': moveId, 'plan-hash': expectedPlanHash } = options;
   if (!['preview', 'commit'].includes(mode)) fail('INVALID_ARGUMENT', 'Choose --mode preview or commit.');
-  const input = { gameName: game, path, expectedWorkspaceId: workspace, operation, expectedPlanHash };
+  const input = { gameName: game, path, expectedWorkspaceId: workspace, operation, expectedPlanHash, destination, moveId };
   if (operation === 'replace') {
     if (!file || !path || !mediaExtension(path) || mediaExtension(file) !== mediaExtension(path)) {
       fail('INVALID_ARGUMENT', 'Replacement requires --file with the target media extension (.jpg and .jpeg are equivalent).');

@@ -1,8 +1,10 @@
 const path = require('node:path');
+const { checkEditorSaved } = require('./editor-state.cjs');
 const fs = require('node:fs/promises');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { WorkbenchSession } = require('./workbench-session.cjs');
+const { previewKey, createRoutePlan, openRouteWindow } = require('./route-preview.cjs');
 const { DialogueBatch } = require('./dialogue-batch.cjs');
 const replacementActions = new Set(['replace-preview', 'replace-history', 'replace-apply', 'replace-undo']);
 const writingWindows = new Set();
@@ -12,17 +14,19 @@ const workbenchWindows = new Map();
 const initialDestinations = new WeakMap();
 const initializedWindows = new WeakSet();
 function showDestination(win, destination) {
-  if (!destination.assetTarget && !destination.openSearch) return;
+  if (!destination.assetTarget && !destination.openSearch && !destination.sourceTarget) return;
   if (!initializedWindows.has(win)) initialDestinations.set(win, destination);
   else if (destination.assetTarget) win.webContents.send('makenovel-workbench-asset', destination.assetTarget);
+  else if (destination.sourceTarget) win.webContents.send('makenovel-workbench-source', destination.sourceTarget);
   else win.webContents.send('makenovel-workbench-search');
 }
-function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, currentGame, assetTarget, openSearch }) {
+
+function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, currentGame, assetTarget, openSearch, sourceTarget }) {
   const { BrowserWindow, Menu, ipcMain, dialog } = require('electron');
   if (!parent || parent.isDestroyed()) throw new Error('请先打开所属作品的编辑窗口。');
   const workbenchWindow = workbenchWindows.get(parent);
   if (workbenchWindow && !workbenchWindow.isDestroyed()) {
-    showDestination(workbenchWindow, { assetTarget, openSearch });
+    showDestination(workbenchWindow, { assetTarget, openSearch, ...(sourceTarget && { sourceTarget }) });
     if (workbenchWindow.isMinimized()) workbenchWindow.restore();
     workbenchWindow.show();
     workbenchWindow.focus();
@@ -33,10 +37,10 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
   // and Alt+Tab. An Electron parent would make it an owned utility window.
   const win = new BrowserWindow({ width: 1160, height: 820, minWidth: 820, minHeight: 600,
     show: false, skipTaskbar: false,
-    title: `${currentGame} · MakeNovel 工作台`, backgroundColor: '#f5f3ed',
+    title: `${currentGame} · MakeNovel 工作台`, backgroundColor: '#f5f6f8',
     webPreferences: { preload: path.join(__dirname, 'workbench-preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true } });
   workbenchWindows.set(parent, win);
-  showDestination(win, { assetTarget, openSearch });
+  showDestination(win, { assetTarget, openSearch, ...(sourceTarget && { sourceTarget }) });
   win.webContents.on('page-title-updated', event => { event.preventDefault(); win.setTitle(`${currentGame} · MakeNovel 工作台`); });
   let commitPending = false;
   const focusEditor = () => {
@@ -130,8 +134,15 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
         value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, ''));
       }
       const requestedGame = value?.gameName;
-      if ((replacementActions.has(action) || ['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'propose', 'import'].includes(action)) && requestedGame !== currentGame) {
+      if ((replacementActions.has(action) || ['source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'asset-preview', 'run-story', 'preview-route', 'propose', 'import'].includes(action)) && requestedGame !== currentGame) {
         throw Object.assign(new Error('此工作台只操作所属作品。请从另一作品的编辑窗口打开它的工作台。'), { code: 'WORKBENCH_PROJECT_MISMATCH' });
+      }
+      if (action === 'preview-route') {
+        const report = await session.perform('run-story', { ...value.input, gameName: currentGame });
+        session.assertCurrent(epoch);
+        const plan = createRoutePlan(report, value);
+        await openRouteWindow({ BrowserWindow, parent: win, origin, gameName: currentGame, plan });
+        return { ok: true, result: { opened: true } };
       }
       if (replacementActions.has(action)) {
         const write = action === 'replace-apply' || action === 'replace-undo';
@@ -149,8 +160,10 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
       let replacementName;
       if (action === 'asset-preview') {
         await session.perform('asset-cancel');
-        const { gameName, path: targetPath, operation, expectedWorkspaceId } = value;
+        const { gameName, path: targetPath, operation, expectedWorkspaceId, destination, moveId } = value;
         value = { gameName, path: targetPath, operation, expectedWorkspaceId };
+        if (operation === 'move') value.destination = destination;
+        if (operation === 'undo-move') value.moveId = moveId;
         if (operation === 'replace') {
           const extension = path.extname(targetPath).toLowerCase();
           if (!extension) throw new Error('目标素材没有可识别的文件扩展名。');
@@ -188,19 +201,39 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
         if (action === 'asset-commit') {
           const plan = session.assetPlan;
           if (!plan || plan.hash !== value?.planHash) throw new Error('请重新预览本次素材更改。');
-          const verb = plan.input.operation === 'replace' ? '替换' : '删除';
-          const detail = plan.input.operation === 'delete' ? plan.input.path + '\n将文件移至系统回收站。' : plan.input.path;
-          prompt = { title: '确认素材更改', message: `确定${verb}“${currentGame}”的素材？`, detail, buttons: ['取消', verb + '素材'] };
+          if (plan.destination) {
+            await checkEditorSaved(ipcMain, parent);
+            session.assertCurrent(epoch);
+            const undo = plan.input.operation === 'undo-move';
+            const [from, to] = undo ? [plan.destination, plan.input.path] : [plan.input.path, plan.destination];
+            const verb = undo ? '恢复原路径' : '移动素材';
+            prompt = { title: '确认素材更改', message: verb + '并更新引用？',
+              detail: from + '\n→ ' + to + '\n涉及 ' + plan.files.length + ' 个引用文件。', buttons: ['取消', verb] };
+          } else {
+            const verb = plan.input.operation === 'replace' ? '替换' : '删除';
+            const detail = plan.input.operation === 'delete' ? plan.input.path + '\n将文件移至系统回收站。' : plan.input.path;
+            prompt = { title: '确认素材更改', message: `确定${verb}“${currentGame}”的素材？`, detail, buttons: ['取消', verb + '素材'] };
+          }
         }
         const result = await dialog.showMessageBox(win, { type: 'question', ...prompt, defaultId: 0, cancelId: 0 });
         if (result.response !== 1) return { ok: true, result: null };
+        // The editor can still be changed while the workbench's dialog is open.
+        if (action === 'asset-commit' && session.assetPlan?.destination) await checkEditorSaved(ipcMain, parent);
       }
       session.assertCurrent(epoch);
       if (writing) writingWindows.add(win);
       try {
         const result = await session.perform(action, value);
-        if (action === 'asset-commit' && result?.committed && !parent.isDestroyed())
-          parent.webContents.send('makenovel-asset-changed', { gameName: currentGame, path: result.path, operation: result.operation });
+        if (action === 'run-story') return { ok: true, result: { ...result, previewKey: previewKey(result) } };
+        if (action === 'asset-commit' && result?.committed && !parent.isDestroyed()) {
+          const change = { gameName: currentGame, path: result.path, operation: result.operation };
+          if (result.destination) {
+            change.destination = result.destination;
+            change.files = result.files.map(file => file.path);
+          }
+          try { parent.webContents.send('makenovel-asset-changed', change); }
+          catch { /* The disk write has already completed. A reopened editor will read the new snapshots. */ }
+        }
         return { ok: true, result: replacementName ? { ...result, replacementName } : result };
       } finally { if (writing) writingWindows.delete(win); }
     } catch (error) { return { ok: false, error: { code: error.code || 'WORKBENCH_ERROR', message: error.message, details: error.details } }; }
@@ -221,7 +254,11 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
     ipcMain.removeHandler(channel);
     for (const child of children) child.kill();
   });
-  win.loadFile(path.join(__dirname, 'workbench.html'));
+  // Reuse the IPC allowlisted URL. Electron's loadFile leaves literal % in
+  // directory names unescaped, which can resolve to a different file.
+  void win.loadURL(page).catch(error => {
+    if (!win.isDestroyed()) { dialog.showErrorBox('打开作品工作台失败', error.message); win.close(); }
+  });
   return win;
 }
 module.exports = { openWorkbench, hasWorkbenchWrite };

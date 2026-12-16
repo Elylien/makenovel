@@ -36,27 +36,50 @@ async function sealSavedGame({ node, manifestCli, gameRoot, backupRoot }) {
   return runTool(node, manifestCli, ['seal', '--game', gameRoot, action, '--backup-root', backupRoot]);
 }
 
-async function prepareGamePack({ gamesRoot, gameName, parent, node, manifestCli, backupRoot, confirmSeal, progress }) {
+async function confirmOfflineReview(gameName, review, ask) {
+  if (!ask) throw new Error('请在 Studio 中核对离线选项后再制作作品包。');
+  const pages = Math.max(1, Math.ceil(review.locations.length / 4));
+  let page = 0;
+  for (;;) {
+    const buttons = ['取消', review.sealAction ? '封存并制作离线包' : '制作离线包'];
+    if (pages > 1) buttons.push(page + 1 === pages ? '回到第一页' : '下一页');
+    const response = await ask({
+      type: review.uncertain ? 'warning' : 'question', title: '核对作品包的离线选项',
+      message: review.total ? `《${gameName}》有 ${review.total} 处自由表达分支，离线时只能点选固定选项。`
+        : `《${gameName}》有剧本需要手动检查离线选项。`,
+      detail: [
+        'MakeNovel Player 不连接模型。需要玩家自由输入时，请取消并导出支持联网的独立 EXE。',
+        review.uncertain && `有 ${review.uncertain} 处需要复核，请确认玩家在不同条件下都能继续。`,
+        pages > 1 && `第 ${page + 1} / ${pages} 页`,
+        ...review.locations.slice(page * 4, page * 4 + 4),
+        review.omitted && `另有 ${review.omitted} 处未列出，请在剧本查找中搜索 -aiBranch。`,
+        review.sealAction && '继续将封存已保存的内容。新版进度独立，原版存档保留。',
+      ].filter(Boolean).join('\n'),
+      buttons, defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (response !== 2 || pages === 1) return response === 1;
+    page = (page + 1) % pages;
+  }
+}
+
+async function prepareGamePack({ gamesRoot, gameName, parent, node, manifestCli, backupRoot, confirmSeal, confirmOffline, progress }) {
   const gameRoot = path.join(gamesRoot, gameName);
   const destination = await checkDeliveryDirectory(manifestCli, parent, gamesRoot);
-  const engine = await fs.lstat(path.join(gameRoot, 'index.html')).catch(error => {
-    if (error.code !== 'ENOENT') throw error;
-  });
-  if (engine) throw new Error('此作品自带引擎，请在编辑器中导出独立 EXE 以保留定制功能。');
-  progress('正在核对封存版本');
-  let seal;
-  try {
-    seal = await runTool(node, manifestCli, ['verify', '--game', gameRoot]);
-  } catch (error) {
-    if (!/^(MISSING_MANIFEST|UNSEALED_CHANGES):/.test(error.message)) throw error;
-    if (!await confirmSeal()) return null;
+  const cli = path.join(path.dirname(manifestCli), 'pack-cli.mjs');
+  progress('正在检查离线选项与封存版本');
+  const review = await runTool(node, cli, ['review', gameRoot]);
+  if (review.locations.length || review.omitted) {
+    if (!await confirmOfflineReview(gameName, review, confirmOffline)) return null;
+  } else if (review.sealAction && !await confirmSeal()) return null;
+  let seal = review;
+  if (review.sealAction) {
     progress('正在封存已保存的文件');
-    seal = await sealSavedGame({ node, manifestCli, gameRoot, backupRoot });
+    seal = await runTool(node, cli, ['seal-reviewed', gameRoot, backupRoot, review.sealAction, review.revision]);
   }
   const prefix = projectNamePrefix(gameName, 80);
   const filename = path.join(destination, `${prefix}-${seal.manifestHash.slice(0, 8)}-${randomUUID().slice(0, 6)}.mnpkg`);
   progress('正在制作并逐文件核验作品包');
-  return runTool(node, path.join(path.dirname(manifestCli), 'pack-cli.mjs'), ['build', gameRoot, filename, gamesRoot, seal.manifestHash]);
+  return runTool(node, cli, ['build', gameRoot, filename, gamesRoot, seal.manifestHash]);
 }
 
 module.exports = { runTool, sealSavedGame, prepareGamePack, checkDeliveryDirectory };

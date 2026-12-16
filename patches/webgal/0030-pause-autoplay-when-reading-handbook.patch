@@ -1,0 +1,20 @@
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index 38efc58ddcb921defb5f94c2f1d40885bfcc0026..8ae02288f3c186c50d0a6b9c99a1e99e1390d3cf 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -23,6 +23,7 @@ import { WebGAL } from '@/Core/WebGAL';
+ import { loadTemplate } from '@/Core/util/coreInitialFunction/templateLoader';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+ import { autoFastSaveGame, cancelPlayerProgressClose, flushPlayerProgressOnClose } from './controller/storage/fastSaveLoad';
++import { stopAll } from './controller/gamePlay/fastSkip';
+ 
+ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是否是 iOS 终端
+ 
+@@ -30,6 +31,7 @@ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是
+  * 引擎初始化函数
+  */
+ export const initializeScript = (): void => {
++  window.addEventListener?.('makenovel:help-open', stopAll);
+   if ((window.electronFuncs && window.location.protocol === 'file:') || window.location?.protocol === 'mnplay:') {
+     window.__makenovelFlushPlayerProgress = flushPlayerProgressOnClose;
+     window.__makenovelCancelProgressClose = cancelPlayerProgressClose;

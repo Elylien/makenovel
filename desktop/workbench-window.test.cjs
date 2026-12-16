@@ -21,7 +21,7 @@ function fixture(overrides = {}) {
       windows.push(this);
     }
     setMenu(menu) { this.menu = menu; }
-    loadFile(file) { this.file = file; return Promise.resolve(); }
+    async loadURL(url) { this.url = url; }
     isDestroyed() { return this.destroyed; }
     isMinimized() { return this.minimized; }
     show() { this.shows++; }
@@ -35,19 +35,19 @@ function fixture(overrides = {}) {
   }
   const electron = {
     BrowserWindow, Menu: { buildFromTemplate: template => template },
-    ipcMain: { handle: (name, fn) => handlers.set(name, fn), removeHandler: name => handlers.delete(name) },
+    ipcMain: Object.assign(new EventEmitter(), { handle: (name, fn) => handlers.set(name, fn), removeHandler: name => handlers.delete(name) }),
     dialog: { showMessageBox: async () => ({ response: 0 }) },
   };
   const filename = path.join(__dirname, 'workbench.cjs');
   const localRequire = createRequire(filename);
-  const sandbox = { module: { exports: {} }, __dirname, Buffer, TextDecoder, setTimeout, clearTimeout,
+  const sandbox = { module: { exports: {} }, __dirname: overrides.root ?? __dirname, Buffer, TextDecoder, setTimeout, clearTimeout,
     require: name => name === 'electron' ? electron : (overrides.modules?.[name] || localRequire(name)) };
   Object.assign(electron.dialog, overrides.dialog || {});
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), sandbox, { filename });
   const parent = new BrowserWindow({ title: 'editor' });
   windows.length = 0;
   const options = { parent, origin: 'http://127.0.0.1:3011', authorToolsRoot: '/tools', nodeExecutable: process.execPath, currentGame: 'original' };
-  return { openWorkbench: sandbox.module.exports.openWorkbench, hasWorkbenchWrite: sandbox.module.exports.hasWorkbenchWrite, windows, handlers, parent, options };
+  return { openWorkbench: sandbox.module.exports.openWorkbench, hasWorkbenchWrite: sandbox.module.exports.hasWorkbenchWrite, windows, handlers, parent, options, ipc: electron.ipcMain };
 }
 
 test('workbench is a top-level taskbar window and explicitly focuses when ready', () => {
@@ -60,6 +60,19 @@ test('workbench is a top-level taskbar window and explicitly focuses when ready'
   assert.equal(win.options.webPreferences.sandbox, true);
   win.emit('ready-to-show');
   assert.equal(win.shows, 1); assert.equal(win.focuses, 1);
+});
+
+test('the workbench loads exactly its allowed URL under a relocated directory with literal escapes', async () => {
+  const root = path.join(__dirname, '作品 #100% %20');
+  const { openWorkbench, handlers, options } = fixture({ root });
+  const win = openWorkbench(options);
+  assert.equal(require('node:url').fileURLToPath(win.url), path.join(root, 'workbench.html'));
+  const { event, invoke } = invocation(win, handlers);
+  assert.equal((await invoke(event, { action: 'init' })).ok, true);
+  for (const altered of [win.url.replace('%25', '%'), win.url + '#fragment', win.url + '?from=other']) {
+    event.senderFrame.url = altered;
+    await assert.rejects(invoke(event, { action: 'init' }), /不允许/);
+  }
 });
 
 test('reopening restores the same workbench without creating another proposal session', () => {
@@ -117,7 +130,7 @@ test('context discard is accepted during a native import dialog and rejects its 
     modules: { 'node:fs/promises': { stat: async () => { reads++; throw new Error('should not read'); } } },
   });
   const win = openWorkbench(options);
-  const frame = { url: require('node:url').pathToFileURL(win.file).href };
+  const frame = { url: win.url };
   win.webContents.mainFrame = frame;
   const event = { sender: win.webContents, senderFrame: frame };
   const invoke = [...handlers.values()][0];
@@ -133,7 +146,7 @@ test('context discard is accepted during a native import dialog and rejects its 
 test('discard cannot bypass workbench IPC sender and frame restrictions', async () => {
   const { openWorkbench, handlers, options } = fixture();
   const win = openWorkbench(options);
-  const frame = { url: require('node:url').pathToFileURL(win.file).href };
+  const frame = { url: win.url };
   win.webContents.mainFrame = frame;
   const invoke = [...handlers.values()][0];
   await assert.rejects(invoke({ sender: {}, senderFrame: frame }, { action: 'discard' }), /不允许/);
@@ -141,7 +154,7 @@ test('discard cannot bypass workbench IPC sender and frame restrictions', async 
 });
 
 function invocation(win, handlers) {
-  const frame = { url: require('node:url').pathToFileURL(win.file).href };
+  const frame = { url: win.url };
   win.webContents.mainFrame = frame;
   return { event: { sender: win.webContents, senderFrame: frame }, invoke: [...handlers.values()].at(-1) };
 }
@@ -240,6 +253,49 @@ test('replacement uses the file chosen by the native dialog and retains its prev
   assert.equal(result.result.committed, true);
   assert.equal(seen[0].input.contentBase64, first); assert.equal(seen[1].input.contentBase64, first);
   assert.equal(seen[1].input.path, selected.path); assert.equal(seen[1].input.expectedPlanHash, 'chosen');
+});
+
+test('asset moves verify the owning editor twice and never accept new paths from the commit message', async () => {
+  const { WorkbenchSession } = require('./workbench-session.cjs');
+  const seen = [], prompts = [], changes = [], states = [false, true, false, true, true];
+  const path = 'game/figure/old.png', destination = 'game/figure/new.png';
+  class Session extends WorkbenchSession {
+    constructor() {
+      super(async (action, input) => {
+        seen.push(input);
+        return { canCommit: true, planHash: 'chosen', committed: action === 'asset-commit', path, operation: input.operation,
+          destination, files: [{ path: 'game/scene/start.txt' }] };
+      });
+    }
+  }
+  const host = fixture({
+    dialog: { showMessageBox: async (_, prompt) => { prompts.push(prompt); return { response: 1 }; } },
+    modules: { './workbench-session.cjs': { WorkbenchSession: Session } },
+  });
+  const win = host.openWorkbench(host.options), { event, invoke } = invocation(win, host.handlers);
+  const editor = host.parent.webContents;
+  editor.mainFrame = {};
+  editor.send = (channel, payload) => {
+    if (channel === 'makenovel-asset-changed') return changes.push(payload);
+    const response = 'makenovel-asset-write-state', own = { sender: editor, senderFrame: editor.mainFrame };
+    host.ipc.emit(response, event, payload, true);
+    host.ipc.emit(response, { ...own, senderFrame: {} }, payload, true);
+    host.ipc.emit(response, own, 'stale', true);
+    host.ipc.emit(response, own, payload, states.shift());
+  };
+  await invoke(event, { action: 'asset-preview', value: { gameName: 'original', path, destination, operation: 'move' } });
+  const submit = () => invoke(event, { action: 'asset-commit', value: { planHash: 'chosen', destination: 'game/figure/other.png' } });
+  assert.equal((await submit()).error.code, 'EDITOR_PENDING');
+  assert.equal(prompts.length, 0);
+  assert.equal((await submit()).error.code, 'EDITOR_PENDING');
+  assert.equal(prompts[0].defaultId, 0);
+  assert.ok(prompts[0].detail.includes(destination));
+  assert.equal(seen.length, 1);
+  assert.equal((await submit()).result.committed, true);
+  assert.equal(seen[1].destination, destination);
+  assert.equal(changes[0].destination, destination);
+  assert.equal(changes[0].files[0], 'game/scene/start.txt');
+  assert.equal(host.ipc.listenerCount('makenovel-asset-write-state'), 0);
 });
 
 test('return-to-editor never cancels an active write and becomes available after it resolves', async () => {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadRuntimeHarness } from '../integrated-story-demo/runtime-harness.mjs';
 const load=name=>import(pathToFileURL(path.join(process.env.BRANCH_AUTHORING_BUNDLE,`${name}.mjs`)));
-const {createBranchSession,commitBranchSession,validateBranchInput}=await load('branch');
+const {createBranchSession,commitBranchSession,validateBranchInput,describeSceneLabels}=await load('branch');
 const {nativeRanges}=await load('native');
 const {inspectSceneIdentity}=await load('identity');
 const {SceneDocument}=await load('document');
@@ -14,6 +14,36 @@ const commit=(source='',input=data(),overrides={})=>commitBranchSession(source,0
 const multiData=(count=2,lineCount=2,mergeCount=2)=>({
   options:Array.from({length:count},(_,route)=>({text:`路线${route+1}`,dialogues:Array.from({length:lineCount},(_,line)=>({speaker:line%2?'':'角色'+route,dialogue:`路线${route+1}第${line+1}句。`}))})),
   mergeDialogues:Array.from({length:mergeCount},(_,line)=>({speaker:line%2?'林':'',dialogue:`共同第${line+1}句。`}))
+});
+
+test('only unambiguous wizard targets get display names, always bound to original keys and current lines', () => {
+  const prefix = 'mn_branch_' + 'a'.repeat(32);
+  const first = prefix + '_1', merge = prefix + '_merge', literal = '分支 1 · 第 4 行';
+  const labels = [first, merge, '自定义', prefix + '_15', '  '].map((content, index) => ({ content, startLine: index + 3 }));
+  const { sceneLabels, labelNames } = describeSceneLabels(labels);
+  assert.deepEqual(sceneLabels, [first, merge, '自定义', prefix + '_15']);
+  assert.deepEqual([...labelNames], [[first, literal], [merge, '汇合点 · 第 5 行']]);
+  for (const content of [first, literal]) {
+    const ambiguous = describeSceneLabels([...labels, {content, startLine: 40}]);
+    assert.equal(ambiguous.labelNames.has(first), false);
+    assert.equal(ambiguous.labelNames.has(merge), true);
+  }
+  assert.equal(describeSceneLabels([{content:first, startLine:1}]).labelNames.get(first), '分支 1 · 第 2 行');
+});
+
+test('insertion menu uses readable branch targets without substituting the source or authored dialogue', () => {
+  const original = 'end;';
+  const created = commitBranchSession(original, 0, createBranchSession(original, 0), data(), generator());
+  const source = created.source;
+  assert.match(source, /mn_branch_[0-9a-f]{32}_merge/);
+  const session = createBranchSession(source, 1);
+  const titles = session.insertionPoints.map(p => p.title).join('\n');
+  assert.doesNotMatch(titles, /mn_branch_|结束游戏 end/);
+  assert.match(titles, /分支 1/);
+  assert.match(titles, /汇合点/);
+  assert.equal(session.source, source);
+  const literal = 'mn_branch_' + 'a'.repeat(32) + '_1';
+  assert.match(createBranchSession('say:' + literal + ';', 0).insertionPoints[0].title, /mn_branch_/);
 });
 
 test('empty scene creates all native statements with unique identities and a playable ending',()=>{

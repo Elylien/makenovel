@@ -1,0 +1,852 @@
+diff --git a/packages/webgal/src/Core/controller/gamePlay/scriptExecutor.ts b/packages/webgal/src/Core/controller/gamePlay/scriptExecutor.ts
+index 5bda07e9722318673e8a4d4ae6b71d0d6311f422..e4e9c53bd8841cbf13e6951a9b89afcdac2cfb39 100644
+--- a/packages/webgal/src/Core/controller/gamePlay/scriptExecutor.ts
++++ b/packages/webgal/src/Core/controller/gamePlay/scriptExecutor.ts
+@@ -22,6 +22,10 @@ export interface ScriptExecutionContext {
+ 
+ export interface ScriptExecutionOptions {
+   beforeSentenceExecute?: (context: ScriptExecutionContext) => void;
++  /** Runs only after interpolation and the when guard, on the executor's private copy. */
++  beforeScriptRun?: (sentence: ISentence) => void;
++  /** Clicking a choice runs the target label. Ordinary -defaultChoose skips it. */
++  visitChoiceLabel?: boolean;
+ }
+ 
+ export const whenChecker = (whenValue: string | undefined): boolean => {
+@@ -117,6 +121,7 @@ export const scriptExecutor = (depth = 0, options: ScriptExecutionOptions = {})
+     return;
+   }
+ 
++  options.beforeScriptRun?.(currentScript);
+   if (currentScript.command === commandType.jumpLabel) {
+     // jumpLabel 是内核流程控制：只改变语句指针，并在本次 forward 内继续演算，不触发 commit。
+     const isJumped = jumpToLabel(currentScript.content);
+@@ -155,7 +160,9 @@ export const scriptExecutor = (depth = 0, options: ScriptExecutionOptions = {})
+ 
+   // 执行“下一句”。只有需要外部输入才能确定后续状态的演出，才会阻塞状态演算。
+   if (isNext && !hasPendingBlockingStateCalculationPerform && !WebGAL.sceneManager.lockSceneWrite) {
+-    WebGAL.sceneManager.sceneData.currentSentenceId++;
++    if (!(options.visitChoiceLabel && currentScript.command === commandType.choose)) {
++      WebGAL.sceneManager.sceneData.currentSentenceId++;
++    }
+     saveBacklogIfNeeded();
+     scriptExecutor(depth + 1, options);
+     return;
+diff --git a/packages/webgal/src/Core/controller/scene/sceneFetcher.ts b/packages/webgal/src/Core/controller/scene/sceneFetcher.ts
+index 9f6102c844a469ec26cb3518c618d9689a10bb2d..ee3fd8aa8ec962eae9aaa185c79e8e8b3405dc3a 100644
+--- a/packages/webgal/src/Core/controller/scene/sceneFetcher.ts
++++ b/packages/webgal/src/Core/controller/scene/sceneFetcher.ts
+@@ -1,10 +1,12 @@
+ import axios from 'axios';
++import { routeHost, readRouteScene } from '../../util/routePreview/bridge';
+ 
+ /**
+  * 原始场景文件获取函数
+  * @param sceneUrl 场景文件路径
+  */
+ export const sceneFetcher = (sceneUrl: string) => {
++  if (routeHost()) return readRouteScene(sceneUrl);
+   return new Promise<string>((resolve, reject) => {
+     let scenePath = '';
+     try {
+diff --git a/packages/webgal/src/Core/gameScripts/choose/index.tsx b/packages/webgal/src/Core/gameScripts/choose/index.tsx
+index ca1e9d3d7d43b880053df754859844f9b3591822..6fac2c9ec565b888b31d7c2521d7043a8d34967b 100644
+--- a/packages/webgal/src/Core/gameScripts/choose/index.tsx
++++ b/packages/webgal/src/Core/gameScripts/choose/index.tsx
+@@ -65,13 +65,40 @@ class ChooseOption {
+   }
+ }
+ 
++function parseOptions(sentence: ISentence) {
++  return sentence.content.split(/(?<!\\)\|/).map(e => ChooseOption.parse(e.trim()));
++}
++
++function hasUniqueLabel(target: string) {
++  return WebGAL.sceneManager.sceneData.currentScene.sentenceList.filter(
++    line => line.command === commandType.label && line.content === target,
++  ).length === 1;
++}
++
++function fixedEnabled(option: ChooseOption, offline: boolean) {
++  return !!option.jump.trim() && whenChecker(option.enableCondition) &&
++    (!offline || (option.jumpToScene ? packedSceneExists(option.jump) : hasUniqueLabel(option.jump)));
++}
++
++/** Visible indices include disabled rows. A fast preview uses the original index instead. */
++export function describeRouteChoices(sentence: ISentence) {
++  const fixed = sentence.args.some(arg => arg.key === 'aiBranch');
++  return parseOptions(sentence).flatMap((option, index) => {
++    if ((fixed && !option.text.trim()) || !whenChecker(option.showCondition)) return [];
++    return [{
++      rawIndex: index + 1, text: option.text, target: option.jump,
++      enabled: fixed ? fixedEnabled(option, true) : whenChecker(option.enableCondition),
++      unambiguous: !!option.jump.trim() && (option.jumpToScene || hasUniqueLabel(option.jump)),
++    }];
++  });
++}
++
+ /**
+  * 显示选择枝
+  * @param sentence
+  */
+ export const choose = (sentence: ISentence): IPerform => {
+-  const chooseOptionScripts = sentence.content.split(/(?<!\\)\|/);
+-  const chooseOptions = chooseOptionScripts.map((e) => ChooseOption.parse(e.trim()));
++  const chooseOptions = parseOptions(sentence);
+   const defaultChoose = getNumberArgByKey(sentence, 'defaultChoose');
+   const defaultPreviewChoice = getDefaultPreviewChoice(chooseOptions, defaultChoose);
+ 
+@@ -103,13 +130,9 @@ export const choose = (sentence: ISentence): IPerform => {
+         const manager = WebGAL.sceneManager;
+         const scene = manager.sceneData.currentScene;
+         let selected = false;
+-        const hasUniqueLabel = (target: string) => scene.sentenceList.filter(
+-          line => line.command === commandType.label && line.content === target,
+-        ).length === 1;
+         const config = branchConfig?.routes.every(route => hasUniqueLabel(route.target)) ? branchConfig : null;
+         const offline = !canRequestRuntimeAi();
+-        const enabled = (option: ChooseOption) => !!option.jump.trim() && whenChecker(option.enableCondition) &&
+-          (!offline || (option.jumpToScene ? packedSceneExists(option.jump) : hasUniqueLabel(option.jump)));
++        const enabled = (option: ChooseOption) => fixedEnabled(option, offline);
+         const available = (option: ChooseOption) => whenChecker(option.showCondition) && enabled(option);
+         const collectCandidates = () => config?.routes.flatMap(({ id, target, intent }) => {
+           const option = chooseOptions.find(choice => choice.jump === target);
+@@ -188,8 +211,9 @@ function Choose(props: { chooseOptions: ChooseOption[] }) {
+   // 运行时计算JSX.Element[]
+   const runtimeBuildList = (chooseListFull: ChooseOption[]) => {
+     return chooseListFull
+-      .filter((e, i) => whenChecker(e.showCondition))
+-      .map((e, i) => {
++      .map((option, index) => ({ option, rawIndex: index + 1 }))
++      .filter(({ option }) => whenChecker(option.showCondition))
++      .map(({ option: e, rawIndex }, i) => {
+         const enable = whenChecker(e.enableCondition);
+         const className = enable
+           ? applyStyle('Choose_item', styles.Choose_item)
+@@ -203,7 +227,7 @@ function Choose(props: { chooseOptions: ChooseOption[] }) {
+           : () => {};
+         return (
+           <div className={applyStyle('Choose_item_outer', styles.Choose_item_outer)} key={e.jump + i}>
+-            <div className={className} style={{ fontFamily: font }} onClick={onClick} onMouseEnter={playSeEnter}>
++            <div className={className} data-mn-choice={rawIndex} style={{ fontFamily: font }} onClick={onClick} onMouseEnter={playSeEnter}>
+               {e.text}
+             </div>
+           </div>
+diff --git a/packages/webgal/src/Core/gameScripts/setVar.ts b/packages/webgal/src/Core/gameScripts/setVar.ts
+index 08b73c8bb4150c963aefeb5a387b77374db339d4..b9c244637f4d2c782240073e1827365808b4cf01 100644
+--- a/packages/webgal/src/Core/gameScripts/setVar.ts
++++ b/packages/webgal/src/Core/gameScripts/setVar.ts
+@@ -148,6 +148,14 @@ export function resolveSetVarValue(valExp: string): string | boolean | number {
+   return '';
+ }
+ 
++// Only script expressions participate in route reproducibility. Animations and UI
++// keys keep their own randomness. The replay hook is removed before interactive play.
++type ScriptDraw = (args: unknown[], draw: () => number) => number;
++let scriptDraw: ScriptDraw | undefined;
++export function setScriptDrawHook(hook?: ScriptDraw) {
++  scriptDraw = hook;
++}
++
+ /**
+  * 执行函数
+  */
+@@ -155,7 +163,8 @@ function EvaluateExpression(val: string) {
+   const instance = expression.compile(val, { csp: globalThis.location?.protocol === 'mnplay:' });
+   return instance({
+     random: (...args: any[]) => {
+-      return args.length ? random(...args) : Math.random();
++      const draw = () => args.length ? random(...args) : Math.random();
++      return scriptDraw ? scriptDraw(args, draw) : draw();
+     },
+   });
+ }
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index 8ae02288f3c186c50d0a6b9c99a1e99e1390d3cf..1ab9c4c3743b7f4486548f104dd8af0d7c9de7d3 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -1,4 +1,6 @@
++import { routeHost } from './util/routePreview/bridge';
+ import {
++  markPreviewSession,
+   finishRuntimeInitialization,
+   getVerifiedBootstrapText,
+   hasVerifiedFile,
+@@ -31,6 +33,8 @@ export const isIOS = window.__WEBGAL_DEVICE_INFO__?.isIOS ?? false; // 判断是
+  * 引擎初始化函数
+  */
+ export const initializeScript = (): void => {
++  const route = routeHost();
++  if (route) markPreviewSession();
+   window.addEventListener?.('makenovel:help-open', stopAll);
+   if ((window.electronFuncs && window.location.protocol === 'file:') || window.location?.protocol === 'mnplay:') {
+     window.__makenovelFlushPlayerProgress = flushPlayerProgressOnClose;
+@@ -83,6 +87,13 @@ export const initializeScript = (): void => {
+     try {
+       await infoFetcher('./game/config.txt');
+       if (hasVerifiedFile('game/userStyleSheet.css') !== false) loadStyle('./game/userStyleSheet.css');
++      if (route) {
++        await Promise.all([loadTemplate(), getUserAnimation()]);
++        const { runRoutePreview } = await import('./util/routePreview/runRoutePreview');
++        await runRoutePreview();
++        route.ready();
++        return;
++      }
+       const sceneUrl = assetSetter('start.txt', fileType.scene);
+       const initialEpoch = WebGAL.sceneManager.getSessionEpoch();
+       const initialScene = sceneFetcher(sceneUrl).then((rawScene) => {
+@@ -95,6 +106,10 @@ export const initializeScript = (): void => {
+       bindExtraFunc();
+       startPreviewSyncRuntime();
+     } catch (error) {
++      if (route) {
++        route.fail(error instanceof Error ? error.message : '无法还原这句对白，请重新试走。');
++        return;
++      }
+       setSaveStorageEnabled(false);
+       reportSaveError(error);
+       // @ts-expect-error renderPromiseResolve is supplied by the host page
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts b/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
+index 20eabdce6563ab3f9c7818030755892a8e423a94..7e79ca1ebce6479a1797c0275649fce35d80e82b 100644
+--- a/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
++++ b/packages/webgal/src/Core/util/coreInitialFunction/infoFetcher.ts
+@@ -8,6 +8,7 @@ import { initKey } from '@/Core/controller/storage/fastSaveLoad';
+ import { getFastSaveFromStorage, getSavesFromStorage } from '@/Core/controller/storage/savesController';
+ import { logger } from '@/Core/util/logger';
+ import axios from 'axios';
++import { routeHost } from '../routePreview/bridge';
+ import { IGameVar } from '@/Core/Modules/stage/stageInterface';
+ import localforage from 'localforage';
+ import {
+@@ -35,13 +36,14 @@ export const infoFetcher = (url: string): Promise<IGameVar> => {
+     // 先把 key 找到并设置了
+     const keyItem = gameConfig.find((e) => e.command === 'Game_key');
+     const templateSessionId = getTemplatePreviewSessionId(window.location.href);
+-    WebGAL.gameKey = templateSessionId
++    const rehearsal = !!routeHost();
++    WebGAL.gameKey = rehearsal ? 'makenovel-route-preview' : templateSessionId
+       ? initializeTemplatePreviewSession(templateSessionId)
+       : await initializeSaveCompatibility(url, (keyItem?.args?.[0] as string) ?? '');
+     const verifiedConfig = getVerifiedConfigText();
+     if (verifiedConfig !== undefined) gameConfig = WebgalParser.parseConfig(verifiedConfig);
+     let storageReady = false;
+-    if (!templateSessionId) try {
++    if (!rehearsal && !templateSessionId) try {
+       await initializePlayerStorageSession(WebGAL.gameKey);
+       await preserveBeforeInitialization(localforage, getSaveStatus().scope!);
+       setSaveStorageEnabled(true);
+@@ -92,7 +94,7 @@ export const infoFetcher = (url: string): Promise<IGameVar> => {
+           if (command === 'Legacy_Expression_Blend_Mode') {
+             Live2D.legacyExpressionBlendMode = res === true;
+           }
+-          if (command === 'Steam_AppID') {
++          if (!rehearsal && command === 'Steam_AppID') {
+             const appId = String(res);
+             WebGAL.steam.initialize(appId);
+           }
+@@ -102,13 +104,13 @@ export const infoFetcher = (url: string): Promise<IGameVar> => {
+ 
+     dispatch(setUserData({ key: 'gameConfigInit', value: gameConfigInit }));
+     if (storageReady) await WebGAL.flowchartManager.init(WebGAL.gameKey, gameConfigInit.Enable_flowchart === true);
+-    if (templateSessionId) {
++    if (rehearsal || templateSessionId) {
+       const entry = document.querySelector('.html-body__title-enter') as HTMLElement | null;
+       if (entry) entry.style.display = 'none';
+     }
+     // @ts-expect-error renderPromiseResolve is a global variable
+     window.renderPromiseResolve();
+-    setStorage();
++    if (!rehearsal) setStorage();
+ 
+     return gameConfigInit;
+   });
+diff --git a/packages/webgal/src/Core/util/routePreview/bridge.ts b/packages/webgal/src/Core/util/routePreview/bridge.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b038415711ec769bbdb61f1c6ee7141021b42bb
+--- /dev/null
++++ b/packages/webgal/src/Core/util/routePreview/bridge.ts
+@@ -0,0 +1,86 @@
++type Values = Record<string, number | string | boolean>;
++export interface RouteStep {
++  path: string;
++  line: number;
++  command: string;
++  content: string;
++  ran: boolean;
++  choice?: {
++    rawIndex: number;
++    selectedIndex: number;
++    target: string;
++    options: { index: number; text: string; enabled: boolean }[];
++  };
++}
++export interface RoutePlan {
++  version: 1;
++  entryPath: string;
++  sources: { path: string; revision: string }[];
++  initialVariables: Values;
++  initialGlobals: Values;
++  steps: RouteStep[];
++  draws: { step: number; args: string; value: number }[];
++  target: {
++    path: string; line: number; text: string; speaker: string; visit: number; depth: number;
++    variables: Values; globals: Values; locals: Values;
++  };
++}
++interface RouteWindow extends Window {
++  makeNovelRoutePreview?: { read: () => Promise<RoutePlan>; ready: () => void; fail: (message: string) => void };
++}
++
++// A URL, a query marker, or a normal F6 session cannot enable the rehearsal host.
++export function routeHost() {
++  if (typeof window === 'undefined' || window.location?.protocol !== 'http:' ||
++      window.location.hostname !== '127.0.0.1') return;
++  const api = (window as RouteWindow).makeNovelRoutePreview;
++  return typeof api?.read === 'function' && typeof api.ready === 'function' && typeof api.fail === 'function' ? api : undefined;
++}
++let current: Promise<RoutePlan> | undefined;
++export function readRoutePlan() {
++  const host = routeHost();
++  if (!host) throw new Error('未找到路线预览窗口。');
++  return current ??= host.read().then(plan => {
++    if (plan?.version !== 1 || !plan.steps.length || plan.steps.length > 1000) throw new Error('路线记录不完整。');
++    return plan;
++  });
++}
++
++export function checkedScenePath(url: string) {
++  const base = new URL('./', window.location.href);
++  const resolved = new URL(url, base);
++  if (resolved.origin !== base.origin || !resolved.pathname.startsWith(base.pathname + 'game/scene/') ||
++      resolved.search || resolved.hash || !resolved.pathname.endsWith('.txt')) throw new Error('场景不在本次试走范围内。');
++  const parts = resolved.pathname.slice(base.pathname.length).split('/').map(part => decodeURIComponent(part));
++  if (parts.some(part => !part || /[\\/\0]/.test(part))) throw new Error('场景地址无效。');
++  return parts.join('/');
++}
++
++// Check every scene at consumption time, including a reload or a call/return.
++// A failed changeScene is normally logged and swallowed by the engine. Latch the
++// failure here so that replay cannot continue from the old scene as if it loaded.
++let sceneError: Error | undefined;
++export function assertSceneRead() {
++  if (sceneError) throw sceneError;
++}
++export async function readRouteScene(url: string) {
++  assertSceneRead();
++  try {
++    const plan = await readRoutePlan();
++    const key = checkedScenePath(url);
++    const revision = plan.sources.find(item => item.path === key)?.revision;
++    if (!revision) throw new Error('场景未包含在试走版本中，请重新试走。');
++    const response = await fetch(url, { cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(10000) });
++    if (!response.ok) throw new Error('无法读取场景 ' + key.slice('game/scene/'.length));
++    const bytes = await response.arrayBuffer();
++    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
++    if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== revision) {
++      throw new Error(key.slice('game/scene/'.length) + ' 已变更，请返回工作台重新试走。');
++    }
++    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
++  } catch (error) {
++    sceneError = error instanceof Error ? error : new Error('读取剧本失败，请重新试走。');
++    routeHost()?.fail(sceneError.message);
++    throw sceneError;
++  }
++}
+diff --git a/packages/webgal/src/Core/util/routePreview/runRoutePreview.ts b/packages/webgal/src/Core/util/routePreview/runRoutePreview.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..44f34ce4c25103e99f32b5a014cc404e98f4f100
+--- /dev/null
++++ b/packages/webgal/src/Core/util/routePreview/runRoutePreview.ts
+@@ -0,0 +1,146 @@
++import { webgalStore } from '@/store/store';
++import { setVisibility } from '@/store/GUIReducer';
++import { WebGAL } from '@/Core/WebGAL';
++import { resetStage } from '@/Core/controller/stage/resetStage';
++import { sceneFetcher } from '@/Core/controller/scene/sceneFetcher';
++import { commandType, ISentence } from '@/Core/controller/scene/sceneInterface';
++import { commitForward, forward } from '@/Core/controller/gamePlay/nextSentence';
++import { sceneParser } from '@/Core/parser/sceneParser';
++import { assetSetter, fileType } from '@/Core/util/gameAssetsAccess/assetSetter';
++import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
++import { describeRouteChoices } from '@/Core/gameScripts/choose';
++import { setGameVar, setScriptDrawHook } from '@/Core/gameScripts/setVar';
++import { assertSceneRead, checkedScenePath, readRoutePlan, RoutePlan, RouteStep } from './bridge';
++
++function mismatch(step: RouteStep | undefined, reason: string): never {
++  const where = step ? step.path.slice('game/scene/'.length) + ' 第 ' + step.line + ' 行' : '';
++  throw new Error(where + reason + '，请返回工作台重新试走。');
++}
++
++function matchChoice(row: RouteStep, script: ISentence) {
++  const choice = row.choice;
++  if (!choice) mismatch(row, '没有已核对的选择');
++  const options = describeRouteChoices(script);
++  const selected = options[choice.selectedIndex - 1];
++  if (options.length !== choice.options.length ||
++      options.some((item, i) => item.text !== choice.options[i].text || item.enabled !== choice.options[i].enabled) ||
++      !selected?.enabled || !selected.unambiguous || selected.rawIndex !== choice.rawIndex || selected.target !== choice.target) {
++    mismatch(row, '的选项、条件或目标已变化');
++  }
++  // This is the executor's interpolated clone. Authored defaults and scene source
++  // remain untouched when the same choice is visited in subsequent live play.
++  script.args = script.args.filter(item => item.key !== 'defaultChoose');
++  script.args.push({ key: 'defaultChoose', value: selected.rawIndex });
++}
++
++function verifyTarget(plan: RoutePlan) {
++  const target = plan.target;
++  const data = WebGAL.sceneManager.sceneData;
++  const stage = stageStateManager.getCalculationStageState();
++  const globals = webgalStore.getState().userData.globalGameVar;
++  const agrees = (wanted: Record<string, unknown>, actual: Record<string, unknown>, exact = true) =>
++    (!exact || Object.keys(wanted).length === Object.keys(actual).length) &&
++    Object.entries(wanted).every(([key, value]) => Object.prototype.hasOwnProperty.call(actual, key) && actual[key] === value);
++  if (stage.showText !== target.text || stage.showName !== target.speaker ||
++      checkedScenePath(data.currentScene.sceneUrl) !== target.path || data.sceneStack.length !== target.depth ||
++      !agrees(target.variables, stage.GameVar) || !agrees(target.locals, data.currentLocals) ||
++      !agrees(target.globals, globals, false)) mismatch(plan.steps[plan.steps.length - 1], '的对白或变量与试走不一致');
++}
++
++const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
++
++export async function runRoutePreview() {
++  const plan = await readRoutePlan();
++  const name = plan.entryPath.slice('game/scene/'.length);
++  const url = assetSetter(name, fileType.scene);
++  const raw = await sceneFetcher(url);
++  const manager = WebGAL.sceneManager;
++  const dispatch = webgalStore.dispatch;
++  dispatch(setVisibility({ component: 'showTitle', visibility: false }));
++  dispatch(setVisibility({ component: 'showMenuPanel', visibility: false }));
++  dispatch(setVisibility({ component: 'isEnterGame', visibility: true }));
++  dispatch(setVisibility({ component: 'isShowLogo', visibility: false }));
++  resetStage(true, true, { commitStageState: false });
++  const epoch = manager.getSessionEpoch();
++  const deadline = performance.now() + 20000;
++  const check = () => {
++    assertSceneRead();
++    if (!manager.isSessionCurrent(epoch)) throw new Error('预览已中断，请重新试走。');
++    if (performance.now() > deadline) throw new Error('定位超时，请检查资源或缩短路线。');
++  };
++  for (const [key, value] of Object.entries(plan.initialVariables)) setGameVar({ key, value });
++  for (const [key, value] of Object.entries(plan.initialGlobals)) setGameVar({ key, value }, 'global');
++  manager.sceneData.currentScene = sceneParser(raw, name, url);
++  manager.settledScenes.add(url);
++  WebGAL.flowchartManager.waitForCurrentSceneDialog();
++  const { steps, draws } = plan;
++  let cursor = 0, draw = 0, iteration = 0;
++  let ran = false, drawMismatch = false;
++  const verifyGuard = () => {
++    if (cursor && ran !== steps[cursor - 1].ran) mismatch(steps[cursor - 1], '的执行条件已变化');
++  };
++  const scriptExecution = {
++    visitChoiceLabel: true,
++    beforeSentenceExecute({ sentenceId }: { sentenceId: number }) {
++      check();
++      verifyGuard();
++      const row = steps[cursor];
++      if (!row) mismatch(steps[cursor - 1], '会连续推进，不能单独停在此句');
++      const scene = manager.sceneData.currentScene;
++      const sentence = scene.sentenceList[sentenceId] as ISentence & { startLine?: number };
++      if (checkedScenePath(scene.sceneUrl) !== row.path || (sentence.startLine ?? sentenceId) + 1 !== row.line ||
++          sentence.commandRaw !== row.command) mismatch(row, '的执行位置与试走不一致');
++      cursor++;
++      ran = false;
++    },
++    beforeScriptRun(script: ISentence) {
++      const row = steps[cursor - 1];
++      if (!row.ran || row.content !== script.content) mismatch(row, '的条件或变量结果已变化');
++      if (script.command === commandType.choose) matchChoice(row, script);
++      if (cursor === steps.length && script.command !== commandType.say) mismatch(row, '不是可停留的对白');
++      ran = true;
++    },
++  };
++  WebGAL.gameplay.isFastPreview = true;
++  setScriptDrawHook(args => {
++    const sample = draws[draw++];
++    if (!sample || sample.step !== cursor || sample.args !== JSON.stringify(args) || !Number.isFinite(sample.value)) {
++      // Expression evaluators may catch an exception. Retain a latch for the caller.
++      drawMismatch = true;
++      mismatch(steps[cursor - 1], '的随机调用与试走不一致');
++    }
++    return sample.value;
++  });
++  try {
++    while (cursor < steps.length) {
++      check();
++      const before = cursor;
++      if (++iteration > 2 * steps.length + 1 || !forward({ scriptExecution })) mismatch(steps[cursor], '无法继续');
++      const write = manager.sceneWritePromise;
++      if (write) { await write; check(); }
++      if (before === cursor && !write) mismatch(steps[cursor], '没有继续推进');
++      if (drawMismatch || WebGAL.gameplay.performController.hasPendingBlockingStateCalculationPerform()) {
++        mismatch(steps[cursor - 1], '需要重新确认');
++      }
++      if (iteration % 40 === 0) await nextFrame();
++    }
++    verifyGuard();
++    if (!ran || draw !== draws.length) mismatch(steps[cursor - 1], '未按原路线到达');
++    verifyTarget(plan);
++  } finally {
++    setScriptDrawHook();
++    WebGAL.gameplay.isFastPreview = false;
++  }
++  check();
++  commitForward();
++  // Do not present a successful landing while a foreground/background image is missing.
++  for (;;) {
++    await nextFrame();
++    check();
++    const objects = WebGAL.gameplay.pixiStage?.getAllStageObj() ?? [];
++    const images = objects.filter(o => !o.isExiting).map(o => o.primaryImageLoad?.status);
++    if (images.includes('failed')) throw new Error('舞台图片加载失败，请检查背景和立绘。');
++    if (!images.includes('pending')) break;
++  }
++  verifyTarget(plan);
++}
+diff --git a/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx b/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx
+index 3d4581228ef1b0e6b2260affd06c0c66bf8325bc..225678bed0322e71d2228b36df04edb806f7a9e7 100644
+--- a/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx
++++ b/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx
+@@ -1,3 +1,4 @@
++import { routeHost } from '../../Core/util/routePreview/bridge';
+ import { switchAuto } from '@/Core/controller/gamePlay/autoPlay';
+ import { backToTitle } from '@/Core/controller/gamePlay/backToTitle';
+ import { switchFast } from '@/Core/controller/gamePlay/fastSkip';
+@@ -223,68 +224,70 @@ export const BottomControlPanel = () => {
+             />
+             <span className={styles.button_text}>{t('buttons.forward')}</span>
+           </span>
+-          <span
+-            className={styles.singleButton + ' ' + styles.fastsave}
+-            style={{ fontSize }}
+-            onClick={async () => {
+-              if (await saveGame(0)) playSeClick();
+-            }}
+-            onMouseEnter={playSeEnter}
+-          >
+-            <DoubleDown
+-              className={styles.button}
+-              theme="outline"
+-              size={size}
+-              fill="#f5f5f7"
+-              strokeWidth={strokeWidth}
+-            />
+-            <span className={styles.button_text}>{t('buttons.quicklySave')}</span>
+-            <div className={styles.fastSlPreview + ' ' + styles.fastSPreview}>{fastSlPreview}</div>
+-          </span>
+-          <span
+-            className={styles.singleButton + ' ' + styles.fastload}
+-            style={{ fontSize }}
+-            onClick={async () => {
+-              if (await loadGame(0)) playSeClick();
+-            }}
+-            onMouseEnter={playSeEnter}
+-          >
+-            <DoubleUp className={styles.button} theme="outline" size={size} fill="#f5f5f7" strokeWidth={strokeWidth} />
+-            <span className={styles.button_text}>{t('buttons.quicklyLoad')}</span>
+-            <div className={styles.fastSlPreview + ' ' + styles.fastLPreview}>{fastSlPreview}</div>
+-          </span>
+-          <span
+-            className={styles.singleButton}
+-            style={{ fontSize }}
+-            onClick={() => {
+-              setMenuPanel(MenuPanelTag.Save);
+-              setComponentVisibility('showMenuPanel', true);
+-              playSeClick();
+-            }}
+-            onMouseEnter={playSeEnter}
+-          >
+-            <Save className={styles.button} theme="outline" size={size} fill="#f5f5f7" strokeWidth={strokeWidth} />
+-            <span className={styles.button_text}>{t('buttons.save')}</span>
+-          </span>
+-          <span
+-            className={styles.singleButton}
+-            style={{ fontSize }}
+-            onClick={() => {
+-              setMenuPanel(MenuPanelTag.Load);
+-              setComponentVisibility('showMenuPanel', true);
+-              playSeClick();
+-            }}
+-            onMouseEnter={playSeEnter}
+-          >
+-            <FolderOpen
+-              className={styles.button}
+-              theme="outline"
+-              size={size}
+-              fill="#f5f5f7"
+-              strokeWidth={strokeWidth}
+-            />
+-            <span className={styles.button_text}>{t('buttons.load')}</span>
+-          </span>
++          {!routeHost() && (<>
++            <span
++              className={styles.singleButton + ' ' + styles.fastsave}
++              style={{ fontSize }}
++              onClick={async () => {
++                if (await saveGame(0)) playSeClick();
++              }}
++              onMouseEnter={playSeEnter}
++            >
++              <DoubleDown
++                className={styles.button}
++                theme="outline"
++                size={size}
++                fill="#f5f5f7"
++                strokeWidth={strokeWidth}
++              />
++              <span className={styles.button_text}>{t('buttons.quicklySave')}</span>
++              <div className={styles.fastSlPreview + ' ' + styles.fastSPreview}>{fastSlPreview}</div>
++            </span>
++            <span
++              className={styles.singleButton + ' ' + styles.fastload}
++              style={{ fontSize }}
++              onClick={async () => {
++                if (await loadGame(0)) playSeClick();
++              }}
++              onMouseEnter={playSeEnter}
++            >
++              <DoubleUp className={styles.button} theme="outline" size={size} fill="#f5f5f7" strokeWidth={strokeWidth} />
++              <span className={styles.button_text}>{t('buttons.quicklyLoad')}</span>
++              <div className={styles.fastSlPreview + ' ' + styles.fastLPreview}>{fastSlPreview}</div>
++            </span>
++            <span
++              className={styles.singleButton}
++              style={{ fontSize }}
++              onClick={() => {
++                setMenuPanel(MenuPanelTag.Save);
++                setComponentVisibility('showMenuPanel', true);
++                playSeClick();
++              }}
++              onMouseEnter={playSeEnter}
++            >
++              <Save className={styles.button} theme="outline" size={size} fill="#f5f5f7" strokeWidth={strokeWidth} />
++              <span className={styles.button_text}>{t('buttons.save')}</span>
++            </span>
++            <span
++              className={styles.singleButton}
++              style={{ fontSize }}
++              onClick={() => {
++                setMenuPanel(MenuPanelTag.Load);
++                setComponentVisibility('showMenuPanel', true);
++                playSeClick();
++              }}
++              onMouseEnter={playSeEnter}
++            >
++              <FolderOpen
++                className={styles.button}
++                theme="outline"
++                size={size}
++                fill="#f5f5f7"
++                strokeWidth={strokeWidth}
++              />
++              <span className={styles.button_text}>{t('buttons.load')}</span>
++            </span>
++          </>)}
+           <span
+             className={styles.singleButton}
+             style={{ fontSize }}
+diff --git a/packages/webgal/src/UI/BottomControlPanel/BottomControlPanelFilm.tsx b/packages/webgal/src/UI/BottomControlPanel/BottomControlPanelFilm.tsx
+index f36775f16e0c27bd26560abee82c81b5cc6d0efb..41fa38fd66dbb9d45161aeef20ba187ba2cd8b27 100644
+--- a/packages/webgal/src/UI/BottomControlPanel/BottomControlPanelFilm.tsx
++++ b/packages/webgal/src/UI/BottomControlPanel/BottomControlPanelFilm.tsx
+@@ -1,3 +1,4 @@
++import { routeHost } from '../../Core/util/routePreview/bridge';
+ import styles from './bottomControlPanelFilm.module.scss';
+ import { switchAuto } from '@/Core/controller/gamePlay/autoPlay';
+ import { switchFast } from '@/Core/controller/gamePlay/fastSkip';
+@@ -91,26 +92,28 @@ export const BottomControlPanelFilm = () => {
+               >
+                 <span className={styles.button_text}>快进 / FAST</span>
+               </span>
+-              <span
+-                className={styles.singleButton}
+-                onClick={() => {
+-                  showPanel.set(!showPanel.value);
+-                  setMenuPanel(MenuPanelTag.Save);
+-                  setComponentVisibility('showMenuPanel', true);
+-                }}
+-              >
+-                <span className={styles.button_text}>存档 / SAVE</span>
+-              </span>
+-              <span
+-                className={styles.singleButton}
+-                onClick={() => {
+-                  showPanel.set(!showPanel.value);
+-                  setMenuPanel(MenuPanelTag.Load);
+-                  setComponentVisibility('showMenuPanel', true);
+-                }}
+-              >
+-                <span className={styles.button_text}>读档 / LOAD</span>
+-              </span>
++              {!routeHost() && (<>
++                <span
++                  className={styles.singleButton}
++                  onClick={() => {
++                    showPanel.set(!showPanel.value);
++                    setMenuPanel(MenuPanelTag.Save);
++                    setComponentVisibility('showMenuPanel', true);
++                  }}
++                >
++                  <span className={styles.button_text}>存档 / SAVE</span>
++                </span>
++                <span
++                  className={styles.singleButton}
++                  onClick={() => {
++                    showPanel.set(!showPanel.value);
++                    setMenuPanel(MenuPanelTag.Load);
++                    setComponentVisibility('showMenuPanel', true);
++                  }}
++                >
++                  <span className={styles.button_text}>读档 / LOAD</span>
++                </span>
++              </>)}
+               <span
+                 className={styles.singleButton}
+                 onClick={() => {
+diff --git a/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx b/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx
+index ef080a28a03a4e9e75b72911b4f8f7864ac80f9d..1987d07504d057a38946026be16e2dc83f7651b9 100644
+--- a/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx
++++ b/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx
+@@ -1,3 +1,4 @@
++import { routeHost } from '../../../Core/util/routePreview/bridge';
+ import styles from './menuPanel.module.scss';
+ import { MenuPanelButton } from './MenuPanelButton';
+ import { MenuPanelTag } from '@/store/guiInterface';
+@@ -58,31 +59,33 @@ export const MenuPanel = () => {
+           key="flowchartButton"
+         />
+       )}
+-      <MenuPanelButton
+-        iconName="save"
+-        buttonOnClassName={SaveTagOn}
+-        iconColor={SaveIconColor}
+-        tagColor={SaveTagColor}
+-        clickFunc={() => {
+-          playSePageChange();
+-          if (GUIState.showTitle) return;
+-          dispatch(setMenuPanelTag(MenuPanelTag.Save));
+-        }}
+-        tagName={t('saving.title')}
+-        key="saveButton"
+-      />
+-      <MenuPanelButton
+-        iconName="load"
+-        buttonOnClassName={LoadTagOn}
+-        iconColor={LoadIconColor}
+-        tagColor={LoadTagColor}
+-        clickFunc={() => {
+-          playSePageChange();
+-          dispatch(setMenuPanelTag(MenuPanelTag.Load));
+-        }}
+-        tagName={t('loadSaving.title')}
+-        key="loadButton"
+-      />
++      {!routeHost() && (<>
++        <MenuPanelButton
++          iconName="save"
++          buttonOnClassName={SaveTagOn}
++          iconColor={SaveIconColor}
++          tagColor={SaveTagColor}
++          clickFunc={() => {
++            playSePageChange();
++            if (GUIState.showTitle) return;
++            dispatch(setMenuPanelTag(MenuPanelTag.Save));
++          }}
++          tagName={t('saving.title')}
++          key="saveButton"
++        />
++        <MenuPanelButton
++          iconName="load"
++          buttonOnClassName={LoadTagOn}
++          iconColor={LoadIconColor}
++          tagColor={LoadTagColor}
++          clickFunc={() => {
++            playSePageChange();
++            dispatch(setMenuPanelTag(MenuPanelTag.Load));
++          }}
++          tagName={t('loadSaving.title')}
++          key="loadButton"
++        />
++      </>)}
+       <MenuPanelButton
+         iconName="title"
+         iconColor="rgba(123,144,169,1)"
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index eae86aa7feb1986f1a223e5fa351ed3ca2dfa0c7..9a8a4dfda96677dd9a80cac1d8e84776bb7b9289 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -1,3 +1,4 @@
++import { routeHost } from '../../Core/util/routePreview/bridge';
+ import { useEffect, useRef, useState } from 'react';
+ import localforage from 'localforage';
+ import { captureSaveBackup, verifySaveBackup } from '@/Core/controller/storage/saveBackup';
+@@ -25,6 +26,7 @@ function useSaveStatus() {
+ 
+ export function SaveDataNotice() {
+   const status = useSaveStatus();
++  if (routeHost()) return null;
+   if (!status.error && !status.preview && !status.restartRequired) return null;
+   return (
+     <>
+@@ -100,6 +102,7 @@ export function SaveDataTools() {
+       if (fileInput.current) fileInput.current.value = '';
+     }
+   }
++  if (routeHost()) return null;
+   if (status.templatePreview) return <section className="makenovel-save-tools" aria-label="模板样例数据状态"><h3>模板样例预览</h3><p>{status.message} 玩家备份操作请在实际作品中进行。</p></section>;
+   return (
+     <section className="makenovel-save-tools" aria-label="玩家数据与版本">
+diff --git a/packages/webgal/src/UI/Title/Title.tsx b/packages/webgal/src/UI/Title/Title.tsx
+index 8945215e1dc126b7d278ca840c3003c75b507c87..7a09a2df99b9be64e4b77a787e1b62ff058ea4a8 100644
+--- a/packages/webgal/src/UI/Title/Title.tsx
++++ b/packages/webgal/src/UI/Title/Title.tsx
+@@ -1,3 +1,4 @@
++import { routeHost } from '../../Core/util/routePreview/bridge';
+ import { useEffect, useState, type KeyboardEvent } from 'react';
+ import { useDispatch, useSelector } from 'react-redux';
+ import { RootState } from '@/store/store';
+@@ -102,7 +103,7 @@ export default function Title() {
+             >
+               {renderButtonText(t('start.title'))}
+             </div>
+-            {enableContinue && (
++            {enableContinue && !routeHost() && (
+               <div
+                 {...control(t('continue.title'), !!fastSaveData)}
+                 className={`${applyStyle('Title_button', styles.Title_button)} ${
+@@ -128,19 +129,21 @@ export default function Title() {
+             >
+               {renderButtonText(t('options.title'))}
+             </div>
+-            <div
+-              {...control(t('load.title'), saveReady)}
+-              className={applyStyle('Title_button', styles.Title_button)}
+-              onClick={() => {
+-                if (!saveReady) return;
+-                playSeClick();
+-                dispatch(setVisibility({ component: 'showMenuPanel', visibility: true }));
+-                dispatch(setMenuPanelTag(MenuPanelTag.Load));
+-              }}
+-              onMouseEnter={playSeEnter}
+-            >
+-              {renderButtonText(t('load.title'))}
+-            </div>
++            {!routeHost() && (<>
++              <div
++                {...control(t('load.title'), saveReady)}
++                className={applyStyle('Title_button', styles.Title_button)}
++                onClick={() => {
++                  if (!saveReady) return;
++                  playSeClick();
++                  dispatch(setVisibility({ component: 'showMenuPanel', visibility: true }));
++                  dispatch(setMenuPanelTag(MenuPanelTag.Load));
++                }}
++                onMouseEnter={playSeEnter}
++              >
++                {renderButtonText(t('load.title'))}
++              </div>
++            </>)}
+             {GUIState.enableAppreciationMode && (
+               <div
+                 {...control(t('extra.title'), hasAppreciationItems)}

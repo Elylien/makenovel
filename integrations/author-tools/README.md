@@ -18,7 +18,7 @@ node integrations/author-tools/cli.mjs projects --origin http://127.0.0.1:3011
 node integrations/author-tools/cli.mjs assets --origin http://127.0.0.1:3011 --game my-game --category figure
 node integrations/author-tools/cli.mjs asset-references --origin http://127.0.0.1:3011 --game my-game
 node integrations/author-tools/cli.mjs scenes --origin http://127.0.0.1:3011 --game my-game
-node integrations/author-tools/cli.mjs search-story --origin http://127.0.0.1:3011 --game my-game --query 渡口
+node integrations/author-tools/cli.mjs search-story --origin http://127.0.0.1:3011 --game my-game --query changeBg
 node integrations/author-tools/cli.mjs inspect --origin http://127.0.0.1:3011 --game my-game --entry game/scene/start.txt
 node integrations/author-tools/cli.mjs run-story --origin http://127.0.0.1:3011 --plan .local/author-proposals/route-plan.json
 node integrations/author-tools/cli.mjs source --origin http://127.0.0.1:3011 --game my-game --path game/scene/start.txt
@@ -45,13 +45,15 @@ Each use includes its `category`, `expression`, `status`, `scenePath`, one-based
 
 Native `playEffect` loads its audio from `game/vocal/`, as does dialogue voice playback. New proposals check this location. To use an older proposal that recorded an effect under `se`, generate it again from the original operations and review the new digest. Replaying the old artifact reports `PROPOSAL_CONTENT_MISMATCH` before any save.
 
-## Replace or delete saved media
+## Move, replace or delete saved media
 
 Use `asset-change --help` for CLI flags and `schema --name asset-change` for the HTTP request. The JavaScript calls are `previewAssetChange(client, input)` and `commitAssetChange(client, {...input, expectedPlanHash})`. Both send `POST /api/manageGame/authorAssetChange` with the mode set by the function. Pass the observed `expectedWorkspaceId`, `gameName`, project-relative `path` and `operation` to both calls.
 
 - For `replace`, supply the replacement bytes as `contentBase64` in both calls. The CLI reads an explicit `--file` within 16 MiB and checks that its extension matches the target, allowing .jpg and .jpeg interchangeably. Replacement preserves the project path.
 - For `delete`, omit the replacement bytes. The preview lists known and possible references and explains blockers. Deletion requires a clear impact list and `canCommit:true`.
-- Inspect `current`, `replacement`, `impacts` and `blockers`; then commit the same operation with the preview's `planHash` using `--plan-hash`. Successful commits return `committed:true` and `requiresReseal:true`. Generate a fresh preview after changes. After a transport failure, inspect the saved catalog before retrying.
+- For `move`, use `--to game/figure/new.png` (API `destination`). Keep the category and extension, use an existing parent folder and a free filename, and keep the file within 128 MiB. Check all source, title, credit and alignment references. Unresolved, dynamic or indirect references may block the operation. Save editor drafts first.
+- For `undo-move`, supply `--move-id` (API `moveId`) from the commit result or `asset-catalog` field `moves`. Keep the original `--path` and omit `--file` and `--to`. Preview again and commit the undo with its own plan hash. Undo chained moves newest first. After interruption, preview recovery on the pending record and retain `.makenovel-asset-moves` if a later edit conflicts.
+- Inspect `current`, `replacement`, `impacts` and `blockers`. Then commit the same operation with the preview's `planHash` using `--plan-hash`. Successful commits return `committed:true` and `requiresReseal:true`. Generate a fresh preview after changes. After a transport failure, inspect the saved catalog before retrying.
 
 Asset reference scans and asset changes default to a 60-second request timeout. An explicit `createClient({timeoutMs})` overrides the default.
 
@@ -80,7 +82,7 @@ node integrations/author-tools/cli.mjs create-scene --origin http://127.0.0.1:30
 
 API: `createProject(client, { gameName, title, expectedWorkspaceId })` and `createScene(client, { gameName, path, text, expectedWorkspaceId })`. HTTP routes are GET `authorWorkspace`, POST `createAuthorProject`, and POST `createAuthorScene` under `/api/manageGame/`. The scene HTTP body additionally requires `expectedRevision: null`, explicitly expecting absence. These commands perform the requested new creation directly; existing source edits retain the proposal/review/validate/commit contract.
 
-Project creation copies the installed native default game template to a private staging directory, validates ordinary paths, gives it a unique random `Game_key`, then publishes it with Windows no-replacement directory rename. A template seal is not inherited; first sealing creates the projectId. Non-Windows project publication is explicitly unsupported because Node does not expose portable directory `RENAME_NOREPLACE`. Limits: 10000 files, 256 MiB, 24 directory levels; CLI timeout 60 seconds. Template content remains upstream sample material, not newly authored content. The response contains `created:true`, target, workspace, gameKey, template source and starter revision. No implicit seal or export occurs.
+Project creation copies the installed MakeNovel_Blank template and stock animations to a private staging directory, validates ordinary paths, gives it a unique random `Game_key`, then publishes it with Windows no-replacement directory rename. A template seal is not inherited; first sealing creates the projectId. Non-Windows project publication is explicitly unsupported because Node does not expose portable directory `RENAME_NOREPLACE`. Limits: 10000 files, 256 MiB, 24 directory levels; CLI timeout 60 seconds. The initial game/scene/start.txt contains only `end;`. Insert the first line before it. The response contains `created:true`, target, workspace, gameKey, template source and starter revision. No implicit seal or export occurs.
 
 Scene creation accepts valid core native UTF-8 source up to 2 MiB, preserving BOM/CRLF/text/identities exactly. Unknown advanced source is refused. Ordinary nested parents may be created; the final file is published by a hard link from a synced temporary file, refusing any existing destination with no overwrite fallback. Unsupported filesystems fail explicitly. Empty parent directories may remain after failure. The response includes `created:true`, saved text/revision/workspace and native analysis. Refresh the GUI scene catalog to see the new file; no old entry or branch is rewritten.
 
@@ -102,8 +104,8 @@ Operations are a JSON array:
 
 ```json
 [
-  { "type": "patchDialogue", "nodeId": "observed.dialogue.id", "text": "雨停以后，我们再读一页。" },
-  { "type": "insertBefore", "beforeNodeId": "observed.next.id", "statement": "say:这一句来自可审阅提案 -speaker=林;" }
+  { "type": "patchDialogue", "nodeId": "observed.dialogue.id", "text": "修订后的对白。" },
+  { "type": "insertBefore", "beforeNodeId": "observed.next.id", "statement": "say:新增的对白。 -speaker=角色名;" }
 ]
 ```
 
@@ -111,7 +113,7 @@ IDs must come from `source`, not guessed text or line numbers. A separate `{ "ty
 
 ## Executing a bounded route
 
-The API is`runStory(client, {gameName, entryPath?, initialVariables?, initialGlobals?, choices?, maxSteps?, presentation?, seed?})`. A CLI`--plan` file holds that object. Defaults are entry`game/scene/start.txt`, empty variable/global maps and choice sequence,256 steps, presentation`stop` and seed0. Choices are one-based indices among currently **visible** options; disabled options are refused. A`choice-required` report supplies options; append one index and rerun from the same initial state, rather than resuming an undocumented session.
+The API is `runStory(client, {gameName, entryPath?, initialVariables?, initialGlobals?, choices?, maxSteps?, presentation?, seed?})`. A CLI`--plan` file holds that object. Defaults are entry`game/scene/start.txt`, empty variable/global maps and choice sequence,256 steps, presentation`stop` and seed0. Choices are one-based indices among currently **visible** options; disabled options are refused. A`choice-required` report supplies options; append one index and rerun from the same initial state, rather than resuming an undocumented session.
 
 The worker uses production parser/executor/variables/conditions/choice callbacks and scene call/change/return logic. It reads no player profile and writes no author source. Saved catalog/workspace/revisions are verified before and after execution; detected change rejects the result. Rendering/audio/timing are unavailable: default presentation commands stop; explicitly selecting`record-and-skip` records every omission and makes any completed path`completed-with-omissions`. Unknown or unsupported source still stops. Results include located dialogue, choices, source revisions, trace, final worker variables and a specific end/stop reason. Exit0 includes blocked/choice-required/limit outcomes; inspect`status`, not just process success. Full contract, bounds and package dependencies: [story runner](../story-runner/README.md).
 

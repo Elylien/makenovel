@@ -88,6 +88,28 @@ function Assert-LockedCheckout([string]$Root, $Entry) {
     }
 }
 
+function Get-RuntimeSourcePaths {
+    # Git emits UTF-8 paths even when a hidden Windows process inherits an ANSI
+    # console code page. Read NUL-delimited entries without changing the console.
+    $info = [Diagnostics.ProcessStartInfo]::new('git')
+    $info.WorkingDirectory = $runtimeRoot
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true
+    $info.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
+    $null = $info.Environment.Remove('GIT_INDEX_FILE')
+    foreach ($arg in @('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate')) {
+        $info.ArgumentList.Add($arg)
+    }
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $paths = $process.StandardOutput.ReadToEnd()
+        $process.WaitForExit()
+        if ($process.ExitCode -ne 0 -or -not $paths.EndsWith([char]0)) { throw 'Cannot enumerate the runtime source.' }
+        return $paths.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
+    } finally { $process.Dispose() }
+}
+
 function Get-VerifiedSource {
     Assert-LockedCheckout $runtimeRoot $runtimeLock
     $review = @(& (Join-Path $PSScriptRoot 'Apply-Patches.ps1') -Target WebGAL -Check)
@@ -95,8 +117,7 @@ function Get-VerifiedSource {
     # Reviewed patches can add source files without staging the vendor index.
     # The exact-tree patch check above rejects unknown additions. Include those
     # reviewed untracked inputs as well as tracked files in the build receipt.
-    $paths = @(& git -C $runtimeRoot -c core.quotepath=false ls-files --cached --others --exclude-standard --deduplicate)
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate the runtime source.' }
+    $paths = @(Get-RuntimeSourcePaths)
     $generatedInput = 'packages/webgal/src/Core/util/pixiPerformManager/initRegister.ts'
     if (Test-Path -LiteralPath (Join-Path $runtimeRoot $generatedInput)) { $paths += $generatedInput }
     $hashes = [ordered]@{}

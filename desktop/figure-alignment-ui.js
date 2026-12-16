@@ -102,7 +102,7 @@
     return perform('正在读取立绘目录…', async () => {
       setCatalog(await api.list());
       for (const item of selected.values()) await inspect(item);
-      message('目录已刷新。已选立绘的校准输入保留在当前方案中。');
+      message(selected.size ? '已保留当前校准。' : '');
     });
   }
   function commonFrame() {

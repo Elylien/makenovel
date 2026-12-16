@@ -12,6 +12,26 @@ function storageFixture() {
     setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
 }
 const open = (storage, id = workspace, name = game) => RouteCases.create(storage, id, name);
+test('release summary is scoped to identical sources and cases and never copies expected dialogue', async () => {
+  const storage = storageFixture(), cases = open(storage), run = checkpointReport();
+  const digest = value => require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const source = digest(RouteCases.sourceKey(run));
+  const first = cases.save('一', run), second = cases.save('二', run);
+  assert.equal((await cases.coverage(source)).pending, 2);
+  await cases.recordChecks(run, new Map([[first, { category: 'pass' }], [second, { category: 'diff' }]]));
+  assert.deepEqual(await open(storage).coverage(source), { total: 2, pass: 1, diff: 1, fail: 0, pending: 0, visual: 0 });
+  assert.equal((await cases.coverage(other)).pending, 2);
+  assert.equal((await open(storage, other).coverage(source)).total, 0);
+  const [[, receipt]] = [...storage.data].filter(([key]) => key.startsWith('makenovel.route-checks'));
+  assert.doesNotMatch(receipt, /dialogue|speaker|variables|expected/);
+  cases.forgetChecks([second]);
+  assert.equal((await cases.coverage(source)).pending, 1);
+  cases.setPoints(first.id, run, [{ index: 0, text: true }]);
+  assert.equal((await cases.coverage(source)).pending, 2);
+  cases.remove(second.id);
+  assert.equal((await cases.coverage(source)).total, 1);
+});
+
 test('long dialogue shows the differing words even after a shared paragraph', () => {
   const before = report(), after = report();
   const opening = '潮水落下又涨起。'.repeat(35);
@@ -41,6 +61,66 @@ function pending() {
   r.choices.push({ ...r.pendingChoice, selectedIndex: null });
   return r;
 }
+
+function checkpointReport() {
+  const result = report();
+  result.sources = [{ path: start, revision: 'c'.repeat(64) }, { path: end, revision: 'e'.repeat(64) }];
+  const event = { kind: 'dialogue', anchor: 'id:ending', step: 5, path: end, line: 6, visit: 1, depth: 0, state: 0, context: '' };
+  result.checkpointTrace = { version: 1, events: [event], anchors: { [end]: { 'id:ending': 6 } },
+    states: [{ variables: { key: '船' }, globals: {}, locals: {} }] };
+  return result;
+}
+
+test('checkpoint editing is additive and never adopts a changed ending, initial state or stale local record', () => {
+  const storage = storageFixture(), first = open(storage), second = open(storage);
+  const old = first.save('渡口', report());
+  const before = storage.getItem(storage.key(0));
+  const changed = checkpointReport();
+  changed.dialogues[0].text = '新的台词';
+  const selected = [{ index: 0, text: true, speaker: true, variables: [{ scope: 'variables', name: 'key' }] }];
+  assert.deepEqual(second.list()[0], old);
+  const added = first.setPoints(old.id, changed, selected);
+  assert.equal(added.expected.lastDialogue.text, old.expected.lastDialogue.text);
+  assert.equal(added.expected.checkpoints[0].text, '新的台词');
+  assert.throws(() => second.setPoints(old.id, changed, selected), /变更/);
+  assert.throws(() => first.setPoints(old.id, report(other), []), /其他资料库/);
+  assert.throws(() => first.update(old.id, checkpointReport()), /检查点有差异/);
+  changed.input.seed = 18;
+  assert.throws(() => first.setPoints(old.id, changed, []), /运行输入已改变/);
+  assert.deepEqual(open(storage).list()[0], added);
+  first.setPoints(old.id, checkpointReport(), []);
+  assert.equal(storage.getItem(storage.key(0)), before);
+});
+
+test('missing observations or an invalid checkpoint index cannot silently pass, overwrite or extend the storage budget', () => {
+  const storage = storageFixture(), store = open(storage);
+  const result = checkpointReport(), point = { index: 0, variables: [{ scope: 'variables', name: 'key' }] };
+  const item = store.save('船票', result, [point]);
+  const raw = storage.getItem(storage.key(0));
+  assert.throws(() => store.setPoints(item.id, result, [point, point]), /检查位置重复/);
+  assert.throws(() => store.setPoints(item.id, result, Array(33).fill(point)), /32/);
+  assert.throws(() => store.setPoints(item.id, result, [{ ...point, visual: '复'.repeat(161) }]), /160/);
+  assert.throws(() => store.setPoints(item.id, result, [{ index: 4 }]), /检查位置/);
+  result.checkpointTrace.events[0].state = null;
+  assert.match(RouteCases.compare(item.expected, result)[0], /没有可用变量快照/);
+  assert.throws(() => store.setPoints(item.id, result, [point]), /变量已不可用/);
+  delete result.checkpointTrace.anchors[end];
+  assert.match(RouteCases.compare(item.expected, result)[0], /索引超出限制/);
+  assert.equal(storage.getItem(storage.key(0)), raw);
+});
+
+test('a route version includes every saved scene, workspace and work but ignores catalog traversal order', () => {
+  const report = checkpointReport(), original = RouteCases.sourceKey(report);
+  const { workspaceId, gameName } = report;
+  const inspect = { workspaceId, gameName, scenes: report.sources.toReversed() };
+  assert.equal(RouteCases.sourceKey(inspect), original);
+  assert.notEqual(RouteCases.sourceKey({ ...inspect, gameName: '副本' }), original);
+  assert.notEqual(RouteCases.sourceKey({ ...inspect, workspaceId: other }), original);
+  assert.notEqual(RouteCases.sourceKey({ ...inspect, scenes: inspect.scenes.slice(1) }), original);
+  assert.throws(() => RouteCases.sourceKey({ ...inspect, scenes: [] }), /版本/);
+  assert.throws(() => RouteCases.sourceKey({ ...inspect, scenes: [inspect.scenes[0], inspect.scenes[0]] }), /版本/);
+  assert.throws(() => RouteCases.sourceKey({ ...inspect, scenes: [{ path: start, revision: 'x' }] }), /版本/);
+});
 
 test('save persists the full normalized input and a compact independent baseline, isolated by library and work', () => {
   const storage = storageFixture();

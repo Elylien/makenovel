@@ -44,10 +44,13 @@ function createWorkbenchRouteMap({ locate }) {
     }
     li.append(heading);
     const source = `${relative(edge.sourcePath)} · 第 ${edge.line} 行`;
+    const generated = edge.resolution === 'resolved' && /^mn_branch_[0-9a-f]{32}_(merge|[1-9]\d*)$/.exec(edge.targetLabel);
+    const label = generated ? (generated[1] === 'merge' ? '汇合点' : '分支 ' + generated[1]) : '标签 ' + edge.targetLabel;
+    if (generated) li.title = edge.targetLabel;
     let destination = edge.rawTarget || '（空目标）';
-    if (edge.targetPath) destination = relative(edge.targetPath) + (edge.targetLabel ? ` · 标签 ${edge.targetLabel}` : '');
+    if (edge.targetPath) destination = relative(edge.targetPath) + (edge.targetLabel ? ' · ' + label : '');
     li.append(element('p', incoming ? `来自 ${source}` : `去往 ${destination}`, 'map-edge-location'));
-    if (incoming && edge.targetLabel) li.append(element('small', `进入标签 ${edge.targetLabel}`));
+    if (incoming && edge.targetLabel) li.append(element('small', '进入' + (generated ? '' : ' ') + label));
     if (edge.condition) {
       const condition = element('p', '条件 ', 'map-condition');
       condition.append(element('code', edge.condition)); li.append(condition);
@@ -108,12 +111,13 @@ function createWorkbenchRouteMap({ locate }) {
     }));
     picker.disabled = visible.length === 0;
     picker.value = (visible.find(scene => scene.path === preferred) || visible.find(scene => scene.entry) || visible[0])?.path || '';
-    const total = `${graph.scenes.length} 个场景，${graph.edges.length} 条引用，其中 ${graph.unresolvedCount} 条去向待确认。`;
-    let note = '';
-    if (scope === 'unresolved') note = visible.length ? ` 当前列出 ${visible.length} 个有待确认去向的场景。` : ' 所有去向均已解析。';
-    if (scope === 'unlinked') note = ` 通过已解析引用未从入口连通的场景有 ${visible.length} 个。`;
-    if (graph.scenes.length && !graph.scenes.some(scene => scene.entry)) note += ' 当前作品缺少检查指定的入口场景。';
-    byId('map-summary').textContent = total + note;
+    const notes = [];
+    if (scope === 'unresolved') notes.push(visible.length ? `${visible.length} 个场景有待确认的去向` : '所有去向均已解析');
+    else if (scope === 'unlinked') notes.push(`${visible.length} 个场景未从入口连通`);
+    else if (graph.unresolvedCount) notes.push(`${graph.unresolvedCount} 条去向待确认`);
+    if (graph.scenes.length && !graph.scenes.some(scene => scene.entry)) notes.push('缺少入口场景');
+    byId('map-summary').textContent = notes.join(' · ');
+    byId('map-summary').hidden = !notes.length;
     showScene();
   }
 

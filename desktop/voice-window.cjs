@@ -11,7 +11,7 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
   if (existing && !existing.isDestroyed()) { existing.show(); existing.focus(); return existing; }
   const page = pathToFileURL(path.join(__dirname, 'voice.html')).href;
   const win = new BrowserWindow({ width: 1080, height: 760, minWidth: 720, minHeight: 500, show: false,
-    backgroundColor: '#f6f5f0', title: gameName + ' · 配音交接',
+    backgroundColor: '#f5f6f8', title: gameName + ' · 配音交接',
     webPreferences: { preload: path.join(__dirname, 'voice-preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
   sessions.set(parent, win);
   win.setMenu(null);
@@ -115,7 +115,9 @@ function openVoiceWindow({ parent, origin, gameName, authorToolsRoot, verifiedAu
   win.webContents.once('did-finish-load', () => win.webContents.send('makenovel-voice-ready', channel));
   win.once('ready-to-show', () => win.show());
   win.once('closed', () => { ipcMain.removeHandler(channel); sessions.delete(parent); });
-  win.loadURL(page);
+  void win.loadURL(page).catch(error => {
+    if (!win.isDestroyed()) { dialog.showErrorBox('打开配音窗口失败', error.message); win.close(); }
+  });
   return win;
 }
 module.exports = { openVoiceWindow, hasEditionWrite: () => editionWrite };

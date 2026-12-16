@@ -1,0 +1,1045 @@
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index 8bd74996c462ca3af8f813282836f9e06e6cc884..83e54b871bf135a96cd39551d33853d4e3f1a756 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -201,8 +201,9 @@ export default function Assets({
+     if (!gameName) return;
+     return getAssetEditorBridge(gameName)?.onAssetChanged?.((change) => {
+       if (change.gameName !== gameName) return;
+-      const parentDirectory = change.path.slice(0, change.path.lastIndexOf('/'));
+-      void mutate(`games/${gameName}/${parentDirectory}`);
++      const parents = [change.path, change.destination].filter((path): path is string => !!path)
++        .map(path => path.slice(0, path.lastIndexOf('/')));
++      for (const parentDirectory of new Set(parents)) void mutate(`games/${gameName}/${parentDirectory}`);
+     });
+   }, [gameName, mutate]);
+ 
+diff --git a/packages/origine2/src/pages/editor/Editor.tsx b/packages/origine2/src/pages/editor/Editor.tsx
+index 43af6709eca400bf55b69714fab61dc5e2c3648f..9439cfe79eb65b9a5bce56e9b202ecd3049691ce 100644
+--- a/packages/origine2/src/pages/editor/Editor.tsx
++++ b/packages/origine2/src/pages/editor/Editor.tsx
+@@ -6,8 +6,29 @@ import useEditorStore from "@/store/useEditorStore";
+ import { useGameEditorContext } from "@/store/useGameEditorStore";
+ import FastPreviewTimeoutDialog from "./FastPreviewTimeoutDialog";
+ import { EditorLesson } from '@/components/Studio/GettingStarted';
++import { useEffect } from 'react';
++import { getAssetEditorBridge } from '@/utils/desktopBridge';
++import { mediaReferencesSaved, refreshMediaReferences } from './SceneDocument/sceneDocumentRegistry';
++import { configSessions } from './Topbar/tabs/GameConfig/configEditing';
+ 
+ export default function Editor() {
++  const gameName = useEditorStore.use.subPage();
++  useEffect(() => {
++    if (!gameName) return;
++    const bridge = getAssetEditorBridge(gameName);
++    if (!bridge) return;
++    const config = () => configSessions.get(`${window.location.origin}/${gameName.toLowerCase()}`);
++    const check = bridge.onAssetWriteCheck?.(() => {
++      const session = config();
++      return mediaReferencesSaved(gameName) && !session?.state.busy && !session?.activeDraft && !session?.state.conflict;
++    });
++    const refresh = bridge.onAssetChanged?.(change => {
++      if (change.gameName !== gameName || !change.files?.length) return;
++      refreshMediaReferences(gameName, change.files);
++      if (change.files.includes('game/config.txt')) void config()?.load();
++    });
++    return () => { check?.(); refresh?.(); };
++  }, [gameName]);
+   const isAutoHideToolbar = useEditorStore.use.isAutoHideToolbar();
+   const updateCurrentTopbarTab = useGameEditorContext((state) => state.updateCurrentTopbarTab);
+ 
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts b/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
+index 679bca10a120ac3b4788efc77ae04181ce31c7c4..21ccebb504dd2ffc92e39af01ded9745f546a2db 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
+@@ -64,6 +64,20 @@ window.addEventListener('beforeunload', event => {
+ });
+ 
+ export function canPreviewDocuments(gameName?: string) { return ![...previewHolds.values()].some(hold => !gameName || hold.gameName === gameName) && [...documents.values()].filter(document => !gameName || document.gameName === gameName).every(document => document.canPreview()); }
++export function mediaReferencesSaved(gameName: string) {
++  return ![...previewHolds.values()].some(hold => hold.gameName === gameName)
++    && [...documents.values()].every(doc => doc.gameName !== gameName ||
++      (doc.getSnapshot().status === 'saved' && !doc.getSnapshot().isComposing && !doc.hasUnsavedChanges()));
++}
++
++export function refreshMediaReferences(gameName: string, files: string[]) {
++  const changed = new Set(files);
++  for (const [path, document] of documents) {
++    // Normal loading detects intervening drafts and preserves them on conflict.
++    if (document.gameName === gameName && changed.has(parseScenePath(path).path)) void document.load();
++  }
++}
++
+ export function pendingScenePaths(gameName?: string) {
+   return [...new Set([
+     ...[...documents.entries()].filter(([, document]) => (!gameName || document.gameName === gameName) && !document.canPreview()).map(([path]) => path),
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index d531a832cb30b626b6f1271f19c4d0ed85941783..edb6e3de8552e20815269ebb6206393f1a98e481 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -3,7 +3,7 @@ import styles from "../topbarTabs.module.scss";
+ import dialogStyles from './gameConfigDialog.module.scss';
+ import {useValue} from "../../../../../hooks/useValue";
+ import {ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore} from "react";
+-import {copyableConfigDraft, createConfigDraftStore, createConfigEditSession, describeConfigDraft, type ConfigDraft} from './configEditing';
++import {configSessions, copyableConfigDraft, createConfigDraftStore, createConfigEditSession, describeConfigDraft, type ConfigDraft} from './configEditing';
+ import ChooseFile from "../../../ChooseFile/ChooseFile";
+ import TagTitleWrapper from "@/components/TagTitleWrapper/TagTitleWrapper";
+ import {WebgalParser} from "@/pages/editor/GraphicalEditor/parser";
+@@ -48,8 +48,6 @@ import { extNameMap } from "@/pages/editor/ChooseFile/chooseFileConfig";
+ const IconsIcon = bundleIcon(IconsFilled, IconsRegular);
+ const AddIcon = bundleIcon(AddFilled, AddRegular);
+ const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
+-// Both views operate on the same session and recovery record.
+-const configSessions = new Map<string, ReturnType<typeof createConfigEditSession>>();
+ 
+ interface GameConfigProps {
+   mode?: 'quick' | 'full';
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+index 3c143afb6f52292742a0fcf5e9be62f13ebe28f1..7f2430ac7c42f8229ee75257c31468d17234fbea 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/configEditing.ts
+@@ -2,6 +2,8 @@ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ import type { ConfigDraft, ConfigSnapshot, FieldChanges, RawFields, RecoveryDraft, createConfigDraftStore } from './configDrafts';
+ export { createConfigDraftStore } from './configDrafts';
+ export type { ConfigDraft, ConfigSnapshot, RecoveryDraft } from './configDrafts';
++// Share draft state across both configuration views and external changes to saved references.
++export const configSessions = new Map<string, ReturnType<typeof createConfigEditSession>>();
+ const parser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
+ export type ConfigEditState = {
+   snapshot: ConfigSnapshot | null;
+diff --git a/packages/origine2/src/utils/desktopBridge.ts b/packages/origine2/src/utils/desktopBridge.ts
+index 176162d1dbaf3223787817934c0b9c01f45e608c..d352a5e2f438e1c099bbb9c93ddd1ab5dc033761 100644
+--- a/packages/origine2/src/utils/desktopBridge.ts
++++ b/packages/origine2/src/utils/desktopBridge.ts
+@@ -26,7 +26,9 @@ interface DesktopBridge {
+   openProject?: (gameName: string) => Promise<unknown>;
+   openLibrary?: () => Promise<unknown>;
+   openAssetManager?: (path: string) => Promise<unknown>;
+-  onAssetChanged?: (callback: (change: { gameName: string; path: string; operation: 'replace' | 'delete' }) => void) => () => void;
++  onAssetWriteCheck?: (callback: () => boolean) => () => void;
++  onAssetChanged?: (callback: (change: { gameName: string; path: string; operation: 'replace' | 'delete' | 'move' | 'undo-move';
++    destination?: string; files?: string[] }) => void) => () => void;
+ }
+ 
+ export function getDesktopBridge(): DesktopBridge | undefined {
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 1f81db3b99846a4abb3d49e275dad854422946ed..55f72d4e664d3894499647139fd9d4971e22196e 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -85,7 +85,7 @@ export class ManageGameController {
+ 
+   @Post('authorAssetChange')
+   @HttpCode(200)
+-  @ApiOperation({ summary: 'Preview or commit a guarded replacement or removal of an existing media file' })
++  @ApiOperation({ summary: 'Preview or commit a guarded replacement, removal, move or move recovery of a media file' })
+   authorAssetChange(@Body() request: unknown) { return this.webgalFs.changeAuthorAsset(request); }
+ 
+   @Post('importAuthorAsset')
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index 08d6f457da8a1ef3804880be43a5bdb8dea20973..940e662cdcf766edb67096fdd5e3a5af2556f558 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -6,6 +6,7 @@ import { DefaultTreeAdapterTypes, html, parse } from 'parse5';
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { safeAuthorResource } from './author-config';
++import { creditPath } from './asset-move-edits';
+ 
+ export interface AssetImpact {
+   sourcePath: string;
+@@ -313,7 +314,7 @@ function figurePlanUsages(path: string, text: string): Usage[] {
+ }
+ 
+ /** Trace uses backwards through model/texture descriptors so their owning scenes appear too. */
+-export async function collectAssetImpacts(gameRoot: string, targetPath: string) {
++export async function collectAssetImpacts(gameRoot: string, targetPath: string, forMove = false) {
+   const uses: Usage[] = [];
+   const revision = createHash('sha256');
+   const engineSheets = new Set<string>();
+@@ -365,7 +366,24 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+         // This index records dependencies by path, including ones missing on disk.
+         // Resolving every referenced media file is only needed by the separate diagnostics report.
+         const references = sceneAssetReferences(path, digest, text, async () => 'present');
+-        for await (const ref of references) uses.push(...nativeUsage(ref));
++        const boundLines = new Set<number>();
++        for await (const ref of references) {
++          uses.push(...nativeUsage(ref));
++          if (forMove && ref.path && key(ref.path) === key(targetPath)) boundLines.add(ref.line);
++        }
++        if (forMove) {
++          // Unknown script forms and indirect literals must be reviewed. Never
++          // treat a fragment/percent escape as evidence of an exact file match.
++          const name = posix.basename(targetPath).toLowerCase();
++          text.split(/\r\n|\n|\r/).forEach((raw, index) => {
++            const code = raw.split(';', 1)[0];
++            if (!code.toLowerCase().includes(name)) return;
++            const command = /^\s*([^:\s]+)\s*:/.exec(code)?.[1];
++            if (command && !commandNames.has(command) && !boundLines.has(index + 1)) {
++              uses.push({ target: key(targetPath), source: { ...location(path, index + 1, raw, '可能含有间接素材路径'), certainty: 'possible' } });
++            }
++          });
++        }
+         // A saved script can also change the title screen through global game variables.
+         text.split(/\r\n|\n|\r/).forEach((raw, index) => {
+           const sentence = raw.split(';', 1)[0];
+@@ -383,6 +401,21 @@ export async function collectAssetImpacts(gameRoot: string, targetPath: string)
+   await visit('game');
+   if (configText !== undefined) uses.push(...fileUsages('game/config.txt', configText, engineSheets, projectUrl, hashFiles));
+   const rootEntries = await readdir(gameRoot, { withFileTypes: true });
++  if (forMove) {
++    const ledger = rootEntries.find(entry => entry.name === creditPath);
++    if (ledger?.isFile()) {
++      const { text } = await readSource(creditPath);
++      try {
++        const data = JSON.parse(text.replace(/^\uFEFF/, ''));
++        if (data?.schemaVersion !== 1 || !data.entries || Array.isArray(data.entries) || typeof data.entries !== 'object') throw new Error();
++        for (const name of Object.keys(data.entries)) {
++          uses.push({ source: location(creditPath, null, name, '素材署名与许可'), target: key(name) });
++        }
++      } catch {
++        uses.push({ source: { ...location(creditPath, null, '', '无法读取素材署名'), certainty: 'possible' }, possibleCategory: '*' });
++      }
++    } else if (ledger) linked(creditPath);
++  }
+   const plans = rootEntries.find(entry => entry.name === figurePlans);
+   if (plans?.isDirectory()) await visit(figurePlans);
+   else if (plans?.isSymbolicLink()) linked(figurePlans, 'figure');
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts b/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ac440fec067025bb7a4f62eea5e7993b4a77197
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts
+@@ -0,0 +1,115 @@
++import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
++import { isDeepStrictEqual } from 'util';
++import { inspectAuthorConfig, patchAuthorConfig } from './author-config';
++import { sceneAssetReferences } from './scene-asset-references';
++import type { AssetImpact } from './asset-change-impact';
++
++const commands = SCRIPT_CONFIG.filter(c => !['chooseLabel', 'if'].includes(c.scriptString));
++const parser = new SceneParser(undefined, name => name, [], commands);
++const fold = (path: string) => path.normalize('NFC').toLowerCase();
++const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
++const localName = (path: string) => path.split('/').slice(2).join('/');
++const mediaUrl = (path: string) => localName(path).replace(/[\s%#;{}$=]/gu, encodeURIComponent);
++const reject = (message: string): never => { throw new Error(message); };
++const parse = (text: string) => parser.parse(text.replace(/^\uFEFF/, ''), 'scene.txt', './game/scene/scene.txt').sentenceList
++  .map(({ command, commandRaw, content, args, inlineComment, startLine, endLine }) =>
++    ({ command, commandRaw, content, args: args.map(arg => ({ ...arg })), inlineComment, startLine, endLine }));
++
++// Only replace the bound media expression. Other appearances of the filename
++// (speaker, prose, user arguments, comments and stable identities) are not edits.
++async function editScene(text: string, impacts: AssetImpact[], from: string, to: string) {
++  const wanted = parse(text);
++  const lines = text.split(/(\r\n|\r|\n)/);
++  const rows = new Set(impacts.map(item => item.line));
++  const rewritten = new Set<number>();
++  const previous = [], updated = [];
++  const references = (value: string) => sceneAssetReferences(impacts[0].sourcePath, '', value, async () => 'present');
++  const next = mediaUrl(to);
++  for await (const ref of references(text)) {
++    const change = ref.path && fold(ref.path) === fold(from);
++    previous.push([ref.command, ref.line, ref.endLine, ref.category, change ? to : ref.path, change ? next : ref.expression]);
++    if (!change) continue;
++    const sentence = wanted[ref.line - 1];
++    if (!rows.has(ref.line) || !sentence || !ref.expression) reject('无法唯一确认引用位置。');
++    const fields = ref.command === 'say' ? ['vocal'] : ['changeFigure', 'changeFigureDiff'].includes(ref.command)
++      ? ['mouthOpen', 'mouthClose', 'mouthHalfOpen', 'eyesOpen', 'eyesClose'] : [];
++    let changed = false;
++    if (ref.command !== 'say' && sentence.content === ref.expression) {
++      const before = lines[2 * (ref.line - 1)];
++      const pattern = new RegExp('^(\\s*' + escapeRegExp(ref.command) + '\\s*:\\s*)' +
++        escapeRegExp(ref.expression) + '(?=\\s*(?:;|$)|\\s+-)');
++      if (!pattern.test(before)) reject('请先在源码中核对素材指令。');
++      lines[2 * (ref.line - 1)] = before.replace(pattern, (_, prefix) => prefix + next);
++      sentence.content = next;
++      changed = true;
++    } else {
++      const arg = sentence.args.find(item => fields.includes(item.key) && item.value === ref.expression);
++      if (!arg) reject('无法安全识别素材参数。');
++      const pattern = new RegExp('(\\s+-' + (arg.key === 'vocal' ? '(?:vocal=)?' : arg.key + '=') + ')' +
++        escapeRegExp(ref.expression) + '(?=\\s*(?:;|$)|\\s+-)', 'g');
++      for (let i = ref.line - 1; i < ref.endLine; i++) {
++        lines[i * 2] = lines[i * 2].replace(pattern, (_, prefix) => {
++          if (changed) reject('同一条语句有多个同名素材参数。');
++          changed = true;
++          return prefix + next;
++        });
++      }
++      arg.value = next;
++    }
++    if (!changed) reject('无法精确定位素材参数。');
++    rewritten.add(ref.line);
++  }
++  const after = lines.join('');
++  for await (const ref of references(after)) updated.push([ref.command, ref.line, ref.endLine, ref.category, ref.path, ref.expression]);
++  if ([...rows].some(row => !rewritten.has(row)) || !isDeepStrictEqual(previous, updated) || !isDeepStrictEqual(wanted, parse(after))) {
++    reject('修改后语句或其他引用会变化，请先在源码中核对。');
++  }
++  return after;
++}
++
++function editConfig(text: string, impacts: AssetImpact[], from: string, to: string) {
++  const { fields } = inspectAuthorConfig(text);
++  const changes = {};
++  for (const field of new Set(impacts.map(item => item.reason))) {
++    if (!['Title_img', 'Title_bgm', 'Game_Logo'].includes(field)) reject('请先处理非标准标题素材。');
++    const previous = fields[field];
++    const convert = (value: string) => fold(value) === fold(localName(from)) ? localName(to) : value;
++    const next = Array.isArray(previous) ? previous.map(convert) : convert(previous);
++    if (isDeepStrictEqual(previous, next)) reject('请先核对编码或带片段的标题素材路径。');
++    changes[field] = next;
++  }
++  return patchAuthorConfig(text, changes).text;
++}
++
++export const creditPath = 'makenovel-asset-credits.json';
++export const layoutPath = /^makenovel-figure-layouts\/[^/]+\.json$/;
++function editMetadata(path: string, text: string, from: string, to: string) {
++  const read = (raw: string) => JSON.parse(raw.replace(/^\uFEFF/, ''));
++  const expected = read(text);
++  const credit = path === creditPath;
++  if (expected?.schemaVersion !== 1) reject('记录版本不受支持。');
++  if (credit) {
++    const entries = Object.entries(expected.entries);
++    if (entries.some(([key]) => fold(key) === fold(to))) reject('目标路径已有署名。');
++    expected.entries = Object.fromEntries(entries.map(([key, value]) => [key === from ? to : key, value]));
++  } else {
++    if (!layoutPath.test(path) || !Array.isArray(expected.items) ||
++        expected.items.some(item => fold(item.path) === fold(to))) reject('校准方案与新路径冲突。');
++    for (const item of expected.items) if (item.path === from) item.path = to;
++  }
++  // Preserve the file's spelling and all author-supplied text, even when the
++  // credit or a note contains exactly the old path.
++  const token = escapeRegExp(JSON.stringify(from));
++  const pattern = new RegExp(credit ? '(' + token + ')(?=\\s*:)' : '("path"\\s*:\\s*)' + token, 'g');
++  const after = text.replace(pattern, (_, prefix) => (credit ? '' : prefix) + JSON.stringify(to));
++  if (after === text || !isDeepStrictEqual(read(after), expected)) reject('无法无损更新记录，请检查原文件。');
++  return after;
++}
++
++export async function rewriteMediaReferences(path: string, text: string, impacts: AssetImpact[], from: string, to: string) {
++  if (!impacts.length || impacts.some(item => item.sourcePath !== path || item.certainty !== 'direct')) reject('有不确定的引用。');
++  if (/^game\/scene\/.+\.txt$/i.test(path)) return editScene(text, impacts, from, to);
++  if (path === 'game/config.txt') return editConfig(text, impacts, from, to);
++  if (path === creditPath || layoutPath.test(path)) return editMetadata(path, text, from, to);
++  return reject('请先处理模板、样式或模型中的间接引用。');
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-move-store.ts b/packages/terre2/src/Modules/webgal-fs/asset-move-store.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..79a83cf4c23e5dfb823d5f65a9305e8f21bde53a
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/asset-move-store.ts
+@@ -0,0 +1,237 @@
++import { HttpException } from '@nestjs/common';
++import { createHash, randomUUID } from 'crypto';
++import * as fs from 'fs/promises';
++import { basename, dirname, extname, join, resolve } from 'path';
++import { safeAuthorResource } from './author-config';
++import { creditPath, layoutPath } from './asset-move-edits';
++
++export type Library = { root: string; workspaceId: string; check: () => Promise<void> };
++export type Edit = { path: string; before: string; after: string };
++export type Media = { revision: string; size: number };
++export type Archive = {
++  version: 1; gameName: string; workspaceId: string; createdAt: string; path: string; destination: string;
++  current: Media; mediaId: string; files: Edit[];
++};
++export const digest = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
++export const failMove = (message: string, code = 'ASSET_MOVE_CONFLICT', status = 409, detail = {}): never => {
++  throw new HttpException({ code, message, ...detail }, status);
++};
++const hash = /^[0-9a-f]{64}$/;
++const fold = (s: string) => s.normalize('NFC').toLowerCase();
++const exact = (s: string) => process.platform === 'win32' ? resolve(s).toLowerCase() : resolve(s);
++const missing = (e: any) => { if (e?.code !== 'ENOENT') throw e; return null; };
++const stat = (file: string) => fs.lstat(file, { bigint: true }).catch(missing);
++const maxMedia = 128 * 1024 * 1024;
++const unsafe = () => failMove('请检查文件路径、链接和目录类型。', 'UNSAFE_PATH', 403);
++const corrupt = () => failMove('移动记录或备份校验失败，请保留两份文件并核对恢复目录。', 'MOVE_BACKUP_INVALID');
++const mediaId = (st: import('fs').BigIntStats) => String(st.dev) + ':' + String(st.ino);
++
++async function directory(path: string, create = false) {
++  if (create) await fs.mkdir(path, { mode: 0o700 }).catch(e => { if (e.code !== 'EEXIST') throw e; });
++  const info = await stat(path);
++  if (!info) return false;
++  if (!info.isDirectory() || info.isSymbolicLink() || exact(await fs.realpath(path)) !== exact(path)) unsafe();
++  return true;
++}
++async function write(file: string, bytes: string | Buffer) {
++  const handle = await fs.open(file, 'wx', 0o600);
++  try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
++}
++async function checkedBytes(file: string, limit: number) {
++  const before = await stat(file);
++  if (!before || !before.isFile() || before.isSymbolicLink() || before.size > BigInt(limit)) unsafe();
++  const bytes = await fs.readFile(file);
++  const after = await stat(file);
++  if (!after || mediaId(before) !== mediaId(after) || before.mtimeNs !== after.mtimeNs ||
++      after.size !== BigInt(bytes.length) || before.size !== after.size) failMove('读取时文件已改变，请重新预览。');
++  return { bytes, id: mediaId(after), revision: digest(bytes), size: bytes.length };
++}
++
++export function writableReference(path: string) {
++  return safeAuthorResource(path) && (path === creditPath || layoutPath.test(path) ||
++    path === 'game/config.txt' || /^game\/scene\/.+\.txt$/i.test(path));
++}
++
++/** The archive and staging area are siblings of games/, never inside an exported work.
++ * Publish the complete journal before the first visible change. Recovery uses actual
++ * hashes, not a progress counter which could be stale after a process interruption. */
++export class MoveStore {
++  readonly gameName: string;
++  private readonly base: string;
++  private readonly home: string;
++  constructor(private readonly library: Library, private readonly types: Record<string, string[]>) {
++    this.gameName = basename(library.root);
++    this.base = join(dirname(dirname(library.root)), '.makenovel-asset-moves');
++    this.home = join(this.base, digest(JSON.stringify([library.workspaceId, this.gameName])));
++  }
++
++  validate(path: string, destination: string) {
++    if (![path, destination].every(item => safeAuthorResource(item) && /^game\/[^/]+\/.+/.test(item))) unsafe();
++    const category = path.split('/')[1];
++    if (!Object.prototype.hasOwnProperty.call(this.types, category) || category !== destination.split('/')[1] ||
++        !this.types[category].includes(extname(path).toLowerCase()) ||
++        extname(path).toLowerCase() !== extname(destination).toLowerCase()) {
++      failMove('只能在同一素材类别内移动，文件格式须保持不变。', 'INVALID_PATH', 400);
++    }
++    if (fold(path) === fold(destination) || destination.split('/').some(s => s.trim() !== s || /[;{}$]/.test(s))) {
++      failMove('请选择不同的文件名，不能仅改变大小写或使用剧本控制符。', 'INVALID_PATH', 400);
++    }
++  }
++
++  private async ready(create = false) {
++    await this.library.check();
++    if (!await directory(dirname(this.base))) unsafe();
++    return await directory(this.base, create) && await directory(this.home, create);
++  }
++
++  // Recheck case and composition even on case-sensitive systems. A package must
++  // remain usable on Windows. User-supplied paths never create directories.
++  async media(path: string) {
++    if (!safeAuthorResource(path) || !/^game\/(background|figure|vocal|bgm|se|video)\//.test(path)) unsafe();
++    await this.library.check();
++    let folder = this.library.root;
++    const parts = path.split('/');
++    for (const [i, part] of parts.entries()) {
++      const hits = (await fs.readdir(folder)).filter(item => fold(item) === fold(part));
++      const last = i === parts.length - 1;
++      if (!hits.length && last) return null;
++      if (hits.length !== 1 || hits[0] !== part) failMove('目录不存在，或文件名与已有项目冲突。请核对大小写和目录。');
++      folder = join(folder, part);
++      if (!last && !await directory(folder)) unsafe();
++    }
++    return checkedBytes(folder, maxMedia);
++  }
++
++  async read(id: string) {
++    if (typeof id !== 'string' || !hash.test(id) || !await this.ready()) corrupt();
++    const dir = join(this.home, id);
++    if (!await directory(dir)) corrupt();
++    const header = await checkedBytes(join(dir, 'record.json'), 256 * 1024);
++    if (header.revision !== id) corrupt();
++    const record: Archive = JSON.parse(header.bytes.toString('utf8'));
++    if (record.version !== 1 || record.workspaceId !== this.library.workspaceId || record.gameName !== this.gameName ||
++        !hash.test(record.current?.revision) || !Array.isArray(record.files) || record.files.length > 128 ||
++        record.files.some(item => !writableReference(item.path) || !hash.test(item.before) || !hash.test(item.after))) corrupt();
++    this.validate(record.path, record.destination);
++    const flag = async (name: string) => {
++      const info = await stat(join(dir, name));
++      if (info && !info.isFile()) corrupt();
++      return !!info;
++    };
++    const state = await flag('restored') ? 'restored' : await flag('restoring') ? 'pending'
++      : await flag('complete') ? 'complete' : 'pending';
++    return { dir, record, state, id };
++  }
++
++  async history(category = 'all') {
++    if (!await this.ready()) return [];
++    const list = [];
++    for (const id of await fs.readdir(this.home)) {
++      if (!hash.test(id)) continue;
++      const { record, state } = await this.read(id);
++      if (state === 'restored' || category !== 'all' && category !== record.path.split('/')[1]) continue;
++      list.push({ id, state, createdAt: record.createdAt, path: record.path, destination: record.destination, references: record.files.length });
++    }
++    return list.sort((a, b) => Number(b.state === 'pending') - Number(a.state === 'pending') ||
++      b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
++  }
++
++  async prepare(path: string, destination: string, current: Media, files: Edit[], originals: Map<string, string>, sourceId?: string) {
++    await this.ready(true);
++    const source = await this.media(path);
++    if (!source || sourceId && source.id !== sourceId || source.revision !== current.revision || await this.media(destination)) failMove('素材或目标目录已变更，请重新预览。');
++    const temp = await fs.mkdtemp(join(this.home, '.staging-'));
++    const save = async (name: string, data: string | Buffer, expected: string) => {
++      const target = join(temp, name);
++      await write(target, data);
++      const stored = await checkedBytes(target, maxMedia);
++      if (stored.revision !== expected) corrupt();
++    };
++    const copies = new Set(files.map(item => item.before));
++    try {
++      for (const [file, contents] of originals) {
++        const key = digest(contents);
++        if (!files.some(item => item.path === file && item.before === key)) corrupt();
++        if (copies.delete(key)) await save(key, contents, key);
++      }
++      if (copies.size) corrupt();
++      await save('media', source.bytes, current.revision);
++      const record: Archive = { version: 1, gameName: this.gameName, workspaceId: this.library.workspaceId,
++        createdAt: new Date().toISOString(), path, destination, current, mediaId: source.id, files };
++      const header = JSON.stringify(record), id = digest(header);
++      if (Buffer.byteLength(header) > 256 * 1024) failMove('移动记录过长，请分批整理。', 'INSPECTION_LIMIT', 413);
++      await save('record.json', header, id);
++      await this.library.check();
++      await fs.rename(temp, join(this.home, id));
++      return this.read(id);
++    } catch (error) {
++      // Only remove our unpublished copies. Never traverse an unexpected directory.
++      if (await directory(temp).catch(() => false)) {
++        for (const name of new Set([...files.map(item => item.before), 'media', 'record.json'])) {
++          if (hash.test(name) || name === 'media' || name === 'record.json') await fs.unlink(join(temp, name)).catch(() => {});
++        }
++        await fs.rmdir(temp).catch(() => {});
++      }
++      throw error;
++    }
++  }
++
++  async backup(id: string, key: 'media' | string) {
++    const { dir, record } = await this.read(id);
++    const expected = key === 'media' ? record.current.revision : key;
++    if (key !== 'media' && (!hash.test(key) || !record.files.some(f => f.before === key))) corrupt();
++    const saved = await checkedBytes(join(dir, key), maxMedia);
++    if (saved.revision !== expected) corrupt();
++    return saved.bytes;
++  }
++
++  async mark(id: string, name: 'complete' | 'restoring' | 'restored') {
++    const { dir } = await this.read(id);
++    await write(join(dir, name), '').catch(e => { if (e.code !== 'EEXIST') throw e; });
++  }
++
++  async publish(id: string, undo: boolean) {
++    const { dir, record } = await this.read(id);
++    const name = undo ? record.path : record.destination;
++    if (await this.media(name)) failMove('目标已存在，未覆盖已有文件。');
++    const previous = undo ? record.destination : record.path;
++    const source = await this.media(previous);
++    if (source) {
++      if (source.id !== record.mediaId || source.revision !== record.current.revision) failMove('原素材已改变，请刷新后重试。');
++      // Exclusive publication leaves the file identity intact across chained
++      // renames. The journal's byte copy is always independent of the live file.
++      await fs.link(join(this.library.root, previous), join(this.library.root, name));
++      const published = await this.media(name);
++      if (published?.id !== source.id || published.revision !== source.revision) failMove('移动时原素材已改变。');
++    } else {
++      if (!undo) failMove('原素材已丢失，请检查恢复记录。');
++      const temp = join(dir, 'restore-' + randomUUID());
++      await write(temp, await this.backup(id, 'media'));
++      try {
++        if ((await checkedBytes(temp, maxMedia)).revision !== record.current.revision) corrupt();
++        await fs.link(temp, join(this.library.root, name));
++      } finally { await fs.unlink(temp); }
++    }
++  }
++
++  async retire(id: string, undo: boolean) {
++    const { dir, record } = await this.read(id);
++    const name = undo ? record.destination : record.path;
++    const source = await this.media(name);
++    const retained = await this.media(undo ? record.path : record.destination);
++    if (!source || source.id !== record.mediaId || retained?.id !== record.mediaId ||
++        source.revision !== record.current.revision || retained?.revision !== record.current.revision) {
++      failMove('素材已被外部更改，请保留两份文件并检查。');
++    }
++    // Move to a private unique address first. An external edit that races the
++    // final check must survive even when it was made outside the project lock.
++    const hold = join(dir, 'retired-' + randomUUID());
++    await fs.rename(join(this.library.root, name), hold);
++    const moved = await checkedBytes(hold, maxMedia);
++    if (moved.id !== source.id || moved.revision !== source.revision) {
++      await fs.link(hold, join(this.library.root, name)).catch(() => {});
++      failMove('工作区在移动时变化，请保留两份文件并核对恢复目录。');
++    }
++    await fs.unlink(hold);
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-moves.spec.ts b/packages/terre2/src/Modules/webgal-fs/asset-moves.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1302a7a7b418969618c38828f3ed95adcc063a7c
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/asset-moves.spec.ts
+@@ -0,0 +1,204 @@
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++import { AssetMoves } from './asset-moves';
++import { digest } from './asset-move-store';
++import { AUTHOR_ASSET_TYPES } from './author-assets';
++import { TextFileTransactions } from './text-file-transaction';
++
++describe('a single media move and its persistent recovery journal', () => {
++  let folder: string, root: string, moves: AssetMoves;
++  const gameName = '空白工程';
++  const expectedWorkspaceId = 'a'.repeat(64);
++  const path = 'game/figure/a.png';
++  const destination = 'game/figure/dst/新 图#10%.png';
++  const scene = 'game/scene/start.txt';
++  const credits = 'makenovel-asset-credits.json';
++  const alignment = 'makenovel-figure-layouts/plan.json';
++  const bytes = Buffer.from([0, 37, 255, 1, 2]);
++  const text = '\uFEFFchangeFigure:a.png -id=f -mouthOpen=a.png; @makenovel-node first\r\nsay:a.png; a.png\r\nend;\r\n';
++  const expected = text.replace('Figure:a.png', 'Figure:dst/新%20图%2310%25.png')
++    .replace('mouthOpen=a.png', 'mouthOpen=dst/新%20图%2310%25.png');
++  const ledger = JSON.stringify({ schemaVersion: 1, entries: { [path]: { revision: digest(bytes), author: path, license: '自制' } } }, null, 2);
++  const plan = JSON.stringify({ schemaVersion: 1, items: [{ path, revision: digest(bytes), anchor: { x: 5, y: 3 } }], note: path });
++  const file = (name: string) => join(root, name);
++  const read = (name: string) => fs.readFile(file(name), 'utf8');
++  const write = (name: string, value: string | Buffer) => fs.writeFile(file(name), value);
++  const restart = () => new AssetMoves({ root, workspaceId: expectedWorkspaceId, check: async () => {} }, AUTHOR_ASSET_TYPES);
++  const move = { gameName, expectedWorkspaceId, path, destination, operation: 'move', mode: 'preview' } as const;
++  const undo = (moveId: string) => ({ gameName, expectedWorkspaceId, path, moveId, operation: 'undo-move', mode: 'preview' } as const);
++  type Request = Parameters<AssetMoves['change']>[0];
++  async function commit(input: Request, hash?: string) {
++    const expectedPlanHash = hash ?? (await moves.change(input)).planHash;
++    return moves.change({ ...input, mode: 'commit', expectedPlanHash });
++  }
++  async function checkOriginal() {
++    expect(await fs.readFile(file(path))).toEqual(bytes);
++    await expect(read(destination)).rejects.toMatchObject({ code: 'ENOENT' });
++    expect(await read(scene)).toBe(text);
++    expect(await read(credits)).toBe(ledger);
++    expect(await read(alignment)).toBe(plan);
++    expect(await moves.store.history()).toEqual([]);
++  }
++  beforeEach(async () => {
++    folder = await fs.mkdtemp(join(tmpdir(), 'author-media-'));
++    root = join(folder, 'games', gameName);
++    for (const name of ['game/figure/dst', 'game/scene', 'makenovel-figure-layouts']) {
++      await fs.mkdir(file(name), { recursive: true });
++    }
++    await Promise.all([write(path, bytes), write(scene, text), write(credits, ledger), write(alignment, plan)]);
++    moves = restart();
++  });
++  afterEach(async () => {
++    jest.restoreAllMocks();
++    await fs.rm(folder, { force: true, recursive: true });
++  });
++
++  it('preserves BOM, endings, identity, comments, dialogue, calibration and ledger notes, then reverses every byte', async () => {
++    const preview = await moves.change(move);
++    expect(preview.blockers).toEqual([]);
++    expect(preview.files.map(f => f.path).sort()).toEqual([scene, credits, alignment].sort());
++    await checkOriginal();
++    const result = await commit(move, preview.planHash);
++    expect(result.committed && result.requiresReseal).toBe(true);
++    expect(await read(scene)).toBe(expected);
++    expect(await read(credits)).toBe(ledger.replace(path, destination));
++    expect(await read(alignment)).toBe(plan.replace(path, destination));
++    await expect(read(path)).rejects.toMatchObject({ code: 'ENOENT' });
++    expect(await fs.readFile(file(destination))).toEqual(bytes);
++    moves = restart();
++    const [record] = await moves.store.history('figure');
++    expect(record).toMatchObject({ state: 'complete', id: result.moveId, path, destination, references: 3 });
++    expect(await moves.store.history('background')).toEqual([]);
++    await commit(undo(record.id));
++    await checkOriginal();
++  });
++
++  it('supports chained renames undone in reverse order', async () => {
++    const first = await commit(move);
++    const second = await commit({ ...move, path: destination, destination: 'game/figure/b.png' });
++    expect((await moves.change(undo(first.moveId))).canCommit).toBe(false);
++    await commit({ ...undo(second.moveId), path: destination });
++    await commit(undo(first.moveId));
++    await checkOriginal();
++  });
++
++  it('rewrites only the bound speech argument for named dialogue', async () => {
++    await fs.mkdir(file('game/vocal'));
++    await write('game/vocal/sound.mp3', bytes);
++    await write(scene, '旁白:文字 -sound.mp3; sound.mp3\nend;');
++    const input = { ...move, path: 'game/vocal/sound.mp3', destination: 'game/vocal/new.mp3' };
++    expect((await moves.change(input)).blockers).toEqual([]);
++    await commit(input);
++    expect(await read(scene)).toBe('旁白:文字 -new.mp3; sound.mp3\nend;');
++  });
++
++  it.each(['game/figure/A.png', 'game/figure/dst/../a.png', 'game/figure/missing/a.png', 'game/figure/new;name.png',
++    'game/background/a.png', 'game/figure/sound.wav', 'game/figure/dst/CON.png'])('refuses unsafe or ambiguous target %s', async name => {
++    await expect(moves.change({ ...move, destination: name })).rejects.toThrow();
++    await checkOriginal();
++  });
++
++  it('never follows a destination junction out of the project', async () => {
++    const external = join(folder, 'elsewhere');
++    await fs.mkdir(external);
++    await fs.symlink(external, file('game/figure/linked'), 'junction');
++    await expect(moves.change({ ...move, destination: 'game/figure/linked/a.png' })).rejects.toThrow();
++    expect(await fs.readdir(external)).toEqual([]);
++  });
++  it('refuses overwrites and paths already used by missing references', async () => {
++    await write(destination, 'other');
++    expect((await moves.change(move)).canCommit).toBe(false);
++    await expect(commit(move)).rejects.toMatchObject({ response: { code: 'ASSET_CHANGE_BLOCKED' } });
++    expect(await read(destination)).toBe('other');
++    await write(scene, 'changeFigure:b.png;');
++    expect((await moves.change({ ...move, destination: 'game/figure/b.png' })).canCommit).toBe(false);
++  });
++
++  it.each([['game/scene/b.txt', 'changeFigure:{name}.png;'], ['game/scene/b.txt', 'custom:a.png;'],
++    ['game/custom.css', 'div {background: url(figure/a.png)}'], [credits, '{']])('blocks uncertain use in %s', async (name, value) => {
++    await write(name, value);
++    expect((await moves.change(move)).canCommit).toBe(false);
++    expect(await read(scene)).toBe(text);
++  });
++
++  it.each([scene, path, credits])('rejects a stale preview after %s changes', async name => {
++    const { planHash } = await moves.change(move);
++    await write(name, 'external');
++    await expect(commit(move, planHash)).rejects.toMatchObject({ response: { code: 'ASSET_PLAN_CHANGED' } });
++    expect(await read(name)).toBe('external');
++    expect(await moves.store.history()).toEqual([]);
++  });
++
++  it.each([scene, destination, credits, 'game/scene/extra.txt'])('blocks undo after another editor modifies %s', async name => {
++    const result = await commit(move);
++    const value = name.endsWith('extra.txt') ? 'changeFigure:dst/新%20图%2310%25.png;' : 'external';
++    await write(name, value);
++    const request = undo(result.moveId);
++    expect((await moves.change(request)).canCommit).toBe(false);
++    await expect(commit(request)).rejects.toMatchObject({ response: { code: 'ASSET_CHANGE_BLOCKED' } });
++    expect(await read(name)).toBe(value);
++    await expect(read(path)).rejects.toMatchObject({ code: 'ENOENT' });
++  });
++
++  it('rolls back an interrupted second save without losing the first file', async () => {
++    const save = TextFileTransactions.prototype.save;
++    jest.spyOn(TextFileTransactions.prototype, 'save').mockImplementationOnce(save)
++      .mockRejectedValueOnce(new Error('simulated disk error'));
++    await expect(commit(move)).rejects.toMatchObject({ response: { code: 'MOVE_ROLLED_BACK' } });
++    await checkOriginal();
++  });
++
++  it('preserves an external edit during failure and allows recovery after the conflict is resolved', async () => {
++    const save = TextFileTransactions.prototype.save;
++    jest.spyOn(TextFileTransactions.prototype, 'save').mockImplementationOnce(save)
++      .mockImplementationOnce(async () => {
++        await write(scene, 'external');
++        throw new Error('simulated disk error');
++      });
++    await expect(commit(move)).rejects.toMatchObject({ response: { code: 'MOVE_RECOVERY_REQUIRED' } });
++    moves = restart();
++    expect(await read(scene)).toBe('external');
++    expect(await fs.readFile(file(path))).toEqual(bytes);
++    expect(await fs.readFile(file(destination))).toEqual(bytes);
++    const [record] = await moves.store.history();
++    expect(record.state).toBe('pending');
++    expect((await moves.change(undo(record.id))).canCommit).toBe(false);
++    expect((await moves.change({ ...move, destination: 'game/figure/other.png' })).canCommit).toBe(false);
++    await write(scene, expected);
++    await commit(undo(record.id));
++    await checkOriginal();
++  });
++
++  async function interrupt() {
++    const preview = await moves.change(move);
++    const originals = new Map([[scene, text], [credits, ledger], [alignment, plan]]);
++    const record = await moves.store.prepare(path, destination, preview.current, preview.files, originals);
++    moves = restart();
++    return record;
++  }
++  it('detects a partial write after restart, restores it and refuses a second undo', async () => {
++    const { id } = await interrupt();
++    await moves.store.publish(id, false);
++    await write(scene, expected);
++    moves = restart();
++    expect((await moves.store.history())[0]).toMatchObject({ state: 'pending', id });
++    await commit(undo(id));
++    await checkOriginal();
++    await expect(moves.change(undo(id))).rejects.toThrow();
++  });
++  it('does not delete an unrelated destination even if its bytes equal the original', async () => {
++    const { id } = await interrupt();
++    await write(destination, bytes);
++    await expect(moves.store.publish(id, false)).rejects.toThrow();
++    expect((await moves.change(undo(id))).canCommit).toBe(false);
++    expect(await fs.readFile(file(destination))).toEqual(bytes);
++  });
++  it('rejects a corrupted archive before touching media or references', async () => {
++    const { id, dir } = await interrupt();
++    await fs.writeFile(join(dir, 'media'), 'external');
++    await expect(moves.change(undo(id))).rejects.toMatchObject({ response: { code: 'MOVE_BACKUP_INVALID' } });
++    expect(await read(scene)).toBe(text);
++    expect(await fs.readFile(file(path))).toEqual(bytes);
++  });
++});
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-moves.ts b/packages/terre2/src/Modules/webgal-fs/asset-moves.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b3ea70091cba8b408bfc78d73120890c369efc8c
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/asset-moves.ts
+@@ -0,0 +1,177 @@
++import { HttpException } from '@nestjs/common';
++import { dirname } from 'path';
++import { AssetImpact, collectAssetImpacts } from './asset-change-impact';
++import { rewriteMediaReferences } from './asset-move-edits';
++import { digest, Edit, failMove, Library, MoveStore, writableReference } from './asset-move-store';
++import { TextFileTransactions } from './text-file-transaction';
++
++type Input = {
++  gameName: string; path: string; destination?: string; moveId?: string; operation: 'move' | 'undo-move';
++  mode: 'preview' | 'commit'; expectedWorkspaceId: string; expectedPlanHash?: string;
++};
++const sha = /^[a-f0-9]{64}$/;
++const bad = () => failMove('请先选择素材、目标路径和资料库，提交时须使用预览摘要。', 'INVALID_REQUEST', 400);
++const outside = '素材或引用已经变化，请重新预览。';
++const mediaState = (file: { id: string; revision: string } | null) => file && [file.id, file.revision];
++
++/** Only an authorAssetChange commit under the project writer lock can run the
++ * mutation phase. Preview and commit independently derive the entire edit set. */
++export class AssetMoves {
++  private readonly transactions: TextFileTransactions;
++  readonly store: MoveStore;
++  constructor(private readonly library: Library, types: Record<string, string[]>) {
++    this.store = new MoveStore(library, types);
++    this.transactions = new TextFileTransactions(() => dirname(library.root));
++  }
++
++  async change(input: Input) {
++    const { operation, mode, expectedPlanHash, expectedWorkspaceId, moveId } = input;
++    if (input.gameName !== this.store.gameName || !['move', 'undo-move'].includes(operation) ||
++        !['preview', 'commit'].includes(mode) || expectedWorkspaceId !== this.library.workspaceId ||
++        (mode === 'commit' ? typeof expectedPlanHash !== 'string' || !sha.test(expectedPlanHash) : expectedPlanHash !== undefined) ||
++        (operation === 'move' ? moveId !== undefined || typeof input.destination !== 'string'
++          : typeof moveId !== 'string' || !sha.test(moveId) || input.destination !== undefined)) bad();
++    const prepared = await this.review(input);
++    const { plan, originals, updated } = prepared;
++    if (mode === 'preview') return plan;
++    if (plan.planHash !== expectedPlanHash) failMove(outside, 'ASSET_PLAN_CHANGED');
++    if (!plan.canCommit) failMove(plan.blockers[0], 'ASSET_CHANGE_BLOCKED');
++    const undo = operation === 'undo-move';
++    const id = undo ? moveId : (await this.store.prepare(plan.path, plan.destination, plan.current, plan.files, originals, prepared.sourceId)).id;
++    try {
++      await this.apply(id, undo, updated);
++      return { ...plan, moveId: id, committed: true, requiresReseal: true };
++    } catch (error) {
++      const state = await this.store.read(id).catch(() => null);
++      if (!undo && state?.state === 'pending') {
++        // If another writer intervened, recovery stops before replacing their bytes.
++        const restored = await this.recover(id, input.path).catch(() => false);
++        if (restored) failMove('移动未完成，已恢复原文件和引用。请重新预览。', 'MOVE_ROLLED_BACK', 409, { moveId: id });
++      }
++      if (state?.state === 'restored' || !undo && state?.state === 'complete') {
++        return { ...plan, moveId: id, committed: true, requiresReseal: true };
++      }
++      failMove('移动中断，已保留备份。请在素材管理中刷新，预览恢复操作。', 'MOVE_RECOVERY_REQUIRED', 409,
++        { moveId: id, cause: error instanceof HttpException ? error.message : error?.code });
++    }
++  }
++
++  private async recover(id: string, path: string) {
++    const { plan, updated } = await this.review({ gameName: this.store.gameName, path, moveId: id, operation: 'undo-move',
++      expectedWorkspaceId: this.library.workspaceId, mode: 'preview' });
++    if (!plan.canCommit) return false;
++    await this.apply(id, true, updated);
++    return true;
++  }
++
++  private async review(input: Input) {
++    const { gameName, path, moveId, operation } = input;
++    const saved = operation === 'undo-move' ? await this.store.read(moveId) : null;
++    if (saved && (path !== saved.record.path || saved.state === 'restored')) bad();
++    const destination = saved?.record.destination ?? input.destination;
++    this.store.validate(path, destination);
++    const before = await this.store.media(path);
++    const other = await this.store.media(destination);
++    const blockers = new Set<string>();
++    const files: Edit[] = [];
++    const originals = new Map<string, string>(), updated = new Map<string, string>();
++    const signatures: string[] = [];
++    const locations = await collectAssetImpacts(this.library.root, path, true);
++    const target = await collectAssetImpacts(this.library.root, destination, true);
++    if (locations.revision !== target.revision) failMove(outside, 'ASSET_PLAN_CHANGED');
++    if (locations.impacts.length + target.impacts.length > 4096) failMove('引用过多，请分批整理后再试。', 'INSPECTION_LIMIT', 413);
++    const impacts = saved ? target.impacts : locations.impacts;
++    const group = new Map<string, AssetImpact[]>();
++    for (const item of impacts) {
++      if (item.certainty !== 'direct') blockers.add('存在动态路径或无法确认的引用，请先核对。');
++      else if (!writableReference(item.sourcePath)) blockers.add('请先处理模板、样式、模型或其他间接引用。');
++      else {
++        const bucket = group.get(item.sourcePath) ?? [];
++        bucket.push(item);
++        group.set(item.sourcePath, bucket);
++      }
++    }
++    if (group.size > 128) failMove('单次移动最多更新 128 个文件。', 'INSPECTION_LIMIT', 413);
++    if (saved) {
++      const { record, state } = saved;
++      const active = state === 'complete';
++      // A pending move may have any prefix of the writes already on disk.
++      if (active && (before || !other) || other && (other.id !== record.mediaId || other.revision !== record.current.revision) ||
++          before && (before.revision !== record.current.revision || other && before.id !== record.mediaId)) blockers.add('原路径已占用，或移动后的素材已改变。');
++      if ([...group.keys()].some(file => !record.files.some(item => item.path === file))) {
++        blockers.add('移动后新增了引用，请先处理这些引用。');
++      }
++      await this.store.backup(moveId, 'media');
++      for (const file of record.files) {
++        const original = (await this.store.backup(moveId, file.before)).toString('utf8');
++        const current = await this.transactions.read(gameName, file.path);
++        signatures.push(current.revision);
++        if (current.revision !== file.after && (active || current.revision !== file.before)) {
++          blockers.add(file.path + ' 已另行修改，无法安全恢复。');
++        }
++        updated.set(file.path, original);
++        files.push({ path: file.path, before: current.revision, after: file.before });
++      }
++    } else {
++      if (!before) failMove('找不到原素材，请刷新目录。', 'ASSET_NOT_FOUND', 404);
++      if (other) blockers.add('目标文件已存在，请换一个名称。');
++      if (target.impacts.length) blockers.add('新路径已有引用或记录，请换一个名称。');
++      if ((await this.store.history()).some(item => item.state === 'pending')) {
++        blockers.add('上次移动尚未完成，请先恢复。');
++      }
++      let used = 0;
++      for (const [file, rows] of group) {
++        const current = await this.transactions.read(gameName, file);
++        if ((used += Buffer.byteLength(current.text)) > 16 * 1024 * 1024) failMove('引用文件合计超过 16 MiB。', 'INSPECTION_LIMIT', 413);
++        try {
++          const after = await rewriteMediaReferences(file, current.text, rows, path, destination);
++          originals.set(file, current.text);
++          updated.set(file, after);
++          files.push({ path: file, before: current.revision, after: digest(after) });
++        } catch {
++          blockers.add(file + ' 无法精确改写，请检查对应行或记录。');
++        }
++      }
++    }
++    const current = saved?.record.current ?? { size: before.size, revision: before.revision };
++    const body = { schemaVersion: 1, gameName, workspaceId: this.library.workspaceId, operation, path, destination,
++      moveId: moveId ?? null, current, replacement: null, files, impacts: saved ? impacts : [...impacts, ...target.impacts.map(hit => ({ ...hit, reason: '目标路径 · ' + hit.reason }))],
++      blockers: [...blockers] };
++    const planHash = digest(JSON.stringify([body, locations.revision, mediaState(before), mediaState(other), saved?.state, signatures]));
++    await this.library.check();
++    return { originals, updated, sourceId: before?.id, plan: { ...body, planHash, canCommit: !blockers.size, committed: false, requiresReseal: false } };
++  }
++
++  private async apply(id: string, undo: boolean, updated: Map<string, string>) {
++    const { record } = await this.store.read(id);
++    const { gameName, path, destination } = record;
++    const old = undo ? destination : path;
++    const next = undo ? path : destination;
++    if (undo) await this.store.mark(id, 'restoring');
++    const present = await this.store.media(next);
++    if (!present) await this.store.publish(id, undo);
++    else if (!undo || present.revision !== record.current.revision) failMove(outside);
++    // A visible stage has both paths. Keep it that way until every text write,
++    // including credits and alignment data, is acknowledged and re-read.
++    for (const file of record.files) {
++      const nextText = updated.get(file.path);
++      const expected = undo ? file.after : file.before;
++      const wanted = undo ? file.before : file.after;
++      if (typeof nextText !== 'string' || digest(nextText) !== wanted) failMove(outside);
++      await this.library.check();
++      if (undo && (await this.transactions.read(gameName, file.path)).revision === wanted) continue;
++      await this.transactions.save(gameName, file.path, nextText, expected);
++    }
++    for (const file of record.files) {
++      if ((await this.transactions.read(gameName, file.path)).revision !== (undo ? file.before : file.after)) failMove(outside);
++    }
++    if (await this.store.media(old)) {
++      const residual = await collectAssetImpacts(this.library.root, old, true);
++      if (residual.impacts.length) failMove('原路径仍有引用，已停止移动。');
++      await this.store.retire(id, undo);
++    } else if (!undo) failMove(outside);
++    const confirmed = await this.store.media(next);
++    if (confirmed?.revision !== record.current.revision || await this.store.media(old)) failMove(outside);
++    await this.store.mark(id, undo ? 'restored' : 'complete');
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index d275d1551fb3d5562a776738f2a3cec64546ff76..aaf54a27ee68feff47bf9dad88c879e81e799ec2 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -37,6 +37,38 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+   const asset = (extra = {}) => post('importAuthorAsset', { gameName, path: 'game/background/港口/清晨.png', contentBase64: png.toString('base64'),
+     expectedWorkspaceId: workspaceId, expectedRevision: null, ...extra });
+ 
++  it('moves a media file and its title and scene references only after reviewing the matching HTTP plan', async () => {
++    await asset().expect(200);
++    const path = 'game/background/港口/清晨.png';
++    const destination = 'game/background/画面.png';
++    const input = { gameName, path, destination, expectedWorkspaceId: workspaceId, mode: 'preview', operation: 'move' };
++    const scene = join(game, 'game/scene/start.txt');
++    const text = '\uFEFFchangeBg:港口/清晨.png -next; @makenovel-node first\r\nsay:港口/清晨.png;\r\nend;\r\n';
++    await fs.writeFile(scene, text);
++    await config({ changes: { Title_img: '港口/清晨.png' }, mode: 'commit' }).expect(200);
++    const before = await fs.readFile(join(game, 'game/config.txt'), 'utf8');
++    const { body } = await post('authorAssetChange', input).expect(200);
++    expect(body.blockers).toEqual([]);
++    expect(body.files).toHaveLength(2);
++    expect(await fs.readFile(scene, 'utf8')).toBe(text);
++    await post('authorAssetChange', { ...input, mode: 'commit', expectedPlanHash: '0'.repeat(64) }).expect(409);
++    const moved = (await post('authorAssetChange', { ...input, mode: 'commit', expectedPlanHash: body.planHash }).expect(200)).body;
++    expect(moved.committed).toBe(true);
++    expect(await fs.readFile(join(game, destination))).toEqual(png);
++    expect(await fs.readFile(scene, 'utf8')).toBe(text.replace('港口/清晨.png', '画面.png'));
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(before.replace('港口/清晨.png', '画面.png'));
++    const catalog = (await post('authorAssets', { gameName, category: 'background' }).expect(200)).body;
++    expect(catalog.moves[0]).toMatchObject({ id: moved.moveId, state: 'complete', path, destination });
++    const undo = { gameName, path, expectedWorkspaceId: workspaceId, operation: 'undo-move', moveId: moved.moveId, mode: 'preview' };
++    const reviewed = (await post('authorAssetChange', undo).expect(200)).body;
++    expect(reviewed.blockers).toEqual([]);
++    await post('authorAssetChange', { ...undo, mode: 'commit', expectedPlanHash: reviewed.planHash }).expect(200);
++    expect(await fs.readFile(join(game, path))).toEqual(png);
++    expect(await fs.readFile(scene, 'utf8')).toBe(text);
++    expect(await fs.readFile(join(game, 'game/config.txt'), 'utf8')).toBe(before);
++    await expect(fs.stat(join(game, destination))).rejects.toMatchObject({ code: 'ENOENT' });
++  });
++
+   it('locates normalized in-project scene references in the saved asset report', async () => {
+     await fs.writeFile(join(game, 'game/scene/start.txt'), 'changeScene:chapters/../ending.txt;\ncallScene:chapters/../../outside.txt;');
+     await fs.writeFile(join(game, 'game/scene/ending.txt'), 'end;');
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets.ts b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+index a2b09f8ebbf3421033dedacfab26a1881b0dc031..7b743e591791c7d25eb218f21576ab9ae181d012 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets.ts
+@@ -8,6 +8,7 @@ import { AssetReference, sceneAssetReferences } from './scene-asset-references';
+ import { SceneIdentityError } from '../scene-identity/scene-identity';
+ import { TextFileTransactions } from './text-file-transaction';
+ import { collectAssetImpacts } from './asset-change-impact';
++import { AssetMoves } from './asset-moves';
+ import { hasMp4AudioTrack } from './mp4-tracks.cjs';
+ import { hasWebmTrack } from './webm-tracks.cjs';
+ import sax = require('sax');
+@@ -141,7 +142,10 @@ export class AuthorAssets {
+     }
+     await context.check();
+     assets.sort((a, b) => a.path.localeCompare(b.path, 'en'));
++    const moves = new AssetMoves(context, AUTHOR_ASSET_TYPES);
++    const history = await moves.store.history(category).catch(() => null);
+     return { schemaVersion: 1, gameName, workspaceId: context.workspaceId, assets, unavailableCategories,
++      moves: history ?? [], moveHistoryUnavailable: !history,
+       revision: hash(JSON.stringify(assets)), coverage: 'recursive-ordinary-files-with-byte-revisions', consistency: 'per-file-and-directory-rechecked-not-atomic',
+       importTypes: AUTHOR_ASSET_TYPES, limits: AUTHOR_ASSET_LIMITS, decoded: false };
+   }
+@@ -201,6 +205,14 @@ export class AuthorAssets {
+   }
+   async change(request: any, moveToTrash: (path: string) => Promise<boolean>) {
+     const { gameName, path, mode, operation, expectedWorkspaceId, expectedPlanHash, contentBase64 } = request ?? {};
++    if (operation === 'move' || operation === 'undo-move') {
++      if (contentBase64 !== undefined || typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId)) {
++        fail(400, 'INVALID_REQUEST', '移动只接受本机素材路径与已核对的资料库。');
++      }
++      const context = await this.context(gameName, expectedWorkspaceId);
++      return new AssetMoves(context, AUTHOR_ASSET_TYPES).change(request);
++    }
++    if (request?.destination !== undefined || request?.moveId !== undefined) fail(400, 'INVALID_REQUEST', '此操作不接收移动参数。');
+     if (!['preview', 'commit'].includes(mode) || !['replace', 'delete'].includes(operation)
+         || typeof expectedWorkspaceId !== 'string' || !/^[a-f0-9]{64}$/.test(expectedWorkspaceId)
+         || (mode === 'commit' && (typeof expectedPlanHash !== 'string' || !/^[a-f0-9]{64}$/.test(expectedPlanHash)))) {

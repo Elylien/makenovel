@@ -37,7 +37,7 @@ const stubs = {
     export const reportSaveError = error => { globalThis.__saveStorageTest.errors.push(error.message); };`,
 };
 await build({
-  entryPoints: { saves: path.join(source, 'savesController.ts'), user: path.join(source, 'storageController.ts'),
+  entryPoints: { saves: path.join(source, 'savesController.ts'), user: path.join(root, 'integrations/save-storage-tests/user-entry.ts'),
     unlocks: path.join(root, 'integrations/save-storage-tests/unlocks-entry.ts') },
   tsconfig: path.join(root, 'vendor/WebGAL/packages/webgal/tsconfig.json'),
   outdir: bundleRoot, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'node', format: 'esm', target: 'node22',

@@ -1,0 +1,187 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHandbook, resolveTopic } = require('./help/content.js');
+const { buildHandbookSearch, searchExcerpt } = require('./help/search.js');
+const { HELP_FILES } = require('./help-window.cjs');
+const { version } = require('../package.json');
+const hosts = ['studio', 'player', 'standalone'];
+
+test('product prompts do not assume a particular demonstration story or its palette', t => {
+  const editor = '../vendor/WebGAL_Terre/packages/origine2/src/';
+  // Scan the application sources, including new panels and translated prompts.
+  // A user's work, opt-in test cases and upstream sample projects are out of scope.
+  const roots = [
+    '.', '../player', editor, '../vendor/WebGAL_Terre/packages/terre2/src',
+    '../vendor/WebGAL/packages/webgal/src', '../integrations/author-tools',
+    '../integrations/player-shell', '../integrations/game-manifest', '../integrations/story-runner',
+  ];
+  const sample = /雾线以北|末班船|阿棠|林舟|守灯人|挂灯|去信塔|去窗边看看|港口|渡口|钥匙在|旧港|南港|灯塔|上船|汽笛|雨停以后|写下你的第一幕|雾线|码头|船票|站台|钟楼|等雨停|渡口的最后一盏灯|上游演示初稿|北岸|-speaker=林;|回港|点亮信灯|大雾|最后一班船/;
+  const sources = [];
+  function collect(folder) {
+    for (const entry of fs.readdirSync(path.join(__dirname, folder), { withFileTypes: true })) {
+      if (/^(?:node_modules|dist|tests?|__tests__|fixtures)$/.test(entry.name)) continue;
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) collect(file);
+      else if (entry.isFile() && /\.(?:[mc]?js|tsx?|s?css|json|html|po)$/.test(file)
+        && !/\.(test|spec)\./.test(entry.name)) sources.push(file);
+    }
+  }
+  for (const folder of roots) collect(folder);
+  for (const file of sources) {
+    const text = readSource(file).replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    const match = sample.exec(text);
+    assert.equal(match?.[0], undefined, file + ' contains a sample-specific phrase: ' + match?.[0]);
+  }
+  t.diagnostic('Checked ' + sources.length + ' source and localization files.');
+  const ai = readSource(editor + 'pages/editor/GraphicalEditor/components/AiBranchEditor.tsx');
+  // Only restore the author's own prior choices. New work starts with no
+  // context, role or per-route intent. A stock clarification can remain generic.
+  for (const key of ['scope', 'context']) assert.ok(ai.includes(key + ': model.config?.' + key + " ?? ''"));
+  assert.match(ai, /intent: ''/);
+  const blank = '../vendor/WebGAL_Terre/packages/terre2/assets/templates/MakeNovel_Blank/game/';
+  assert.equal(readSource(blank + 'scene/start.txt').trim(), 'end;');
+  const config = readSource(blank + 'config.txt');
+  assert.match(config, /^Title_img:;$/m);
+  assert.match(config, /^Title_bgm:none;$/m);
+  assert.match(config, /^Game_key:;$/m);
+  for (const file of ['../player/shelf.css', 'help/help.css', 'studio-theme.css',
+    editor + 'config/themes/theme.css', editor + 'components/Studio/StudioGuide.module.scss']) {
+    assert.doesNotMatch(readSource(file), /(?:horizon|lake)\.svg|#215850|#ffdf9c/i, file);
+  }
+  function readSource(file) { return fs.readFileSync(path.join(__dirname, file), 'utf8'); }
+});
+
+test('shared light and dark colors keep normal text, hovered primary actions and keyboard focus legible', () => {
+  const read = file => fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+  const editor = '../vendor/WebGAL_Terre/packages/origine2/src/';
+  const colors = file => [...read(file).matchAll(/:root[^{]*\{([^}]+)\}/g)].slice(0, 2).map(match =>
+    Object.fromEntries([...match[1].matchAll(/--([\w-]+):\s*#([a-f\d]{3,6});/gi)].map(([, key, hex]) =>
+      [key, hex.length === 3 ? [...hex].map(c => c+c).join('') : hex])));
+  const luminance = hex => {
+    assert.match(hex, /^[a-f\d]{6}$/i);
+    return hex.match(/../g).reduce((total, channel, i) => {
+      const value = parseInt(channel, 16) / 255;
+      const linear = value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+      return total + [0.2126, 0.7152, 0.0722][i] * linear;
+    }, 0);
+  };
+  const check = (one, two, min = 4.5) => {
+    const [a, b] = [luminance(one), luminance(two)].sort((x, y) => x - y);
+    const ratio = (b + .05) / (a + .05);
+    assert.ok(ratio >= min, '#' + one + ' on #' + two + ' gives ' + ratio.toFixed(2));
+  };
+  const guide = read(editor + 'components/Studio/StudioGuide.module.scss');
+  const studio = colors('studio-theme.css'), app = colors(editor + 'config/themes/theme.css');
+  const player = colors('../player/shelf.css'), manual = colors('help/help.css');
+  for (const i of [0, 1]) {
+    const s = studio[i], e = app[i], p = player[i], h = manual[i];
+    const palette = [s['text-main'], s.muted, s.accent, s.focus, s['line-strong'], s.paper, s.canvas, s['accent-soft']];
+    assert.deepEqual([p.ink, p.muted, p.accent, p.focus, p.control, p.panel, p.canvas, p.selected], palette);
+    assert.deepEqual([h.ink, h.muted, h.accent, h.focus, h.border, h.paper, h.window, h.selected], palette);
+    assert.deepEqual([e.text, e['text-sub'], e.primary, e['mn-focus'], e['mn-rule'],
+      e['bg-card'], e['bg-root'], e['bg-button-hover']], palette);
+    assert.equal(s['accent-button'], p.button);
+    assert.equal(s['accent-hover'], p.hover);
+    for (const background of [s.paper, s.canvas, s['accent-soft']]) {
+      for (const foreground of [s['text-main'], s.muted, s.accent]) check(foreground, background);
+      check(s.focus, background, 3);
+    }
+    check(s['line-strong'], s.paper, 3);
+    for (const state of ['success', 'warning', 'error']) check(s[state], s[state + '-soft']);
+    for (const btn of [p.button, p.hover]) {
+      check(studio[0]['on-accent'], btn);
+      assert.ok(guide.includes('background: #' + btn + ';'));
+    }
+  }
+  assert.ok(read(editor + 'main.tsx').includes("colorBrandBackgroundHover: '#" + player[1].hover + "'"));
+});
+
+test('the offline catalog matches the product version and every article is reachable exactly once per host', () => {
+  for (const host of hosts) {
+    const book = createHandbook(host);
+    assert.equal(book.version, version);
+    const ids = book.topics.map(item => item.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.deepEqual(book.groups.flatMap(item => item.ids), ids);
+    for (const item of book.topics) {
+      assert.match(item.id, /^[a-z][a-z-]{0,39}$/);
+      assert.ok(item.entry && item.title && item.summary);
+      assert.ok(item.steps.length && item.sections.length && item.related.length);
+      for (const [heading, content] of [...item.steps, ...item.sections]) {
+        assert.ok(heading && content);
+      }
+      for (const id of item.related) assert.ok(resolveTopic(book, id), host + '/' + id);
+    }
+    for (const id of ['getting-started', 'shortcuts', 'troubleshooting', 'version', 'saves', 'exit-save', 'play', 'ai']) {
+      assert.ok(resolveTopic(book, id));
+    }
+    assert.equal(resolveTopic(book, 'tutorial').id, 'getting-started');
+    assert.equal(resolveTopic(book, 'invalid-topic'), null);
+    assert.equal(resolveTopic(book, '__proto__'), null);
+  }
+  assert.deepEqual(createHandbook('studio').groups.map(group => group.title),
+    ['快速入门', '创作工具', '发布与交付', '游玩与存档', '故障排查']);
+  assert.equal(createHandbook(undefined).host, 'studio');
+});
+
+test('offline search covers titles, actual menu labels, aliases, error codes, shortcuts and body text', () => {
+  const search = buildHandbookSearch(createHandbook('studio'));
+  for (const [query, id] of [
+    ['发给朋友', 'delivery'], ['打包', 'delivery'], ['导出', 'delivery'], ['存档没了', 'saves'],
+    ['epErm', 'troubleshooting'], ['PARSER_UNAVAILABLE', 'troubleshooting'], ['F6', 'shortcuts'],
+    ['Ｃｔｒｌ + Shift + Ｆ', 'shortcuts'], ['确认每种条件', 'delivery'],
+    ['发布作品', 'delivery'], ['复制交付说明', 'delivery'], ['预览恢复', 'assets'],
+    ['在作品中查找剧本', 'search-replace'], ['作品恢复仓', 'recovery'], ['练习项目', 'getting-started'],
+  ]) assert.equal(search(query)[0]?.topic.id, id, query);
+  for (const query of ['', '   ', '.*[[]', '<script>invalid()</script>']) assert.deepEqual(search(query), []);
+  assert.deepEqual(searchExcerpt('报错 EPERM 访问失败', 'eperm'), ['报错 ', 'EPERM', ' 访问失败']);
+  assert.equal(searchExcerpt('一'.repeat(70) + '选择' + '二'.repeat(70), '选择')[1], '选择');
+});
+
+test('players only see the commands and capabilities of the selected host', () => {
+  const player = createHandbook('player');
+  const standalone = createHandbook('standalone');
+  const offline = JSON.stringify(resolveTopic(player, 'ai'));
+  assert.match(offline, /固定选项/);
+  assert.match(offline, /打开读档菜单/);
+  assert.doesNotMatch(offline, /使用此连接|测试连接|提交自由表达/);
+  assert.match(JSON.stringify(resolveTopic(standalone, 'ai')), /使用此连接/);
+  assert.doesNotMatch(JSON.stringify(standalone), /F10|返回书架|重新定位作品包/);
+  assert.equal(resolveTopic(standalone, 'shelf'), null);
+  assert.equal(resolveTopic(player, 'standalone'), null);
+  assert.equal(buildHandbookSearch(player)('F10')[0].topic.id, 'shortcuts');
+  for (const book of [player, standalone]) {
+    assert.equal(resolveTopic(book, 'delivery'), null);
+    assert.equal(buildHandbookSearch(book)('创作工具').length, 0);
+    assert.equal(buildHandbookSearch(book)('存档没了')[0].topic.id, 'saves');
+    assert.match(JSON.stringify(resolveTopic(book, 'exit-save')), /继续等待/);
+    assert.match(JSON.stringify(resolveTopic(book, 'exit-save')), /重试保存/);
+    assert.match(JSON.stringify(resolveTopic(book, 'saves')), /下载恢复前备份/);
+  }
+});
+
+test('the file-based help page ships every referenced asset and requires no network, preload, inline code or dynamic HTML', () => {
+  const read = file => {
+    assert.ok(HELP_FILES.includes(file), file + ' must be included when distributing the manual');
+    return fs.readFileSync(path.join(__dirname, 'help', file), 'utf8');
+  };
+  const html = read('index.html');
+  assert.match(html, /default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'/);
+  assert.doesNotMatch(html, /<(?:iframe|object|webview|style)\b|\bon\w+\s*=|<script(?![^>]*\bsrc=)/i);
+  const files = [...html.matchAll(/\b(?:href|src)="([^"#]+)"/g)].map(match => match[1]);
+  for (const name of files) {
+    assert.match(name, /^[\w-]+\.(?:css|js)$/);
+    const source = read(name);
+    if (name.endsWith('.js')) {
+      assert.doesNotMatch(source, /require\(|\b(?:fetch|eval|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\.innerHTML\b/);
+    } else {
+      for (const [, asset] of source.matchAll(/url\(([^)]+)\)/g)) {
+        assert.match(asset, /^[\w-]+\.svg$/);
+        assert.doesNotMatch(read(asset), /<script|\b(?:src|href)="(?!#)/i);
+      }
+    }
+  }
+});

@@ -1,0 +1,635 @@
+diff --git a/packages/origine2/src/components/Studio/StudioGuide.module.scss b/packages/origine2/src/components/Studio/StudioGuide.module.scss
+index 532a2e42cc577d2d46fc728efbdca8053501199a..cf341ec9006555ecf066891a429b5214bf8cffe0 100644
+--- a/packages/origine2/src/components/Studio/StudioGuide.module.scss
++++ b/packages/origine2/src/components/Studio/StudioGuide.module.scss
+@@ -75,11 +75,14 @@
+   &[data-empty='true'] {
+     flex-direction: column;
+     justify-content: center;
++    max-width: 620px;
++    margin-inline: auto;
+     gap: 16px;
+     background: var(--mn-surface);
+     border: 0;
+     text-align: center;
+     padding: clamp(44px, 12vh, 132px) 32px 40px;
++    button.dismiss { top: clamp(10px, 6vh, 72px); }
+     h1 { font-size: 21px; }
+     .actions { margin: 4px auto 0; justify-content: center; }
+     .guideMark { width: 56px; height: 56px; border-radius: 14px; }
+diff --git a/packages/origine2/src/pages/dashboard/DashBoard.tsx b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+index 1d2bdd11f0987436370b43562d1c9cc6859c6b2e..6f4c300781478f301c9ce3967a499279bddbc373 100644
+--- a/packages/origine2/src/pages/dashboard/DashBoard.tsx
++++ b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+@@ -117,9 +117,11 @@ export default function DashBoard() {
+   const setCurrentTemplate = (e: string | null) => currentTemplate.set(e);
+ 
+   async function createGame(createGameData: CreateGameDto) {
+-    const res = await api.manageGameControllerCreateGame(createGameData).then(r => r.data);
+-    logger.info("创建结果：", res);
+-    messageRef.current!.showMessage(`${createGameData.gameName} ` + t`已创建`, 2000);
++    const res = await api.manageGameControllerCreateGame(createGameData);
++    if ((res.data as unknown as { status?: string })?.status !== 'success') {
++      throw new Error('TARGET_EXISTS');
++    }
++    if (!studio) messageRef.current?.showMessage(`${createGameData.gameName} ` + t`已创建`, 2000);
+     refreash();
+   }
+ 
+diff --git a/packages/origine2/src/pages/dashboard/Sidebar.tsx b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+index 7ab0fd50f52874aa2d1e45f89f66b40e50078d0c..6f5a825e707e8484dbca5bf98b1a791f9f0ca342 100644
+--- a/packages/origine2/src/pages/dashboard/Sidebar.tsx
++++ b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+@@ -27,7 +27,7 @@ interface ISidebarProps {
+   gameList: GameInfoDto[];
+   currentSetGame: string | null;
+   setCurrentGame: (currentGame: string) => void;
+-  createGame: (createGameData: CreateGameDto) => void;
++  createGame: (createGameData: CreateGameDto) => Promise<void>;
+   refreash?: () => void;
+ }
+ 
+@@ -37,14 +37,18 @@ const DEFAULT_TEMPLATE_DIR = 'WebGAL_Default_Template';
+ 
+ export default function Sidebar(props: ISidebarProps) {
+ 
++  const studio = getDesktopBridge()?.studio;
++  const initialName = studio ? '' : t`新的游戏`;
+   const [createGameFormOpen, setCreateGameFormOpen] = useState(false);
+-  const [gameName, setGameName] = useState(t`新的游戏`);
+-  const [gameDir, setGameDir] = useState(t`新的游戏`);
++  const [gameName, setGameName] = useState(initialName);
++  const [gameDir, setGameDir] = useState(initialName);
++  const [creating, setCreating] = useState(false);
++  const creatingRef = useRef(false);
++  const [createError, setCreateError] = useState('');
+   const [derivative, setDerivative] = useState<string | undefined>(undefined);
+   const [templateDir, setTemplateDir] = useState<string | undefined>(undefined);
+   const [ignoreTemplate, setIgnoreTemplate] = useState<boolean>(false);
+   const [query, setQuery] = useState('');
+-  const studio = getDesktopBridge()?.studio;
+   const library = props.library;
+   const wrapper = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+@@ -72,7 +76,7 @@ export default function Sidebar(props: ISidebarProps) {
+   });
+ 
+   const DEFAULT_OPTION = '__DEFAULT__';
+-  const defaultTemplateName = 'WebGAL Refine 2026';
++  const defaultTemplateName = derivative ? 'WebGAL Refine 2026' : 'MakeNovel';
+ 
+   const getTemplateDisplayName = (dir: string | undefined): string => {
+     if (!dir) return defaultTemplateName;
+@@ -95,28 +99,54 @@ export default function Sidebar(props: ISidebarProps) {
+   </Dropdown>;
+ 
+   const selectorTemplate = <Dropdown value={getTemplateDisplayName(templateDir)}
++    aria-label="作品界面"
+     selectedOptions={[templateDir ?? DEFAULT_OPTION]}
+     onOptionSelect={(_, elem) => {
+       setTemplateDir(elem.optionValue === DEFAULT_OPTION ? undefined : elem.optionValue);
+     }}>
+     <Option key="default-template" value={DEFAULT_OPTION}>{defaultTemplateName}</Option>
++    {!derivative && <Option key={DEFAULT_TEMPLATE_DIR} value={DEFAULT_TEMPLATE_DIR}>WebGAL Refine 2026</Option>}
+     {(templatesResp.data ?? []).filter(e => e.dir !== DEFAULT_TEMPLATE_DIR).map(e =>
+       <Option key={e.dir} value={e.dir}>{e.name}</Option>
+     )}
+   </Dropdown>;
+ 
+-  function createNewGame() {
+-    if (gameName.trim() !== '' && gameDir.trim() !== '' && !props.gameList.find((item) => item.dir === gameDir.trim())) {
+-      props.createGame({
++  const duplicate = props.gameList.some(item => item.dir.toLowerCase() === gameDir.trim().toLowerCase());
++  const invalidTitle = gameName.trim().length > 128 || /[;\x00-\x1f\x7f]/.test(gameName);
++  const invalidDir = gameDir.length > 255 || /^[.]|[.]$|[<>:"/\\|?*%\x00-\x1f\x7f]|^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(gameDir.trim());
++  const issue = duplicate ? '这个目录已存在。' : invalidTitle ? '名称最多 128 个字符，不能包含分号。'
++    : invalidDir ? '请使用有效的目录名称。' : '';
++  const canCreate = !creating && gameName.trim() !== '' && gameDir.trim() !== '' && !issue;
++  async function createNewGame() {
++    if (!canCreate || creatingRef.current) return;
++    creatingRef.current = true;
++    setCreating(true);
++    setCreateError('');
++    try {
++      await props.createGame({
+         gameName: gameName.trim(),
+-        gameDir,
++        gameDir: gameDir.trim(),
+         derivative,
+         templateDir,
+-        ignoreTemplate,
++        ignoreTemplate: !!derivative && ignoreTemplate,
+       });
+       library.setOffer('closed');
+       setCreateGameFormOpen(false);
+-      setGameName(t`新的游戏`);
++      setGameName(initialName);
++      setGameDir(initialName);
++      setDerivative(undefined);
++      setTemplateDir(undefined);
++      setIgnoreTemplate(false);
++      setQuery('');
++    } catch (error) {
++      const data = (error as { error?: {code?: string} })?.error;
++      const code = data?.code ?? (error instanceof Error ? error.message : '');
++      setCreateError(code === 'TARGET_EXISTS' ? '这个目录已存在。' :
++        code === 'WRITE_LOCKED' ? '正在创建同名作品，请稍后刷新。' :
++          code?.includes('TEMPLATE') ? '模板不可用，请换一个模板。' : '创建未确认。请先刷新作品库，检查名称和目录权限。');
++    } finally {
++      creatingRef.current = false;
++      setCreating(false);
+     }
+   }
+ 
+@@ -137,56 +167,60 @@ export default function Sidebar(props: ISidebarProps) {
+           withArrow
+           trapFocus
+           open={createGameFormOpen}
+-          onOpenChange={(_, data) => setCreateGameFormOpen(data.open)}
++          onOpenChange={(_, data) => {
++            if (creatingRef.current) return;
++            setCreateError('');
++            setCreateGameFormOpen(data.open);
++          }}
+         >
+           <PopoverTrigger>
+             <Button appearance='primary' icon={<AddIcon/>}>{studio ? '新建作品' : t`新建游戏`}</Button>
+           </PopoverTrigger>
+           <PopoverSurface>
+-            <form onSubmit={event => event.preventDefault()} style={{display: "flex", flexDirection: "column", gap: '16px'}}>
++            <form onSubmit={event => event.preventDefault()} style={{display: "flex", flexDirection: "column", width: 'min(310px, 75vw)', gap: '10px'}}>
+               <Subtitle1>{studio ? '新建作品' : t`创建新游戏`}</Subtitle1>
+               {studio ? '作品名称' : t`游戏名称`}
+               <Input
++                autoFocus disabled={creating} aria-label={studio ? '作品名称' : t`游戏名称`}
+                 value={gameName}
+                 onChange={(event) => {
++                  setCreateError('');
+                   setGameName(event.target.value);
+                   gameDir === normalizeFileName(gameName) && setGameDir(normalizeFileName(event.target.value));
+                 }}
+                 onKeyDown={(event) => (event.key === 'Enter') && !isImeKeyEvent(event) && createNewGame()}
+-                defaultValue={t`新的游戏`}
+                 placeholder={studio ? '作品名称' : t`游戏名称`}
+               />
+               {studio ? '目录名称' : t`游戏目录`}
+               <Input
++                disabled={creating} aria-label={studio ? '目录名称' : t`游戏目录`}
+                 value={gameDir}
+-                onChange={(event) => setGameDir(event.target.value)}
++                onChange={(event) => { setCreateError(''); setGameDir(event.target.value); }}
+                 onKeyDown={(event) => (event.key === 'Enter') && !isImeKeyEvent(event) && createNewGame()}
+-                defaultValue={gameDir}
+                 placeholder={studio ? '目录名称' : t`游戏目录`}
+               />
+-              {studio ? '引擎版本' : t`选择游戏引擎版本`}
+-              {selector}
+-              <Checkbox
++              {(!studio || !!derivativeEnginesResp.data?.length) && <>
++                {studio ? '引擎版本' : t`选择游戏引擎版本`}
++                {selector}
++              </>}
++              {derivative && <Checkbox
+                 checked={ignoreTemplate}
+                 onChange={(_, data) => setIgnoreTemplate(!!data.checked)}
+                 label={t`不应用模板`}
+-              />
+-              {!ignoreTemplate && (
++              />}
++              {(!derivative || !ignoreTemplate) && (
+                 <>
+-                  {t`选择应用的模板`}
++                  {studio ? '作品界面' : t`选择应用的模板`}
+                   {selectorTemplate}
+                 </>
+               )}
++              {(issue || createError) && <div role="alert" style={{color:'var(--warning)'}}>{issue || createError}</div>}
+               <Button
+                 appearance='primary'
+-                disabled={
+-                  gameName.trim() === ''
+-                  || gameDir.trim() === ''
+-                  || props.gameList.find((item) => item.dir === gameDir.trim()) !== undefined
+-                }
++                disabled={!canCreate}
+                 onClick={createNewGame}
+               >
+-                {t`创建`}
++                {creating ? '创建中…' : t`创建`}
+               </Button>
+             </form>
+           </PopoverSurface>
+diff --git a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+index 76cf2023eda2801ff632c8cb902d42904d64b0a7..6b5986af880fb2564875eb71db6616ff28526c9c 100644
+--- a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+@@ -61,7 +61,7 @@ export default function TopBar() {
+   }
+ 
+   const handleTabClick = (tab: IGameEditorTopbarTabs) => {
+-    setCurrentTopbarTab(tab);
++    setCurrentTopbarTab(studio && currentTopbarTab === tab ? null : tab);
+   };
+ 
+   function setAlwaysShowToolbarCallback() {
+@@ -81,12 +81,7 @@ export default function TopBar() {
+ 
+   useEffect(() => {
+     if (!isShowAddSceneTab && currentTopbarTab === 'addSentence') {
+-      if (isAutoHideToolbar) {
+-        // @ts-ignore
+-        handleTabClick(undefined);
+-      } else {
+-        handleTabClick('config');
+-      }
++      setCurrentTopbarTab(isAutoHideToolbar || studio ? null : 'config');
+     }
+ 
+     if (isShowAddSceneTab && currentTopbarTab !== 'addSentence') {
+@@ -112,7 +107,7 @@ export default function TopBar() {
+         <Tab value="config">{t`配置`}</Tab>
+         <Tab value="view">{t`视图`}</Tab>
+         <Tab value="settings">{t`设置`}</Tab>
+-        <Tab value="help">{t`帮助`}</Tab>
++        {!studio && <Tab value="help">{t`帮助`}</Tab>}
+         <Tab value="export">{t`导出`}</Tab>
+         {isShowAddSceneTab && <Tab value="addSentence">
+           <span style={{color: 'var(--primary)', fontWeight: 'bold'}}>
+@@ -120,7 +115,7 @@ export default function TopBar() {
+           </span>
+         </Tab>}
+       </TabList>
+-      <div className={styles.topbar_gamename}>
++      <div className={styles.topbar_gamename} title={gameDir}>
+         {gameDir}
+       </div>
+       <Menu>
+@@ -167,7 +162,7 @@ export default function TopBar() {
+           </MenuList>
+         </MenuPopover>
+       </Menu>
+-      <AppSettingsButton appearance="subtle" />
++      {!studio && <AppSettingsButton appearance="subtle" />}
+       {studio ? <ToolbarButton
+         icon={<BookQuestionMark24Regular/>}
+         onClick={() => void studio('help', 'home')}
+diff --git a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+index 290527d142744983a744fd9b192a91461f568a63..b2d7b99040cdba2656001c83738fc2c67d81a30b 100644
+--- a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+@@ -7,7 +7,7 @@
+   border-bottom: 1px solid var(--mn-border);
+   box-shadow: var(--shadow-sm);
+ 
+-  > [role='toolbar'] { gap: 3px; flex-wrap: wrap; }
++  > [role='toolbar'] { gap: 5px; flex-wrap: wrap; min-height: 46px; }
+   button.library { color: var(--primary); padding-inline: 6px; }
+   [role='tablist'] { flex-shrink: 0; }
+   [role='tab'] { min-height: 34px; }
+@@ -61,14 +61,10 @@
+   overflow: hidden;
+   text-overflow: ellipsis;
+   padding: 5px 12px;
+-  border-radius: 7px;
+-  border: 1px solid var(--mn-border);
+   flex:1;
+   text-align: center;
+-  background: var(--mn-surface-soft);
+-  color: var(--primary);
++  color: var(--mn-muted);
+   min-width: 100px;
+-  max-width: 420px;
+   white-space: nowrap;
+ }
+ 
+diff --git a/packages/origine2/src/store/useGameEditorStore.ts b/packages/origine2/src/store/useGameEditorStore.ts
+index 303ef47d92c25ecfc4cac5813245931149f02ebd..c9076499043c87e78da051808899b3c9ee781d28 100644
+--- a/packages/origine2/src/store/useGameEditorStore.ts
++++ b/packages/origine2/src/store/useGameEditorStore.ts
+@@ -2,12 +2,13 @@ import { IGameEditorAction, IGameEditorState } from "@/types/gameEditor";
+ import { createContext, useContext } from "react";
+ import { StoreApi, create, useStore } from "zustand";
+ import { createJSONStorage, persist } from "zustand/middleware";
++import { getDesktopBridge } from '@/utils/desktopBridge';
+ 
+ const initState: IGameEditorState = {
+   tags: [],
+   currentTag: null,
+   currentSidebarTab: 'asset',
+-  currentTopbarTab: 'config',
++  currentTopbarTab: null,
+   isShowSidebar: true,
+   isCodeMode: false,
+   isShowDebugger: false,
+@@ -18,6 +19,7 @@ export const createGameEditorStore = (gameDir: string) =>
+     persist(
+       (set) => ({
+         ...initState,
++        currentTopbarTab: getDesktopBridge()?.studio ? null : 'config',
+         updateTags: (tags) => set({ tags }),
+         addTag: (tag) => set((state) => ({ tags: [...state.tags, tag] })),
+         removeTag: (tag) => set((state) => ({ tags: state.tags.filter((item) => item.path !== tag.path) })),
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/config.txt b/packages/terre2/assets/templates/MakeNovel_Blank/game/config.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..b225cd9161454a320e2295f71ca7b4653e7489a3
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/config.txt
+@@ -0,0 +1,8 @@
++Game_name:新作品;
++Game_key:;
++Title_img:;
++Title_bgm:none;
++Default_Language:zh_CN;
++Enable_Appreciation:false;
++Enable_Continue:true;
++Enable_flowchart:false;
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/scene/start.txt b/packages/terre2/assets/templates/MakeNovel_Blank/game/scene/start.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..771b7479da474489f3144ce8e57c6929c4cf3bc1
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/scene/start.txt
+@@ -0,0 +1 @@
++end;
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/Choose/choose.scss b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/Choose/choose.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf0a2630ce3531a28058bc2ba6ca0b17d770a8dc
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/Choose/choose.scss
+@@ -0,0 +1 @@
++/* Choices */
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe587f5cd0d8613c3c219809790dd734270a77a3
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss
+@@ -0,0 +1 @@
++/* Dialogue */
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/template/UI/Title/title.scss b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/UI/Title/title.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..67758fef79ad1672896c6fcd2fe13194d095ed69
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/UI/Title/title.scss
+@@ -0,0 +1 @@
++/* Title */
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/template/template.json b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/template.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..00c3e98befd6d743052754fc5b037121769bda75
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/template.json
+@@ -0,0 +1,3 @@
++{
++  "name": "MakeNovel"
++}
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/userStyleSheet.css b/packages/terre2/assets/templates/MakeNovel_Blank/game/userStyleSheet.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ad150222e97a6d151fbf02f3baa7e2c0ebbca1a
+--- /dev/null
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/userStyleSheet.css
+@@ -0,0 +1 @@
++/* Project styles */
+diff --git a/packages/terre2/src/Modules/lsp/webgalLsp.ts b/packages/terre2/src/Modules/lsp/webgalLsp.ts
+index 2802bfece2fb8bce40c46fa7a966869ede26ab7a..635d929f1860e3ce32727574b94b54faa7760848 100644
+--- a/packages/terre2/src/Modules/lsp/webgalLsp.ts
++++ b/packages/terre2/src/Modules/lsp/webgalLsp.ts
+@@ -125,19 +125,14 @@ export function createWsConnection(
+    * request instead of `connection.languages.semanticTokens.on()`.
+    * Reference: https://github.com/microsoft/vscode-discussions/discussions/819
+    */
+-  // 由于 TextEditor.tsx 配置了 setLanguageConfiguration
+-  // 这里似乎不再起作用，因而把部分逻辑搬至其他地方
+-  // connection.onRequest(
+-  //   'textDocument/semanticTokens/full',
+-  //   (params: SemanticTokensParams): SemanticTokens => {
+-  //     const result = makeSemanticTokensFullResponse(
+-  //       params,
+-  //       documents.get(params.textDocument.uri),
+-  //     );
+-  //     // console.log(`semanticTokens: data: ${result.data}`);
+-  //     return result;
+-  //   },
+-  // );
++  connection.onRequest(
++    'textDocument/semanticTokens/full',
++    (params: SemanticTokensParams): SemanticTokens => {
++      // The tab may have been closed while a highlight request was in flight.
++      const document = documents.get(params.textDocument.uri);
++      return document ? makeSemanticTokensFullResponse(params, document) : { data: [] };
++    },
++  );
+ 
+   /*************************** USER CONFIGURATION ****************************/
+   /**
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index fd23e35e29c235b1e2ef249fcf151230a46d2504..bc6eecf8f02e6ebb7dd7c6cbd4dc013c468d3c84 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -88,6 +88,10 @@ export class ManageGameService {
+   async createGame(createGameData: CreateGameDto): Promise<boolean> {
+     const { gameName, gameDir, derivative, templateDir, ignoreTemplate } =
+       createGameData;
++    if (!derivative && process.platform === 'win32') {
++      await this.webgalFs.createStudioProject(gameDir, gameName, ignoreTemplate ? undefined : templateDir);
++      return true;
++    }
+     // 检查是否存在这个游戏
+     const checkDir = await this.webgalFs.getDirInfo(
+       this.webgalFs.getPathFromRoot(`/public/games`),
+@@ -117,10 +121,15 @@ export class ManageGameService {
+     } else {
+       await this.webgalFs.copy(
+         this.webgalFs.getPathFromRoot(
+-          '/assets/templates/WebGAL_Template/game/',
++          '/assets/templates/MakeNovel_Blank/game/',
+         ),
+         this.webgalFs.getPathFromRoot(`/public/games/${gameDir}/game/`),
+       );
++      const root = this.webgalFs.getPathFromRoot(`/public/games/${gameDir}/game/`);
++      for (const name of ['background', 'bgm', 'figure', 'se', 'vocal', 'video']) {
++        await this.webgalFs.mkdir(root, name);
++      }
++      await this.webgalFs.copy(UserDataService.getInstallPath('assets/templates/WebGAL_Template/game/animation'), join(root, 'animation'));
+     }
+ 
+     await this.webgalFs.replaceTextFile(
+@@ -129,6 +138,7 @@ export class ManageGameService {
+       `Game_name:${gameName};`,
+     );
+ 
++    if (!derivative && !templateDir) return true;
+     // 应用模板时删除原有模板
+     if (!ignoreTemplate) {
+       const gameTemplatePath = this.webgalFs.getPathFromRoot(
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts
+index 9171dbac8a9d698e0e6964403c98e46e00fc04e9..99ee7e688eb29b04007ef61c5a9036fad7556d68 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-creation-api.spec.ts
+@@ -25,7 +25,11 @@ describe('Guarded author creation HTTP API (real filesystem)', () => {
+     await fs.writeFile(join(template, 'scene', 'start.txt'), initial);
+     await fs.writeFile(join(template, 'template', 'assets', '.gitkeep'), '');
+     gameRoot = jest.spyOn(UserDataService, 'getGameRoot').mockImplementation(name => name ? join(games, name) : games);
+-    installRoot = jest.spyOn(UserDataService, 'getInstallPath').mockReturnValue(template);
++    const animations = join(root, 'animations');
++    await fs.mkdir(animations);
++    await fs.writeFile(join(animations, 'animationTable.json'), '[]');
++    installRoot = jest.spyOn(UserDataService, 'getInstallPath').mockImplementation(name =>
++      name.endsWith('/animation') ? animations : template);
+     const module = await Test.createTestingModule({ controllers: [ManageGameController],
+       providers: [ConsoleLogger, WebgalFsService, ManageGameService] }).compile();
+     app = module.createNestApplication(); await app.init();
+@@ -49,7 +53,7 @@ describe('Guarded author creation HTTP API (real filesystem)', () => {
+ 
+   (process.platform === 'win32' ? it : it.skip)('publishes a complete native default project and reads its exact source through the existing API', async () => {
+     const created = await create().expect(200);
+-    expect(created.body).toMatchObject({ created: true, gameName, title: '新的故事：海边', workspaceId, files: 3 });
++    expect(created.body).toMatchObject({ created: true, gameName, title: '新的故事：海边', workspaceId, files: 4 });
+     expect(created.body.gameKey).toMatch(/^makenovel-[a-f0-9-]{36}$/);
+     expect(await fs.readFile(join(games, gameName, 'game', 'config.txt'), 'utf8')).toBe(`Game_name:新的故事：海边;\r\nGame_key:${created.body.gameKey};\r\nTitle_img:;\r\n`);
+     const snapshot = await post(app, 'textSnapshot', { gameName, path: 'game/scene/start.txt' }).expect(200);
+@@ -58,6 +62,52 @@ describe('Guarded author creation HTTP API (real filesystem)', () => {
+     expect(await fs.readdir(games)).toEqual([gameName]);
+   });
+ 
++  (process.platform === 'win32' ? it : it.skip)('creates blank Studio and CLI projects with fresh identities, default animations and no example media', async () => {
++    installRoot.mockImplementation((name: string) => join(__dirname, '../../..', name));
++    const created = await create().expect(200);
++    const second = { gameDir: '新建作品', gameName: '标题 $&' };
++    const service = app.get(ManageGameService);
++    await expect(service.createGame(second)).resolves.toBe(true);
++    for (const dir of [gameName, second.gameDir]) {
++      const content = join(games, dir, 'game');
++      expect(await fs.readFile(join(content, 'scene', 'start.txt'), 'utf8')).toBe('end;\n');
++      expect(await fs.readdir(join(content, 'scene'))).toEqual(['start.txt']);
++      for (const folder of ['background', 'figure', 'vocal', 'bgm', 'video', 'se']) {
++        expect(await fs.readdir(join(content, folder))).toEqual([]);
++      }
++      expect(JSON.parse(await fs.readFile(join(content, 'template/template.json'), 'utf8')).name).toBe('MakeNovel');
++      expect(JSON.parse(await fs.readFile(join(content, 'animation/animationTable.json'), 'utf8'))).toContain('enter');
++    }
++    const configPath = join(games, second.gameDir, 'game/config.txt');
++    const config = await fs.readFile(configPath, 'utf8');
++    expect(config).toContain('Game_name:标题 $&;');
++    expect(config).toMatch(/Game_key:makenovel-[a-f0-9-]{36};/);
++    expect(config).not.toContain(created.body.gameKey);
++    expect(config).toContain('Title_img:;');
++    await expect(service.createGame({ ...second, gameName: '不能覆盖' })).rejects.toMatchObject({ status: 409 });
++    expect(await fs.readFile(configPath, 'utf8')).toBe(config);
++  });
++
++  (process.platform === 'win32' ? it : it.skip)('applies only an explicitly selected theme and refuses unsafe or invalid choices before publishing', async () => {
++    const service = app.get(ManageGameService);
++    const theme = join(root, 'custom');
++    const themeRoot = jest.spyOn(UserDataService, 'getTemplateRoot').mockReturnValue(theme);
++    try {
++      await fs.mkdir(theme);
++      await fs.writeFile(join(theme, 'template.json'), '{}');
++      const data = { gameName: '作者模板', gameDir: '新建', templateDir: '自选' };
++      await expect(service.createGame({ ...data, templateDir: '../x' })).rejects.toMatchObject({ status: 400 });
++      expect(themeRoot).not.toHaveBeenCalled();
++      await expect(service.createGame(data)).rejects.toMatchObject({ status: 422 });
++      expect(await fs.readdir(games)).toEqual([]);
++      await fs.writeFile(join(theme, 'template.json'), '{"name":"custom"}');
++      await expect(service.createGame(data)).resolves.toBe(true);
++      expect(themeRoot).toHaveBeenCalledWith('自选');
++      expect(await fs.readFile(join(games, data.gameDir, 'game/template/template.json'), 'utf8')).toBe('{"name":"custom"}');
++      expect(await fs.readdir(join(games, data.gameDir, 'game/template'))).toEqual(['template.json']);
++    } finally { themeRoot.mockRestore(); }
++  });
++
+   (process.platform === 'win32' ? it : it.skip)('refuses an existing empty directory and preserves its contents', async () => {
+     await fs.mkdir(join(games, gameName));
+     await create().expect(409).expect(({ body }) => expect(body.code).toBe('TARGET_EXISTS'));
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-creation.ts b/packages/terre2/src/Modules/webgal-fs/author-creation.ts
+index af6d960fd90bec4968774515c643833dc00938a1..a29a63591d1096ad987df02da3889cc35cf7155d 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-creation.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-creation.ts
+@@ -33,7 +33,8 @@ function sourceBytes(text: unknown): Buffer {
+ 
+ /** Creation only. Existing source continues through TextFileTransactions. */
+ export class AuthorCreation {
+-  constructor(private readonly getGamesRoot: () => string, private readonly getTemplateRoot: () => string) {}
++  constructor(private readonly getGamesRoot: () => string, private readonly getTemplateRoot: () => string,
++    private readonly getAnimations: () => string, private readonly getTheme?: () => string) {}
+ 
+   private async directory(path: string) {
+     const entry = await fs.lstat(path);
+@@ -175,7 +176,11 @@ export class AuthorCreation {
+     const stagingRoot = dirname(context.root);
+     await this.directory(stagingRoot);
+     const template = resolve(this.getTemplateRoot());
++    const animations = resolve(this.getAnimations());
++    const theme = this.getTheme && resolve(this.getTheme());
+     await this.directory(template);
++    await this.directory(animations);
++    if (theme) await this.directory(theme);
+     const release = await this.lock(context.root, gameName);
+     let stage: string | undefined;
+     let created = false;
+@@ -189,6 +194,7 @@ export class AuthorCreation {
+         if (depth > 24) throw failure(413, 'TEMPLATE_TOO_LARGE', 'Template directory depth is too large.');
+         await this.directory(from);
+         for (const entry of await fs.readdir(from, { withFileTypes: true })) {
++          if (from === template && theme && entry.name === 'template') continue;
+           if (entry.name !== '.gitkeep' && !segment(entry.name)) throw failure(403, 'UNSAFE_TEMPLATE', 'Template contains an unsafe file name.');
+           const source = join(from, entry.name), destination = join(to, entry.name);
+           const before = await fs.lstat(source);
+@@ -207,6 +213,22 @@ export class AuthorCreation {
+         }
+       };
+       await copy(template, content, 0);
++      // Only reusable animation definitions come from the upstream example.
++      // All sources share the same safety checks, copy budget and atomic publication.
++      for (const name of ['background', 'bgm', 'figure', 'se', 'video', 'vocal', 'animation']) {
++        await fs.mkdir(join(content, name));
++      }
++      await copy(animations, join(content, 'animation'), 1);
++      if (theme) {
++        await fs.mkdir(join(content, 'template'));
++        await copy(theme, join(content, 'template'), 1);
++        const info = await fs.readFile(join(content, 'template', 'template.json'), 'utf8');
++        let parsed;
++        try { parsed = JSON.parse(info); } catch { /* reported below */ }
++        if (typeof parsed?.name !== 'string' || !parsed.name.trim()) {
++          throw failure(422, 'INVALID_TEMPLATE', 'The selected template must contain a name.');
++        }
++      }
+       const configPath = join(content, 'config.txt');
+       const configBytes = await fs.readFile(configPath);
+       const original = configBytes.toString('utf8');
+@@ -227,6 +249,8 @@ export class AuthorCreation {
+       await context.check();
+       await this.directory(stagingRoot);
+       await this.directory(template);
++      await this.directory(animations);
++      if (theme) await this.directory(theme);
+       await this.directory(stage);
+       await this.absent(target);
+       await fs.rename(stage, target);
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index 59e801752baf3512869c98c07b363f1c244278fc..6dc4ea91b9a888e801aae2329307121eb6470d45 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -44,13 +44,22 @@ interface FileList {
+ export class WebgalFsService {
+   constructor(private readonly logger: ConsoleLogger) {}
+ 
+-  private authorCreation() {
++  private authorCreation(theme?: string) {
+     return new AuthorCreation(() => UserDataService.getGameRoot(),
+-      () => UserDataService.getInstallPath('assets/templates/WebGAL_Template/game'));
++      () => UserDataService.getInstallPath('assets/templates/MakeNovel_Blank/game'),
++      () => UserDataService.getInstallPath('assets/templates/WebGAL_Template/game/animation'),
++      theme ? () => UserDataService.getTemplateRoot(theme) : undefined);
+   }
+ 
+   getAuthorWorkspace() { return this.authorCreation().workspace(); }
+   createAuthorProject(request: unknown) { return this.authorCreation().createProject(request); }
++  async createStudioProject(gameName: string, title: string, theme?: string) {
++    if (theme !== undefined && (typeof theme !== 'string' || !theme.trim() || theme.startsWith('.') ||
++        /[\\/\x00-\x1f:]/.test(theme))) throw new BadRequestException('Invalid template directory');
++    const creator = this.authorCreation(theme);
++    const { workspaceId } = await creator.workspace();
++    return creator.createProject({ gameName, title, expectedWorkspaceId: workspaceId });
++  }
+   createAuthorScene(request: any) {
+     return this.withAuthorProjectWrite(request?.gameName, () => this.authorCreation().createScene(request));
+   }

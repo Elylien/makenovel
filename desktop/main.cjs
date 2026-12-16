@@ -1,10 +1,15 @@
 'use strict';
-const { app, BrowserWindow, Menu, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, session, nativeTheme } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { runTool, sealSavedGame, prepareGamePack, checkDeliveryDirectory } = require('./game-pack.cjs');
 const { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, projectEditorUrl, withPreviewSession } = require('./config.cjs');
 const { randomUUID } = require('node:crypto');
+const { pathToFileURL } = require('node:url');
+const { isRoutePreview } = require('./route-preview.cjs');
+const { createHandbook } = require('./help-window.cjs');
+const { createStudioExperience } = require('./studio-experience.cjs');
+const { lessonInfo, createLessonProject } = require('./lesson-project.cjs');
 const { createWindowRegistry } = require('./window-registry.cjs');
 const { startBackend, readProfileStatus } = require('./backend-service.cjs');
 const { createQuitLifecycle } = require('./quit-lifecycle.cjs');
@@ -13,6 +18,7 @@ const { importGame } = require('./import-game.cjs');
 const { openRecoveryWindow, hasRecoveryWrite } = require('./recovery-window.cjs');
 const { openCreditsWindow, hasCreditsWrite } = require('./asset-credits-window.cjs');
 const { openAlignmentWindow, hasAlignmentWrite } = require('./figure-alignment-window.cjs');
+const { openReleaseWindow, hasReleaseWrite } = require('./release-window.cjs');
 const { createNavigationGuard } = require('./navigation.cjs');
 const { findLatestExport, deliverExport } = require('./deliver-export.cjs');
 
@@ -40,6 +46,7 @@ const quitLifecycle = createQuitLifecycle({
 let importing = false;
 let sealing = false;
 let delivering = false;
+let creatingLesson = false;
 const gameWindows = new Map();
 const playerGames = new Map();
 const manifestCli = config && (config.repoRoot
@@ -48,6 +55,51 @@ const manifestCli = config && (config.repoRoot
 const authorToolsRoot = config && (config.repoRoot
   ? path.join(config.repoRoot, 'integrations', 'author-tools')
   : path.join(process.resourcesPath, 'author-tools'));
+const tools = new Map(Object.entries({
+  'asset-credits': 'credits', 'figure-alignment': 'alignment', recovery: 'recovery',
+  workbench: 'workbench', voice: 'voice', release: 'delivery',
+}).map(([name, topic]) => [pathToFileURL(path.join(__dirname, name + '.html')).href, topic]));
+const toolWindows = new Set();
+const experience = config && createStudioExperience({ dataRoot: config.dataRoot, manifestCli, notify(event) {
+  for (const win of [windows.library, ...windows.all().map(record => record.window)]) {
+    if (win && !win.isDestroyed()) win.webContents.send('makenovel-experience', event);
+  }
+  if (event === 'theme') {
+    nativeTheme.themeSource = experience.theme();
+    for (const win of toolWindows) if (!win.isDestroyed()) win.webContents.send('makenovel-theme', experience.theme());
+    handbook.syncTheme();
+    createMenus();
+  }
+} });
+const handbook = createHandbook({ BrowserWindow, host: 'studio', theme: () => experience.theme() });
+const gamesRoot = () => path.join(authorDataRoot(), 'games');
+function helpTopic(win) {
+  if (isRoutePreview(win)) return 'routes';
+  if (win === windows.library) return 'library';
+  if ([...gameWindows.values()].includes(win)) return 'preview';
+  return tools.get(win?.webContents.getURL()) || 'writing';
+}
+async function openHandbook(win = activeWindow(), topic) {
+  if (!win || win.isDestroyed() || handbook.owns(win)) return;
+  if (!topic) {
+    topic = helpTopic(win);
+    const url = win.webContents.getURL();
+    // Only the trusted preloads know which dialog or tab is currently active.
+    // Game windows never take part in this exchange.
+    if (!win.webContents.isLoadingMainFrame() && (tools.get(url) === 'workbench' ||
+      (windows.ownerOf(win)?.window === win && classifyNavigation(url, config.origin) === 'editor'))) {
+      win.webContents.send('makenovel-context-help');
+      return;
+    }
+  }
+  if (isRoutePreview(win) || [...gameWindows.values()].includes(win)) return handbook.openGame(win, topic);
+  return handbook.open(win, topic);
+}
+function observeLessonPack(gameName, hash) {
+  if (!gameName || !experience.match(gamesRoot(), gameName)) return;
+  // Reading tutorial progress must never turn a successful preview or export into a failure.
+  void experience.observedPack(gamesRoot(), gameName, hash).catch(error => console.warn('练习进度暂未更新', error.message));
+}
 
 function focusWindow(win) {
   if (!win || win.isDestroyed()) return;
@@ -97,7 +149,7 @@ async function reloadActiveGame() {
 function hasPendingWrite() {
   const workbench = require.cache[require.resolve('./workbench.cjs')]?.exports;
   const voice = require.cache[require.resolve('./voice-window.cjs')]?.exports;
-  return importing || sealing || delivering || hasRecoveryWrite() || hasCreditsWrite() || hasAlignmentWrite()
+  return importing || sealing || delivering || creatingLesson || hasReleaseWrite() || hasRecoveryWrite() || hasCreditsWrite() || hasAlignmentWrite()
     || Boolean(workbench?.hasWorkbenchWrite?.() || voice?.hasEditionWrite());
 }
 function authorDataRoot() { return backend?.status.activeUserDataRoot || config.authorData; }
@@ -188,6 +240,7 @@ function openGameWindow(rawUrl, record = activeEditor()) {
   });
   gameWindows.set(url, win);
   if (classifyNavigation(rawUrl, config.origin) === 'game') playerGames.set(win, linkedName);
+  if (playerGames.has(win)) experience.watchPreview(win.webContents, gamesRoot(), linkedName, url);
   if (record) windows.attach(record, win);
   attachWindowPolicy(win, 'game');
   win.once('ready-to-show', () => win.show());
@@ -201,7 +254,7 @@ function createEditorWindow(gameName = null) {
   const title = gameName ? `${gameName} · MakeNovel Studio` : '作品库 · MakeNovel Studio';
   const win = new BrowserWindow({
     title, width: 1500, height: 940, minWidth: 1000, minHeight: 680,
-    backgroundColor: '#f4f5f7', show: false,
+    backgroundColor: '#f5f6f8', show: false,
     ...(fs.existsSync(config.icon) ? { icon: config.icon } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
       additionalArguments: gameName ? [`--makenovel-project=${encodeURIComponent(gameName)}`, `--makenovel-preview-session=${previewSessionId}`] : [] },
@@ -247,7 +300,7 @@ async function openLibrary() {
 async function openProject(gameName) {
   if (!validProjectName(gameName)) throw new Error('请选择一个有效的作品名称。');
   const existing = windows.get(gameName);
-  if (existing) { focusWindow(existing.window); return existing.window; }
+  if (existing) { experience.visit(gamesRoot(), gameName); focusWindow(existing.window); return existing.window; }
   const key = gameName.toLowerCase();
   if (openingProjects.has(key)) return openingProjects.get(key);
   const opening = (async () => {
@@ -257,6 +310,7 @@ async function openProject(gameName) {
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('作品目录不可用。');
     const win = createEditorWindow(gameName);
     await win.loadURL(projectEditorUrl(config.origin, gameName, windows.get(gameName).previewSessionId));
+    experience.visit(gamesRoot(), gameName);
     focusWindow(win); return win;
   })();
   openingProjects.set(key, opening);
@@ -273,6 +327,8 @@ async function importWork() {
     });
     if (result.canceled) return;
     const imported = await importGame(result.filePaths[0], path.join(await verifiedAuthorDataRoot(), 'games'));
+    experience.seen();
+    windows.library?.webContents.send('makenovel-experience', 'catalog');
     const choice = await dialog.showMessageBox(editorWindow, {
       type: 'info', title: '作品已导入', message: `已复制“${imported.name}”，共 ${imported.fileCount} 个文件。`,
       detail: '原作品和现有作品未覆盖。打开作品前，请保存当前场景的修改。',
@@ -323,6 +379,11 @@ async function packCurrentWork() {
       gamesRoot: path.join(await verifiedAuthorDataRoot(), 'games'), gameName: game.name, parent: chosen.filePaths[0],
       node: config.nodePath, manifestCli, backupRoot: path.join(config.dataRoot, 'manifest-backups'),
       progress: text => { win.setTitle(`MakeNovel Studio · ${text}`); win.setProgressBar(2); },
+      confirmOffline: async options => {
+        if (win.isDestroyed()) return 0;
+        win.setProgressBar(-1);
+        return (await dialog.showMessageBox(win, options)).response;
+      },
       confirmSeal: async () => {
         const answer = await dialog.showMessageBox(win, {
           type: 'question', title: '封存并制作作品包', message: `《${game.name}》当前内容尚未封存。`,
@@ -333,6 +394,7 @@ async function packCurrentWork() {
       },
     });
     if (!result) return;
+    observeLessonPack(game.name, result.manifestHash);
     win.setProgressBar(-1);
     const size = result.bytes < 1048576 ? `${Math.ceil(result.bytes / 1024)} KiB` : `${(result.bytes / 1048576).toFixed(2)} MiB`;
     const answer = await dialog.showMessageBox(win, {
@@ -413,6 +475,29 @@ function openProjectWorkbench(record, destination = {}) {
   }
   return win;
 }
+function openRelease(record) {
+  if (!record) throw new Error('请先在编辑器中打开要发布的作品。');
+  const parent = record.window, gameName = record.gameName;
+  const win = openReleaseWindow({
+    parent, gameName, manifestCli, origin: config.origin, nodePath: config.nodePath, toolsRoot: authorToolsRoot,
+    backend: config.backendRoot, logRoot: config.logRoot, backupRoot: path.join(config.dataRoot, 'manifest-backups'),
+    verifiedAuthorDataRoot, hasPendingWrite, observePack: observeLessonPack,
+    navigate(tool, row, workspaceId) {
+      if (tool === 'editor') return focusWindow(parent);
+      if (tool === 'credits') return openCreditsWindow({ parent, gameName, origin: config.origin,
+        authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite });
+      if (tool === 'assets') return openProjectWorkbench(record, { assetTarget: row.where });
+      const sourceTarget = row?.revision && row.where.startsWith('game/scene/')
+        ? { path: row.where, line: row.line, revision: row.revision, workspaceId, gameName } : undefined;
+      return openProjectWorkbench(record, { sourceTarget });
+    },
+  });
+  if (!record.children.has(win)) {
+    windows.attach(record, win);
+    win.once('closed', () => windows.detach(win));
+  }
+  return win;
+}
 function createMenus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '作品', submenu: [
@@ -463,6 +548,8 @@ function createMenus() {
           authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite });
       }) },
       { label: '在作品中查找剧本…', accelerator: 'CmdOrCtrl+Shift+F', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record, { openSearch: true })) },
+      { type: 'separator' },
+      { label: '发布作品…', click: menuAction(() => openRelease(getCurrentGame()?.record)) },
       { label: '封存当前作品版本…', click: menuAction(sealCurrentWork) },
       { label: '制作当前作品的轻量作品包…', click: menuAction(packCurrentWork) },
       { label: '交付当前作品的 Windows 游戏…', click: menuAction(() => deliverCurrentWork()) },
@@ -480,9 +567,28 @@ function createMenus() {
     ] },
     { label: '窗口', submenu: [
       { label: '作品库', click: menuAction(openLibrary) },
+      { label: '外观', submenu: [['system', '跟随系统'], ['light', '浅色'], ['dark', '深色']].map(([value, label]) => ({
+        label, type: 'radio', checked: experience.theme() === value, click: () => experience.theme(value),
+      })) },
       ...windows.all().map(record => ({ label: record.gameName, click: () => focusWindow(record.window) })),
     ] },
     { label: '帮助', submenu: [
+      { label: '当前页面帮助', accelerator: 'F1', click: menuAction(() => openHandbook()) },
+      { label: '帮助中心', click: menuAction(() => openHandbook(activeWindow(), 'home')) },
+      { label: '新手教程', click: menuAction(async () => {
+        const win = activeWindow();
+        const record = windows.ownerOf(win);
+        if (record?.window === win) {
+          if (experience.match(gamesRoot(), record.gameName)) win.webContents.send('makenovel-experience', 'reopen');
+          else await openHandbook(win, 'getting-started');
+        } else {
+          const library = await openLibrary();
+          library.webContents.send('makenovel-experience', 'reopen');
+        }
+      }) },
+      { label: '快捷键', click: menuAction(() => openHandbook(activeWindow(), 'shortcuts')) },
+      { label: '常见问题与恢复', click: menuAction(() => openHandbook(activeWindow(), 'troubleshooting')) },
+      { type: 'separator' },
       { label: '打开日志目录', click: menuAction(() => shell.openPath(config.logRoot)) },
       { label: '页面开发工具', accelerator: 'CmdOrCtrl+F12', click: () => activeWindow()?.webContents.toggleDevTools() },
       { label: '关于 MakeNovel', click: menuAction(() => dialog.showMessageBox(dialogParent(), {
@@ -502,6 +608,86 @@ function trustedEditor(event) {
   return win;
 }
 if (config && app.requestSingleInstanceLock()) {
+  app.on('browser-window-created', (_event, win) => {
+    if (handbook.owns(win)) return;
+    // Monaco handles F1 before the application menu can see its accelerator.
+    // Bind at the window boundary, including previews and menu-less tools.
+    handbook.bind(win, () => { void openHandbook(win).catch(error => reportError('帮助中心', error, win)); });
+    win.webContents.once('did-finish-load', () => {
+      if (!tools.has(win.webContents.getURL())) return;
+      toolWindows.add(win);
+      win.once('closed', () => toolWindows.delete(win));
+      win.webContents.send('makenovel-theme', experience.theme());
+    });
+  });
+  function trustedTool(event) {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || event.senderFrame !== event.sender.mainFrame || !tools.has(event.senderFrame.url) ||
+        win.webContents.getURL() !== event.senderFrame.url) throw new Error('未知的工具窗口。');
+    return win;
+  }
+  ipcMain.handle('makenovel-workbench-help', (event, topic) => {
+    const win = trustedTool(event);
+    if (tools.get(event.senderFrame.url) !== 'workbench') throw new Error('请在作品工作台打开帮助。');
+    return openHandbook(win, topic || 'workbench');
+  });
+  ipcMain.handle('makenovel-tool-theme', (event, value, initial) => {
+    trustedTool(event);
+    return experience.theme(value, initial === true);
+  });
+  ipcMain.handle('makenovel-studio', async (event, action, value) => {
+    const win = trustedEditor(event), game = windows.ownerOf(win)?.gameName;
+    const root = gamesRoot();
+    if (action === 'state') return experience.describe(root, game);
+    if (action === 'theme') return experience.theme(value);
+    if (action === 'initialTheme') return experience.theme(value, true);
+    if (action === 'help') return openHandbook(win, value);
+    if (game) {
+      if (action === 'publish') { openRelease(windows.ownerOf(win)); return; }
+      if (action === 'workbench') { await openProjectWorkbench(windows.ownerOf(win)); return; }
+      if (action === 'play') {
+        const current = getCurrentGame(win);
+        if (!current || current.name !== game) throw new Error('请重新打开当前作品。');
+        openGameWindow(current.url, current.record);
+        return;
+      }
+      if (action === 'check') return experience.progress(root, game);
+      if (action === 'step') {
+        await experience.change(root, game, value?.action, value?.step);
+        return experience.describe(root, game);
+      }
+      throw new Error('请在作品库管理练习。');
+    }
+    if (action === 'seen') { experience.seen(); return; }
+    if (action === 'list') { experience.list(value); return; }
+    if (action === 'import') return importWork();
+    if (action !== 'resume' && action !== 'create') throw new Error('未知的作品库操作。');
+    if (hasPendingWrite()) throw new Error('另一个操作尚未完成，请稍后再试。');
+    creatingLesson = true;
+    try {
+      const games = path.join(await verifiedAuthorDataRoot(), 'games');
+      if (action === 'resume') {
+        const name = await experience.resume(games, value);
+        await openProject(name);
+        return true;
+      }
+      const info = await lessonInfo({ gamesRoot: games, gameName: value });
+      if (info.exists) throw new Error('已有同名作品，请换个名字。原工程已保留。');
+      const answer = await dialog.showMessageBox(win, {
+        type: 'question', title: '新建练习项目', message: `创建练习项目“${info.gameName}”？`,
+        detail: [info.destination, '', `含 1 张背景、2 张立绘和署名说明，约 ${(info.bytes / 1048576).toFixed(1)} MiB。`,
+          '新项目将接替当前练习进度。已有项目会保留。'].join('\n'),
+        buttons: ['取消', '创建并打开'], defaultId: 1, cancelId: 0,
+      });
+      if (answer.response !== 1) return false;
+      if (win.isDestroyed() || games !== path.join(await verifiedAuthorDataRoot(), 'games')) throw new Error('请重新核对作品库。');
+      const created = await createLessonProject({ gamesRoot: games, gameName: value });
+      experience.start(games, created);
+      win.webContents.send('makenovel-experience', 'catalog');
+      await openProject(created.gameName);
+      return true;
+    } finally { creatingLesson = false; }
+  });
   app.on('second-instance', () => { focusWindow(activeWindow()); });
   ipcMain.handle('makenovel-window-context', event => {
     const win = trustedEditor(event), record = windows.ownerOf(win);
@@ -531,10 +717,11 @@ if (config && app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.makenovel.studio');
+    nativeTheme.themeSource = experience.theme();
     secureSession(session.defaultSession);
     secureSession(session.fromPartition('persist:makenovel-player'));
     const library = createEditorWindow();
-    await library.loadFile(path.join(__dirname, 'startup.html'));
+    await library.loadURL(pathToFileURL(path.join(__dirname, 'startup.html')).href);
     if (config.repoRoot && config.port !== 3001) {
       const existing = await readProfileStatus('http://127.0.0.1:3001').catch(() => null);
       if (existing?.configRoot && path.resolve(existing.configRoot).toLowerCase() === config.authorData.toLowerCase()) {

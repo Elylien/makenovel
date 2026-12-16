@@ -88,6 +88,19 @@ test('marked template initialization skips player storage and removes the click-
   assert.ok(ctx.events.every(e => !['compatibility', 'keys', 'get-start', 'set-start', 'initKey', 'flowchart'].includes(e[0])));
 });
 
+test('an isolated route preview skips player storage, legacy backup, flowchart and title entry', async () => {
+  const { ctx, infoFetcher, original, finish } = await fixture();
+  window.location = new URL('http://127.0.0.1:3011/games/fixture/');
+  window.makeNovelRoutePreview = { read() {}, ready() {}, fail() {} };
+  const cover = { style: {} };
+  globalThis.document = { querySelector: () => cover };
+  await infoFetcher('./game/config.txt'); await finish();
+  assert.equal(ctx.WebGAL.gameKey, 'makenovel-route-preview');
+  assert.equal(cover.style.display, 'none');
+  assert.deepEqual(ctx.db, original);
+  assert.ok(ctx.events.every(e => !['compatibility', 'keys', 'get-start', 'set-start', 'initKey', 'flowchart'].includes(e[0])));
+});
+
 test('template query marker on an ordinary game still verifies and backs up player data', async () => {
   const { ctx, infoFetcher, original, finish } = await fixture();
   window.location.href += '?makenovelTemplatePreview=1&makenovelPreviewSession=00000000-0000-4000-8000-000000000001';

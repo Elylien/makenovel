@@ -1,0 +1,338 @@
+diff --git a/packages/origine2/src/components/Studio/GettingStarted.tsx b/packages/origine2/src/components/Studio/GettingStarted.tsx
+index 43135f4d4f8ead1f7a4ad9ecc4f76805c89ec619..35d490c0c0392ce231338493e9d10952d45e3d36 100644
+--- a/packages/origine2/src/components/Studio/GettingStarted.tsx
++++ b/packages/origine2/src/components/Studio/GettingStarted.tsx
+@@ -201,9 +201,9 @@ export function EditorStart() {
+ 
+ const steps = [
+   ['创建项目', '打开入口脚本 scene/start.txt。', 'getting-started'],
+-  ['添加对白', '在结束命令前添加两句对白，分别填写不同的角色名，再保存脚本。', 'writing'],
++  ['添加对白', '点「添加对白」写两句台词，分别填写不同的角色名，再保存脚本。', 'writing'],
+   ['布置舞台', '在第一句对白旁打开「舞台与声音」。添加背景和两张不同站位的立绘，应用后保存。', 'stage'],
+-  ['创建分支', '在结束命令前创建选择分支。填写两个选项和各自的对白，再保存。', 'branches'],
++  ['创建分支', '点「创建选择分支」，选在结束命令前插入。填写两个选项和各自的对白，再保存。', 'branches'],
+   ['预览分支', '按 F6 试玩，按 F8 重载并验证另一条路线。按 F7 返回。', 'preview'],
+   ['检查并制包', '检查作品和署名，在「创作工具」中制作轻量作品包。', 'delivery'],
+   ['验证成品', '用 MakeNovel Player 打开 .mnpkg 并走完一条路线。', 'delivery'],
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss b/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss
+index 7c661c942969221f9aa2ef27009d32d46205caaf..f20bb0adabc2618695a237a85735c4f11cb35f01 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss
++++ b/packages/origine2/src/pages/editor/EditorSidebar/editorSidebar.module.scss
+@@ -29,7 +29,12 @@
+   // height: calc(calc(var(--sidebar-width) - 8px) / 16 * 9);
+ }
+ 
++:global(.dark) .previewWindow {
++  color-scheme: dark;
++}
++
+ .previewWindow {
++  color-scheme: light;
+   flex: 1;
+   flex-shrink: 0;
+   width: 100%;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index b8d356f00fa0b03fef65d4c7922caa00f24aaa37..5d2430570b29e67aabae27909f8e151189bb38a4 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -19,8 +19,8 @@ import { DocumentBar } from "../SceneDocument/DocumentBar";
+ import { useSavedScenePreview } from "../SceneDocument/useSavedScenePreview";
+ import { GlobalTerrePanel } from "./components/TerrePanel";
+ import { getArgByKey } from "./utils/getArgByKey";
+-import { inspectSceneIdentity, duplicateNode, deleteNode, moveNode, insertSceneStatement, type SourceNode, type SceneBlock } from '../SceneDocument/sceneContract';
+-import { registerSceneNodes, editGraphicalStatement, confirmSpeakerDialogue, nativeRanges, freshNodeId } from '../SceneDocument/graphicalSourceEdits';
++import { inspectSceneIdentity, duplicateNode, deleteNode, moveNode, type SourceNode, type SceneBlock } from '../SceneDocument/sceneContract';
++import { registerSceneNodes, editGraphicalStatement, insertGraphicalStatement, confirmSpeakerDialogue, nativeRanges, freshNodeId } from '../SceneDocument/graphicalSourceEdits';
+ 
+ import type { DragStart, DraggableProvided, DropResult } from '@hello-pangea/dnd';
+ import { DirectorPanel } from './components/DirectorPanel';
+@@ -105,7 +105,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   const [locatedSource, setLocatedSource] = useState<{
+     document: typeof document; targetPath: string; revision: string | null; generation: number;
+     source: string; historyVersion: number; startLine: number;
+-    origin?: DirectorNavigationLocator; returned: boolean;
++    origin?: DirectorNavigationLocator; returned: boolean; inserted?: boolean;
+   } | null>(null);
+   const locatedSourceValid = !!locatedSource && locatedSource.document === document
+     && locatedSource.generation === editorGeneration && locatedSource.targetPath === props.targetPath && locatedSource.revision === state.revision
+@@ -145,8 +145,11 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   const [draggingId, setDraggingId] = useState<string | null>(null);
+   const [addSentenceDialog, setAddSentenceDialog] = useState<{
+     titleText: string;
+-    insertLine: number;
++    insertLine: number | null;
++    source: string;
++    generation: number;
+   } | null>(null);
++  const insertedNode = useRef<string | null>(null);
+ 
+   const fetchScene = useCallback(() => document.load(), [document]);
+   const mergedSceneText = useMemo(() => mergeToString(sentenceData.map(item => item.content)), [sentenceData]);
+@@ -161,13 +164,18 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+    * 不单独成行；它们所占的行由所属语句的 startLine / endLine 描述。
+    */
+   const sentences = useMemo(
+-    () => parsedScene.sentenceList.filter(sentence => !sentence.isLineBreakHolder && !/^\s*;\s*@makenovel-node /.test(sentenceData[sentence.startLine]?.content ?? '')),
++    () => parsedScene.sentenceList.filter(sentence => {
++      const line = sentenceData[sentence.startLine]?.content;
++      // A closing newline is part of the source, not another editable block.
++      const finalNewline = sentence.startLine > 0 && sentence.startLine === sentenceData.length - 1 && line === '';
++      return !finalNewline && !sentence.isLineBreakHolder && !/^\s*;\s*@makenovel-node /.test(line ?? '');
++    }),
+     [parsedScene, sentenceData]
+   );
+ 
+   const nodeAt = (line: number) => nodesByLine.get(line);
+   const applySource = useCallback((operation: () => string) => {
+-    try { document.edit(operation()); document.reportMessage('修改已进入草稿，保存后应用。'); }
++    try { document.edit(operation()); }
+     catch (error) { document.reportMessage(error instanceof Error ? error.message : '操作未执行，请检查源码。'); }
+   }, [document]);
+   const registerNodes = () => applySource(() => registerSceneNodes(document.getSnapshot().text).source);
+@@ -188,12 +196,15 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   }, [document, sentences, applySource, state.historyVersion]);
+ 
+   /** Insert before the complete native block, including an attached legacy ID. */
+-  const addOneSentence = useCallback((newContent: string, insertLine: number) => {
++  const addOneSentence = useCallback((newContent: string, insertLine: number | null) => {
+     applySource(() => {
+-      const source = document.getSnapshot().text;
+-      const ranges = nativeRanges(source);
+-      const beforeLine = insertLine >= sentenceDataRef.current.length ? null : insertLine;
+-      return insertSceneStatement(source, ranges, beforeLine, newContent, freshNodeId, nativeRanges).source;
++      const current = document.getSnapshot();
++      if (current.isComposing || !current.revision || ['loading', 'saving', 'conflict'].includes(current.status)) {
++        throw new Error('请先完成输入或处理场景状态，再添加语句。');
++      }
++      const result = insertGraphicalStatement(current.text, newContent, insertLine);
++      insertedNode.current = result.nodeId;
++      return result.source;
+     });
+   }, [document, applySource]);
+ 
+@@ -372,7 +383,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   }, [syncCurrentLine]);
+ 
+   const addNewSentenceAttach = useCallback((sentence: string) => {
+-    addOneSentence(sentence, sentenceDataRef.current.length);
++    addOneSentence(sentence, null);
+   }, [addOneSentence]);
+ 
+   const handleAdd = useCallback(({ sentence } : { sentence: string }) => {
+@@ -386,17 +397,21 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     };
+   }, [handleAdd]);
+ 
+-  const openAddSentenceDialog = useCallback((titleText: string, insertLine: number) => {
+-    setAddSentenceDialog({ titleText, insertLine });
+-  }, []);
++  const openAddSentenceDialog = useCallback((titleText: string, insertLine: number | null) => {
++    setAddSentenceDialog({ titleText, insertLine, source: document.getSnapshot().text, generation: editorGeneration });
++  }, [document, editorGeneration]);
+ 
+   const handleChooseSentence = useCallback((newSentence: string) => {
+     if (!addSentenceDialog) {
+       return;
+     }
+-    addOneSentence(newSentence, addSentenceDialog.insertLine);
++    if (addSentenceDialog.generation !== editorGeneration || addSentenceDialog.source !== document.getSnapshot().text) {
++      document.reportMessage('场景已变化，请重新选择插入位置。');
++    } else {
++      addOneSentence(newSentence, addSentenceDialog.insertLine);
++    }
+     setAddSentenceDialog(null);
+-  }, [addOneSentence, addSentenceDialog]);
++  }, [addOneSentence, addSentenceDialog, document, editorGeneration]);
+ 
+   const sceneLabels = useMemo(
+     () => sentences
+@@ -414,6 +429,17 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   });
+   const virtualRows = rowVirtualizer.getVirtualItems();
+ 
++  // Follow the new node after React has parsed the new source, not a line
++  // number guessed from the previous virtual list. Reuse navigation guards.
++  useLayoutEffect(() => {
++    const id = insertedNode.current;
++    if (!id) return;
++    insertedNode.current = null;
++    const node = identity.nodes.find(item => item.nodeId === id);
++    if (node) setLocatedSource({ document, targetPath: props.targetPath, revision: state.revision, generation: editorGeneration,
++      source: state.text, historyVersion: state.historyVersion, startLine: node.startLine, returned: false, inserted: true });
++  }, [identity, document, props.targetPath, editorGeneration, state.revision, state.historyVersion, state.text]);
++
+   const locateSourceLine = (startLine: number, origin?: DirectorNavigationLocator, returned = false) => {
+     const current = document.getSnapshot();
+     const index = sentences.findIndex(sentence => sentence.startLine <= startLine && sentence.endLine >= startLine);
+@@ -480,7 +506,11 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       const row = scrollElementRef.current?.querySelector<HTMLDivElement>(`[data-source-start-line="${locatedSource.startLine}"]`);
+       if (row) {
+         rowVirtualizer.scrollToIndex(index, { align: 'center', behavior: 'auto' });
+-        row.focus({ preventScroll: true });
++        const dialogue = locatedSource.inserted && row.querySelector<HTMLTextAreaElement>('textarea[data-dialogue-text]');
++        if (dialogue) {
++          dialogue.focus({ preventScroll: true });
++          dialogue.select();
++        } else row.focus({ preventScroll: true });
+       } else if (++attempts < 12) {
+         frame = requestAnimationFrame(focusMountedRow);
+       }
+@@ -592,9 +622,10 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       if (index >= 0) rowVirtualizer.scrollToIndex(index, { align: 'center' });
+     }} />
+     <div className={styles.branchTools}>
++      <button type="button" onClick={() => addNewSentenceAttach(t`say:对话;`)} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>添加对白</button>
+       <button type="button" title="添加选项、分支对白和汇合" onClick={openBranchWizard} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+     </div>
+-    {locatedSourceValid && locatedSource && <div className={styles.sourceLocation}>
++    {locatedSourceValid && locatedSource && !locatedSource.inserted && <div className={styles.sourceLocation}>
+       <span role="status" aria-live="polite">{locatedSource.returned ? '已返回原对白' : '已定位来源'} · 第 {locatedSource.startLine + 1} 行</span>
+       {locatedSource.origin && <button type="button" onClick={returnToDialogue} disabled={state.isComposing}>返回原对白</button>}
+       <button type="button" onClick={() => setLocatedSource(null)} aria-label="关闭来源定位提示">关闭</button>
+@@ -625,7 +656,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+                   data-source-start-line={rowProps.startLine}
+                   tabIndex={-1}
+                   role="group"
+-                  aria-label={`第 ${rowProps.startLine + 1} 行${locatedSourceValid && locatedSource?.startLine === rowProps.startLine ? ' · 已定位来源' : ''}`}
++                  aria-label={`第 ${rowProps.startLine + 1} 行${locatedSourceValid && locatedSource?.startLine === rowProps.startLine ? (locatedSource.inserted ? ' · 新语句' : ' · 已定位来源') : ''}`}
+                   ref={rowVirtualizer.measureElement}
+                   style={{
+                     transform: `translateY(${virtualRow.start}px)`,
+@@ -640,7 +671,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+               <AddSentenceButton
+                 titleText={t`添加语句`}
+                 type={addSentenceType.backward}
+-                onClick={() => openAddSentenceDialog(t`添加语句`, sentenceData.length)}
++                onClick={() => openAddSentenceDialog(t`添加语句`, null)}
+               />
+             </div>
+           </div>
+@@ -690,7 +721,7 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+           <AddSentenceButton
+             titleText={t`本句前插入句子`}
+             type={addSentenceType.forward}
+-            onClick={() => props.onAddBefore(t`本句前插入句子`, props.node?.markerKind === 'standalone' ? props.node.markerLine! : startLine)}
++            onClick={() => props.onAddBefore(t`本句前插入句子`, startLine)}
+           />
+         </div>
+       </div>
+@@ -702,9 +733,8 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+       </div>
+       <div className={styles.seArea}>
+         <div className={styles.head}>
+-          <div className={styles.title}>
++          <div className={styles.title} title={props.node?.nodeId ? `ID ${props.node.nodeId}` : undefined}>
+             {isChoice || props.block?.graphicalEditable ? sentenceConfig.title() : props.block?.kind === 'comment' ? '源码注释' : props.block?.kind === 'blank' ? '空行' : '高级源码 · 只读'}
+-            {props.node && props.block?.kind !== 'blank' && props.block?.kind !== 'comment' && <small style={{ marginLeft: 8, fontWeight: 'normal', fontSize: 11, display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }} title={props.node.nodeId}>{props.node.nodeId ? `ID ${props.node.nodeId}` : '未登记身份'}</small>}
+           </div>
+           <div className={styles.optionButton}
+             onClick={() => props.onToggleShow(i)}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/End.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/End.tsx
+index 101aa13c3401f959c63d5fe2228933d4978664db..b3edcbcd06be1e971656538be6b253aac0f9cc3a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/End.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/End.tsx
+@@ -1,12 +1,10 @@
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import CommonTips from "../components/CommonTips";
+ import {t} from "@lingui/macro";
+ 
+ export default function End(props: ISentenceEditorProps) {
+ 
+-  return <div className={styles.sentenceEditorContent}>
+-    <CommonTips text={t`此指令将结束游戏`} />
++  return <div className={styles.sentenceEditorContent} title={t`此指令将结束游戏`}>
+     <div className={styles.editItem}>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+index 7e3772a1c6022498e951e74aed0e73493024f51f..6d842e4619440d30dbaec6f461e4bbf761c7a14b 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+@@ -6,7 +6,6 @@ import ChooseFile from "../../ChooseFile/ChooseFile";
+ import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+ import CommonOptions from "../components/CommonOption";
+ import { cloneDeep, debounce } from "lodash";
+-import CommonTips from "../components/CommonTips";
+ import { useEffect, useLayoutEffect, useRef } from "react";
+ import { Button } from "@fluentui/react-components";
+ import { t } from "@lingui/macro";
+@@ -151,7 +150,6 @@ export default function Say(props: ISentenceEditorProps) {
+ 
+   return (
+     <div className={styles.sentenceEditorContent}>
+-      <CommonTips text={t`提示：换行符最多可达三行`} />
+       <div className={styles.editItem} style={{ marginBottom: '4px' }}>
+         <input
+           value={isNoSpeaker.value ? "" : currentSpeaker.value}
+@@ -174,6 +172,9 @@ export default function Say(props: ISentenceEditorProps) {
+       {currentValue.value.map((text, index) => (
+         <div key={index} style={{ display: "flex", padding: '0 0 4px 0', width: '100%' }}>
+           <textarea
++            data-dialogue-text=""
++            aria-label={t`对话`}
++            title={t`提示：换行符最多可达三行`}
+             value={text}
+             onChange={(ev) => {
+               const newValue = ev.target.value;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+index 653c978f0af95bc8b9b47cb1847e047e3d9bd09b..87e8b4c1820e48046d30dc1c6a2793901980d654 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+@@ -30,7 +30,7 @@
+   display: flex;
+   color: var(--text-sub);
+   font-weight: bold;
+-  font-size: 90%;
++  font-size: 13px;
+   flex-wrap: wrap;
+ }
+ 
+@@ -260,7 +260,7 @@
+   gap: 10px;
+   padding: 7px 12px;
+   border-bottom: var(--border-md);
+-  font-size: 12px;
++  font-size: 13px;
+   color: var(--text-sub);
+ 
+   button {
+@@ -272,6 +272,7 @@
+     font: inherit;
+     cursor: pointer;
+   }
++  button:enabled:hover { border-color: var(--primary); }
+   button:disabled { opacity: .5; cursor: default; }
+   button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+ }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts b/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts
+index 241800f0ca5722de2c06f74a6c42287b1021e16e..591377d1c29982b4b6d70858c3da831c68adb747 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts
+@@ -1,11 +1,25 @@
+ import SceneParser, { SCRIPT_CONFIG, sceneTextPreProcess } from 'webgal-parser';
+-import { analyzeScene, assignMissingNodeIds, inspectSceneIdentity } from './sceneContract';
++import { commandType } from 'webgal-parser/src/interface/sceneInterface';
++import { analyzeScene, assignMissingNodeIds, inspectSceneIdentity, insertSceneStatement } from './sceneContract';
+ import { patchNodeStatement } from '../../../../../terre2/src/Modules/scene-identity/scene-identity';
+ 
+ const parser = new SceneParser(undefined, name => name, [], SCRIPT_CONFIG);
+ export const nativeRanges = (source: string) => parser.parse(source.replace(/^\uFEFF/, ''), 'editing', 'editing.txt').sentenceList;
+ export const freshNodeId = () => `node-${crypto.randomUUID()}`;
+ 
++// The ribbon and footer add to the playable part of a scene. Explicit row
++// insertions keep their exact boundary, including an attached legacy marker.
++export function insertGraphicalStatement(source: string, statement: string, beforeLine: number | null) {
++  const ranges = nativeRanges(source);
++  if (beforeLine === null) {
++    const last = ranges.slice().reverse().find(item => !item.isLineBreakHolder && item.command !== commandType.comment);
++    if (last?.command === commandType.end && !last.args.some(arg => arg.key === 'when')) {
++      beforeLine = last.startLine;
++    }
++  }
++  return insertSceneStatement(source, ranges, beforeLine, statement, freshNodeId, nativeRanges);
++}
++
+ export function registerSceneNodes(source: string) {
+   const analysis = analyzeScene(source);
+   if (!analysis.valid) throw new Error('请先修复脚本错误，再登记节点身份。');

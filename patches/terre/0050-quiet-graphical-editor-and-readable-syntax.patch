@@ -1,0 +1,213 @@
+diff --git a/packages/origine2/src/config/themes/monokai-light-vs.json b/packages/origine2/src/config/themes/monokai-light-vs.json
+index 9ad437f13e704cd64c20d304f01b73c6190ece89..dd34446627861660bba998c2dd8b64f12c7e800c 100644
+--- a/packages/origine2/src/config/themes/monokai-light-vs.json
++++ b/packages/origine2/src/config/themes/monokai-light-vs.json
+@@ -20,7 +20,7 @@
+         "comment.line.webgal"
+       ],
+       "settings": {
+-        "foreground": "#999999"
++        "foreground": "#637084"
+       }
+     },
+ 		{
+@@ -28,7 +28,7 @@
+         "keyword.operator.webgal"
+       ],
+       "settings": {
+-        "foreground": "#ff2c80",
++        "foreground": "#91365d",
+         "fontStyle": "bold"
+       }
+     },
+@@ -37,7 +37,7 @@
+         "string.unquoted.utterance.webgal"
+       ],
+       "settings": {
+-        "foreground": "#9b9107",
++        "foreground": "#50467a",
+         "fontStyle": "bold"
+       }
+     },
+@@ -47,7 +47,7 @@
+         "support.function.command.webgal"
+       ],
+       "settings": {
+-        "foreground": "#0075d4",
++        "foreground": "#2154a2",
+         "fontStyle": "bold"
+       }
+     },
+@@ -57,7 +57,7 @@
+         "entity.name.type.character.webgal"
+       ],
+       "settings": {
+-        "foreground": "#8db118",
++        "foreground": "#286046",
+ 				"fontStyle": "bold underline"
+       }
+     },
+@@ -66,7 +66,7 @@
+         "variable.parameter.webgal",
+       ],
+       "settings": {
+-        "foreground": "#bb7306",
++        "foreground": "#85491d",
+       }
+     },
+     {
+@@ -74,13 +74,13 @@
+         "variable.other.webgal",
+       ],
+       "settings": {
+-        "foreground": "#09ad32",
++        "foreground": "#116456",
+       }
+     },
+     {
+       "settings": {
+         "background": "#fafafa",
+-        "foreground": "#49483e",
++        "foreground": "#273042",
+         "caret": "#666663",
+         "invisibles": "#49483E",
+         "lineHighlight": "#f5f7fb",
+@@ -131,7 +131,7 @@
+       "scope": "variable",
+       "settings": {
+         "fontStyle": "",
+-        "foreground": "#49483e"
++        "foreground": "#273042"
+       }
+     },
+     {
+@@ -240,7 +240,7 @@
+       "scope": "support.other.variable",
+       "settings": {
+         "fontStyle": "",
+-        "foreground": "#49483e"
++        "foreground": "#273042"
+       }
+     },
+     {
+diff --git a/packages/origine2/src/config/themes/vscode-dark-modern.json b/packages/origine2/src/config/themes/vscode-dark-modern.json
+index 09f81c44b2555b5c08aaa6841a7312975719a310..778a4027665d18c9afbc0775abcf7bb965cb3a85 100644
+--- a/packages/origine2/src/config/themes/vscode-dark-modern.json
++++ b/packages/origine2/src/config/themes/vscode-dark-modern.json
+@@ -153,7 +153,7 @@
+         "comment.line.webgal"
+       ],
+       "settings": {
+-        "foreground": "#757575"
++        "foreground": "#9ca9bd"
+       }
+     },
+ 		{
+@@ -161,7 +161,7 @@
+         "keyword.operator.webgal"
+       ],
+       "settings": {
+-        "foreground": "#ff2c80",
++        "foreground": "#f0a5bb",
+         "fontStyle": "bold"
+       }
+     },
+@@ -170,7 +170,7 @@
+         "string.unquoted.utterance.webgal"
+       ],
+       "settings": {
+-        "foreground": "#e6dd7e",
++        "foreground": "#dcc9f9",
+         "fontStyle": "bold"
+       }
+     },
+@@ -180,7 +180,7 @@
+         "support.function.command.webgal"
+       ],
+       "settings": {
+-        "foreground": "#5feaff",
++        "foreground": "#9dbefa",
+         "fontStyle": "bold"
+       }
+     },
+@@ -190,7 +190,7 @@
+         "entity.name.type.character.webgal"
+       ],
+       "settings": {
+-        "foreground": "#ddff6f",
++        "foreground": "#a0dbb8",
+ 				"fontStyle": "bold underline"
+       }
+     },
+@@ -199,7 +199,7 @@
+         "variable.parameter.webgal",
+       ],
+       "settings": {
+-        "foreground": "#ffb84a",
++        "foreground": "#f3c58e",
+       }
+     },
+     {
+@@ -207,7 +207,7 @@
+         "variable.other.webgal",
+       ],
+       "settings": {
+-        "foreground": "#6ef48f",
++        "foreground": "#8cd5c3",
+       }
+     },
+ 		{
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index 5e837800435a101e25cb2ac192e35bc18f526860..034568527986456de92a7b60caadc913c51fea13 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -133,7 +133,7 @@ export default function GameElement(props: IGameElementProps) {
+         <div className={styles.gameElement_title}>
+           {props.recent && <small>最近打开</small>}
+           <span title={props.gameInfo.name}>{props.gameInfo.name}</span>
+-          <span title={props.gameInfo.dir} className={styles.gameElement_dir}>{props.gameInfo.dir}</span>
++          {props.gameInfo.name !== props.gameInfo.dir && <span title={props.gameInfo.dir} className={styles.gameElement_dir}>{props.gameInfo.dir}</span>}
+         </div>
+         <div className={styles.gameElement_sub}>
+           <div className={styles.gameElement_action} onClick={(event) => event.stopPropagation()}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index d13a0a8d16f9a0d260454f07e66409b7f2926024..b8d356f00fa0b03fef65d4c7922caa00f24aaa37 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -592,8 +592,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       if (index >= 0) rowVirtualizer.scrollToIndex(index, { align: 'center' });
+     }} />
+     <div className={styles.branchTools}>
+-      <button type="button" onClick={openBranchWizard} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+-      <span>一次添加选项、各路线对白和汇合。</span>
++      <button type="button" title="添加选项、分支对白和汇合" onClick={openBranchWizard} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+     </div>
+     {locatedSourceValid && locatedSource && <div className={styles.sourceLocation}>
+       <span role="status" aria-live="polite">{locatedSource.returned ? '已返回原对白' : '已定位来源'} · 第 {locatedSource.startLine + 1} 行</span>
+@@ -705,7 +704,7 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+         <div className={styles.head}>
+           <div className={styles.title}>
+             {isChoice || props.block?.graphicalEditable ? sentenceConfig.title() : props.block?.kind === 'comment' ? '源码注释' : props.block?.kind === 'blank' ? '空行' : '高级源码 · 只读'}
+-            {props.node && <small style={{ marginLeft: 8, fontWeight: 'normal', fontSize: 11, display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }} title={props.node.nodeId}>{props.node.nodeId ? `ID ${props.node.nodeId}` : '未登记身份'}</small>}
++            {props.node && props.block?.kind !== 'blank' && props.block?.kind !== 'comment' && <small style={{ marginLeft: 8, fontWeight: 'normal', fontSize: 11, display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'bottom' }} title={props.node.nodeId}>{props.node.nodeId ? `ID ${props.node.nodeId}` : '未登记身份'}</small>}
+           </div>
+           <div className={styles.optionButton}
+             onClick={() => props.onToggleShow(i)}>
+@@ -736,7 +735,7 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+             </div>
+           </div>
+         </div>
+-        {sentenceItem.show && <div className={styles.sentenceEditBody}>
++        {sentenceItem.show && props.block?.kind !== 'blank' && <div className={styles.sentenceEditBody}>
+           {isChoice && <div className={styles.aiBranchTools}>
+             <button type="button" onClick={() => props.onOpenAiBranch(startLine)}>{hasAiBranch ? '编辑自由表达' : '添加自由表达'}</button>
+           </div>}
+@@ -747,7 +746,7 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+             <pre>{props.block?.raw ?? props.foldedSentence}</pre>
+           </details> : <div>
+             <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '4px 0 10px' }}>{props.block?.raw ?? props.foldedSentence}</pre>
+-            <p>原始文本已保留。复杂参数、多行或未知指令请在源码模式编辑。</p>
++            {props.block?.kind !== 'comment' && <p>已保留原文。请在脚本编辑器修改。</p>}
+             {props.block?.kind === 'advanced' && props.block.startLine === props.block.endLine && <button type="button" onClick={() => props.onConfirmDialogue(i)}>确认为角色对白</button>}
+           </div>}
+         </div>}

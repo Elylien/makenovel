@@ -180,6 +180,54 @@
     {
       "file": "0045-escape-hash-in-scene-images.patch",
       "sha256": "faa3ed371d242441ef26934c7c0f1fe761cc522af477a2f1fc3bd02aad07128e"
+    },
+    {
+      "file": "0046-shared-studio-appearance-and-help.patch",
+      "sha256": "85dbb623a1218676029b680b37d7115c5d0775b3e6b06571e06e5a53207f8ac9"
+    },
+    {
+      "file": "0047-library-and-short-story-tutorial.patch",
+      "sha256": "9bab228e77f6af63690787ddba3c71558e5142e8c603bed1e0c5f471d4838742"
+    },
+    {
+      "file": "0048-neutral-authoring-ui-and-script-surface.patch",
+      "sha256": "f80285521f1c96e468a635d2ae1386b325a23db4280547928738f82e1f1c0838"
+    },
+    {
+      "file": "0049-blank-project-and-template-selection.patch",
+      "sha256": "83b906681dc1da1a844a80f683fda38a25dc1eb46d1fdc9aa73d4608b9a498c8"
+    },
+    {
+      "file": "0050-quiet-graphical-editor-and-readable-syntax.patch",
+      "sha256": "a1abbb9b4156399eeaabf418143ecd3e025328e2647e766e6464a6d17225ce29"
+    },
+    {
+      "file": "0051-insert-dialogue-before-ending.patch",
+      "sha256": "a553d7fd54f9acd3e73caeb5e2b1ec42323f8a478748a35e9eb0771c12347405"
+    },
+    {
+      "file": "0052-compact-authoring-panels-and-draft-statistics.patch",
+      "sha256": "687e5a96f1a209ab513114c603f26588eaad897b604f8ebd3b265f5e73099a76"
+    },
+    {
+      "file": "0053-position-static-figures-on-the-stage.patch",
+      "sha256": "2af97f253597b2b942603a432539e792d47f0c717fa694ca78201d7162bb3361"
+    },
+    {
+      "file": "0054-preview-move-and-restore-media-with-references.patch",
+      "sha256": "69a88359c373a235173acf458f278a43f7bebd0ab4256e07a0712f1e2f4d91f5"
+    },
+    {
+      "file": "0055-review-windows-files-and-open-studio-release.patch",
+      "sha256": "51816481b6c7c3e6efac7847a7fd9bd130e31aa87c27c0c3b028997d2cccf0ca"
+    },
+    {
+      "file": "0056-read-branch-destinations-and-empty-library.patch",
+      "sha256": "acf4a81eea7a14227fcca4ef26a9c3f5fd5a0e9c63089f00946a71f845c2d945"
+    },
+    {
+      "file": "0057-keyboard-command-picker-and-readable-actions.patch",
+      "sha256": "16a1a93f22aa7319f0bc8eb05d11414b01c8f951b104a52ae782abbbd878f175"
     }
   ]
 }

@@ -143,7 +143,7 @@ async function run() {
     const player = await playerOpened;
     await player.waitForURL(url => decodeURIComponent(url.pathname).includes(copies[0]));
     const start = player.getByText(/^(开始游戏|开始新游戏|Start(?: Game)?)$/i).first();
-    const gate = player.getByText(/PRESS THE SCREEN TO START|点击屏幕开始/i).first();
+    const gate = player.locator('.html-body__title-enter');
     const lang = player.getByText('简体中文',{exact:true}).first();
     await Promise.race([start.waitFor(), gate.waitFor(), lang.waitFor()]);
     if (await gate.isVisible()) await gate.click();

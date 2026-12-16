@@ -10,7 +10,7 @@ const { build } = require('esbuild');
 const entry = new URL('../../vendor/WebGAL/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts', import.meta.url);
 const bundle = await build({ entryPoints: [fileURLToPath(entry)], format: 'esm', platform: 'node', bundle: true, write: false });
 const compiled = Buffer.from(bundle.outputFiles[0].contents).toString('base64');
-const { parseAiBranch, parseAiConnection, testAiConnection, runAiBranch } = await import(`data:text/javascript;base64,${compiled}`);
+const { canRequestRuntimeAi, parseAiBranch, parseAiConnection, testAiConnection, runAiBranch } = await import(`data:text/javascript;base64,${compiled}`);
 
 const author = {
   scope: '只回应渡口的邀请。',
@@ -29,14 +29,40 @@ let fixture;
 let connection;
 
 before(async () => {
+  globalThis.window = { location: { protocol: 'file:' } };
   fixture = await startMockProvider({ delayMs: 3000 });
   connection = { endpoint: fixture.endpoint, apiKey: MOCK_KEY, model: MOCK_MODEL };
 });
 after(async () => {
+  delete globalThis.window;
   if (fixture) await new Promise((resolve, reject) => fixture.server.close(error => error ? reject(error) : resolve()));
 });
 
 const eventLog = async () => (await fetch(`${fixture.origin}/events`)).json();
+
+test('offline host overrides network availability, including connection tests and model dispatch', async () => {
+  const normal = globalThis.window;
+  const before = await eventLog();
+  try {
+    for (const host of [
+      { location: { protocol: 'mnplay:' } },
+      { location: { protocol: 'mnplay:' }, __makenovelCapabilities: { runtimeAI: true } },
+      { location: { protocol: 'file:' }, __makenovelCapabilities: { runtimeAI: false } },
+      { location: { protocol: 'unknown:' } },
+    ]) {
+      globalThis.window = host;
+      assert.equal(canRequestRuntimeAi(), false);
+      const { signal } = new AbortController();
+      await assert.rejects(testAiConnection(connection, signal), /离线固定选项/);
+      await assert.rejects(runAiBranch(MOCK_CASES.accept, config, candidates, connection, signal, () => {}), /离线固定选项/);
+    }
+    for (const protocol of ['file:', 'http:', 'https:']) {
+      globalThis.window = { location: { protocol } };
+      assert.equal(canRequestRuntimeAi(), true);
+    }
+  } finally { globalThis.window = normal; }
+  assert.deepEqual((await eventLog()).events, before.events);
+});
 
 test('author policy is attached to exact, unique native labels and allows a fixed-only exit', () => {
   assert.deepEqual(config, author);

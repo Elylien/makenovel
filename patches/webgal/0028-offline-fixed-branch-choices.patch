@@ -1,0 +1,182 @@
+diff --git a/packages/webgal/src/Core/gameScripts/choose/AiBranch.tsx b/packages/webgal/src/Core/gameScripts/choose/AiBranch.tsx
+index 0171f6db7a0b4a84e4a0162770eb8734b5fcb53f..d82371853c5f4378586013d3865ff1c51814e80a 100644
+--- a/packages/webgal/src/Core/gameScripts/choose/AiBranch.tsx
++++ b/packages/webgal/src/Core/gameScripts/choose/AiBranch.tsx
+@@ -1,7 +1,10 @@
+ import React, { useEffect, useRef, useState } from 'react';
+ import { subscribeVisualReadiness } from '@/Core/Modules/visualReadiness';
++import { webgalStore } from '@/store/store';
++import { setMenuPanelTag, setVisibility } from '@/store/GUIReducer';
++import { MenuPanelTag } from '@/store/guiInterface';
+ import {
+-  AI_BRANCH_MAX_INPUT, parseAiConnection, runAiBranch, testAiConnection,
++  AI_BRANCH_MAX_INPUT, canRequestRuntimeAi, parseAiConnection, runAiBranch, testAiConnection,
+   type AiBranchCandidate, type AiBranchConfig, type AiBranchTrace, type AiConnection,
+ } from './aiBranchProtocol';
+ import styles from './aiBranch.module.scss';
+@@ -25,7 +28,38 @@ interface Request {
+ const emptyConnection: AiConnection = { endpoint: '', model: '', apiKey: '' };
+ let windowConnection: AiConnection | undefined;
+ 
+-export function AiBranch({ config, signal, getEpoch, getOptions, getCandidates, selectFixed, selectRoute }: Props) {
++export function AiBranch(props: Props) {
++  if (!canRequestRuntimeAi()) return <OfflineBranch {...props} />;
++  return <OnlineBranch {...props} />;
++}
++
++/** Never mount connection fields, debug controls or model effects in an offline book. */
++function OfflineBranch({ signal, getOptions, selectFixed }: Props) {
++  const [message, setMessage] = useState('');
++  const options = getOptions();
++  const available = options.some(option => option.enabled);
++  return <div className={styles.overlay} onKeyDown={event => event.stopPropagation()}>
++    <section className={`${styles.panel} ${styles.offline}`} aria-label="离线选择">
++      <h2>你打算怎么做？</h2>
++      <p>{available ? '当前为离线游玩，请直接选择剧情。'
++        : '当前没有可用的剧情选项。请读取之前的存档，或从菜单返回标题。'}</p>
++      <div className={styles.actions} aria-label="固定选项" role="group">
++        {options.map(option => <button key={option.index} type="button" disabled={!option.enabled}
++          onClick={() => {
++            if (!signal.aborted && !selectFixed(option.index)) setMessage('条件已变化，请重新选择。');
++          }}>{option.text}</button>)}
++        {!available && <button type="button" onClick={() => {
++          if (signal.aborted) return;
++          webgalStore.dispatch(setMenuPanelTag(MenuPanelTag.Load));
++          webgalStore.dispatch(setVisibility({ component: 'showMenuPanel', visibility: true }));
++        }}>打开读档菜单</button>}
++      </div>
++      {message && <p role="status">{message}</p>}
++    </section>
++  </div>;
++}
++
++function OnlineBranch({ config, signal, getEpoch, getOptions, getCandidates, selectFixed, selectRoute }: Props) {
+   const [connection, setConnection] = useState(windowConnection);
+   const [draft, setDraft] = useState(windowConnection ?? emptyConnection);
+   const [input, setInput] = useState('');
+diff --git a/packages/webgal/src/Core/gameScripts/choose/aiBranch.module.scss b/packages/webgal/src/Core/gameScripts/choose/aiBranch.module.scss
+index f27ecc3dc1cba177a6e8d2148c954d389ad4c3e7..fbd9577e1077109b64efd26c502a3fe50400b50e 100644
+--- a/packages/webgal/src/Core/gameScripts/choose/aiBranch.module.scss
++++ b/packages/webgal/src/Core/gameScripts/choose/aiBranch.module.scss
+@@ -74,3 +74,30 @@
+   button:hover:enabled { background: #cce6ea; }
+   button:disabled { opacity: .55; cursor: default; }
+ }
++
++.offline {
++  max-width: 760px;
++  padding: 32px 38px;
++  gap: 16px;
++  border-radius: 18px;
++  background: #fffefb;
++  color: #203936;
++  border-color: #d7ddd4;
++
++  h2 { color: #215850; font-size: 32px; }
++  p { color: #526660; }
++  .actions {
++    flex-direction: column;
++    gap: 12px;
++    button {
++      min-height: 56px;
++      padding: 10px 20px;
++      text-align: left;
++      border-radius: 9px;
++      border-color: #778983;
++      background: #f6f4ee;
++    }
++    button:hover:enabled { background: #215850; color: #fffefb; }
++    button:focus-visible { outline-color: #117366; }
++  }
++}
+diff --git a/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts b/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts
+index 58085e991f57881e43b16fb1d7f544f0d1a92d2f..bae0aa884e5a0fa7dacffc1f259a9f613a63c616 100644
+--- a/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts
++++ b/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts
+@@ -1,5 +1,12 @@
+ export const AI_BRANCH_MAX_INPUT = 240;
+ 
++/** Player explicitly opts out. Older offline players have no capability bridge. */
++export function canRequestRuntimeAi(): boolean {
++  if (typeof window === 'undefined' || window.__makenovelCapabilities?.runtimeAI === false) return false;
++  const scheme = window.location?.protocol;
++  return scheme === 'file:' || scheme === 'http:' || scheme === 'https:';
++}
++
+ const MAX_RESPONSE_BYTES = 64 * 1024;
+ const REQUEST_TIMEOUT_MS = 25_000;
+ const DEADLINE = Symbol('AI branch deadline');
+@@ -177,6 +184,7 @@ async function requestJson(
+   connection: AiConnection, messages: Message[], signal: AbortSignal,
+ ): Promise<{ data: unknown; usage?: Usage }> {
+   checkAbort(signal);
++  if (!canRequestRuntimeAi()) throw new AiBranchError('offline', '当前环境仅支持离线固定选项。');
+   let response: Response;
+   try {
+     response = await fetch(connection.endpoint, {
+diff --git a/packages/webgal/src/Core/gameScripts/choose/index.tsx b/packages/webgal/src/Core/gameScripts/choose/index.tsx
+index 43cfb1aa5aeabd9c1abb78ea2dd87219fcb00d79..ca1e9d3d7d43b880053df754859844f9b3591822 100644
+--- a/packages/webgal/src/Core/gameScripts/choose/index.tsx
++++ b/packages/webgal/src/Core/gameScripts/choose/index.tsx
+@@ -15,7 +15,19 @@ import { Provider } from 'react-redux';
+ import { useFontFamily } from '@/hooks/useFontFamily';
+ import { getNumberArgByKey } from '@/Core/util/getSentenceArg';
+ import { AiBranch } from './AiBranch';
+-import { parseAiBranch } from './aiBranchProtocol';
++import { canRequestRuntimeAi, parseAiBranch } from './aiBranchProtocol';
++import { hasVerifiedFile } from '@/Core/controller/storage/makenovelCompatibility';
++
++function packedSceneExists(jump: string): boolean {
++  if (typeof window === 'undefined' || window.location?.protocol !== 'mnplay:') return true;
++  try {
++    const target = new URL(jump, window.location.href);
++    if (target.protocol !== 'mnplay:' || target.host !== window.location.host ||
++      !target.pathname.startsWith('/game/scene/') || !target.pathname.endsWith('.txt')) return false;
++    const parts = target.pathname.slice(1).split('/').map(p => decodeURIComponent(p.replace(/%(?![\da-f]{2})/gi, '%25')));
++    return !parts.some(p => /[\\/\0]/.test(p)) && hasVerifiedFile(parts.join('/')) === true;
++  } catch { return false; }
++}
+ 
+ class ChooseOption {
+   /**
+@@ -27,7 +39,7 @@ class ChooseOption {
+     const conditonPart = parts.length > 1 ? parts[0] : null;
+     const mainPart = parts.length > 1 ? parts[1] : parts[0];
+     const mainPartNodes = mainPart.split(/(?<!\\):/g);
+-    const option = new ChooseOption(mainPartNodes[0], mainPartNodes[1]);
++    const option = new ChooseOption(mainPartNodes[0], mainPartNodes[1] ?? '');
+     if (conditonPart !== null) {
+       const showConditionPart = conditonPart.match(/\((.*)\)/);
+       if (showConditionPart) {
+@@ -95,7 +107,10 @@ export const choose = (sentence: ISentence): IPerform => {
+           line => line.command === commandType.label && line.content === target,
+         ).length === 1;
+         const config = branchConfig?.routes.every(route => hasUniqueLabel(route.target)) ? branchConfig : null;
+-        const available = (option: ChooseOption) => whenChecker(option.showCondition) && whenChecker(option.enableCondition);
++        const offline = !canRequestRuntimeAi();
++        const enabled = (option: ChooseOption) => !!option.jump.trim() && whenChecker(option.enableCondition) &&
++          (!offline || (option.jumpToScene ? packedSceneExists(option.jump) : hasUniqueLabel(option.jump)));
++        const available = (option: ChooseOption) => whenChecker(option.showCondition) && enabled(option);
+         const collectCandidates = () => config?.routes.flatMap(({ id, target, intent }) => {
+           const option = chooseOptions.find(choice => choice.jump === target);
+           return option && available(option) ? [{ id, intent, text: option.text }] : [];
+@@ -115,8 +130,8 @@ export const choose = (sentence: ISentence): IPerform => {
+         // eslint-disable-next-line react/no-deprecated
+         ReactDOM.render(<AiBranch config={config} signal={signal} getCandidates={collectCandidates}
+           getEpoch={() => manager.getSessionEpoch()}
+-          getOptions={() => chooseOptions.flatMap((option, index) => whenChecker(option.showCondition)
+-            ? [{ index, text: option.text, enabled: whenChecker(option.enableCondition) }] : [])}
++          getOptions={() => chooseOptions.flatMap((option, index) => option.text.trim() && whenChecker(option.showCondition)
++            ? [{ index, text: option.text, enabled: enabled(option) }] : [])}
+           selectFixed={index => select(index)} selectRoute={(id, epoch) => {
+             const target = config?.routes.find(route => route.id === id)?.target;
+             return target !== undefined && select(chooseOptions.findIndex(option => option.jump === target), epoch);
+@@ -152,7 +167,7 @@ function getDefaultPreviewChoice(chooseOptions: ChooseOption[], defaultChoose: n
+     return null;
+   }
+   const defaultOption = chooseOptions[chooseIndex];
+-  if (!defaultOption || !whenChecker(defaultOption.showCondition) || !whenChecker(defaultOption.enableCondition)) {
++  if (!defaultOption?.jump.trim() || !whenChecker(defaultOption.showCondition) || !whenChecker(defaultOption.enableCondition)) {
+     return null;
+   }
+   return defaultOption;

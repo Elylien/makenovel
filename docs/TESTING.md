@@ -1,15 +1,24 @@
 # 测试入口与证据
 
-更新于 2026-12-15，开发版本 `0.0.32`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
+更新于 2026-12-16，开发版本 `0.0.33`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
 
 ## 如何选测
 
-按改动和风险选择[自动化入口](#自动化入口)与原生场景。可以边开发边跑相关用例，也可以合并多项改动集中回归。复用结果时核对受测版本和覆盖范围。并行执行的缓存、端口与窗口注意事项见[测试代理](TEST_AGENT_WORKFLOW.md)。
+日常回归用 `npm.cmd run test:quick`，跨模块变化用 `npm.cmd run test:full`，候选交付用 [`test:windows`](#统一回归入口)。也可按风险选择[单项入口](#自动化入口)与原生场景。复用结果时核对受测版本和覆盖范围。
 
 - 判断脚本结果时检查退出码和实际输出，区分通过、失败、跳过和未执行。补测替换原结果，同一用例只计一次。
 - 构建和文件校验说明产物的来源与完整性。编辑、预览和游玩体验看实际程序窗口。输入法、听感和异常恢复分别说明使用的输入、设备与故障场景。
 
-近期记录见 [0.0.32 作品包与独立播放器](evidence/GAME_PACKAGE_PLAYER.md)、[Windows 导出与交付](evidence/REVIEW_WINDOWS_DELIVERY.md)。早期的模板、预设和 ZIP 验证见[第三十一轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
+近期记录见 [0.0.33 创作、帮助与退出存档](evidence/STUDIO_PLAYER_0033.md)、[0.0.32 作品包与独立播放器](evidence/GAME_PACKAGE_PLAYER.md)、[Windows 导出与交付](evidence/REVIEW_WINDOWS_DELIVERY.md)。早期的模板、预设和 ZIP 验证见[第三十一轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
+
+### 并行测试的共享资源
+
+| 共享资源 | 处理方式 |
+| --- | --- |
+| `.scratch/author-tools` 和 `.scratch/story-runner` | 冷编译可能抢写缓存。遇到冲突时可用 `node --test --test-concurrency=1 integrations/author-tools/*.test.mjs`，路线测试对应 `integrations/story-runner/*.test.mjs`。 |
+| `.scratch/scene-document-tests` | `test:documents` 已按顺序调用两个共用目录的入口。 |
+| `packages/parser/build`、Terre 共享协议产物 | 重建期间文件会被替换。将依赖它们的测试放到独立工作树或等构建完成。 |
+| `.scratch/windows-export/upstream-shell`、服务端口、玩家和作者资料目录、桌面焦点 | 给并行任务分配独立资源，无法隔离的操作错开执行。 |
 
 ## 安装、补丁与构建
 
@@ -68,18 +77,69 @@ MSI 构建首次下载固定摘要的 WiX 工具，也可用 `-WixArchive '<本�
 
 原生测试使用已有的 `playwright-core`，如不能从项目直接解析，将环境变量 `MAKENOVEL_PLAYWRIGHT_CORE` 指向其绝对目录。在空闲桌面运行 `npm.cmd run test:game-pack-native -- '<播放器目录>' '<Studio目录>'`。默认使用本机 4868 端口，可用 `MAKENOVEL_TEST_PORT` 改写。省略 Studio 目录只测播放器。测试在 `.scratch/game-pack-windows` 下独立建档，使用真实窗口，自动回答目录与封存对话框，未触碰注册表。最后将完整备份导入空白资料目录，验证恢复后重启、继续游戏、快速读档和对非入口页面的跳转限制。
 
+### 可选专项 · 双播放器退出存档与离线选项
+
+AT-35、AT-36 使用[独立夹具](../integrations/game-pack-tests/progress-native.mjs)在真实 MakeNovel Player 和独立游戏中复验。先完成上述构建与模板同步，确认收据有效、磁盘支持硬链接、Windows 桌面空闲。使用本次 Player 完整目录和本地 `playwright-core` 的实际路径。脚本会在 `.scratch/close-windows` 新建作品、作品包和独立玩家资料，不使用作者工程或已有存档。此专项需新建独立导出，单独记录结果。
+
+```powershell
+$fixtureJson = node integrations/game-pack-tests/progress-native.mjs prepare
+if ($LASTEXITCODE -ne 0) { throw 'Failed to prepare progress fixture' }
+$fixture = $fixtureJson | ConvertFrom-Json
+$exportLog = npm.cmd run game:export -- -GamePath "$($fixture.gameRoot)" -OutputName 'MakeNovel 离岸 - 验收'
+$exportCode = $LASTEXITCODE
+$exportLog
+if ($exportCode -ne 0) { throw 'Standalone export failed' }
+$game = @($exportLog | Where-Object { $_.StartsWith('Exported to: ') } | ForEach-Object { $_.Substring('Exported to: '.Length) })
+if ($game.Count -ne 1) { throw 'Check the export log before launching the fixture' }
+$player = 'E:\路径\MakeNovel Player 构建号'
+$env:MAKENOVEL_PLAYWRIGHT_CORE = 'E:\路径\node_modules\playwright-core'
+node integrations/game-pack-tests/progress-native.mjs run "$($fixture.dir)" "$player" "$($game[0])"
+if ($LASTEXITCODE -ne 0) { throw 'Inspect the run directory and retain the failure' }
+```
+
+核对打印的 `run-…/result.json` 中 `verified` 为真、`requests` 与 `errors` 为空，步骤同时含 `player` 和 `standalone`。两端都应在 A 留下普通档与快档，在 B 注入自动存档配额失败，重复关窗只出一次提示。返回后放弃本次进度应仍从 A 继续，恢复写入后重试应从 B 继续。到分支核对隐藏和禁用条件，确认轻量包不显示模型输入，走固定路线到 C。重开后标题继续到 C，手动快档和普通档仍回到 A。省略最后一个目录只覆盖 Player。注入配额失败和限制测试进程联网的结果不能代替真实磁盘满、断电或整机断网验收。
+
+### 可选专项 · 更新播放器后续玩同一部作品
+
+使用两套已校验的 Player 目录和上一版 Studio，传入目录而非 EXE。设置 `MAKENOVEL_PLAYWRIGHT_CORE`。脚本在 `.scratch/game-pack-windows` 创建独立测试资料。
+
+```powershell
+npm.cmd run test:game-pack-native -- "$newPlayer" "$previousStudio" --upgrade-from "$previousPlayer"
+if ($LASTEXITCODE -ne 0) { throw '请检查本次 result.json 中的失败位置' }
+```
+
+上一版 Studio 封存两份同版作品包，旧 Player 建立普通档、快档、自动继续与完整备份。新 Player 打开原书架，读取两个副本，随后在独立的全新资料目录恢复旧备份。最后复核备份字节和两个原包。版本号见 `result.json` 的 `upgrade`。只验证同一封存版本的数据兼容，不安装或卸载 MSI，也不把旧进度迁往新稿。
+
+### 可选专项 · 更新 Studio 后保留原作品
+
+使用已校验的两版 Studio 和本机 `playwright-core`，传入完整目录路径。在新建的 `.scratch/studio-experience/run-…` 内依次启动两个版本，共用一份临时资料库和桌面配置。
+
+```powershell
+npm.cmd run test:studio-experience-native -- "$newStudio" --upgrade-from "$previousStudio"
+if ($LASTEXITCODE -ne 0) { throw '请检查本次 Studio 跨版本测试的 result.json' }
+```
+
+[升级测试](../integrations/game-pack-tests/studio-upgrade.mjs)让旧版保存五个自定义分支字段。新版逐项回读，核对取消不写入，再从同一资料库新建另一作品，检查空白起点、独立作品识别码、素材和表单。另用新版随包的 Node 和作者工具，对照同一份临时资料库里的普通新作。在新作保存并重开后，复核原工程内每个文件的 SHA-256。报告的 `upgrade` 记录程序版本，`savedBefore` 与 `savedAfter` 记录原作品摘要。旧版 0.0.32 会尝试查询上游版本，测试使用不可达代理，单列旧版的 `previousUpdateChecks`。新版窗口若尝试外发请求则测试失败。
+
+### 帮助页面布局与搜索
+
+此项已接入 `test:windows`。可单独执行 `npm.cmd run test:help-layout`。如果 Node 无法直接解析 `playwright-core`，将 `MAKENOVEL_PLAYWRIGHT_CORE` 指向它的已安装目录。`MAKENOVEL_CHROMIUM` 可指定本地 Chromium 可执行文件的绝对路径。未指定时先查 Playwright 的浏览器，再查系统安装的 Edge。脚本不会下载浏览器。
+
+[布局脚本](../integrations/game-pack-tests/help-layout.cjs)直接离线打开本机手册，覆盖 Studio、Player 和独立游戏的目录及全部主题。检查六种窗口尺寸、主题、历史、搜索、快捷键、目录键盘交互、搜索组件故障、合成输入法事件和模拟剪贴板。截图、文件摘要与 `summary.json` 在 `docs/evidence/local/help-at41/run-…`。刻意阻断 `search.js` 时会有一次资源加载错误，目录应保持可用。真实输入法、实际剪贴板与 F1 桌面集成另行验证。
+
 ## 自动化入口
 
 下表名称按 `npm.cmd run <入口>` 执行；根源码往返实验使用 `npm.cmd test`。命令定义以 [package.json](../package.json) 为准。
 
 | 范围 | 入口 |
 | --- | --- |
+| 界面与离线帮助 | `test:desktop` 已含 `node --test desktop/help.test.cjs`，核对三种宿主的目录、快捷键、搜索、错误码、资源与离线边界。自动扫描应用源码与翻译中的已知示范剧情词，核对默认工程、空白输入和明暗主题下文字、按钮、焦点与控件边界的对比度。另用真实窗口核对各入口、中文输入、目录回退和关闭后返回原任务。 |
 | 作品包与书架 | `test:game-pack` 测试内容、损坏拒绝、范围读取和书架。Studio 菜单位于 `test:desktop`，播放器收据和安装定义位于 `test:desktop-packaging`。实际程序另跑 `test:game-pack-native`。 |
 | 桌面、打包、会话和模板 | `test:desktop`、`test:desktop-packaging`、`test:multiwindow-preview`、`test:template-preview`、`test:player-shell`。本机装有锁定的 Studio Electron 时，用 `test:project-files-native` 核对导入、恢复和配音版的归档附件。 |
-| 编辑器与输入 | `test:editor`、`test:documents`、`test:source-input`、`test:graph-input`、`test:author-input`、`test:identity`、`test:branch-authoring` |
+| 编辑器与输入 | `test:editor`、`test:editor-e2e`、`test:documents`、`test:source-input`、`test:graph-input`、`test:author-input`、`test:identity`、`test:branch-authoring` |
 | 作者工具、检查与控制流 | `test:author-tools`、`test:story-runner`、`test:short-story`、`test:integrated-story` |
 | 游戏内 AI 自由分支 | `test:runtime-ai`，使用本机模拟接口验证协议、拒绝、条件和取消 |
-| 演出编辑与配置 | `test:director`、`test:performance-presets`、`test:config-editor` |
+| 演出编辑与配置 | `test:director`、`test:performance-presets`、`test:config-editor`、`test:voice-production`、`test:voiced-edition` |
 | 存档与恢复 | `test:manifest`、`test:save-backup`、`test:save-compatibility`、`test:save-storage`、`test:save-initialization`、`test:runtime-restore`、`test:save-ui`、`test:save-import`、`test:save-import-ui`、`test:fault-recovery` |
 | 玩家交互与资源生命周期 | `test:preview-notice`、`test:menu-lifecycle`、`test:perform-lifecycle`、`test:audio-lifecycle`、`test:stage-exit`、`test:resource-lifecycle`、`test:playback-modes`、`test:player-hotkey`、`test:flowchart-readiness`、`test:favorites`、`test:favorites-ui` |
 | 导出/补丁夹具 | `test:export-integrity`、`test:patches`（夹具测试，不替代产品补丁独立重放） |
@@ -146,6 +206,83 @@ HTTP 与两个 WebSocket gateway 共用 loopback listener 并检查 Host、Origi
 新样片只创建不存在的输出目录。例如 `npm.cmd run demo:director -- --output .local/editor-profile/games/<新的目录>` 或 `demo:director-insertion`；其余生成器见 package.json 与各 integrations README。原稿、旧玩家数据、失败包和保全基线均不覆盖。
 
 原生验收按本次修改选取真实任务：图形/源码保存与人机接力、多作品归属、模板首次响应、代表性演出、封存/导出/解压后独立运行。独立性检查须记录 Studio/服务关闭、实际启动入口与 profile；不能只靠发现窗口或文件存在。
+
+<a id="计划中的统一回归入口"></a>
+
+## 统一回归入口
+
+**AT-38。** 根目录的 `npm.cmd test` 仍只跑 `experiments/source-roundtrip`。三个批量入口共用[套件清单](../scripts/regression/suites.mjs)。先用 `--list` 看覆盖范围或 `--check` 检查本机前提，两者均不启动测试、不写报告。预检只核对环境与文件是否就绪，构建来源和包内容要在实跑中核验。
+
+| 命令 | 什么时候用 | 覆盖范围 |
+| --- | --- | --- |
+| `npm.cmd run test:quick` | 日常修改 | 入口自测、源码往返、身份与写回、基础分支、路线、封存、存档兼容与恢复、退出存档、离线选项、作品包、桌面命令和玩家外壳 |
+| `npm.cmd run test:full` | 跨模块集成、迁移前后对照 | 包含 quick，再跑前后端、作者工具、保存预览、演出、模拟服务、打包与故障恢复、补丁夹具、两个上游的独立重放、Runtime 与 Editor 构建收据校验。真实 Electron 另跑 windows |
+| `npm.cmd run test:windows -- …` | 交付候选版 | 核对 Studio、Player、MSI、作品包和独立游戏，运行归档附件、两种 Electron 存储、练习引导、离线帮助布局、双端作品包流程、ZIP 解压与续玩、Player 关窗故障与独立游戏启动检查。另列六类[人工验收](#计划中的-windows-验收) |
+
+```powershell
+npm.cmd run test:quick -- --list
+npm.cmd run test:full -- --check
+# 仅补测这三项，记录本次原因。逗号分隔的 ID 请放进同一对引号
+npm.cmd run test:quick -- --only 'runtime-restore,player-shell,runtime-ai' --reason '修复退出存档与离线选项后复核'
+```
+
+准备好[依赖与构建](#安装补丁与构建)再实跑。各入口内部串行，避免同时改写解析器、共享协议、缓存、模板和构建目录。批量回归期间不要在同一工作树另开构建、回归或操作受测窗口。默认继续检查独立项，`--bail` 遇到首个未通过项停下。`--only` 按 ID 选测，可省略 `test:` 前缀，重复选项只执行一次。选测报告标为 `partial`。
+
+Windows 使用刚构建的完整目录和文件。令 `$studio`、`$player` 分别指向两份程序目录，`$pack` 指向作品 `.mnpkg`，`$game` 指向 `.local/exports` 下的独立游戏目录。MSI 自动取 `$player` 旁同名的 `.msi`，校验包含 `player:verify`，不会执行安装。若无法直接解析 `playwright-core`，请先设置 `MAKENOVEL_PLAYWRIGHT_CORE`。[帮助版面检查](#帮助页面布局与搜索)需本地 Chromium 或 Edge。预检有阻塞时整组不启动窗口。
+
+```powershell
+$candidates = @('--studio', $studio, '--player', $player, '--pack', $pack, '--game', $game)
+npm.cmd run test:windows -- --check @candidates
+if ($LASTEXITCODE -ne 0) { throw 'Windows prerequisites missing' }
+npm.cmd run test:windows -- @candidates
+if ($LASTEXITCODE -ne 0) { throw 'Windows automation incomplete or failed' }
+```
+
+仅验证 Player 目录可用 `--only player:verify --player "$player"`。只跑双端作品包流程可用 `--only game-pack-native --studio "$studio" --player "$player"`，会先核对两个程序目录，任一失败都不会启动该流程。真实安装、离线机器、中文输入与听感等人工项分别记录结果。
+
+`test:studio-experience-native` 使用隔离资料库完成新手练习与空白创作，实际编辑对白、布置舞台、创建分支、核对切换主题、F1、草稿、F6、带前文预览、素材移动及撤销、路线用例和离线定位。用键盘在图形列表折叠、展开、执行、查找命令及插入删除，检查取消与删除后的焦点和模拟输入法选词。普通创作另查初始字段、分支行号、原标签、取消未应用的输入、保存个人配置与关窗重开。发布页验证取消、检查后改稿、清单和公开署名。使用打包的 Studio 时还会生成独立目录和 ZIP，解压、逐文件核对、分别启动、走到两个不同结局并重启续玩。最后交换两个程序使用的测试资料目录，确认解压版能续玩目录版的结局，目录版也能读回解压版的结局。成品流程用 Studio 随包工具比对轻量包、目录版与 ZIP 解压版的封存清单、完整作品文件列表和每个文件的字节，结果记入 `delivery`。轻量包交给 Player 打开。开发模式缺少成品外壳时跳过独立导出。
+
+在 Windows 测试成品时，只为受测程序保留系统目录的搜索路径，去掉开发机的 Node、包管理器及仓库定位变量。核对程序确实从传入目录启动。普通成品流程的临时作者库和独立游戏解压目录含中文、空格、`#`、`%` 和字面量 `%20`。随包作者工具先用 `doctor` 核对测试资料目录，确认 `workspace` 与已保存源码返回同一个工作区，再创建新的命令行工程。核对单独的标识、空白剧本、媒体目录、初始配置与通用动画。结果见 `cliCreation`。外部测试驱动仍需 Node.js、PowerShell 7 和 Playwright。此项无法替代干净 Windows 实机验收。
+
+复核搬迁时，把两份免安装 ZIP 完整解压到新的同类路径，将解压后的完整程序目录分别赋给 `$studio` 和 `$player`。执行以下命令，查看 `.scratch/studio-experience/run-…/result.json` 的 `locations`、`steps`、`errors` 与 `external`。
+
+```powershell
+npm.cmd run test:studio-experience-native -- "$studio" "$player"
+```
+
+`test:player-progress-native` 自动创建专用测试作品，覆盖 Player 保存失败、超时和重试。独立 EXE 的同一组故障需要单独导出这份测试作品，不能对任意 `--game` 输入模拟写入失败。
+
+```powershell
+$test = node integrations/game-pack-tests/progress-native.mjs prepare
+if ($LASTEXITCODE -ne 0) { throw 'Fixture creation failed' }
+$fixture = $test | ConvertFrom-Json
+npm.cmd run game:export -- -GamePath $fixture.gameRoot -OutputName 'MakeNovel 本机验收'
+if ($LASTEXITCODE -ne 0) { throw 'Fixture export failed' }
+# 将 $export 指向刚才输出的完整目录，$player 为已验证的 Player 目录
+node integrations/game-pack-tests/progress-native.mjs run $fixture.dir $player $export
+if ($LASTEXITCODE -ne 0) { throw 'Close and resume failed' }
+```
+
+**读报告。** 每次实跑在 `docs/evidence/local/regression/<运行编号>/` 留下 `summary.json` 和分项日志。记录提交与改动状态、环境、输入摘要、命令、耗时和证据路径。日志会替换工作区、用户目录、临时目录和常见密钥字段，分享前仍需人工审查。保留首次失败，重跑时用 `--reason` 说明原因，同一项只计一次。用例数与包校验、重放及界面步骤分开统计。
+
+- 实跑退出码 `1` 表示失败，含用例未发现或缺少成功证据。`2` 表示条件不足、跳过或未执行、清单或参数异常。失败与阻塞同时发生时以失败为准。
+- 退出码 `0` 表示所选自动项通过。Windows 报告仍标为 `manual-pending`，待人工项不计入通过数。清单或预检的 `0` 只表示该命令成功。
+- 新增 npm 测试命令后把 ID、分组、前置条件和结果格式登记在[套件清单](../scripts/regression/suites.mjs)。清单检查会拒绝漏登、重复命令和直接重叠的 Node 测试文件。`npm.cmd run test:regression` 单独验证故意失败、缺条件、跳过、未发现用例和重复登记等路径。[迁移](PROJECT_REVIEW_AND_ROADMAP.md#引擎与编辑器分支维护)后需补充锁定提交与独立克隆校验，保留补丁版复现方式。
+
+## 计划中的 Windows 验收
+
+**AT-49，待执行。** 准备可还原的干净 Windows 环境和普通用户，记录系统版本、架构、屏幕、缩放、显卡、音频设备、安装方式、包摘要与防护状态。保持正常系统防护。作者机和接收方分开，接收方不装 Studio 或开发工具。全机断网和只限制一个进程的结果分开记录。
+
+| 验收任务 | 操作 | 必须看见的结果 |
+| --- | --- | --- |
+| 首装与升级 | Player 当前用户 MSI 首装，从开始菜单、双击 `.mnpkg`、拖放与 Ctrl+O 打开。再升级、卸载、重装。免安装版另验 | 记录文件关联与其他默认应用的变化。不同用户配置隔离，卸载保留作品与资料，重装打开原版可续玩 |
+| 作者交付 | 从 Studio 在中文、空格、`#` 和 `%` 路径制作轻量包、完整目录及 ZIP，包含共享引擎与适用的自带引擎 | 按实际支持范围检查。遇到 DLL 复制失败时保留错误、包版本与防护记录，不能交付半成品。全程开启防护的成功记录单列 |
+| 离线接收 | 关闭 Studio 与服务，另机断网，直接读包或完整解压后启动。改名、移动、重新定位、换版再回旧版 | 双结局可达，固定选项不请求网络，标题继续、普通槽、手动快档各自读回，旧版进度保留。不得把不同宿主的数据视作共享 |
+| 写入异常 | 分别在 Player 与独立游戏注入受控写入失败、无回执和关闭竞态。用测试资料检查只读、空间不足、恢复副本及重开 | 逐项执行[退出结果表](DEVELOPMENT_PLAN.md#退出时确认进度)，注明模拟故障或真实环境。验证重试、返回、安全放弃、同版导入、旧请求失效 |
+| 视觉与输入 | 首次教程关闭和重开、离线帮助、多作品、键盘和读屏、中文输入法、跨屏、100%–200% 缩放、全屏、音频切换 | 主操作可见，焦点与点击位置正确，无误推进。按[窗口尺寸](DESIGN_SYSTEM.md#实现顺序与验收)留图。数字音频进度和实际听感分别记录 |
+| 大作品与来源 | 同设备对比冷启动、初次校验、重复打开、稳定点快存、场景重播和内存趋势 | 记录文件数、总量、最大素材、读取量与耗时。分别测 Player 的开包校验与独立游戏的文件核验。核对图标、版本、许可、签名状态和来源收据 |
+
+首批用短篇定位失败，再用《雾线以北》副本覆盖四种固定选项组合、双结局与第三章读档。重开时核对实际位置、对白、变量和后续操作。大作品按[性能测量方案](PERFORMANCE.md#后续测量方案)单独比较。新增界面和教程需完成[新人任务](ONBOARDING_AND_HELP.md#半小时创作验证)。真实模型使用独立的[联网评估](RUNTIME_AI_DESIGN.md#自由表达实测计划)，不计入离线通过数。
 
 ## 尚需扩展的验证
 

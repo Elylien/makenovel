@@ -52,7 +52,7 @@
 
 返回 `presetId`、`command`、`content`、`args`、`statement` 和 `warnings`。`next=true` 会立即进入后续对白，效果仍在播放；`next=false` 并不表示动画结束自动进入下一句。GUI 应用时保持本句现有的连续执行选择。
 
-共享源在 [performancePresets.ts](../vendor/WebGAL_Terre/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts)。目录可读出类别、中文说明、适用目标、默认时长与幅度，AI 无需手写原始帧。
+目录可读出类别、中文说明、适用目标、默认时长与幅度，AI 无需手写原始帧。
 
 ## 运行时语义与兼容
 
@@ -62,6 +62,10 @@
 
 上游模板原本包含 shake/enter/exit 等动画资源，亦已有特效、等待、音乐淡入与全屏文字编辑入口。这次主要把常见动作与转场整理成可发现、可直接套用的预设，没有复制另一套播放器或新增素材版权依赖。
 
+<!-- source-only -->
+
 ## 验证入口与边界
+
+共享源见 [performancePresets.ts](../vendor/WebGAL_Terre/packages/origine2/src/pages/editor/SceneDocument/performancePresets.ts)。
 
 `node integrations/performance-presets-tests/run-tests.mjs` 编译并执行锁定生产源码的解析器、预设构建器、动画映射、临时动画/背景/立绘脚本与源码事务。GPU 时间线、舞台宿主和存储采用测试适配，不代表真实渲染或完整玩家验收。Computer Use 实际画面、导出游戏、声音/IME/恢复分别登记在本轮证据中。

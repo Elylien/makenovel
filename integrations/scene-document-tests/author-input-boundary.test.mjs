@@ -34,6 +34,58 @@ const type = name => node => node.type === name;
 const input = (tree, placeholder) => first(tree, node => node.type === 'Input' && node.props.placeholder === placeholder);
 const noop = () => {};
 
+test('Studio creates a blank project once, keeps failed drafts, and requires an explicit template choice', async t => {
+  globalThis.__authorDesktop = { studio: noop };
+  t.after(() => { delete globalThis.__authorDesktop; });
+  const hooks = new Hooks(), created = [];
+  let finish;
+  const props = {
+    gameList: [{ name: '其他作品', dir: 'Existing' }], currentSetGame: null, setCurrentGame: noop,
+    library: { serial: 0, offer: 'closed', setOffer: noop },
+    createGame: data => new Promise((resolve, reject) => { created.push(data); finish = { resolve, reject }; }),
+  };
+  const render = () => hooks.render(Sidebar, props);
+  const title = () => input(render(), '作品名称').props;
+  const dir = () => input(render(), '目录名称').props;
+  const create = () => first(render(), n => n.type === 'Button' && n.props.appearance === 'primary' && n.props.children === '创建').props;
+  const popover = () => first(render(), type('Popover')).props;
+  popover().onOpenChange({}, { open: true });
+  assert.equal(title().value, '');
+  assert.equal(dir().value, '');
+  assert.equal(create().disabled, true);
+  title().onChange({ target: { value: '测试' } });
+  assert.equal(dir().value, '测试');
+  dir().onChange({ target: { value: 'existing' } });
+  assert.equal(create().disabled, true);
+  dir().onChange({ target: { value: 'CON' } });
+  assert.equal(create().disabled, true);
+  dir().onChange({ target: { value: '独立目录' } });
+  title().onChange({ target: { value: '无效;名称' } });
+  assert.equal(create().disabled, true);
+  title().onChange({ target: { value: '标题' } });
+  assert.equal(dir().value, '独立目录');
+  const submit = create().onClick;
+  const firstTry = submit();
+  await submit();
+  assert.deepEqual(created, [{ gameName: '标题', gameDir: '独立目录', ignoreTemplate: false, templateDir: undefined, derivative: undefined }]);
+  popover().onOpenChange({}, { open: false });
+  assert.equal(popover().open, true);
+  finish.reject({ error: { code: 'TARGET_EXISTS' } });
+  await firstTry;
+  assert.equal(title().value, '标题');
+  assert.equal(first(render(), n => n.props?.role === 'alert').props.children, '这个目录已存在。');
+  dir().onChange({ target: { value: '第二个目录' } });
+  const templates = first(render(), n => n.props?.['aria-label'] === '作品界面').props;
+  assert.equal(templates.value, 'MakeNovel');
+  templates.onOptionSelect({}, { optionValue: 'WebGAL_Default_Template' });
+  const nextTry = create().onClick();
+  assert.equal(created[1].templateDir, 'WebGAL_Default_Template');
+  finish.resolve();
+  await nextTry;
+  assert.equal(popover().open, false);
+  assert.equal(dir().value + title().value, '');
+});
+
 test('background picker encodes literal percent signs and semicolons and reopens at the physical path', async () => {
   const received = [];
   for (const [stored, selectedPath, submitted] of [
@@ -113,12 +165,13 @@ test('asset panel reads and opens the selected directory under a literal percent
 
 // These are callback boundary tests, not proof of an actual Windows IME session.
 for (const [variant, flags] of variants) {
-  for (const placeholder of ['游戏名称', '游戏目录']) test(`create game / ${placeholder}: ${variant} keeps the form and draft`, () => {
+  for (const placeholder of ['游戏名称', '游戏目录']) test(`create game / ${placeholder}: ${variant} keeps the form and draft`, async () => {
     const hooks = new Hooks(), created = [];
-    const props = { gameList: [], currentSetGame: null, setCurrentGame: noop, createGame: data => created.push(data) };
+    const props = { gameList: [], currentSetGame: null, setCurrentGame: noop, createGame: data => created.push(data),
+      library: { serial: 0, offer: 'closed', setOffer: noop } };
     const render = () => hooks.render(Sidebar, props);
     let tree = render();
-    first(tree, type('Popover')).props.onOpenChange();
+    first(tree, type('Popover')).props.onOpenChange({}, { open: true });
     tree = render();
     input(tree, '游戏名称').props.onChange({ target: { value: '  中文游戏  ' } });
     tree = render();
@@ -129,7 +182,7 @@ for (const [variant, flags] of variants) {
     assert.equal(first(tree, type('Popover')).props.open, true);
     assert.equal(input(tree, '游戏名称').props.value, '  中文游戏  ');
     assert.equal(keyEvent.defaultPrevented, false, 'candidate confirmation keeps its native default');
-    input(tree, placeholder).props.onKeyDown(event());
+    await input(tree, placeholder).props.onKeyDown(event());
     assert.equal(created.length, 1);
     assert.equal(created[0].gameName, '中文游戏');
     assert.equal(first(render(), type('Popover')).props.open, false);
@@ -138,16 +191,25 @@ for (const [variant, flags] of variants) {
   test(`manual branch label: ${variant} keeps the dialog and draft`, () => {
     const hooks = new Hooks(), selected = [];
     const render = () => hooks.render(ChooseTargetDialog, { target: '', sceneLabels: [], onSelect: value => selected.push(value) });
-    let tree = render();
-    tree.props.onOpenChange({}, { open: true });
-    tree = render();
-    input(tree, '输入 label 名称').props.onChange({}, { value: '  中文结局  ' });
-    input(tree, '输入 label 名称').props.onKeyDown(event(flags));
+    const manualLabel = tree => {
+      const fields = nodes(tree, type('Input'));
+      assert.equal(fields.length, 1, 'the target picker has one manual label field');
+      return fields[0].props;
+    };
+    render().props.onOpenChange({}, { open: true });
+    const value = '  中文结局  ';
+    manualLabel(render()).onChange({}, { value });
+    // Exercise Enter with a nonempty draft in the handler's current render.
+    const candidate = event(flags, value);
+    const draft = manualLabel(render());
+    assert.equal(draft.value, value);
+    draft.onKeyDown(candidate);
+    assert.equal(candidate.defaultPrevented, false);
     assert.deepEqual(selected, []);
-    tree = render();
+    const tree = render();
     assert.equal(tree.props.open, true);
-    assert.equal(input(tree, '输入 label 名称').props.value, '  中文结局  ');
-    input(tree, '输入 label 名称').props.onKeyDown(event());
+    assert.equal(manualLabel(tree).value, value);
+    manualLabel(tree).onKeyDown(event({}, value));
     assert.deepEqual(selected, ['中文结局']);
     assert.equal(render().props.open, false);
   });

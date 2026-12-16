@@ -5,6 +5,27 @@ function createWorkbenchAssets() {
   let plan = null;
   let pendingPath = '';
   const categoryInput = byId('asset-category'), fileInput = byId('asset-file');
+  const destinationInput = byId('asset-destination'), recordInput = byId('asset-record');
+  const relativeName = path => path?.split('/').slice(2).join('/') || '';
+  const moveRecord = () => catalog?.moves?.find(move => move.id === recordInput.value);
+  const destinationPath = () => 'game/' + categoryInput.value + '/' + destinationInput.value.trim();
+  function emptyHistory() {
+    destinationInput.value = ''; recordInput.replaceChildren(); recordInput.value = '';
+    byId('asset-history').hidden = true;
+  }
+  function selectFile() {
+    destinationInput.value = relativeName(fileInput.value);
+    const records = catalog?.moves || [];
+    const preferred = records.find(record => record.state === 'pending')
+      || records.find(record => record.destination === fileInput.value) || records[0];
+    recordInput.value = preferred?.id || '';
+  }
+  function catalogState() {
+    if (!catalog) return '';
+    if (catalog.moveHistoryUnavailable) return '移动记录不可读，请检查恢复目录。';
+    if (catalog.moves?.some(item => item.state === 'pending')) return '上次移动未完成，请先恢复。';
+    return catalog.assets.length ? catalog.assets.length + ' 个文件' : '暂无素材';
+  }
   const state = message => { byId('asset-state').textContent = message; };
   const bytes = value => `${value.size.toLocaleString()} 字节 · SHA-256 ${value.revision}`;
   function clearPlan() {
@@ -19,21 +40,30 @@ function createWorkbenchAssets() {
     if (!clearCatalog) return;
     catalog = null;
     categoryInput.value = ''; fileInput.replaceChildren(); fileInput.value = '';
-    state('选择素材类别，查看作品中已保存的文件。');
+    emptyHistory(); state('');
   }
   function updateControls(blocked) {
     const locked = blocked || !!plan;
     categoryInput.disabled = locked || !view.gameName;
     byId('asset-reload').disabled = locked || !categoryInput.value;
     fileInput.disabled = locked || !catalog?.assets.length;
-    byId('asset-replace').disabled = byId('asset-delete').disabled = locked || !catalog || !fileInput.value;
+    const unavailable = locked || !catalog || !fileInput.value;
+    const pending = catalog?.moves?.some(item => item.state === 'pending');
+    byId('asset-replace').disabled = byId('asset-delete').disabled = unavailable || !!pending;
+    destinationInput.disabled = unavailable || !!pending || !!catalog?.moveHistoryUnavailable;
+    byId('asset-move').disabled = destinationInput.disabled || !destinationInput.value.trim()
+      || destinationPath() === fileInput.value;
+    recordInput.disabled = locked || !catalog?.moves?.length;
+    const record = moveRecord();
+    byId('asset-undo').disabled = recordInput.disabled || !record || !!pending && record.state !== 'pending';
+    byId('asset-undo').textContent = record?.state === 'pending' ? '预览恢复' : '预览撤销';
     byId('asset-cancel').disabled = blocked;
     byId('asset-commit').disabled = blocked || !plan?.canCommit;
   }
   async function readCategory(epoch, preferred = '') {
-    catalog = null; fileInput.replaceChildren(); fileInput.value = '';
+    catalog = null; fileInput.replaceChildren(); fileInput.value = ''; emptyHistory();
     const category = categoryInput.value;
-    if (!category) { state('选择素材类别，查看作品中已保存的文件。'); return; }
+    if (!category) { state(''); return; }
     state('正在读取素材目录…');
     try { catalog = await request('asset-catalog', { gameName: view.gameName, category }, epoch); }
     catch (error) {
@@ -46,8 +76,14 @@ function createWorkbenchAssets() {
     }
     const exists = preferred && catalog.assets.some(asset => asset.path === preferred);
     fileInput.value = exists ? preferred : preferred ? '' : catalog.assets[0]?.path || '';
-    state(preferred && !exists ? `目录中已找不到 ${preferred}。可重新选择文件。`
-      : catalog.assets.length ? `此目录共 ${catalog.assets.length} 个文件。` : '此目录暂时没有素材。');
+    for (const move of catalog.moves ?? []) {
+      const label = move.state === 'pending' ? '待恢复' : new Date(move.createdAt).toLocaleString();
+      const option = element('option', label + ' · ' + relativeName(move.path) + ' → ' + relativeName(move.destination));
+      option.value = move.id; recordInput.append(option);
+    }
+    byId('asset-history').hidden = !catalog.moves?.length;
+    selectFile();
+    state(preferred && !exists && !catalog.moves?.some(item => item.state === 'pending') ? '原文件已移走。' : catalogState());
   }
   function loadCategory(preferred) {
     return perform('正在读取素材目录…', async epoch => {
@@ -56,19 +92,24 @@ function createWorkbenchAssets() {
   }
   function showPlan(report) {
     plan = report;
-    const replace = report.operation === 'replace';
-    byId('asset-plan-title').textContent = (replace ? '替换预览 · ' : '删除预览 · ') + report.path;
+    const reverse = report.operation === 'undo-move';
+    const verb = { replace: '替换', delete: '删除', move: '移动', 'undo-move': moveRecord()?.state === 'pending' ? '恢复' : '撤销移动' }[report.operation];
+    const names = reverse ? [report.destination, report.path] : [report.path, report.destination];
+    byId('asset-plan-title').textContent = verb + '预览 · ' + names.filter(Boolean).join(' → ');
+    byId('asset-files').replaceChildren(...(report.files || []).map(file => element('li', file.path)));
     byId('asset-plan-bytes').textContent = '当前文件 ' + bytes(report.current) + (report.replacement
       ? `\n替换文件 ${report.replacementName || ''} · ${bytes(report.replacement)}` : '');
     const direct = report.impacts.filter(impact => impact.certainty === 'direct').length;
-    const scenes = new Set(report.impacts.filter(impact => impact.kind === 'scene').map(impact => impact.sourcePath));
-    byId('asset-plan-summary').textContent = `涉及 ${scenes.size} 个场景。共 ${direct} 处已确认引用，${report.impacts.length - direct} 处可能引用。` +
-      (replace ? '替换后，原路径将使用新文件。' : '确认后移至系统回收站。');
+    const uncertain = report.impacts.length - direct;
+    const count = direct + ' 处引用' + (uncertain ? ' · ' + uncertain + ' 处待核对' : '');
+    const changes = report.files?.filter(file => file.before !== file.after).length;
+    byId('asset-plan-summary').textContent = count + (report.files ? ' · 更新 ' + changes + ' 个文件'
+      : report.operation === 'delete' ? ' · 移至系统回收站' : ' · 保留原路径');
     byId('asset-blockers').replaceChildren(...report.blockers.map(reason => element('li', reason)));
     byId('asset-impacts').replaceChildren(); showNextImpacts();
-    byId('asset-commit').textContent = replace ? '确认替换…' : '确认删除…';
+    byId('asset-commit').textContent = '确认' + verb + '…';
     byId('asset-plan').hidden = false;
-    state(report.canCommit ? '请核对影响范围，再确认更改。' : '当前更改无法提交，请先处理下列原因。');
+    state('');
   }
   function showNextImpacts() {
     if (!plan) return;
@@ -87,12 +128,17 @@ function createWorkbenchAssets() {
     byId('asset-more').textContent = `查看更多引用（剩余 ${remaining} 处）`;
   }
   function preview(operation) {
-    if (!catalog || !fileInput.value || plan) return;
-    return perform('正在分析素材及使用位置…', async epoch => {
-      const report = await request('asset-preview', { gameName: view.gameName, path: fileInput.value,
-        operation, expectedWorkspaceId: catalog.workspaceId }, epoch);
-      if (report) { showPlan(report); status('素材更改预览已就绪。'); }
-      else { state('已取消选择替换文件。'); status('已取消。'); }
+    const reverse = operation === 'undo-move';
+    const record = reverse && moveRecord();
+    if (!catalog || plan || (reverse ? !record : !fileInput.value)) return;
+    const input = { gameName: view.gameName, path: reverse ? record.path : fileInput.value,
+      operation, expectedWorkspaceId: catalog.workspaceId };
+    if (operation === 'move') input.destination = destinationPath();
+    if (reverse) input.moveId = record.id;
+    return perform('正在分析引用…', async epoch => {
+      const report = await request('asset-preview', input, epoch);
+      if (report) { showPlan(report); status(report.canCommit ? '' : '请先处理引用或文件冲突。'); }
+      else { state(catalogState()); status('已取消。'); }
     }, { preserveReview: true });
   }
   function openPending() {
@@ -109,13 +155,16 @@ function createWorkbenchAssets() {
     }, { preserveReview: true });
   }
   categoryInput.onchange = () => loadCategory();
-  fileInput.onchange = controls;
+  fileInput.onchange = () => { selectFile(); controls(); };
+  destinationInput.oninput = recordInput.onchange = controls;
+  byId('asset-move').onclick = () => preview('move');
+  byId('asset-undo').onclick = () => preview('undo-move');
   byId('asset-reload').onclick = () => loadCategory(fileInput.value);
   byId('asset-more').onclick = showNextImpacts;
   byId('asset-replace').onclick = () => preview('replace');
   byId('asset-delete').onclick = () => preview('delete');
   byId('asset-cancel').onclick = () => perform('正在关闭素材预览…', async epoch => {
-    await request('asset-cancel', undefined, epoch); clearPlan(); state('可以选择其他素材。'); status('已关闭素材预览。');
+    await request('asset-cancel', undefined, epoch); clearPlan(); state(catalogState()); status('');
   }, { preserveReview: true });
   byId('asset-commit').onclick = () => {
     if (!plan?.canCommit) return;
@@ -123,19 +172,37 @@ function createWorkbenchAssets() {
       let result;
       try { result = await request('asset-commit', { planHash: plan.planHash }, epoch); }
       catch (error) {
-        clearPlan(); catalog = null; fileInput.replaceChildren(); fileInput.value = '';
-        clearReferences('请重新检查已保存的素材引用。');
-        state('请先刷新素材目录，核对文件状态后再准备更改。'); throw error;
+        if (error.code === 'EDITOR_PENDING' || error.code === 'EDITOR_UNAVAILABLE') throw error;
+        const moving = !!plan?.destination;
+        const prior = fileInput.value, typed = destinationInput.value;
+        clearPlan();
+        clearReferences('请重新检查素材引用。');
+        if (moving) {
+          // A disconnected request can have published a journal or completed.
+          await afterSavedEdits(epoch, 'asset');
+          try {
+            await readCategory(epoch, prior);
+            if (fileInput.value === prior) destinationInput.value = typed;
+          } catch { state('请刷新目录，核对移动记录。'); }
+        } else {
+          catalog = null; fileInput.replaceChildren(); fileInput.value = ''; emptyHistory();
+          state('请刷新目录，核对文件状态。');
+        }
+        throw error;
       }
       if (!result) { status('已取消提交，可继续查看预览。'); return; }
       clearPlan();
-      const message = `已${result.operation === 'replace' ? '替换' : '删除'} ${result.path}。请重新封存后导出。`;
+      const moved = result.operation === 'move';
+      const name = moved ? result.destination : result.path;
+      const verb = { replace: '替换', delete: '删除', move: '移动至', 'undo-move': '恢复' }[result.operation];
+      const message = '已' + verb + ' ' + name + '。导出前请重新封存。';
       const refreshReport = !!referenceView.report;
       clearReferences('素材已更改，可重新检查引用。');
       try {
-        await readCategory(epoch, result.operation === 'replace' ? result.path : '');
+        if (result.destination) await afterSavedEdits(epoch, 'asset');
+        await readCategory(epoch, result.operation === 'delete' ? '' : name);
         if (refreshReport) await readReferenceReport(epoch);
-        state(message); status(message);
+        status(message);
       } catch (error) {
         state(message + ' 自动刷新未完成。');
         status(message + ' 请手动刷新目录或重新检查引用。', 'error', { message: error.message });

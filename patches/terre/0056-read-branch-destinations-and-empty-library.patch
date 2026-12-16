@@ -1,0 +1,621 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 683d55b7b8c3a6076dde54eb665f77002453eda2..d625273d14a530fc7d88721134dc9c3391b71fff 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -1487,7 +1487,7 @@ msgstr "Execute next sentence after this"
+ msgid "本句执行后等待"
+ msgstr "Wait after this sentence"
+ 
+-msgid "本场景内唯一的 label 名称"
++msgid "本场景内唯一的标签名"
+ msgstr "Unique label name in this scene"
+ 
+ msgid "条件执行"
+@@ -2264,9 +2264,6 @@ msgstr "Bounce in"
+ msgid "跨语句动画"
+ msgstr "Keep animation"
+ 
+-msgid "跳转 label"
+-msgstr "Jump label"
+-
+ msgid "跳转到场景"
+ msgstr "Jump to scene"
+ 
+@@ -2279,21 +2276,24 @@ msgstr "Jump to a label in this scene"
+ msgid "跳转标签"
+ msgstr "Jump label"
+ 
++msgid "跳转目标"
++msgstr "Jump label"
++
+ msgid "软化（0-1）"
+ msgstr "Softness (0-1)"
+ 
+-msgid "输入 label 名称"
+-msgstr "Enter label name"
+-
+ msgid "输入任意标签"
+ msgstr "Enter any label"
+ 
+ msgid "输入指令内容"
+ msgstr "Enter command content"
+ 
+-msgid "输入本场景内的 label 名称"
++msgid "输入本场景内的标签名"
+ msgstr "Enter a label name in this scene"
+ 
++msgid "输入标签名"
++msgstr "Enter label name"
++
+ msgid "输入校验正则"
+ msgstr "Input validation regex"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 84be3418f836eda7d34252c6dd1db569fe395777..2f2aa4c30ef999f3653c9d4b55ca9e915523fe1e 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -1487,7 +1487,7 @@ msgstr "この文が実行された後、次の文を実行"
+ msgid "本句执行后等待"
+ msgstr "この文が実行されるのを待つ"
+ 
+-msgid "本场景内唯一的 label 名称"
++msgid "本场景内唯一的标签名"
+ msgstr "このシーン内で一意の label 名"
+ 
+ msgid "条件执行"
+@@ -2264,9 +2264,6 @@ msgstr "バウンスイン"
+ msgid "跨语句动画"
+ msgstr "アニメーションを維持する"
+ 
+-msgid "跳转 label"
+-msgstr "ジャンプ label"
+-
+ msgid "跳转到场景"
+ msgstr "シーンへジャンプ"
+ 
+@@ -2279,21 +2276,24 @@ msgstr "このシーンのラベルへジャンプ"
+ msgid "跳转标签"
+ msgstr "ラベルへジャンプ"
+ 
++msgid "跳转目标"
++msgstr "ジャンプ label"
++
+ msgid "软化（0-1）"
+ msgstr "柔らかさ (0-1)"
+ 
+-msgid "输入 label 名称"
+-msgstr "ラベル名を入力"
+-
+ msgid "输入任意标签"
+ msgstr "任意のラベルを入力"
+ 
+ msgid "输入指令内容"
+ msgstr "コマンド内容を入力"
+ 
+-msgid "输入本场景内的 label 名称"
++msgid "输入本场景内的标签名"
+ msgstr "このシーン内の label 名を入力"
+ 
++msgid "输入标签名"
++msgstr "ラベル名を入力"
++
+ msgid "输入校验正则"
+ msgstr "入力検証の正規表現"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index f5d13032aaceafd267eb6ba3cc5842f240b0c57f..a336294be0088b320de04eeaab717f345e9ce188 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -1487,7 +1487,7 @@ msgstr "이 문장 실행 후 다음 문장 실행"
+ msgid "本句执行后等待"
+ msgstr "이 문장 실행 후 대기"
+ 
+-msgid "本场景内唯一的 label 名称"
++msgid "本场景内唯一的标签名"
+ msgstr "이 장면 내의 유일한 label 이름"
+ 
+ msgid "条件执行"
+@@ -2264,9 +2264,6 @@ msgstr "시점 튕김"
+ msgid "跨语句动画"
+ msgstr "문장 간 애니메이션"
+ 
+-msgid "跳转 label"
+-msgstr "태그 이동"
+-
+ msgid "跳转到场景"
+ msgstr "장면으로 이동"
+ 
+@@ -2279,21 +2276,24 @@ msgstr "현재 장면 태그로 이동"
+ msgid "跳转标签"
+ msgstr "이동 태그"
+ 
++msgid "跳转目标"
++msgstr "태그 이동"
++
+ msgid "软化（0-1）"
+ msgstr "부드럽게(0-1)"
+ 
+-msgid "输入 label 名称"
+-msgstr "label 이름 입력"
+-
+ msgid "输入任意标签"
+ msgstr "임의의 태그 입력"
+ 
+ msgid "输入指令内容"
+ msgstr "명령어 내용 입력"
+ 
+-msgid "输入本场景内的 label 名称"
++msgid "输入本场景内的标签名"
+ msgstr "현재 장면 내의 label 이름 입력"
+ 
++msgid "输入标签名"
++msgstr "label 이름 입력"
++
+ msgid "输入校验正则"
+ msgstr "검증 정규식 입력"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index 5ea570299944d3f4b20c5c3694d61dfa99175e22..971b86c77fcc6722c9cf9f29c88e363ea0accfca 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -1487,8 +1487,8 @@ msgstr "本句执行后执行下一句"
+ msgid "本句执行后等待"
+ msgstr "本句执行后等待"
+ 
+-msgid "本场景内唯一的 label 名称"
+-msgstr "本场景内唯一的 label 名称"
++msgid "本场景内唯一的标签名"
++msgstr "本场景内唯一的标签名"
+ 
+ msgid "条件执行"
+ msgstr "条件执行"
+@@ -2264,9 +2264,6 @@ msgstr "起点弹跳"
+ msgid "跨语句动画"
+ msgstr "跨语句动画"
+ 
+-msgid "跳转 label"
+-msgstr "跳转 label"
+-
+ msgid "跳转到场景"
+ msgstr "跳转到场景"
+ 
+@@ -2279,20 +2276,23 @@ msgstr "跳转到本场景标签"
+ msgid "跳转标签"
+ msgstr "跳转标签"
+ 
++msgid "跳转目标"
++msgstr "跳转目标"
++
+ msgid "软化（0-1）"
+ msgstr "软化（0-1）"
+ 
+-msgid "输入 label 名称"
+-msgstr "输入 label 名称"
+-
+ msgid "输入任意标签"
+ msgstr "输入任意标签"
+ 
+ msgid "输入指令内容"
+ msgstr "输入指令内容"
+ 
+-msgid "输入本场景内的 label 名称"
+-msgstr "输入本场景内的 label 名称"
++msgid "输入本场景内的标签名"
++msgstr "输入本场景内的标签名"
++
++msgid "输入标签名"
++msgstr "输入标签名"
+ 
+ msgid "输入校验正则"
+ msgstr "输入校验正则"
+diff --git a/packages/origine2/src/pages/dashboard/Sidebar.tsx b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+index 6f5a825e707e8484dbca5bf98b1a791f9f0ca342..c70bc030f839858f7ab37cf3f4c19df2b6e85ba0 100644
+--- a/packages/origine2/src/pages/dashboard/Sidebar.tsx
++++ b/packages/origine2/src/pages/dashboard/Sidebar.tsx
+@@ -12,7 +12,7 @@ import {
+   Select,
+   Subtitle1
+ } from "@fluentui/react-components";
+-import {AddFilled, AddRegular, ArrowSyncFilled, ArrowSyncRegular, bundleIcon} from "@fluentui/react-icons";
++import {AddFilled, AddRegular, ArrowSyncFilled, ArrowSyncRegular, BookOpenRegular, SearchRegular, bundleIcon} from "@fluentui/react-icons";
+ import {t} from "@lingui/macro";
+ import useSWR from "swr";
+ import {api} from "@/api";
+@@ -232,7 +232,8 @@ export default function Sidebar(props: ISidebarProps) {
+       names={props.gameList.map(game => game.dir)} />}
+     <div className={`${styles.game_list} ${list ? styles.compact : ''}`}>
+       {props.loading ? <p role="status" className={styles.empty}>正在读取作品库…</p> : games.length === 0 && library.offer !== 'welcome' &&
+-        <section className={styles.empty}>
++        <section className={styles.empty} aria-label={needle ? '搜索结果' : '空作品库'}>
++          {needle ? <SearchRegular aria-hidden="true" /> : <BookOpenRegular aria-hidden="true" />}
+           <b>{needle ? '未找到匹配作品' : '暂无作品'}</b>
+           {needle ? <Button onClick={() => setQuery('')}>清空搜索</Button> : studio &&
+             <Button onClick={() => library.setOffer('welcome')}>新手教程</Button>}
+diff --git a/packages/origine2/src/pages/dashboard/sidebar.module.scss b/packages/origine2/src/pages/dashboard/sidebar.module.scss
+index a794f64e0e7aead3f34a8dffb1637263551370dc..838332b3a2fe764f64bf83d77fc325c3cb020ef2 100644
+--- a/packages/origine2/src/pages/dashboard/sidebar.module.scss
++++ b/packages/origine2/src/pages/dashboard/sidebar.module.scss
+@@ -52,10 +52,21 @@
+ .compact { grid-template-columns: 1fr; gap: 8px; }
+ .empty {
+   grid-column: 1 / -1;
+-  border: 1px dashed var(--mn-rule);
+-  border-radius: 12px;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 14px;
++  padding: clamp(36px, 15vh, 168px) 20px;
+   text-align: center;
+-  padding: 32px 22px;
+-  b { font-size: 17px; color: var(--text); }
+-  p { margin: 8px 0 12px; color: var(--mn-muted); }
++  color: var(--mn-muted);
++  > svg {
++    box-sizing: content-box;
++    padding: 14px;
++    background: var(--bg-root);
++    color: var(--primary);
++    border-radius: 18px;
++    font-size: 36px;
++  }
++  b { font-size: 17px; font-weight: 600; color: var(--text); }
+ }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 5d2430570b29e67aabae27909f8e151189bb38a4..f3884153f80016dd2f5a3eef632a4809738ce5fd 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -27,7 +27,7 @@ import { DirectorPanel } from './components/DirectorPanel';
+ import { createDirectorSession, type DirectorSession } from '../SceneDocument/directorSession';
+ import { resolveDirectorNavigation, type DirectorSourceNavigation, type DirectorNavigationLocator } from '../SceneDocument/directorNavigation';
+ import { BranchWizard } from './components/BranchWizard';
+-import { createBranchSession, type BranchSession } from '../SceneDocument/branchAuthoring';
++import { createBranchSession, describeSceneLabels, type BranchSession } from '../SceneDocument/branchAuthoring';
+ import { AiBranchEditor } from './components/AiBranchEditor';
+ import { readAiBranchAuthoring, writeAiBranchAuthoring, type AiBranchDraft } from '../SceneDocument/aiBranchAuthoring';
+ import { holdScenePreview } from '../SceneDocument/sceneDocumentRegistry';
+@@ -64,6 +64,7 @@ interface SentenceRowProps {
+   linkedWithPrevious: boolean;
+   targetPath: string;
+   sceneLabels: string[];
++  labelNames: ReadonlyMap<string, string>;
+   onAddBefore: (titleText: string, insertLine: number) => void;
+   onDelete: (index: number) => void;
+   onSync: (index: number) => void;
+@@ -413,11 +414,8 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     setAddSentenceDialog(null);
+   }, [addOneSentence, addSentenceDialog, document, editorGeneration]);
+ 
+-  const sceneLabels = useMemo(
+-    () => sentences
+-      .filter(sentence => sentence.command === commandType.label)
+-      .map(sentence => sentence.content.trim())
+-      .filter(Boolean),
++  const { sceneLabels, labelNames } = useMemo(
++    () => describeSceneLabels(sentences.filter(sentence => sentence.command === commandType.label)),
+     [sentences]
+   );
+   const rowVirtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
+@@ -568,7 +566,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       foldedSentence: foldedLines[sentence.startLine] ?? sentenceItem.content,
+       linkedWithPrevious: i > 0 && getArgByKey(sentences[i - 1], "next") === true,
+       targetPath: props.targetPath,
+-      sceneLabels,
++      sceneLabels, labelNames,
+       onAddBefore: openAddSentenceDialog,
+       onDelete: deleteOneSentence,
+       onSync: syncToIndex,
+@@ -615,7 +613,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   }}>
+     {directorSession?.targetPath === props.targetPath && <DirectorPanel key={props.targetPath} initialSession={directorSession.session} document={document} targetPath={props.targetPath} onClose={() => setDirectorSession(null)} onLocate={locateDirectorSource} />}
+     {branchSession?.targetPath === props.targetPath && <BranchWizard key={props.targetPath} initialSession={branchSession.session} document={document} targetPath={props.targetPath} onClose={() => setBranchSession(null)} />}
+-    {aiBranch?.targetPath === props.targetPath && <AiBranchEditor model={aiBranch.model} error={aiBranch.error}
++    {aiBranch?.targetPath === props.targetPath && <AiBranchEditor labelNames={labelNames} model={aiBranch.model} error={aiBranch.error}
+       onApply={applyAiBranch} onClose={() => setAiBranch(null)} />}
+     <DocumentBar document={document} state={state} onSaveAndPreview={saveAndPreview} onRegisterNodes={registerNodes} onLocate={(line) => {
+       const index = sentences.findIndex(sentence => sentence.startLine <= line - 1 && sentence.endLine >= line - 1);
+@@ -771,7 +769,7 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+           </div>}
+           {props.block?.graphicalEditable ? <SentenceEditor key={`${targetPath}:${props.historyVersion}`} sentence={sentence} index={index} onSubmit={(newSentence) => {
+             props.onUpdate(newSentence, i);
+-          }} targetPath={targetPath} sceneLabels={sceneLabels} extraOptions={argOption} /> : hasAiBranch ? <details className={styles.aiBranchSource}>
++          }} targetPath={targetPath} sceneLabels={sceneLabels} labelNames={props.labelNames} extraOptions={argOption} /> : hasAiBranch ? <details className={styles.aiBranchSource}>
+             <summary>查看选择语句源码</summary>
+             <pre>{props.block?.raw ?? props.foldedSentence}</pre>
+           </details> : <div>
+@@ -797,7 +795,7 @@ const SentenceRow = memo((props: SentenceRowProps) => {
+   prev.foldedSentence === next.foldedSentence &&
+   prev.linkedWithPrevious === next.linkedWithPrevious &&
+   prev.targetPath === next.targetPath &&
+-  prev.sceneLabels === next.sceneLabels
++  prev.sceneLabels === next.sceneLabels && prev.labelNames === next.labelNames
+   && prev.node === next.node && prev.block === next.block
+   && prev.revision === next.revision
+   && prev.historyVersion === next.historyVersion
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
+index 149e026111619efd7fc05e2ade95543442adac62..334ab66e5a3e926ce56c907adc95cbd7877ebcad 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
+@@ -18,9 +18,9 @@ function TextInput(props: {
+   onChange: (value: string) => void;
+   onBlur: () => void;
+   multiline?: boolean;
++  displayName?: string;
+ }) {
+-  return <CommonOptions title={props.title}>
+-    {props.multiline ? <textarea
++  const field = props.multiline ? <textarea
+       value={props.value}
+       onChange={(ev) => props.onChange(ev.target.value ?? "")}
+       onBlur={props.onBlur}
+@@ -28,13 +28,19 @@ function TextInput(props: {
+       placeholder={props.placeholder}
+       style={{ width: "100%" }}
+     /> : <input
++      aria-label={props.title}
+       value={props.value}
+       onChange={(ev) => props.onChange(ev.target.value ?? "")}
+       onBlur={props.onBlur}
+       className={styles.sayInput}
+       placeholder={props.placeholder}
+       style={{ width: "100%" }}
+-    />}
++    />;
++  return <CommonOptions title={props.title}>
++    {props.displayName ? <details className={styles.generatedLabel}>
++      <summary title={props.value}>{props.displayName}</summary>
++      {field}
++    </details> : field}
+   </CommonOptions>;
+ }
+ 
+@@ -54,10 +60,11 @@ function LabelCommand(props: ISentenceEditorProps) {
+     <div className={styles.editItem}>
+       <TextInput
+         title={t`标签名`}
++        displayName={props.labelNames?.get(props.sentence.content)}
+         value={labelName.value}
+         onChange={(value) => labelName.set(value)}
+         onBlur={submit}
+-        placeholder={t`本场景内唯一的 label 名称`}
++        placeholder={t`本场景内唯一的标签名`}
+       />
+       {props.extraOptions}
+     </div>
+@@ -66,7 +73,7 @@ function LabelCommand(props: ISentenceEditorProps) {
+ 
+ function JumpLabelCommand(props: ISentenceEditorProps) {
+   const labelName = useValue(props.sentence.content);
+-  const labelOptions = new Map((props.sceneLabels ?? []).map(label => [label, label]));
++  const labelOptions = new Map((props.sceneLabels ?? []).map(label => [label, props.labelNames?.get(label) ?? label]));
+   const submit = () => {
+     props.onSubmit(combineSubmitString(
+       props.sentence.commandRaw,
+@@ -80,11 +87,12 @@ function JumpLabelCommand(props: ISentenceEditorProps) {
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+       <TextInput
+-        title={t`跳转 label`}
++        title={t`跳转目标`}
++        displayName={props.labelNames?.get(props.sentence.content)}
+         value={labelName.value}
+         onChange={(value) => labelName.set(value)}
+         onBlur={submit}
+-        placeholder={t`输入本场景内的 label 名称`}
++        placeholder={t`输入本场景内的标签名`}
+       />
+       {labelOptions.size > 0 && <CommonOptions title={t`从本场景选择`}>
+         <WheelDropdown
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+index 7f8e84af9607ed0486ea0e09e47dd524f9e7d4cf..b98f79cb4b6f365926b9577d79b01fedcb0dc7b1 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+@@ -71,6 +71,7 @@ const getChooseTargetType = (target: string, sceneLabels: string[]): ChooseTarge
+ interface IChooseTargetDialogProps {
+   target: string;
+   sceneLabels: string[];
++  labelNames?: ReadonlyMap<string, string>;
+   onSelect: (target: string) => void;
+ }
+ 
+@@ -110,10 +111,11 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+               {props.sceneLabels.length > 0
+                 ? props.sceneLabels.map(label => <Button
+                   key={label}
++                  title={label}
+                   appearance={props.target === label ? "primary" : "secondary"}
+                   onClick={() => selectTarget(label)}
+                 >
+-                  {label}
++                  {props.labelNames?.get(label) ?? label}
+                 </Button>)
+                 : <span className={styles.chooseTargetEmpty}>{t`当前场景没有可选标签`}</span>}
+             </div>
+@@ -124,7 +126,7 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+               <Input
+                 value={manualLabel.value}
+                 onChange={(_, data) => manualLabel.set(data.value)}
+-                placeholder={t`输入 label 名称`}
++                placeholder={t`输入标签名`}
+                 onKeyDown={(event) => {
+                   if (event.key === "Enter" && !isImeKeyEvent(event) && manualLabel.value.trim()) {
+                     selectTarget(manualLabel.value.trim());
+@@ -151,7 +153,7 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+   </Dialog>;
+ }
+ 
+-function ChooseTargetDisplay(props: { target: string; sceneLabels: string[] }) {
++function ChooseTargetDisplay(props: Omit<IChooseTargetDialogProps, 'onSelect'>) {
+   const targetType = getChooseTargetType(props.target, props.sceneLabels);
+   const hasTarget = props.target.trim().length > 0;
+ 
+@@ -159,7 +161,9 @@ function ChooseTargetDisplay(props: { target: string; sceneLabels: string[] }) {
+     {hasTarget
+       ? <>
+         <Tag size="small" appearance="outline">{targetType === "scene" ? t`场景` : t`标签`}</Tag>
+-        <span className={styles.chooseTargetText}>{props.target}</span>
++        <span className={styles.chooseTargetText} title={props.target}>
++          {props.labelNames?.get(props.target) ?? props.target}
++        </span>
+       </>
+       : <span className={styles.chooseTargetPlaceholder}>{t`未选择跳转目标`}</span>}
+   </div>;
+@@ -230,10 +234,11 @@ export default function Choose(props: ISentenceEditorProps) {
+       <span className={styles.chooseTargetArrow} aria-hidden="true">
+         <ArrowRightIcon />
+       </span>
+-      <ChooseTargetDisplay target={target} sceneLabels={sceneLabels} />
++      <ChooseTargetDisplay target={target} sceneLabels={sceneLabels} labelNames={props.labelNames} />
+       <ChooseTargetDialog
+         target={target}
+         sceneLabels={sceneLabels}
++        labelNames={props.labelNames}
+         onSelect={(newValue) => {
+           const newList = cloneDeep(chooseItems.value);
+           newList[i].parts[1] = newValue;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+index 15ac1a61e26f9ac9f8f000f1aa9afd1965348d76..1fa4c39ad683270537f315001861ac92302963bd 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+@@ -63,6 +63,7 @@ export interface ISentenceEditorProps {
+   index:number;
+   targetPath: string;
+   sceneLabels?: string[];
++  labelNames?: ReadonlyMap<string, string>;
+   extraOptions?: ReactNode;
+   /** A local director draft must not open shared effect or advanced option panels. */
+   disableEffectEditor?: boolean;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+index 239d6f58f0b8cb71507d1332b0bea1a2eb3ba802..5ffbef9f77a0e3b9edef62e295645eac319b5e92 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+@@ -48,6 +48,23 @@
+   width: 50%;
+ }
+ 
++.generatedLabel {
++  min-width: 164px;
++  max-width: 100%;
++  summary {
++    cursor: pointer;
++    border: var(--border-md);
++    background: var(--bg-input);
++    color: var(--text);
++    border-radius: var(--radius-md);
++    padding: 5px 8px;
++  }
++  summary:hover { background: var(--bg-button-hover); }
++  summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
++  &[open] { width: min(380px, 100%); }
++  input { margin-top: 6px; }
++}
++
+ .sayArea {
+   color: var(--text);
+   background: var(--bg-input);
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
+index 1dcfec7950518844917edc2b3af76aec8385332e..45f837416ffb33c14b40322b3dffc29099c13084 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AiBranchEditor.tsx
+@@ -6,6 +6,7 @@ import styles from './aiBranchEditor.module.scss';
+ 
+ interface AiBranchEditorProps {
+   model: AiBranchAuthoring;
++  labelNames?: ReadonlyMap<string, string>;
+   onApply: (draft: AiBranchDraft | null) => void;
+   onClose: () => void;
+   error?: string;
+@@ -59,7 +60,7 @@ const fields = [
+   { key: 'clarify', label: '澄清提示', placeholder: '无法判断时向玩家显示的问题', max: 240, rows: 2 },
+ ] as const;
+ 
+-export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEditorProps) {
++export function AiBranchEditor({ model, labelNames, onApply, onClose, error }: AiBranchEditorProps) {
+   const [prompts, setPrompts] = useState(() => ({
+     scope: model.config?.scope ?? '',
+     context: model.config?.context ?? '',
+@@ -130,7 +131,9 @@ export function AiBranchEditor({ model, onApply, onClose, error }: AiBranchEdito
+                     <input type="checkbox" checked={row.selected} disabled={!row.selected && (!!row.reason || limitReached)}
+                       onChange={event => updateRow(index, { selected: event.currentTarget.checked })} />
+                     <span>{row.text || '未命名选项'}</span>
+-                    <code>{row.target}</code>
++                    <span className={styles.destination} title={row.target}>
++                      {labelNames?.get(row.target) ?? row.target}
++                    </span>
+                   </label>
+                   {row.reason && <p className={styles.hint}>{row.reason}</p>}
+                   {row.selected && !row.reason && <label className={styles.field}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
+index 2f6769c87788c426d7cb35fec4b8f1cd76c1fd49..4c1d38f242188f60cd5c69c1792a71ea66cbeba3 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/aiBranchEditor.module.scss
+@@ -92,9 +92,12 @@
+   accent-color: var(--primary);
+ }
+ 
+-.choice code {
++.destination {
+   color: var(--text-sub);
+-  font-size: 0.88em;
++  font-size: 0.92em;
++  margin-inline-start: auto;
++  min-width: 0;
++  overflow-wrap: anywhere;
+ }
+ 
+ .error {
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+index d1e6a9d15c827ccefaf054add9a807681bff8688..d930b5bd27364d98ba64d944e6b5b74fe1785477 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+@@ -198,14 +198,47 @@ export function createBranchSession(source: string, historyVersion: number, pref
+   const identity = inspectSceneIdentity(source, ranges);
+   if (identity.diagnostics.some(item => item.severity === 'error')) throw new Error('请先处理重复或损坏的节点身份，再创建选择分支。');
+   const sentences = ranges.filter(sentence => !sentence.isLineBreakHolder && sentence.command !== commandType.comment);
+-  const insertionPoints: BranchInsertionPoint[] = sentences.map(sentence => ({ line: sentence.startLine,
+-    title: `第 ${sentence.startLine + 1} 行之前 · ${commandNames[sentence.commandRaw] ?? sentence.commandRaw ?? '语句'} ${sentence.content.slice(0, 38)}`.trim() }));
++  const { labelNames } = describeSceneLabels(sentences.filter(sentence => sentence.command === commandType.label));
++  const insertionPoints: BranchInsertionPoint[] = sentences.map(sentence => {
++    const name = commandNames[sentence.commandRaw] ?? sentence.commandRaw ?? '语句';
++    let detail = sentence.content.slice(0, 38);
++    if (sentence.command === commandType.end || sentence.command === commandType.choose) detail = '';
++    if (sentence.command === commandType.label || sentence.command === commandType.jumpLabel) {
++      const title = labelNames.get(sentence.content);
++      if (title) detail = sentence.command === commandType.label ? title.split(' · ')[0] : title;
++    }
++    return { line: sentence.startLine, title: `第 ${sentence.startLine + 1} 行之前 · ${name} ${detail}`.trim() };
++  });
+   insertionPoints.push({ line: null as number | null, title: sentences.length ? '场景末尾（原有结束或跳转可能使此处不可达）' : '空场景起点' });
+   const selected = preferredLine === undefined ? undefined : sentences.find(sentence => preferredLine >= sentence.startLine && preferredLine <= sentence.endLine);
+   return { source, historyVersion, insertionPoints, emptyScene: sentences.length === 0,
+     beforeLine: selected?.startLine ?? sentences.find(sentence => sentence.command === commandType.end)?.startLine ?? null };
+ }
+ 
++/** Display names only. Exact scene labels remain the keys for all editing and serialization. */
++export function describeSceneLabels(labels: readonly { content: string; startLine: number }[]) {
++  const sceneLabels: string[] = [];
++  const labelNames = new Map<string, string>();
++  const used = new Set<string>();
++  for (const { content, startLine } of labels) {
++    const key = content.trim();
++    if (!key) continue;
++    if (used.has(key)) {
++      // Ambiguous or hand-edited destinations must stay identifiable by their literal name.
++      labelNames.delete(key);
++      continue;
++    }
++    used.add(key);
++    sceneLabels.push(key);
++    const generated = /^mn_branch_[0-9a-f]{32}_(merge|[1-4])$/.exec(key);
++    if (!generated) continue;
++    const kind = generated[1] === 'merge' ? '汇合点' : `分支 ${generated[1]}`;
++    labelNames.set(key, `${kind} · 第 ${startLine + 1} 行`);
++  }
++  for (const [key, title] of labelNames) if (used.has(title)) labelNames.delete(key);
++  return { sceneLabels, labelNames };
++}
++
+ export function commitBranchSession(
+   currentSource: string,
+   currentHistoryVersion: number,

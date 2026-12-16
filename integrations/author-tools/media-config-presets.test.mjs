@@ -75,6 +75,32 @@ test('import transmits explicit absent revision and rejects malformed content/wo
   assert.equal(f.requests.length, 1);
   await assert.rejects(importAsset(fixture(() => ({ created: true })).client, { gameName, path: 'game/background/new.png', contentBase64, expectedWorkspaceId: workspaceId }), { code: 'INVALID_SERVER_RESPONSE' });
 });
+test('move plans validate distinct paths, changed-file types and journal identity', async () => {
+  const path = 'game/figure/a.png', destination = 'game/figure/folder/新.png', id = hash('move');
+  const entry = { id, path, destination, state: 'pending', references: 1, createdAt: new Date().toISOString() };
+  const catalog = { gameName, workspaceId, assets: [], unavailableCategories: [], moves: [entry],
+    revision: hash('[]'), coverage: 'recursive-ordinary-files-with-byte-revisions' };
+  assert.deepEqual((await listAssetCatalog(fixture(() => catalog).client, { gameName })).moves, [entry]);
+  for (const bad of [{ id: '../' }, { state: 'unknown' }, { destination: path }, { references: 129 }]) {
+    await assert.rejects(listAssetCatalog(fixture(() => ({ ...catalog, moves: [{ ...entry, ...bad }] })).client, { gameName }),
+      { code: 'INVALID_SERVER_RESPONSE' });
+  }
+  const input = { gameName, path, destination, operation: 'move', expectedWorkspaceId: workspaceId };
+  const never = fixture();
+  for (const bad of [{ destination: 'game/background/b.png' }, { destination: 'game/figure/A.png' }, { destination: 'game/figure/b.jpg' },
+    { moveId: id }, { contentBase64: 'Zg==' }, { operation: 'delete' }, { operation: 'undo-move' }]) {
+    await assert.rejects(previewAssetChange(never.client, { ...input, ...bad }), { code: 'INVALID_ARGUMENT' });
+  }
+  assert.equal(never.requests.length, 0);
+  const file = { path: 'game/scene/start.txt', before: hash('a'), after: hash('b') };
+  const plan = { schemaVersion: 1, gameName, path, destination, operation: 'move', workspaceId, planHash: hash('plan'),
+    current: { revision: hash('image'), size: 2 }, replacement: null, impacts: [], moveId: null, files: [file],
+    blockers: [], canCommit: true, committed: false, requiresReseal: false };
+  for (const bad of [{ destination: 'game/figure/x.png' }, { moveId: id }, { files: [file, file] }, { files: [{ ...file, path: 'index.html' }] }]) {
+    await assert.rejects(previewAssetChange(fixture(() => ({ ...plan, ...bad })).client, input), { code: 'INVALID_SERVER_RESPONSE' });
+  }
+});
+
 test('asset change ties a commit to its preview, workspace and replacement bytes', async () => {
   const bytes = Buffer.from([255, 216, 255, 224]), planHash = hash('preview');
   const input = { gameName, path: 'game/background/港口.jpg', operation: 'replace', expectedWorkspaceId: workspaceId, contentBase64: bytes.toString('base64') };

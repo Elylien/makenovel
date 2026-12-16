@@ -98,7 +98,7 @@ function render() {
   const script = tab === 'script', query = el('query').value.trim().toLocaleLowerCase();
   el('script-actions').hidden = !script; el('review-actions').hidden = script; el('state-filter').hidden = script;
   el('script-tab').setAttribute('aria-pressed', String(script)); el('review-tab').setAttribute('aria-pressed', String(!script));
-  el('guide').textContent = script ? '导出后，将台本交给配音人员。按录音编号命名文件，放入任务的 recordings 文件夹。' :
+  el('guide').textContent = script ? '用录音编号命名文件，放入任务的 recordings 文件夹。' :
     '选择原录音任务，与当前已保存剧本对照。导出的交付目录包含通过核对的音频和逐句映射清单。';
   el('last-heading').textContent = script ? '录音信息' : '核对结果';
   const list = rows().filter(r => (!el('role').value || r.speaker === el('role').value) &&

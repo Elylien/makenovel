@@ -86,10 +86,15 @@ test('return action locates the original unregistered dialogue without opening d
 
 test('folded source row is expanded for locating without source changes',async()=>{
   const h=await harness();await h.locate();
-  const toggle=collect(h.tree,node=>node.type==='div'&&typeof node.props.onClick==='function'&&node.props.children?.type==='icon')[0];
-  toggle.props.onClick();h.render();assert.equal(collect(h.tree,node=>node.type==='sentence-editor').length,0);
+  const toggle=()=>collect(h.tree,node=>node.type==='button'&&typeof node.props['aria-expanded']==='boolean')[0];
+  assert.equal(toggle().props.type,'button');
+  assert.equal(toggle().props['aria-expanded'],true);
+  toggle().props.onClick();h.render();
+  assert.equal(toggle().props['aria-expanded'],false);
+  assert.equal(collect(h.tree,node=>node.type==='sentence-editor').length,0);
   button(h.tree,'返回原对白').props.onClick();h.render();h.mountDestination();h.frame();
   const opened=await h.open();assert.equal(opened.panel.props.onLocate(opened.navigation),true);h.render();h.mountDestination();h.frame();
+  assert.equal(toggle().props['aria-expanded'],true);
   assert.equal(collect(h.tree,node=>node.type==='sentence-editor').length,1);assertReadOnly(h);h.cleanup();
 });
 

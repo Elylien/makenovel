@@ -73,6 +73,7 @@ const bootstrapCompatibility = `
   export const markPreviewSession = () => { ctx().events.push(['preview-session']); ctx().enabled = false; };
 `;
 const bootstrapStubs = {
+  './util/routePreview/runRoutePreview': 'export const runRoutePreview = async () => globalThis.__saveBootstrapTest.events.push(["route"]);',
   './controller/storage/makenovelCompatibility': bootstrapCompatibility,
   '@/Core/controller/storage/makenovelCompatibility': bootstrapCompatibility,
   './util/coreInitialFunction/infoFetcher': 'export const infoFetcher = (...args) => globalThis.__saveBootstrapTest.info(...args);',
@@ -89,7 +90,9 @@ const bootstrapStubs = {
   '@/config/info': 'export const __INFO = { version: "test" };',
   '@/Core/WebGAL': 'export const WebGAL = globalThis.__saveBootstrapTest.WebGAL;',
   '@/Core/Modules/stage/stageStateManager': 'export const stageStateManager = { setCommitHandler: callback => { globalThis.__saveBootstrapTest.commitHandler = callback; } };',
+  './controller/gamePlay/fastSkip': 'export const stopAll=()=>globalThis.__saveBootstrapTest.events.push(["paused"]);',
   './controller/storage/fastSaveLoad': `export const autoFastSaveGame = () => globalThis.__saveBootstrapTest.events.push(['auto-save']);
+    export const cancelPlayerProgressClose = () => {};
     export const flushPlayerProgressOnClose = async () => { globalThis.__saveBootstrapTest.events.push(['flush-on-quit']); };`,
   '@/Core/util/fonts/fontOptions': 'export const buildFontOptionsFromTemplate = () => [];',
   '@/store/store': 'export const webgalStore = globalThis.__saveBootstrapTest.store;',

@@ -14,6 +14,96 @@ async function run(files, options = {}) {
   return runSnapshots({ input: normalizeRunInput({ gameName: 'route-test', ...options }), scenes: await snapshots(files) });
 }
 
+const workspaceId = 'c'.repeat(64);
+const measured = async (files, options) => ({ ...await run(files, options), workspaceId, gameName: 'route-test' });
+const baseline = (report, ...checks) => RouteCases.create({ length: 0, setItem() {} }, workspaceId, 'route-test')
+  .save('渡口', report, checks).expected;
+
+test('a checked line catches a changed clue, speaker and transient state even with an identical ending', async () => {
+  const files = (clue, speaker, trust, prefix = '') => ({
+    'start.txt': prefix + `setVar:trust=${trust};\nsay:钥匙在${clue} -speaker=${speaker}; @makenovel-node key.line\n` +
+      'setVar:trust=0;\nsay:天亮了 -speaker=我; @makenovel-node final\nend;',
+  });
+  const before = await measured(files('船上', '林', 1));
+  const moved = await measured(files('船上', '林', 1, '; 插入注释\n'));
+  const after = await measured(files('岸上', '唐', 2, '; 插入注释\n'));
+  assert.deepEqual(RouteCases.compare(baseline(before), after), []);
+  const checked = baseline(before, { index: 1, text: true, speaker: true, variables: [{ scope: 'variables', name: 'trust' }], visual: '林站在左侧' });
+  assert.equal(checked.checkpoints[0].variables[0].value, 1);
+  assert.equal(checked.checkpoints[0].visual, '林站在左侧');
+  assert.equal(checked.variables.trust, 0);
+  assert.deepEqual(RouteCases.compare(checked, moved), []);
+  const differences = RouteCases.compare(checked, after);
+  assert.equal(differences.length, 3);
+  assert.match(differences[0], /检查点 1.*start\.txt 第 3 行.*对白.*钥匙在船上.*钥匙在岸上/);
+  assert.match(differences[1], /说话人.*林.*唐/);
+  assert.match(differences[2], /剧情变量 trust.*1.*2/);
+  assert.deepEqual(RouteCases.inspectPoints(checked, after)[0].location, { path: 'game/scene/start.txt', line: 3 });
+  assert.match(RouteCases.compare(checked, { ...after, checkpointTrace: undefined })[0], /没有可核对/);
+  const speakerOnly = baseline(before, { index: 1, speaker: true });
+  assert.equal(RouteCases.compare(speakerOnly, after).length, 1);
+});
+
+test('unmarked identical dialogue is line-bound only in its original revision and never rebound to a survivor', async () => {
+  const files = text => ({ 'start.txt': text + '\nsay:散场;\nend;' });
+  const repeated = await measured(files('say:停一停;\nsay:停一停;'));
+  const expected = baseline(repeated, { index: 2, text: true });
+  assert.deepEqual(RouteCases.compare(expected, repeated), []);
+  for (const newer of ['; 改稿\nsay:停一停;\nsay:停一停;', 'say:停一停;']) {
+    const [check] = RouteCases.inspectPoints(expected, await measured(files(newer)));
+    assert.match(check.messages[0], /多个候选.*重新绑定/);
+    assert.equal(check.location, null);
+    assert.equal(check.actual, undefined);
+  }
+  const old = await measured(files('say:钥匙在船上;'));
+  const original = baseline(old, { index: 1, text: true });
+  const changed = await measured(files('say:钥匙在岸上;'));
+  const [check] = RouteCases.inspectPoints(original, changed);
+  assert.match(check.messages[0], /钥匙在船上.*找不到原对白.*钥匙在岸上/);
+  assert.equal(check.actual, undefined);
+  assert.deepEqual(check.location, { path: 'game/scene/start.txt', line: 1 });
+  assert.deepEqual(RouteCases.compare(original, await measured(files('; 插入说明\nsay:钥匙在船上;'))), []);
+});
+
+test('required scenes, visits and nested calls bind to the selected caller and the correct local snapshot', async () => {
+  const files = (calls, value = 3) => ({
+    'start.txt': calls.map(id => 'callScene:desk.txt; @makenovel-node desk.' + id).join('\n') + '\nsay:散场;\nend;',
+    'desk.txt': 'callScene:room.txt;\nreturn;',
+    'room.txt': 'setVar:ticket=' + value + ' -local;\nsay:请出示船票; @makenovel-node room.ticket\nreturn;',
+  });
+  const before = await measured(files(['first', 'second']), { initialGlobals: { paid: false } });
+  const events = RouteCases.moments(before).filter(e => e.path.endsWith('/room.txt') && e.visit === 2);
+  assert.deepEqual(events.map(e => [e.kind, e.depth]), [['scene', 2], ['dialogue', 2]]);
+  const expected = baseline(before, { index: events[1].index, variables: [{ scope: 'locals', name: 'ticket' }] },
+    { index: events[0].index, variables: [{ scope: 'globals', name: 'paid' }] });
+  assert.deepEqual(expected.checkpoints.map(point => point.kind), ['scene', 'dialogue']);
+  assert.deepEqual(RouteCases.compare(expected, before), []);
+  const changed = await measured(files(['first', 'second'], 4), { initialGlobals: { paid: true } });
+  const differences = RouteCases.compare(expected, changed);
+  assert.match(differences[0], /第 2 次.*全局变量 paid.*false.*true/);
+  assert.match(differences[1], /第 2 次.*局部变量 ticket.*3.*4/);
+  const skipped = await measured(files(['first']));
+  assert.match(RouteCases.compare(expected, skipped)[0], /第 2 次.*本次未到达/);
+  const redirected = await measured(files(['first', 'other']));
+  assert.match(RouteCases.compare(expected, redirected)[0], /调用来源改变/);
+  const deleted = await measured({ 'start.txt': 'say:散场;\nend;' });
+  assert.match(RouteCases.compare(expected, deleted)[0], /找不到原场景/);
+});
+
+test('chosen checkpoint order is evaluated on the executed path, including loops and disabled branches', async () => {
+  const a = 'say:第一句; @makenovel-node clue.1', b = 'say:第二句; @makenovel-node clue.2';
+  const files = lines => ({ 'start.txt': lines.join('\n') + '\nsay:结束;\nend;' });
+  const before = await measured(files([a, b]));
+  const expected = baseline(before, { index: 2, text: true }, { index: 1, text: true });
+  assert.match(RouteCases.compare(expected, await measured(files([b, a])))[0], /检查点 2.*上一个检查点之后.*先到达/);
+  const bypass = await measured(files(['jumpLabel:skip;', a, 'label:skip;', b]));
+  assert.match(RouteCases.compare(expected, bypass)[0], /检查点 1.*本次未到达/);
+  const loop = await measured(files(['label:again;', a, 'choose:再来:again|告别:finish;', 'label:finish;']), { choices: [1, 2] });
+  const loopExpected = baseline(loop, { index: 2, text: true });
+  assert.equal(loopExpected.checkpoints[0].visit, 2);
+  assert.match(RouteCases.compare(loopExpected, before)[0], /第 2 次.*本次未到达/);
+});
+
 test('production say interpolation, speaker inheritance and explicit initial variable scopes are returned without storage', async () => {
   const result = await run({ 'start.txt': 'say:初始{trust}/{shared} -speaker=林;\nsetVar:trust=trust+2;\nsay:随后{trust};\nend;' },
     { initialVariables: { trust: 3 }, initialGlobals: { shared: '月台' } });
@@ -39,7 +129,19 @@ test('real conditional choose rendering hides, disables and requests a visible o
   assert.equal(disabled.stop.line, 1);
   const fallback = await run(files, { initialVariables: { trust: 1 }, choices: [2] });
   assert.equal(fallback.status, 'completed'); assert.deepEqual(fallback.dialogues.map(item => item.text), ['汇合']);
+  assert.deepEqual(fallback.checkpointTrace.picks, [{ step: 1, rawIndex: 3, target: 'merge' }]);
   assert.equal(fallback.summary.choicesUsed, 1); assert.equal(fallback.input.choices[0], 2);
+});
+
+test('a preview retains the actual destination of duplicate captions and the raw index of fixed AI choices', async () => {
+  for (const suffix of ['', ' -aiBranch=invalid']) {
+    const report = await run({ 'start.txt': 'choose:(on>0)->A:one|A:one|A:two' + suffix + ';\nlabel:one;\nsay:1;\nend;\nlabel:two;\nsay:2;\nend;' },
+      { initialVariables: { on: 0 }, choices: [2] });
+    assert.equal(report.status, 'completed', JSON.stringify(report.stop));
+    assert.equal(report.dialogues[0].text, '2');
+    assert.deepEqual(report.checkpointTrace.picks, [{ step: 1, rawIndex: 3, target: 'two' }]);
+    assert.deepEqual(report.choices[0].options.map(o => o.index), [1, 2]);
+  }
 });
 
 test('a saved route detects a changed local at the same choice before the dialogue uses it', async () => {
@@ -175,6 +277,7 @@ test('seeded production random expressions are repeatable and separate workers d
   const files = { 'start.txt': 'setVar:draw=random(1,100000);\nsetVar:trust=trust+1;\nsay:{trust}/{draw};\nend;' };
   const [first, second, other] = await Promise.all([run(files, { seed: 42, initialVariables: { trust: 1 } }), run(files, { seed: 42, initialVariables: { trust: 1 } }), run(files, { seed: 42, initialVariables: { trust: 8 } })]);
   assert.equal(first.status, 'completed'); assert.deepEqual(first.finalState, second.finalState);
+  assert.deepEqual(first.checkpointTrace.draws, [{ step: 1, args: '[1,100000]', value: first.finalState.variables.draw }]);
   assert.equal(first.finalState.variables.trust, 2); assert.equal(other.finalState.variables.trust, 9);
 });
 

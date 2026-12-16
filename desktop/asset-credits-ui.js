@@ -176,7 +176,7 @@
       try {
         updateModel(await api.list());
         needsRefresh = false;
-        message(active ? '清单已刷新，当前输入已保留。' : '素材清单已更新。');
+        message(active ? '已保留当前输入。' : '');
       } finally {
         if (needsRefresh) {
           el('credits').disabled = true;

@@ -1,6 +1,6 @@
 # WebGAL 运行时补丁与模板同步
 
-MakeNovel `0.0.32` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+MakeNovel `0.0.33` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
 
 第 19 份更新同作品收藏的跨窗口通知、按场景路径保存的已读记录、标题配置中的本地素材地址，以及玩家备份文件的 UTF-8 字节上限。[补丁](../../patches/webgal/0019-player-history-title-and-backup.patch)
 
@@ -11,6 +11,12 @@ MakeNovel `0.0.32` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 第 22 份接入独立播放器的正常退出检查点。退出前复用运行时存档校验，写入可恢复的当前剧情并等已发出的存储操作结束。[补丁](../../patches/webgal/0022-flush-player-progress-on-quit.patch) · [复验](../evidence/REVIEW_PLAYER_RESUME.md)
 
 第 23 至 26 份支持 MakeNovel Player 离线打开作品包，复用退出保存流程，在严格脚本策略下执行渲染和条件表达式。标题资源优先匹配原始文件名，已核对的精简作品可以不带可选动画表。作品包在打开时校验所有文件，运行时沿用该版本的校验结果，避免每次保存都重新读取整部作品。[实现与验证](../evidence/GAME_PACKAGE_PLAYER.md)
+
+第 27 份让两个桌面播放器共用可确认的退出保存协议。等待已提交的写入，区分成功、保留原进度、暂不可保存和失败。超时和未确认的响应交由外壳提示。第 28 份按播放器能力切换自由表达与固定选项，保留条件和禁用规则。第 29 份在本地玩家数据就绪前锁定标题页继续与载入。
+
+第 30 份在阅读帮助时暂停自动播放与快进。第 31、32 份统一默认控件、版本提示与标题入口，保留作品的自定义资源和主题。退出故障和离线分支的核对方法见 [0.0.33 记录](../evidence/STUDIO_PLAYER_0033.md)。
+
+第 33 份增加[从已核对的路线还原舞台](../../patches/webgal/0033-rehearse-a-checked-route-in-isolation.patch)。只在 Studio 的独立预览会话启用。按原选择和脚本随机值重走前文，检查场景版本与目标句，隔离玩家数据。[路线与预览](../ROUTE_CHECKPOINTS.md)
 
 ## 第三十一轮模板预览与演出预设
 
@@ -36,7 +42,7 @@ MakeNovel `0.0.32` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 
 修订构建继续核对并复用相同runtime收据；修订包内CLI三路线为显式省略背景的生产控制流验证；另有GUI导出116ASAR/81物理基线及关闭Studio后独立玩家[1]/[2]各4句/1选择/end实测，不把两类证据混算，构建来源及原生/最终保全以[第三十轮报告](../evidence/ROUND30_MULTIWORK_AUTHORING.md)分别登记。该轮次及更早的验收结论保持各自历史范围，当前补丁链如下。
 
-## 当前登记的补丁链
+## 基础补丁（第 1 至 13 份）
 
 - `0001-fixed-player-viewport.patch`：fixed 根画布，修复 body 滚动带走缩放后的存档菜单；此补丁自身不改存档协议。
 - `0002-versioned-player-saves.patch`：第五轮精确作品版本门禁、初始化前玩家备份、等待原生存储确认、异步恢复预检与界面错误/备份入口。保留原生脚本、槽、舞台、调用栈及执行器。

@@ -6,14 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { EventEmitter } from 'node:events';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import adapter from './prepare-shell.cjs';
+import handbook from '../../desktop/help-window.cjs';
 import { adaptPackagedPlayerShell } from '../../scripts/desktop/package-desktop.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(directory, '../..');
 const guardSource = await fs.readFile(path.join(directory, adapter.ENTRY), 'utf8');
+const closeSource = await fs.readFile(path.join(directory, 'close-progress.cjs'), 'utf8');
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 function harness({ locked = true, load = () => {}, lockError, appPath = path.resolve('first-package/resources/app.asar'),
@@ -30,6 +32,8 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
     whenReady() { calls.push(['whenReady']); return readyPromise; },
   });
   const notices = [];
+  const closeModule = { exports: {} };
+  vm.runInNewContext(closeSource, { module: closeModule, setTimeout: setDeadline, clearTimeout: clearDeadline });
   let dismiss;
   const dialog = { showMessageBox(window, options) {
     notices.push({ window, options });
@@ -39,13 +43,17 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
     if (name === 'electron') return { app, dialog, BrowserWindow: { getAllWindows: () => windows } };
     if (name === 'node:path') return path;
     if (name === 'node:fs') return fsSync;
+    if (name === 'node:url') return { pathToFileURL };
+    if (name === './close-progress.cjs') return closeModule.exports;
+    if (name === './help-window.cjs') return handbook;
     if (name === './main.js') { calls.push(['upstream']); load(app); return {}; }
     throw new Error(`Unexpected import: ${name}`);
   } });
   const run = () => vm.runInContext(guardSource, context, { filename: adapter.ENTRY });
   const launchAgain = (data = { makenovelPlayerGuard: 1, packagePath: app.getAppPath() }) => app.emit('second-instance', {}, [], '', data);
-  function window({ minimized = false, destroyed = false, flush = async () => {} } = {}) {
+  function window({ minimized = false, destroyed = false, flush = async () => {}, loadFile, loadURL } = {}) {
     const win = Object.assign(new EventEmitter(), {
+      loadFile, loadURL,
       webContents: Object.assign(new EventEmitter(), { executeJavaScript: flush }), isDestroyed: () => destroyed,
       isMinimized: () => minimized,
       restore() { calls.push(['restore']); minimized = false; },
@@ -53,7 +61,7 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
     });
     windows.push(win); app.emit('browser-window-created', {}, win); return win;
   }
-  return { run, app, calls, notices, launchAgain, window, ready, dismiss: () => dismiss?.() };
+  return { run, app, calls, notices, launchAgain, window, ready, dismiss: (response = 0) => dismiss?.({ response }) };
 }
 
 test('a secondary instance exits before loading upstream or registering its lifecycle', () => {
@@ -76,6 +84,25 @@ test('the primary installs activation listeners before upstream loads and keeps 
   assert.equal(h.calls[0][1].makenovelPlayerGuard, 1);
 });
 
+test('a literal escape in the installation path is encoded once for the upstream game entry', async () => {
+  const appPath = path.resolve('游戏 #100% %20 %2f', 'resources', 'app.asar');
+  const h = harness({ appPath }); h.run();
+  const original = function (file, options) { return { owner: this, file, options }; };
+  const opened = [];
+  const win = h.window({ loadFile: original, loadURL: async url => { opened.push(url); return 'loaded'; } });
+  assert.equal(await win.loadFile('./public/index.html'), 'loaded');
+  assert.equal(opened.length, 1);
+  assert.equal(fileURLToPath(opened[0]), path.join(appPath, 'public', 'index.html'));
+  assert.equal(win.loadFile, original);
+  const second = h.window({ loadFile: original, loadURL: assert.fail });
+  assert.deepEqual(second.loadFile('other.html', { hash: 'topic' }), { owner: second, file: 'other.html', options: { hash: 'topic' } });
+  assert.equal(second.loadFile, original);
+  const withQuery = h.window({ loadFile: original, loadURL: assert.fail });
+  const options = { search: '?page=1' };
+  assert.equal(withQuery.loadFile('./public/index.html', options).options, options);
+  assert.equal(withQuery.loadFile, original);
+});
+
 test('same-package launch restores and focuses the existing window without a notice', () => {
   const h = harness(); h.run(); h.window({ minimized: true }); h.launchAgain();
   assert.deepEqual(h.calls.slice(3).map(call => call[0]), ['restore', 'show', 'focus']);
@@ -95,9 +122,9 @@ test('closing the player waits for the renderer before quitting, including upstr
   win.emit('close', event);
   h.app.emit('before-quit', event);
   assert.equal(prevented, 2);
-  assert.deepEqual(scripts, ['window.__makenovelFlushPlayerProgress?.()']);
+  assert.deepEqual(scripts, ['window.__makenovelFlushPlayerProgress?.(1)']);
   assert.equal(h.calls.filter(call => call[0] === 'quit').length, 0);
-  complete();
+  complete({ status: 'saved' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.calls.filter(call => call[0] === 'quit').length, 1);
   h.app.emit('before-quit', event);
@@ -105,16 +132,147 @@ test('closing the player waits for the renderer before quitting, including upstr
   assert.equal(prevented, 2);
 });
 
-test('a player whose renderer does not answer can still exit when the save deadline ends', async () => {
+test('a missed deadline needs an explicit decision, and waiting uses the original pending write', async () => {
   let expire;
   const h = harness({ setDeadline: callback => { expire = callback; }, clearDeadline: () => {} });
   h.run();
-  h.window({ flush: () => new Promise(() => {}) });
+  let calls = 0;
+  h.window({ flush: () => { calls++; return new Promise(() => {}); } });
   let prevented = false;
   h.app.emit('before-quit', { preventDefault() { prevented = true; } });
   assert.equal(prevented, true);
   expire();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.some(call => call[0] === 'quit'), false);
+  assert.equal(h.notices[0].options.buttons[1], '继续等待');
+  h.dismiss(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  expire();
+  await new Promise(resolve => setImmediate(resolve));
+  h.dismiss(2);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.calls.filter(call => call[0] === 'quit').length, 1);
+});
+
+const flushTick = () => new Promise(resolve => setImmediate(resolve));
+for (const outcome of [undefined, false, { status: 'skipped', reason: 'mystery' }, { status: 'failed', reason: 'quota' }, 'throw']) {
+  test('closed loop handles unknown or failed receipts and re-arms the original window: ' + JSON.stringify(outcome), async () => {
+    const h = harness();
+    h.run();
+    let calls = 0;
+    const win = h.window({ flush: async () => {
+      if (++calls > 1) return { status: 'saved' };
+      if (outcome === 'throw') throw new Error('renderer failure');
+      return outcome;
+    } });
+    const event = { preventDefault() {} };
+    win.emit('close', event);
+    await flushTick();
+    h.app.emit('before-quit', event);
+    assert.equal(h.notices.length, 1);
+    assert.equal(h.notices[0].options.cancelId, 0);
+    assert.equal(h.notices[0].options.defaultId, 0);
+    assert.equal(h.notices[0].options.buttons[0], '返回游戏');
+    if (outcome?.reason === 'quota') assert.match(h.notices[0].options.detail, /空间不足/);
+    h.dismiss();
+    await flushTick();
+    assert.equal(h.calls.some(call => call[0] === 'quit'), false);
+    win.emit('close', event);
+    await flushTick();
+    assert.equal(calls, 2);
+    assert.equal(h.calls.filter(call => call[0] === 'quit').length, 1);
+  });
+}
+
+test('retry saves once and a known no-op may exit without a second prompt', async () => {
+  const h = harness(); h.run();
+  let calls = 0;
+  const win = h.window({ flush: async () => ++calls === 1 ? { status: 'blocked', reason: 'performance' }
+    : { status: 'skipped', reason: 'title' } });
+  win.emit('close', { preventDefault() {} });
+  await flushTick();
+  assert.equal(h.notices[0].options.buttons[1], '重试保存');
+  h.dismiss(1);
+  await flushTick();
+  assert.equal(calls, 2);
+  assert.equal(h.notices.length, 1);
+  assert.equal(h.calls.filter(call => call[0] === 'quit').length, 1);
+});
+
+test('rejecting an exit leaves upstream shortcuts and services registered until quit is confirmed', async () => {
+  let stopped = 0;
+  const h = harness({ load(app) { app.on('before-quit', () => { stopped++; }); } });
+  h.run();
+  h.window({ flush: async () => ({ status: 'failed', reason: 'write' }) });
+  const event = { preventDefault() {} };
+  h.app.emit('before-quit', event);
+  await new Promise(resolve => setImmediate(resolve));
+  h.dismiss(0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stopped, 0);
+  h.app.emit('before-quit', event);
+  await new Promise(resolve => setImmediate(resolve));
+  h.dismiss(2);
+  await new Promise(resolve => setImmediate(resolve));
+  h.app.emit('before-quit', event);
+  assert.equal(stopped, 1);
+});
+
+test('stale close reply after navigation cannot close a new page', async () => {
+  const h = harness(); h.run();
+  let complete;
+  const win = h.window({ flush: () => new Promise(resolve => { complete = resolve; }) });
+  win.emit('close', { preventDefault() {} });
+  win.webContents.emit('did-start-navigation', {}, 'file:///reloaded', false, true);
+  complete({ status: 'saved' });
+  await flushTick();
+  assert.equal(h.calls.some(call => call[0] === 'quit'), false);
+  assert.equal(h.notices.length, 0);
+  assert.equal(win.webContents.listenerCount('did-start-navigation'), 0);
+});
+
+for (const alreadyGone of [false, true]) {
+  test('renderer failure interrupts exit, discloses uncertainty and requires acknowledgement (already gone: ' + alreadyGone + ')', async () => {
+    const h = harness(); h.run();
+    let complete;
+    const win = h.window({ flush: () => new Promise(resolve => { complete = resolve; }) });
+    win.webContents.isCrashed = () => alreadyGone;
+    win.emit('close', { preventDefault() {} });
+    if (!alreadyGone) {
+      win.webContents.emit('render-process-gone');
+      complete({ status: 'saved' });
+    } else assert.equal(complete, undefined);
+    await flushTick();
+    assert.equal(h.calls.some(call => call[0] === 'quit'), false);
+    assert.equal(h.notices.length, 1);
+    assert.match(h.notices[0].options.detail, /停止响应/);
+    assert.equal(h.notices[0].options.buttons.join(''), '关闭游戏窗口');
+    h.dismiss(); await flushTick();
+    assert.equal(h.calls.filter(call => call[0] === 'quit').length, 1);
+    assert.equal(win.webContents.listenerCount('render-process-gone'), 0);
+  });
+}
+
+test('a late save response after returning on timeout never exits or confirms the next attempt', async () => {
+  let expire;
+  const h = harness({ setDeadline: callback => { expire = callback; }, clearDeadline: () => {} }); h.run();
+  const scripts = [];
+  let complete;
+  const win = h.window({ flush: async script => {
+    scripts.push(script);
+    if (scripts.length === 1) return new Promise(resolve => { complete = resolve; });
+    return { status: 'saved' };
+  } });
+  win.emit('close', { preventDefault() {} });
+  expire(); await flushTick();
+  h.dismiss(); await flushTick();
+  assert.equal(scripts.at(-1), 'window.__makenovelCancelProgressClose?.(1)');
+  complete({status:'saved'}); await flushTick();
+  assert.equal(h.calls.some(call => call[0] === 'quit'), false);
+  win.emit('close', { preventDefault() {} });
+  await flushTick();
+  assert.equal(scripts.at(-1), 'window.__makenovelFlushPlayerProgress?.(2)');
   assert.equal(h.calls.filter(call => call[0] === 'quit').length, 1);
 });
 
@@ -190,6 +348,7 @@ test('adapter keeps source/cache/upstream bytes and changes only the copied pack
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(f.shellAppRoot, 'package.json'), 'utf8')), f.manifest);
   const receipt = JSON.parse(await fs.readFile(path.join(copy, adapter.RECEIPT), 'utf8'));
   assert.equal(receipt.guard.sha256, digest(guardSource));
+  assert.equal(receipt.close.sha256, digest(closeSource));
   assert.equal(receipt.adaptedPackageSha256, digest(await fs.readFile(path.join(copy, 'package.json'))));
   await adapter.assertPlayerShellAdapterSourcesUnchanged(plan);
 });
@@ -230,7 +389,9 @@ test('CLI and Studio adapters produce identical files and Studio records source/
   await adaptPackagedPlayerShell({ outputRoot, packagedBackend, plan, sources, generated });
   for (const name of Object.keys(plan.expectedHashes)) assert.deepEqual(await fs.readFile(path.join(cli, name)), await fs.readFile(path.join(studio, name)));
   assert.equal(sources.get(path.join(directory, adapter.ENTRY)), digest(guardSource));
-  assert.equal(Object.keys(generated).length, 3);
+  assert.deepEqual(Object.keys(plan.receipt.help).sort(),
+    ['help-window.cjs', ...handbook.HELP_FILES.map(name => 'help/' + name)].sort());
+  assert.equal(Object.keys(generated).length, 4 + Object.keys(plan.receipt.help).length);
   for (const [name, item] of Object.entries(generated)) assert.equal(item.sha256, digest(await fs.readFile(path.join(outputRoot, name))));
 });
 

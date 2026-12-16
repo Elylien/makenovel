@@ -1,0 +1,242 @@
+diff --git a/packages/webgal/src/UI/Title/Title.tsx b/packages/webgal/src/UI/Title/Title.tsx
+index 671b50bb4d5d0b10a5c6496833efd655118546a4..8945215e1dc126b7d278ca840c3003c75b507c87 100644
+--- a/packages/webgal/src/UI/Title/Title.tsx
++++ b/packages/webgal/src/UI/Title/Title.tsx
+@@ -1,3 +1,4 @@
++import { useEffect, useState, type KeyboardEvent } from 'react';
+ import { useDispatch, useSelector } from 'react-redux';
+ import { RootState } from '@/store/store';
+ import { fullScreenOption } from '@/store/userDataInterface';
+@@ -10,11 +11,32 @@ import { keyboard } from '@/hooks/useHotkey';
+ import useConfigData from '@/hooks/useConfigData';
+ import { playBgm } from '@/Core/controller/stage/playBgm';
+ import { continueGame, startGame } from '@/Core/controller/gamePlay/startContinueGame';
++import { captureSaveCompatibility, getSaveStatus, waitForRuntimeReady } from '@/Core/controller/storage/makenovelCompatibility';
+ import { showGlogalDialog } from '../GlobalDialog/GlobalDialog';
+ import styles from './title.module.scss';
+ 
++// Keep authored class names and markup while making the stock controls keyboard reachable.
++function control(label: string, enabled = true) {
++  return {
++    role: 'button', 'aria-label': label, 'aria-disabled': !enabled, tabIndex: enabled ? 0 : -1,
++    onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
++      if (event.key !== 'Enter' && event.key !== ' ') return;
++      event.preventDefault();
++      event.stopPropagation();
++      if (enabled && !event.repeat && !event.nativeEvent.isComposing) event.currentTarget.click();
++    },
++  };
++}
++
+ /** 标题页 */
+ export default function Title() {
++  const [ready, setReady] = useState(false);
++  useEffect(() => {
++    let active = true;
++    // Config parsing, backup and slot reads can outlast the cover animation.
++    void waitForRuntimeReady().then(() => { if (active) setReady(true); });
++    return () => { active = false; };
++  }, []);
+   const userDataState = useSelector((state: RootState) => state.userData);
+   const userSaveData = useSelector((state: RootState) => state.saveData);
+   const GUIState = useSelector((state: RootState) => state.GUI);
+@@ -25,7 +47,8 @@ export default function Title() {
+   const t = useTrans('title.');
+   const tCommon = useTrans('common.');
+   const { playSeEnter, playSeClick } = useSoundEffect();
+-  const fastSaveData = userSaveData.quickSaveData;
++  const saveReady = ready && !!captureSaveCompatibility();
++  const fastSaveData = saveReady && userSaveData.quickSaveData;
+   const enableContinue = userDataState.globalGameVar.Enable_Continue !== false;
+ 
+   const applyStyle = useApplyStyle('title');
+@@ -64,8 +87,12 @@ export default function Title() {
+             backgroundSize: 'cover',
+           }}
+         >
+-          <div className={applyStyle('Title_buttonList', styles.Title_buttonList)}>
++          {!ready && <div role="status" className={styles.loading}>正在核对作品与存档…</div>}
++          {ready && !saveReady && !getSaveStatus().preview && !getSaveStatus().restartRequired &&
++            <div role="status" className={styles.loading}>本次无法保存或续玩。请在游戏选项中查看作品版本与玩家数据。</div>}
++          {ready && <div className={applyStyle('Title_buttonList', styles.Title_buttonList)}>
+             <div
++              {...control(t('start.title'))}
+               className={applyStyle('Title_button', styles.Title_button)}
+               onClick={() => {
+                 startGame();
+@@ -77,6 +104,7 @@ export default function Title() {
+             </div>
+             {enableContinue && (
+               <div
++                {...control(t('continue.title'), !!fastSaveData)}
+                 className={`${applyStyle('Title_button', styles.Title_button)} ${
+                   !fastSaveData ? applyStyle('Title_button_disabled', styles.Title_button_disabled) : ''
+                 }`}
+@@ -89,6 +117,7 @@ export default function Title() {
+               </div>
+             )}
+             <div
++              {...control(t('options.title'))}
+               className={applyStyle('Title_button', styles.Title_button)}
+               onClick={() => {
+                 playSeClick();
+@@ -100,8 +129,10 @@ export default function Title() {
+               {renderButtonText(t('options.title'))}
+             </div>
+             <div
++              {...control(t('load.title'), saveReady)}
+               className={applyStyle('Title_button', styles.Title_button)}
+               onClick={() => {
++                if (!saveReady) return;
+                 playSeClick();
+                 dispatch(setVisibility({ component: 'showMenuPanel', visibility: true }));
+                 dispatch(setMenuPanelTag(MenuPanelTag.Load));
+@@ -112,6 +143,7 @@ export default function Title() {
+             </div>
+             {GUIState.enableAppreciationMode && (
+               <div
++                {...control(t('extra.title'), hasAppreciationItems)}
+                 className={`${applyStyle('Title_button', styles.Title_button)} ${
+                   !hasAppreciationItems ? applyStyle('Title_button_disabled', styles.Title_button_disabled) : ''
+                 }`}
+@@ -127,6 +159,7 @@ export default function Title() {
+               </div>
+             )}
+             <div
++              {...control(t('exit.title'))}
+               className={applyStyle('Title_button', styles.Title_button)}
+               onClick={() => {
+                 playSeClick();
+@@ -144,7 +177,7 @@ export default function Title() {
+             >
+               {renderButtonText(t('exit.title'))}
+             </div>
+-          </div>
++          </div>}
+         </div>
+       )}
+     </>
+diff --git a/packages/webgal/src/UI/Title/title.module.scss b/packages/webgal/src/UI/Title/title.module.scss
+index 5cdbcaac102dfd58c3e1876510b92c0ffa4e0c21..5e696edbed7bd4e6f38557764e4b77452dbfb19f 100644
+--- a/packages/webgal/src/UI/Title/title.module.scss
++++ b/packages/webgal/src/UI/Title/title.module.scss
+@@ -8,41 +8,56 @@
+ .Title_buttonList {
+   display: flex;
+   position: absolute;
+-  left: 0;
+-  min-width: 25%;
++  left: 6.25%;
++  max-width: 55%;
+   height: 100%;
+   justify-content: center;
+-  align-items: flex-start;
++  align-items: stretch;
+   flex-flow: column;
+-  transition: background 0.75s;
+-  padding-left: 120px;
++  gap: 18px;
+ }
+ 
+ .Title_button {
+-  font-weight: bold;
+-  text-align: center;
++  font-weight: 600;
++  text-align: left;
+   flex: 0 1 auto;
+   cursor: pointer;
+-  padding: 1em 2em 1em 2em;
+-  margin: 20px 0;
+-  transition: all 0.33s;
+-  background: rgba(255, 255, 255, 0.15);
+-  backdrop-filter: blur(5px);
+-  border-radius: 4px;
+-  transform: skewX(-10deg);
+-  background: linear-gradient(to right, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.1));
++  min-width: 228px;
++  padding: 16px 36px;
++  background: rgba(17, 47, 45, .90);
++  color: #fffefb;
++  border: 1px solid rgba(255, 254, 251, .4);
++  border-radius: 10px;
++  transition: background-color .14s, color .14s, transform .14s;
+ }
+ 
+-.Title_button:hover {
+-  text-shadow: 0 0 10px rgba(255, 255, 255, 1);
+-  padding: 1em 6em 1em 3em;
++.Title_button::before {
++  display: inline-block;
++  content: '';
++  width: 10px;
++  height: 18px;
++  background: #ffdf9c;
++  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
++  margin-right: 22px;
++}
++
++.Title_button:not([aria-disabled='true']):is(:hover, :focus-visible) {
++  background-color: #ffdf9c;
++  color: #183e3a;
++  transform: translateX(8px);
++  &::before { background-color: currentColor; }
++}
++
++.Title_button:focus-visible {
++  outline: 4px solid #fffefb;
++  outline-offset: 3px;
++  box-shadow: 0 0 0 9px #183e3a;
+ }
+ 
+ .Title_button_text {
++  display: inline;
+   font-size: 165%;
+-  color: #fbfbfb;
+-  padding: 0 0.5em 0 0.5em;
+-  letter-spacing: 0.2em;
++  letter-spacing: .07em;
+ }
+ 
+ .Title_button_text_outer {
+@@ -58,10 +73,37 @@
+   height: 100%;
+   position: absolute;
+   z-index: 13;
+-  background: linear-gradient(135deg, #fdfbfb 0%, #dcddde 100%);
++  background: linear-gradient(135deg, #f6f4ee 0%, #c8dad1 100%);
++}
++
++.Title_button_disabled, .Title_button[aria-disabled='true'] {
++  cursor: not-allowed;
++  color: #d4dfd9;
++  background-color: rgba(40, 58, 57, .86);
++  &::before { background-color: #a2b4ad; }
+ }
+ 
+-.Title_button_disabled {
+-  cursor: not-allowed !important;
+-  opacity: 0.5;
++.loading {
++  position: absolute;
++  right: 3%;
++  bottom: 4%;
++  max-width: 43%;
++  padding: 14px 22px;
++  background: #183e3a;
++  color: #fffefb;
++  font-size: 23px;
++  line-height: 1.6;
++  border-radius: 10px;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .Title_button, .Title_button:not([aria-disabled='true']):is(:hover, :focus-visible) {
++    transform: none;
++    transition: none;
++  }
++}
++@media (forced-colors: active) {
++  .Title_button { border-color: ButtonText; }
++  .Title_button[aria-disabled='true'] { color: GrayText; }
++  .Title_button:focus-visible { outline-color: Highlight; }
+ }
