@@ -267,7 +267,7 @@ function renderReport() {
     number.textContent = summary ? String(summary[key]) : id === 'metric-scenes' && view.scenes.length ? String(view.scenes.length) : '—';
     number.dataset.active = String(summary?.[key] > 0);
   }
-  byId('check-state').textContent = report ? `已检查 ${summary.sceneCount} 个场景、${summary.routeCount} 处引用。静态检查不运行剧情。` : '尚未检查。仅读取已保存的剧本。';
+  byId('check-state').textContent = report ? `已检查 ${summary.sceneCount} 个场景、${summary.routeCount} 处引用。静态检查不运行剧情。` : '仅检查已保存的剧本。';
   byId('inspection-issues').hidden = !report?.diagnostics.length;
   byId('check-state').className = 'hint check-note'; byId('inspection-detail').hidden = !report;
   byId('inspection-json').textContent = report ? JSON.stringify(report, null, 2) : '';
@@ -301,7 +301,7 @@ function renderReport() {
     button.onclick = () => selectScene(scene.path); button.disabled = view.committing; byId('scene-cards').append(button);
   }
 }
-function clearReferences(message = '尚未检查。') {
+function clearReferences(message = '') {
   byId('reference-search').value = '';
   byId('reference-filter').value = 'all';
   referenceView.report = null;
@@ -735,7 +735,7 @@ async function readReferenceReport(epoch) {
     referenceView.report = report;
     const missing = report.references.filter(ref => ref.status === 'missing').length;
     const uncertain = report.references.filter(ref => ref.status === 'dynamic' || ref.status === 'unresolved').length;
-    byId('reference-summary').textContent = `共检查 ${report.scenesScanned} 个场景，发现 ${report.references.length} 处引用。其中 ${missing} 处缺失文件，${uncertain} 处需人工判断。`;
+    byId('reference-summary').textContent = `${report.scenesScanned} 个场景 · ${report.references.length} 处引用 · ${missing} 处缺失 · ${uncertain} 处需人工判断`;
     renderReferenceList();
   } catch (error) {
     if (epoch === view.epoch) byId('reference-summary').textContent = '本次检查未完成，可重新检查。';
@@ -745,7 +745,7 @@ async function readReferenceReport(epoch) {
 byId('scan-references').onclick = () => {
   if (!view.gameName || view.busy || view.discarding) return;
   return perform('正在检查素材引用…', async epoch => {
-    await readReferenceReport(epoch); status('素材引用检查完成。');
+    await readReferenceReport(epoch); status('');
   }, { preserveReview: true });
 };
 byId('reference-search').oninput = byId('reference-filter').onchange = () => { referenceView.page = 0; renderReferenceList(); };

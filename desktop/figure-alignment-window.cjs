@@ -6,6 +6,31 @@ const windows = new WeakMap();
 const writes = new Set();
 const hasAlignmentWrite = () => writes.size > 0;
 
+function runAlignmentJob(options, jobs) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, 'figure-alignment-job.cjs'), { workerData: options });
+    jobs.add(worker);
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', () => { jobs.delete(worker); reject(new Error('立绘处理已中断。')); });
+  });
+}
+
+const pending = new WeakMap();
+async function readStageAlignment(parent, options) {
+  if (!['stagePlans', 'stageMarks'].includes(options.action)) throw new Error('未知的校准查询。');
+  if (!pending.has(parent)) {
+    const jobs = new Set();
+    pending.set(parent, jobs);
+    parent.once('closed', () => { for (const worker of jobs) void worker.terminate(); });
+  }
+  const jobs = pending.get(parent);
+  if (parent.isDestroyed() || jobs.size >= 4) throw new Error('请稍后刷新校准方案。');
+  const response = await runAlignmentJob(options, jobs);
+  if (response.error) throw new Error(response.error);
+  return response.result;
+}
+
 function openAlignmentWindow({ parent, gameName, verifiedAuthorDataRoot, origin, authorToolsRoot, backendRoot, hasPendingWrite }) {
   const { BrowserWindow, dialog, ipcMain } = require('electron');
   const existing = windows.get(parent);
@@ -20,15 +45,7 @@ function openAlignmentWindow({ parent, gameName, verifiedAuthorDataRoot, origin,
   const file = path.join(__dirname, 'figure-alignment.html'), page = pathToFileURL(file).href;
   const channel = 'makenovel-figure-alignment-' + win.id;
   const jobs = new Set();
-  function job(options) {
-    return new Promise((resolve,reject) => {
-      const worker = new Worker(path.join(__dirname, 'figure-alignment-job.cjs'), {workerData: options});
-      jobs.add(worker);
-      worker.once('message', resolve);
-      worker.once('error', reject);
-      worker.once('exit', () => { jobs.delete(worker); reject(new Error('立绘处理窗口已关闭或任务中断。')); });
-    });
-  }
+  const job = options => runAlignmentJob(options, jobs);
   win.setMenu(null);
   win.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   win.webContents.on('will-navigate', event => event.preventDefault());
@@ -61,4 +78,4 @@ function openAlignmentWindow({ parent, gameName, verifiedAuthorDataRoot, origin,
   void win.loadURL(page).catch(error => { if (!win.isDestroyed()) { dialog.showErrorBox('打开立绘对齐失败', error.message); win.close(); } });
   return win;
 }
-module.exports = { openAlignmentWindow, hasAlignmentWrite };
+module.exports = { openAlignmentWindow, hasAlignmentWrite, readStageAlignment };

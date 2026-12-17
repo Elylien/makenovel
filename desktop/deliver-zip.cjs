@@ -46,7 +46,7 @@ function verifyZip(filename, expected, yauzl) {
   });
 }
 
-async function createZip({ directory, hashes, output, prefix, archiver }) {
+async function createZip({ directory, hashes, output, prefix, archiver, readEntry }) {
   const archive = archiver('zip', { zlib: { level: 6 } });
   const target = nativeFs.createWriteStream(output, { flags: 'wx' });
   const streams = [];
@@ -57,7 +57,7 @@ async function createZip({ directory, hashes, output, prefix, archiver }) {
     archive.pipe(target);
     for (const name of Object.keys(hashes).sort()) {
       const stream = Readable.from((async function* () {
-        yield* nativeFs.createReadStream(path.join(directory, name));
+        yield* (readEntry ? readEntry(name) : nativeFs.createReadStream(path.join(directory, name)));
       })());
       streams.push(stream); stream.on('error', fail);
       archive.append(stream, { name: `${prefix}/${name}` });

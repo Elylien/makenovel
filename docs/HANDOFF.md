@@ -1,27 +1,27 @@
 # 交接与恢复
 
-2026-12-16，开发版本 **0.0.33**。本机主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 57 份补丁，WebGAL 已登记 33 份。[本版验收](evidence/STUDIO_PLAYER_0033.md) · [离线重建](integrations/MAINTENANCE_REHEARSAL.md)
+2026-12-17，开发版本 **0.0.34**。本机主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 60 份补丁，WebGAL 已登记 35 份。[本版验收](evidence/STUDIO_PLAYER_0034.md) · [离线重建](integrations/MAINTENANCE_REHEARSAL.md)
 
-本机 Studio 入口为 `.local/desktop-packages/MakeNovel Studio 20261216-221426-d858b0/MakeNovel.exe`。Player 入口为 `.local/player-packages/MakeNovel Player 20261216-202625-1b131a/MakeNovel Player.exe`。请保留完整目录。首次打开可直接新建空白作品，也可单独创建练习工程。
+本机 Studio 入口为 `.local/desktop-packages/MakeNovel Studio 20261217-132247-244bbf/MakeNovel.exe`。Player 入口为 `.local/player-packages/MakeNovel Player 20261217-120812-bdf9ca/MakeNovel Player.exe`。请保留完整目录。首次打开可直接新建空白作品，也可单独创建练习工程。
 
-Studio 免安装 ZIP 及摘要位于 `.local/studio-delivery/0.0.33-221426/`。完整解压后打开 `MakeNovel.exe`。开发包保留本机构建来源和第三方声明，没有发行签名。
+Studio 免安装 ZIP 及摘要位于 `.local/studio-delivery/0.0.34-20261217-132751-3053828e/`。完整解压后打开 `MakeNovel.exe`。开发包保留本机构建来源和第三方声明，没有发行签名。
 
-Player 本机交付目录 `.local/player-delivery/0.0.33-202625/` 包含当前账户 MSI、免安装 ZIP、使用说明和 `SHA256SUMS.txt`。安装包未签名。作品包另行选择。上版试玩包仍在 `.local/player-delivery/0.0.32/雾线以北/雾线以北.mnpkg`。[旧版记录](evidence/GAME_PACKAGE_PLAYER.md)中的作者工程、独立游戏和玩家资料均保留原位置。
+Player 本机交付目录 `.local/player-delivery/0.0.34-20261217-121234-27473a95/` 包含当前账户 MSI、免安装 ZIP、使用说明和 `SHA256SUMS.txt`。安装包未签名。作品包另行选择。早期试玩包仍在 `.local/player-delivery/0.0.32/雾线以北/雾线以北.mnpkg`。[旧版记录](evidence/GAME_PACKAGE_PLAYER.md)中的作者工程、独立游戏和玩家资料均保留原位置。
 
-本机离线界面预览位于 `docs/evidence/local/author-upgrade-20261216/界面预览.html`，可按左右方向键浏览。普通新作和单独创建的练习项目分组展示。
+本机离线界面预览位于 `docs/evidence/local/production-0034/preview/界面预览.html`。可按左右方向键浏览作品库、空白工程、舞台、素材、发布和成品，点击图片查看原尺寸。上版预览仍在 `docs/evidence/local/author-upgrade-20261216/界面预览.html`。
 
 第 38 轮及更早的历史包、样片和原始日志位于主工作目录。各功能首次实测所用的忽略目录仍在各自的工作树中，可从对应的历史报告查找。[证据索引](evidence/README.md)
 
 ## 待验证的发行场景
 
-在干净 Windows 环境检查 MSI 安装、双击作品包、升级、卸载和重装续玩。发行前继续验证开启安全防护时的 Windows 导出兼容性及签名发行包。本机未安装 MSI，未变更文件关联或防护设置。[已知问题](KNOWN_ISSUES.md)
+在干净 Windows 环境检查 MSI 安装、双击作品包、升级、卸载和重装续玩。本机用 Studio 发布 Windows 目录时遇到 DLL 复制被拒绝。可从「发布作品」单独生成 Windows ZIP，完整解压后在发布页核对并试玩。发行前仍须检查目录导出兼容性及签名发行包。本机未安装 MSI，未变更文件关联或防护设置。[已知问题](KNOWN_ISSUES.md)
 
 ## 按任务选择入口
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
 | 首次使用与查阅帮助 | 在作品库选择练习或新建。编辑、检查和游玩时可按 F1。 | [初次打开](ONBOARDING_AND_HELP.md#初次打开-studio) · [外观](DESIGN_SYSTEM.md) |
-| [发布作品](DESKTOP_GUIDE.md#发布作品) | 「创作工具 → 发布作品…」检查剧本、路线记录和交付清单，生成轻量包、Windows 目录或 ZIP。确认后可定位、试开并复制交付说明。 | [本版核对](evidence/STUDIO_PLAYER_0033.md) |
+| [发布作品](DESKTOP_GUIDE.md#发布作品) | 「创作工具 → 发布作品…」检查剧本、路线记录和交付清单，生成轻量包、Windows 目录或 ZIP。确认后可定位、试开并复制交付说明。 | [本版核对](evidence/STUDIO_PLAYER_0034.md) |
 | 制作离线作品包 | 在编辑器保存后，选「创作工具 → 制作当前作品的轻量作品包…」。玩家安装或解压一次播放器后，即可从书架打开多个作品。 | [打包和续玩](DESKTOP_GUIDE.md#制作轻量作品包) · [构建和复验](TESTING.md#作品包与-makenovel-player) |
 | 从整个作品的旧稿继续创作 | 在作品编辑器进入「作品 → 作品恢复仓…」创建还原点；从作品库窗口可以找回已经移走的作品。 | [恢复操作](DESKTOP_GUIDE.md#给整个作品建立还原点) |
 | 给立绘差分对齐或为发行整理署名 | 打开作品，从「创作工具」选择「立绘差分对齐…」生成同画布 PNG，或进入「素材署名与发行清单…」整理来源并导出片尾文字。 | [立绘操作](DESKTOP_GUIDE.md#对齐同一角色的立绘差分) · [署名操作](DESKTOP_GUIDE.md#准备素材署名与发行清单) |
@@ -32,7 +32,8 @@ Player 本机交付目录 `.local/player-delivery/0.0.33-202625/` 包含当前�
 | 在 Studio 编辑《雾线以北》 | 用“作品 → 导入作品文件夹”选择封存工程 `.local/round35-author/games/mistline-complete/`。需要改稿时导入到单独的作者库。 | 七章双结局。完整版原稿在 `.local/round35-mistline/draft-long/`，美术在 `.local/round35-mistline/assets/`。[作品记录](evidence/ROUND35_MISTLINE.md) |
 | 在编辑时预览当前作品 | 从源码仓库用 `npm.cmd run desktop:start` 启动开发版 Studio，打开作品后按 F6，在独立预览窗口游玩。此入口读取已经构建的编辑器。 | 《雾线以北》的开发预览走到第二章旧邮站。[桌面指南](DESKTOP_GUIDE.md) · [预览记录](evidence/ROUND35_MISTLINE.md) |
 | 脱离 Studio 玩《雾线以北》 | 保留整个 `.local/exports/雾线以北 完整版 20261203-125452-7df552/`，双击其中的 `WebGAL.exe`。 | 独立播放器走完两个固定选项结局、读回第三章普通槽，并核对三段配乐的解码和播放进度。四种固定选项组合另有路线检查。[独立玩家记录](evidence/ROUND35_MISTLINE.md) |
-| 管理作品素材 | 在当前包打开作品，按 Ctrl+Shift+K，选择「素材引用 → 管理素材文件」。先查看具体场景及其他可能引用，再决定移动、改名、替换或删除。单文件移动可以撤销。 | [操作说明](DESKTOP_GUIDE.md#移动或改名一个素材) · [引用查询](evidence/ROUND36_ASSET_REFERENCES.md) · [素材变更](evidence/ROUND38_CONFIG_AND_MEDIA.md) |
+| 编排立绘动作 | 选中对白，打开「舞台 → 动作编排」。调整移动、表情、时长与衔接。局部重播后应用到草稿，保存并按 F6 检查。 | [时间轴与演出](DESKTOP_GUIDE.md#在时间轴上编排动作) · [适用范围](DIRECTOR_EDITING.md#静态舞台和局部时间轴) |
+| 管理作品素材 | 打开「创作工具 → 素材管理…」，或在资源列表点击文件或目录旁的管理按钮。选择单文件、批量整理或移动目录，先核对引用和逐行差异，再确认。撤销从原类别的「移动记录」进入。 | [单文件](DESKTOP_GUIDE.md#移动或改名一个素材) · [批量与恢复](DESKTOP_GUIDE.md#批量改名和移动目录) · [命令行](AI_AUTHORING.md) |
 | 恢复未保存的配置 | 用同一 Studio 用户配置和资料库重新打开作品。若磁盘也有更改，在「配置 → 查看恢复草稿」中对照。 | 测试作品和 profile 位于 `.scratch/round38-author-workflow/config-native-Wu8jqA/`。[恢复操作](DESKTOP_GUIDE.md#重新打开作品后恢复配置草稿) |
 | 单独复查游戏内自由表达 | 《渡口的最后一盏灯》作者工程在 `.local/round34-author/games/ai-ferry/`，玩家入口为 `.local/exports/MakeNovel AI 分支样片 20261123-134625-1542e2/WebGAL.exe`。 | 独立玩家用本机模拟服务验证匹配、澄清、取消和读档。真实服务对作者案例的选路表现仍待验证。[样片记录](evidence/ROUND34_RUNTIME_AI_BRANCH.md) · [模拟服务用法](../integrations/runtime-ai-demo/README.md) |
 

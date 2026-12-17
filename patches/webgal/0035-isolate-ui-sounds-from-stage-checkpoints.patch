@@ -1,0 +1,20 @@
+diff --git a/packages/webgal/src/Core/Modules/stage/stageStateManager.ts b/packages/webgal/src/Core/Modules/stage/stageStateManager.ts
+index 0ea0d80bc0ee7c5c36057fed34c9ddb250026fb3..a68004d6b850385b832bfe3655aaaad5c478442f 100644
+--- a/packages/webgal/src/Core/Modules/stage/stageStateManager.ts
++++ b/packages/webgal/src/Core/Modules/stage/stageStateManager.ts
+@@ -117,6 +117,15 @@ export class StageStateManager {
+ 
+   public setStageAndCommit<K extends keyof IStageState>(key: K, value: IStageState[K]) {
+     this.setStage(key, value);
++    // Hover and click sounds are transient. Publish them against the last
++    // visible frame without exposing in-flight script changes or scheduling
++    // a checkpoint for both the sound and its subsequent clear.
++    if (key === 'uiSe') {
++      this.viewStageState = { ...this.viewStageState, uiSe: this.calculationStageState.uiSe };
++      this.calculationStageState.uiSe = '';
++      this.notify();
++      return;
++    }
+     this.commit();
+   }
+ 

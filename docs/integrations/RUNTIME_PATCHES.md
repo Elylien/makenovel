@@ -1,6 +1,6 @@
 # WebGAL 运行时补丁与模板同步
 
-MakeNovel `0.0.33` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+MakeNovel `0.0.34` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
 
 第 19 份更新同作品收藏的跨窗口通知、按场景路径保存的已读记录、标题配置中的本地素材地址，以及玩家备份文件的 UTF-8 字节上限。[补丁](../../patches/webgal/0019-player-history-title-and-backup.patch)
 
@@ -17,6 +17,10 @@ MakeNovel `0.0.33` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 第 30 份在阅读帮助时暂停自动播放与快进。第 31、32 份统一默认控件、版本提示与标题入口，保留作品的自定义资源和主题。退出故障和离线分支的核对方法见 [0.0.33 记录](../evidence/STUDIO_PLAYER_0033.md)。
 
 第 33 份增加[从已核对的路线还原舞台](../../patches/webgal/0033-rehearse-a-checked-route-in-isolation.patch)。只在 Studio 的独立预览会话启用。按原选择和脚本随机值重走前文，检查场景版本与目标句，隔离玩家数据。[路线与预览](../ROUTE_CHECKPOINTS.md)
+
+第 34 份将[Studio 预览全屏和玩家显示偏好分开](../../patches/webgal/0034-isolate-preview-fullscreen-and-restore-player-mode.patch)。带 `makenovelPreviewSession` 的窗口独立切换全屏，既不自动套用已存偏好，也不把切换结果写入偏好。玩家从标题进入游戏时仍可恢复全屏，保留系统的退出键。显示设置按当前实际模式选中。拒绝请求时保留当前模式。详见[窗口缩放](../evidence/STUDIO_PLAYER_0034.md#窗口缩放)。
+
+第 35 份将[控件音效和舞台提交分开](../../patches/webgal/0035-isolate-ui-sounds-from-stage-checkpoints.patch)。播放或清空界面音效只通知当前可见画面的订阅者，不提前提交下一句的状态，也不为悬停或点击音效启动自动存档。正常剧情提交、手动快存和关窗保存仍核对版本。见[大素材对照](../PERFORMANCE.md#交付版素材规模对照)。
 
 ## 第三十一轮模板预览与演出预设
 

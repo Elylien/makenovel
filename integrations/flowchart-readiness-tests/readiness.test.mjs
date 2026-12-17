@@ -48,6 +48,37 @@ beforeEach(async () => {
   h.WebGAL.flowchartManager = h.flow;
 });
 afterEach(async () => { h.flow.cancelPendingSceneUnlock(); h.perform.removeAllPerform(); runtime.finishStageExits(); await flush(); });
+test('playing and clearing a UI sound cannot commit a pending scene or request progress saves', () => {
+  const stage = runtime.stageStateManager;
+  const views = [], checkpoints = [];
+  const unsubscribe = stage.subscribe(state => views.push(state));
+  stage.setCommitHandler((state, options) => {
+    if (options.notifyReact) checkpoints.push(state.showText);
+  });
+  try {
+    const prior = stage.getViewStageState();
+    stage.setStage('showText', 'not committed yet');
+    stage.setStageVar({ key: 'pending', value: 7 });
+    for (const value of ['hover', '', 'click', '']) {
+      stage.setStageAndCommit('uiSe', value);
+      assert.equal(stage.getCalculationStageState().uiSe, '');
+    }
+    assert.deepEqual(checkpoints, []);
+    assert.deepEqual(views.map(view => view.uiSe), ['hover', '', 'click', '']);
+    assert(views.every(view => view.showText === 'only dialogue' && !('pending' in view.GameVar)));
+    assert.equal(prior.uiSe, '');
+    assert.equal(stage.getCalculationStageState().showText, 'not committed yet');
+    stage.commit();
+    assert.equal(views.at(-1).GameVar.pending, 7);
+    assert.deepEqual(checkpoints, ['not committed yet']);
+    stage.setStageAndCommit('showText', 'next dialogue');
+    assert.deepEqual(checkpoints, ['not committed yet', 'next dialogue']);
+  } finally {
+    unsubscribe();
+    stage.setCommitHandler(null);
+  }
+});
+
 function request() { h.flow.waitForCurrentSceneDialog(); h.flow.requestUnlockCurrentScene(); h.flow.unlockPendingCurrentScene(); }
 function image(url = 'hero.png') { h.pixi.addFigure('fig-left', url, 'left'); return h.pixi.getStageObjByKey('fig-left'); }
 function assertOnce() { assert.equal(h.flow.isUnlocked('main', 'single'), true); assert.equal(h.writes.filter(([key]) => key === 'fixture-flowchart-main-single').length, 1); assert.deepEqual(h.errors, []); }

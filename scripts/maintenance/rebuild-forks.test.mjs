@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
-import { compareHashes, compareBuildTime, environment, onlyLineEndings } from './rebuild-forks.mjs';
+import { checkReference, compareHashes, compareBuildTime, environment, onlyLineEndings } from './rebuild-forks.mjs';
 import { linkWorkspaces } from './link-fork-workspaces.mjs';
 import { scratch, validatedReport } from './prepare-fork-build.mjs';
 import { plain, samePath } from './rehearse-forks.mjs';
@@ -72,6 +72,34 @@ test('line-ending differences require valid UTF-8 and preserve every other byte'
   assert.ok(!pair('text\r\n', 'text\n\n'));
   assert.ok(!pair('text\r\n', 'text \n'));
   assert.ok(!pair([255, 13, 10], [255, 10]));
+});
+
+test('strict rebuild accepts exact or verified differences, refuses missing receipts and unexplained changes', () => {
+  const exact = compareHashes({ main: 'a' }, { main: 'a' });
+  const reference = {
+    runtime: { manifestSha256: 'patches', outputs: exact },
+    editor: { inputs: { ...exact, lineEndingsOnly: [] }, outputs: exact },
+  };
+  const verify = (data = reference) => checkReference(data, 'patches');
+  verify();
+  assert.throws(() => verify({ editor: reference.editor }), /receipts/);
+  assert.throws(() => verify({ runtime: reference.runtime }), /receipts/);
+  assert.throws(() => checkReference(reference, 'other'), /manifest/);
+  const engine = { ...reference.runtime, outputs: { ...exact, exact: false } };
+  assert.throws(() => verify({ ...reference, runtime: engine }), /engine/);
+  const { inputs } = reference.editor;
+  inputs.exact = false;
+  inputs.changed = ['scene.ts'];
+  assert.throws(() => verify(), /inputs/);
+  inputs.lineEndingsOnly = ['scene.ts'];
+  verify();
+  inputs.missing = ['index.ts'];
+  assert.throws(() => verify(), /inputs/);
+  inputs.missing = [];
+  reference.editor.outputs = { ...exact, exact: false };
+  assert.throws(() => verify(), /outputs/);
+  reference.editor.outputs.buildTimeOnly = { normalizedScriptSha256: 'verified' };
+  verify();
 });
 
 test('clock comparison accepts one timestamp in the build window and checks HTML, JS and both gzip copies', () => {

@@ -26,7 +26,7 @@ if (process.isMainFrame) {
     if (action === 'visit' || action === 'catalog') pendingWelcome = false;
   });
   contextBridge.exposeInMainWorld('makenovelDesktop', {
-    version: '0.0.33', kind: gameName ? 'editor' : 'library', gameName,
+    version: '0.0.34', kind: gameName ? 'editor' : 'library', gameName,
     studio: (action, value) => ipcRenderer.invoke('makenovel-studio', action, value),
     onExperience: (listener, replayWelcome = false) => {
       let active = true;
@@ -42,7 +42,7 @@ if (process.isMainFrame) {
     },
     previewSessionId,
     openProject: name => ipcRenderer.invoke('makenovel-open-project', name),
-    openAssetManager: path => ipcRenderer.invoke('makenovel-open-asset-manager', path),
+    openAssetManager: (path, mode) => ipcRenderer.invoke('makenovel-open-asset-manager', path, mode),
     onAssetWriteCheck: listener => {
       const check = (_event, token) => {
         let clean = false;

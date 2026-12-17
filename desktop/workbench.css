@@ -23,14 +23,82 @@
 #asset-blockers{color:var(--error);padding-left:20px}
 .asset-verification{margin:10px 0;color:var(--muted);font-size:13px}
 .asset-verification summary{cursor:pointer}
-.asset-fields{display:grid;grid-template-columns:minmax(100px,.65fr) minmax(180px,1.5fr) auto;align-items:end;gap:12px;margin:14px 0}
+.asset-fields{display:grid;grid-template-columns:minmax(110px,230px) 1fr auto;align-items:center;gap:12px;margin:14px 0}
 .asset-plan{border-top:1px solid var(--line);padding-top:16px;margin-top:14px;overflow-wrap:anywhere}
 #asset-plan-bytes{white-space:pre-line}
 .asset-impacts{list-style:none;padding:0;max-height:360px;overflow:auto}
 .asset-impacts li{margin:10px 0;padding:8px 10px;border-left:2px solid var(--line);overflow-wrap:anywhere}
 .asset-impacts pre{margin-top:4px;padding:6px 10px}
 #asset-blockers{color:var(--error);padding-left:20px}
-@media(max-width:900px){.asset-fields{grid-template-columns:minmax(0,1fr)}.asset-fields button{justify-self:start}}
+.asset-manager{container:assets / inline-size;scroll-margin-top:160px}
+#reference-summary:empty + .asset-manager{scroll-margin-top:min(340px,45vh)}
+#asset-inputs[data-history-only=true] :is(.asset-modes,#asset-one,#asset-batch,#asset-folder){display:none}
+#asset-inputs[data-history-only=true] .asset-fields{grid-template-columns:minmax(110px,230px) 1fr}
+#asset-inputs[data-history-only=true] #asset-reload{justify-self:end}
+.asset-manager :is(input,button,select,summary){scroll-margin-top:165px}
+.asset-manager:has(#asset-batch:not([hidden]),#asset-folder:not([hidden])) #asset-state[data-summary=true]{display:none}
+.asset-manager .asset-verification{margin:4px 0}
+.asset-manager .asset-verification summary{padding-block:4px}
+.asset-manager .asset-plan .asset-actions{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding-block:10px;margin-bottom:-10px;z-index:2}
+.asset-manager .batch-line>input[type=checkbox]{padding:0}
+@media(max-width:950px){.asset-manager,.asset-manager :is(input,button,select,summary){scroll-margin-top:200px}}
+.asset-manager :is(input:not([type=checkbox]),select,button:not(.small-button)){min-height:34px;padding:6px 10px;font-size:13px}
+.asset-manager input[type=checkbox]{width:15px;height:15px;margin:0;accent-color:var(--accent-button);cursor:pointer}
+.asset-modes{display:flex;justify-self:start;align-items:center;gap:2px;border:1px solid var(--line);border-radius:7px;background:var(--surface);padding:3px}
+.asset-manager .asset-modes button{background:transparent;border-color:transparent;min-height:26px;padding:3px 12px;border-radius:4px;color:var(--muted);white-space:nowrap}
+.asset-manager .asset-modes button[aria-pressed=true]{background:var(--paper);border-color:var(--line);color:var(--accent);font-weight:600}
+.asset-modes button:hover:enabled{color:var(--accent)}
+#reference-summary:empty{display:none}
+.asset-manager #asset-state{margin:8px 0 0}
+.asset-plan h3{font-size:15px;font-weight:600;margin:0;line-height:1.55;flex:1 1 16rem;min-width:0}
+.asset-plan h3:focus{outline:none}
+.asset-plan .asset-actions{justify-content:flex-end;margin-top:14px}
+.asset-plan #asset-plan-summary{margin:4px 0 12px;color:var(--muted);font-size:13px}
+.batch-query,.batch-foot,.batch-pager{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.batch-foot{flex-wrap:wrap}
+.batch-foot>div{font-size:13px;color:var(--muted);display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.batch-query{margin:10px 0}
+.batch-query input{max-width:360px}
+.batch-query button{white-space:nowrap}
+.batch-grid{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
+.batch-grid .batch-line{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr) 72px;gap:10px;align-items:center;font-weight:400;font-size:13px;min-height:34px;line-height:1.4;padding:5px 12px;margin:0;border-bottom:1px solid var(--line)}
+.batch-grid .batch-line:last-child{border:0}
+.batch-grid .batch-line>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.batch-grid .batch-line>:last-child{font-size:12px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.batch-grid .batch-label{background:var(--surface);color:var(--muted);font-size:12px;font-weight:600}
+.batch-grid label{cursor:pointer}
+.batch-grid label[data-selected=true],.batch-grid label:hover{background:var(--accent-soft)}
+.batch-grid label[data-selected=true]>span:nth-child(3),#asset-mappings .batch-line:not(.batch-label)>span:nth-child(2){color:var(--accent)}
+.batch-grid label[data-conflict=true]>span:nth-child(3),#batch-error,#folder-error{color:var(--error)}
+.batch-grid label:focus-within{box-shadow:inset 3px 0 var(--accent)}
+.batch-grid #batch-empty{text-align:center;margin:16px 0}
+#batch-items,#asset-pairs,#asset-directory-list,#asset-diff-lines{max-height:clamp(122px,25vh,320px);overflow:auto;overscroll-behavior:contain}
+#asset-mappings .batch-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 72px}
+#asset-pairs .batch-line>span{white-space:normal;overflow-wrap:anywhere}
+.batch-pager{border-top:1px solid var(--line);justify-content:flex-end;padding:5px 10px;font-size:12px;font-variant-numeric:tabular-nums}
+.batch-settings{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.batch-settings label{flex:1 1 135px;min-width:0;margin:0;color:var(--muted)}
+.batch-settings label>input:not([type=checkbox]),.batch-settings label>select{display:block;margin-top:5px;color:var(--ink);font-weight:400}
+.batch-settings label.batch-check{display:flex;gap:7px;align-items:center;flex:0 0 auto;height:34px;font-weight:400;font-size:13px;color:var(--text-main)}
+.batch-names #batch-start-label,.batch-names #batch-width-label{flex:0 1 90px}
+.asset-manager #asset-history{border-top:1px solid var(--line);padding-top:12px}
+.asset-manager .asset-impacts{margin:8px 0;max-height:clamp(144px,26vh,360px)}
+.asset-manager .asset-impacts li{margin:0;padding:9px 10px;background:var(--canvas);font-size:13px;border-left-color:var(--line-strong)}
+.asset-manager .asset-impacts li+li{margin-top:5px}
+.asset-manager .asset-impacts p,.asset-manager .asset-impacts pre{margin:3px 0 0}
+.asset-manager .asset-impacts small{color:var(--accent)}
+.asset-manager .asset-diff{margin:6px 0}
+.asset-manager .asset-diff pre{margin:0;border:0;padding:7px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:0;background:var(--error-soft);color:var(--error)}
+.asset-manager .asset-diff pre+pre{background:var(--success-soft);color:var(--success)}
+@container assets (max-width:550px){
+  .asset-fields{grid-template-columns:minmax(100px,1fr) auto;gap:8px}
+  .asset-modes{grid-row:2;grid-column:1/-1;justify-self:stretch}
+  .asset-modes button{flex:1}
+  .batch-grid .batch-line{grid-template-columns:16px minmax(0,1fr) minmax(0,1fr);gap:8px;padding-inline:8px}
+  .batch-grid .batch-line>:last-child{display:none}
+  #asset-mappings .batch-line{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .batch-settings{gap:8px}
+}
 @media(max-width:640px){.reference-filters{grid-template-columns:1fr}}
 .masthead{padding:12px 22px;gap:14px;min-height:64px;border-bottom:1px solid var(--line)}
 .masthead h1{flex-shrink:0}

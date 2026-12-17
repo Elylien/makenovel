@@ -1,6 +1,6 @@
 # Terre 补丁重放
 
-MakeNovel `0.0.33` 的 57 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+MakeNovel `0.0.34` 的 60 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
 
 第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
 
@@ -45,6 +45,12 @@ MakeNovel `0.0.33` 的 57 份 Terre 顺序补丁使用上游提交 `cf73dd58535d
 第 56 份整理[空作品库和分支目标的显示](../../patches/terre/0056-read-branch-destinations-and-empty-library.patch)。向导生成的唯一标签按分支、汇合点与实际行号显示，原始名称保留在展开项与源码中。重复、未找到或自定义的标签仍按原文显示。选择跳转、路线匹配、存盘和恢复始终使用原值。
 
 第 57 份加入[语句查找、键盘操作与输入框显示](../../patches/terre/0057-keyboard-command-picker-and-readable-actions.patch)。按名称或命令筛选，方向键浏览。取消返回来源按钮，插入与删除按更新后的场景定位，场景切换或改稿时不沿用旧焦点。深色模式统一提示文字、字段边界和主按钮悬停色。
+
+第 58 份加入[舞台动作时间轴与差分锚点](../../patches/terre/0058-stage-action-timeline-and-calibrated-expressions.patch)。局部演出从当前段落和可确定的前文取初态，沿用原生语句，按现有文档修订写回。校准只读取当前作品确认过的 PNG 和方案。
+
+第 59 份加入[批量移动及目录恢复](../../patches/terre/0059-batch-media-moves-and-folder-recovery.patch)。素材目录包含空子目录。服务按批次检查路径、文件身份、可用空间、引用与备份，在原记录外单独保存群组日志。工作台与命令行共用接口。资源列表的媒体改名也经过预览，打开的标签和目录跟随变更。
+
+第 60 份[固定编辑器的 CommonJS 加载规则](../../patches/terre/0060-deterministic-editor-commonjs.patch)。对生产构建使用 `strictRequires: true`，在首次请求模块时执行初始化。语言服务依赖含条件加载，交给打包器自动判断时，两次独立构建出现过不同的加载代码。复验见[离线重建](MAINTENANCE_REHEARSAL.md)。
 
 WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 

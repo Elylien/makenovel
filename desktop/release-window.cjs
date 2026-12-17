@@ -48,18 +48,39 @@ function runRelease(node, request) {
   });
 }
 
+async function verifyDeliveryFile(result) {
+  const current = await fs.lstat(result.location);
+  const parent = path.dirname(result.location);
+  if (!current.isFile() || current.isSymbolicLink() || current.size !== result.bytes ||
+      path.relative(parent, await fs.realpath(parent))) throw new Error('交付文件位置或大小已改变。');
+  const digest = createHash('sha256');
+  for await (const chunk of createReadStream(result.location)) digest.update(chunk);
+  if (digest.digest('hex') !== result.sha256) throw new Error('交付文件已更改，请重新生成。');
+}
+
+async function verifyExtraction(result, directory) {
+  const required = ['WebGAL.exe', 'resources/app.asar', '开始游戏.txt'];
+  if (result?.kind !== 'zip' || !required.every(name => /^[a-f0-9]{64}$/.test(result.fileHashes?.[name]))) {
+    throw new Error('请先单独生成 Windows ZIP。');
+  }
+  // Reject a parent or an unrelated folder before walking its contents.
+  if (!path.isAbsolute(directory)) throw new Error('解压目录无效。');
+  for (const name of required) {
+    const file = await fs.lstat(path.join(directory, name)).catch(error => {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+    });
+    if (!file?.isFile() || file.isSymbolicLink()) throw new Error('请选择解压后包含 WebGAL.exe 的完整游戏目录。');
+  }
+  await verifyDeliveryFile(result);
+  sameHashes(await snapshot(directory), result.fileHashes, '解压目录');
+  return { ...result, directory };
+}
+
 async function playDelivery(result, shell) {
   if (!result) throw new Error('请先生成成品。');
+  if (result.kind === 'zip' && !result.directory) throw new Error('请完整解压 ZIP，核对目录后再试玩。');
   let entry = result.location;
-  if (result.kind !== 'directory') {
-    const current = await fs.lstat(result.location);
-    const parent = path.dirname(result.location);
-    if (!current.isFile() || current.isSymbolicLink() || current.size !== result.bytes ||
-        path.relative(parent, await fs.realpath(parent))) throw new Error('交付文件位置或大小已改变。');
-    const digest = createHash('sha256');
-    for await (const chunk of createReadStream(result.location)) digest.update(chunk);
-    if (digest.digest('hex') !== result.sha256) throw new Error('交付文件已更改，请重新生成。');
-  }
+  if (result.kind !== 'directory') await verifyDeliveryFile(result);
   if (result.kind !== 'pack') {
     // For ZIP use only the matching verified directory. Never run a selected
     // archive member, system extraction helper or renderer-supplied path.
@@ -104,10 +125,11 @@ function openReleaseWindow({ parent, gameName, origin, nodePath, manifestCli, to
     live();
     return runRelease(nodePath, { action, kind, gameName, origin, authorRoot, toolsRoot, backend, backupRoot, manifestCli, logRoot, ...input });
   };
-  async function publish({ token, includeCredits } = {}) {
+  async function publish({ token, includeCredits, keepDirectory = false } = {}) {
     const { report, offline } = plan || {};
     if (!report || token !== report.token || report.counts.error || typeof includeCredits !== 'boolean'
-        || (includeCredits && !report.creditText)) throw new Error('请核对最新检查结果。');
+        || (includeCredits && !report.creditText) || typeof keepDirectory !== 'boolean'
+        || (keepDirectory && report.kind !== 'zip')) throw new Error('请核对最新检查结果。');
     if (hasPendingWrite()) throw new Error('其他窗口正在写入，请稍后重试。');
     const { kind } = report;
     writers.add(win);
@@ -123,7 +145,8 @@ function openReleaseWindow({ parent, gameName, origin, nodePath, manifestCli, to
       const detail = [destination, versionMessage(report.sealAction),
         report.counts.warning && '有 ' + report.counts.warning + ' 项需要确认。',
         includeCredits ? '另附已预览的公开署名文本。' : '',
-        kind === 'zip' ? '同时保留可试玩的完整目录。' : kind === 'pack' ? '需使用 MakeNovel Player 打开。' : '',
+        kind === 'zip' ? (keepDirectory ? '同时生成试玩目录。' : '仅生成 ZIP，解压后运行。')
+          : kind === 'pack' ? '需使用 MakeNovel Player 打开。' : '',
       ].filter(Boolean).join('\n');
       const prompt = { type: 'question', title: '确认发布', message: '生成《' + gameName + '》的' + formats.get(kind) + '？',
         detail, buttons: ['取消', report.sealAction ? '封存并生成' : '生成'], defaultId: 0, cancelId: 0 };
@@ -138,7 +161,7 @@ function openReleaseWindow({ parent, gameName, origin, nodePath, manifestCli, to
       await checkEditorSaved(ipcMain, parent);
       plan = null;
       win.setProgressBar(2);
-      const result = await request('publish', kind, { token, destination, includeCredits });
+      const result = await request('publish', kind, { token, destination, includeCredits, keepDirectory });
       last = result;
       if (kind === 'pack') observePack(gameName, result.manifestHash);
       const { fileHashes, ...details } = result;
@@ -171,6 +194,18 @@ function openReleaseWindow({ parent, gameName, origin, nodePath, manifestCli, to
           if (!last) throw new Error('请先生成成品。');
           shell.showItemInFolder(last.location);
           return {};
+        case 'verify-extraction': {
+          if (last?.kind !== 'zip' || !last.fileHashes?.['开始游戏.txt']) throw new Error('请先单独生成 Windows ZIP。');
+          const choice = await dialog.showOpenDialog(win, { title: '选择解压后的游戏目录',
+            defaultPath: path.dirname(last.location), properties: ['openDirectory'], buttonLabel: '核对目录' });
+          if (choice.canceled) return { data: { canceled: true } };
+          live();
+          last = { ...last, directory: null };
+          const verified = await verifyExtraction(last, choice.filePaths[0]);
+          live();
+          last = verified;
+          return { data: { directory: last.directory } };
+        }
         case 'play':
           await playDelivery(last, shell);
           return {};
@@ -192,4 +227,4 @@ function openReleaseWindow({ parent, gameName, origin, nodePath, manifestCli, to
   });
   return win;
 }
-module.exports = { openReleaseWindow, hasReleaseWrite, playDelivery, runRelease, deliveryInstructions };
+module.exports = { openReleaseWindow, hasReleaseWrite, playDelivery, verifyExtraction, runRelease, deliveryInstructions };

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 if (!('navigator' in globalThis)) Object.defineProperty(globalThis, 'navigator', { value: {} });
 const { useSpaceAndEnter, useSkip, usePanic, useToggleFullScreen } = await import(pathToFileURL(process.env.PLAYER_HOTKEY_BUNDLE).href);
 
-function mount(t, hooks = [useSpaceAndEnter]) {
+function mount(t, hooks = [useSpaceAndEnter], { search = '', full = false } = {}) {
   const priorDocument = globalThis.document;
   const priorWindow = globalThis.window;
   const listeners = new Map();
@@ -16,7 +16,11 @@ function mount(t, hooks = [useSpaceAndEnter]) {
       showFlowchart: false, showPanicOverlay: false, showTextBox: true,
     } },
     cleanups: [], stops: 0, advances: 0, fastStarts: 0, fastStops: 0, fullscreen: 0, onAdvance: undefined,
-    dispatch({ component, visibility }) { if (component) this.gui.current[component] = visibility; },
+    options: [], writes: 0,
+    dispatch({ component, visibility, key, value }) {
+      if (component) this.gui.current[component] = visibility;
+      if (key === 'fullScreen') this.options.push(value);
+    },
     next() { this.advances++; this.onAdvance?.(); },
   };
   globalThis.__playerHotkey = state;
@@ -28,8 +32,11 @@ function mount(t, hooks = [useSpaceAndEnter]) {
     },
     removeEventListener(type, handler) { handlersByType.get(type)?.delete(handler); },
   });
-  globalThis.document = target(listeners);
-  globalThis.window = target(windowListeners);
+  const element = { async requestFullscreen() { state.fullscreen++; document.fullscreenElement = element; } };
+  globalThis.document = { ...target(listeners), fullscreenEnabled: true, documentElement: element,
+    fullscreenElement: full ? element : null,
+    async exitFullscreen() { state.fullscreen++; document.fullscreenElement = null; } };
+  globalThis.window = { ...target(windowListeners), location: { search } };
   hooks.forEach(hook => hook());
   t.after(() => {
     state.cleanups.forEach(cleanup => cleanup());
@@ -131,6 +138,42 @@ test('unmount removes the registered keyboard and existing blur listeners', t =>
 });
 
 const remapped = { advance: ['KeyJ'], skip: ['KeyK'], panic: ['KeyP'], fullscreen: ['KeyF'] };
+
+for (const full of [false, true]) {
+  test('preview fullscreen changes stay in the current window, initially full=' + full, t => {
+    const { state, dispatch } = mount(t, [useToggleFullScreen], { full, search:'?makenovelPreviewSession=studio' });
+    state.bindings = remapped;
+    dispatch('keydown', 'KeyF');
+    dispatch('keyup', 'KeyF');
+    assert.equal(!!document.fullscreenElement, !full);
+    dispatch('keydown', 'KeyF');
+    assert.equal(!!document.fullscreenElement, full);
+    assert.deepEqual(state.options, []);
+    assert.equal(state.writes, 0);
+  });
+
+  test('the player records the actual display mode, initially full=' + full, t => {
+    const { state } = mount(t, [useToggleFullScreen], { full });
+    assert.deepEqual(state.options, [full ? 0 : 1]);
+    assert.equal(state.writes, 1);
+  });
+}
+
+test('a declined fullscreen request keeps the document windowed and the next toggle usable', async t => {
+  const { state, dispatch } = mount(t, [useToggleFullScreen]);
+  state.bindings = remapped;
+  const warn = t.mock.method(console, 'warn', () => {});
+  const el = document.documentElement, enter = el.requestFullscreen;
+  el.requestFullscreen = async () => { throw new Error('window not active'); };
+  dispatch('keydown', 'KeyF');
+  dispatch('keyup', 'KeyF');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(document.fullscreenElement, null);
+  el.requestFullscreen = enter;
+  dispatch('keydown', 'KeyF');
+  assert.equal(document.fullscreenElement, el);
+});
 
 for (const [action, counter] of [['advance', 'advances'], ['fullscreen', 'fullscreen']]) {
   test(`${action} bound to Ctrl only fires on a solo release, leaving Ctrl+C to the OS`, t => {

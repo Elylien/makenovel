@@ -162,6 +162,26 @@ test('asset commits send only the reviewed bytes and target, preserve the propos
   await assert.rejects(session.perform('asset-commit', { planHash: hash }), /重新预览/);
 });
 
+test('a reviewed batch is immutable after preview and cleared on commit or navigation', async () => {
+  const { session } = fixture();
+  const selected = {path:'game/figure/a.png',destination:'game/figure/b.png'};
+  const mappings = [{...selected}];
+  let committed;
+  session.run = async (action,input) => {
+    if (action === 'asset-preview') return { canCommit:true, planHash:'hash', mappings:input.mappings, kind:'batch', destination:selected.destination };
+    committed = input;
+    return { committed:true };
+  };
+  await session.perform('asset-preview',{operation:'move-batch',path:selected.path,mappings});
+  mappings[0].destination='new.png';
+  await session.perform('asset-commit',{planHash:'hash',mappings:[]});
+  assert.deepEqual(committed.mappings,[selected]);
+  assert.equal(session.assetReport,null);
+  await session.perform('asset-preview',{operation:'move-batch',path:selected.path,mappings});
+  await session.perform('discard');
+  assert.equal(session.assetReport,null);
+});
+
 test('closing or blocking an asset preview prevents its commit while keeping the scene proposal', async () => {
   const { session, proposal } = fixture();
   await session.perform('import', proposal);

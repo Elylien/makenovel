@@ -1,0 +1,16 @@
+diff --git a/packages/origine2/vite.config.ts b/packages/origine2/vite.config.ts
+index 3819cdc07bf09c824d9719a0b7bd86c7375bdb25..354ee0bb22e18309713cddb3db1c2fb1c9e01745 100644
+--- a/packages/origine2/vite.config.ts
++++ b/packages/origine2/vite.config.ts
+@@ -13,6 +13,11 @@ if (env.WEBGAL_PORT) {
+ 
+ // https://vitejs.dev/config/
+ export default defineConfig({
++  build: {
++    // Keep CommonJS initialization order independent of Rollup's module
++    // discovery order, including conditional imports in the language client.
++    commonjsOptions: { strictRequires: true },
++  },
+   plugins: [
+     react({
+       babel: {

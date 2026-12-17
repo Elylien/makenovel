@@ -228,6 +228,18 @@
     {
       "file": "0057-keyboard-command-picker-and-readable-actions.patch",
       "sha256": "16a1a93f22aa7319f0bc8eb05d11414b01c8f951b104a52ae782abbbd878f175"
+    },
+    {
+      "file": "0058-stage-action-timeline-and-calibrated-expressions.patch",
+      "sha256": "cb3d291cfe0fcadf671a9fa832bb72316edb6716d72601bb7794c86048e0e3b1"
+    },
+    {
+      "file": "0059-batch-media-moves-and-folder-recovery.patch",
+      "sha256": "7e408ccfae99a5723ca2d07b75527fd0b1ee6f76e9d13c481f2c0d8b8d42571b"
+    },
+    {
+      "file": "0060-deterministic-editor-commonjs.patch",
+      "sha256": "088aa36dee7f9222973e16c9867676b6057e31602e9c12a98716af11370f415f"
     }
   ]
 }

@@ -4,9 +4,51 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createLibrary, packageArgument } from './library.mjs';
-import { rangeOf } from './protocol.mjs';
+import { createGameProtocol, protectSession, rangeOf } from './protocol.mjs';
 
 const summary = { title: '风铃', description: '傍晚', bytes: 5, manifestHash: 'a'.repeat(64) };
+
+test('fullscreen requires the current game window, its exact main document and a user request', () => {
+  let check, request;
+  const session = {
+    setPermissionCheckHandler(fn) { check = fn; },
+    setPermissionRequestHandler(fn) { request = fn; },
+  };
+  const protocol = createGameProtocol({ summary }, {});
+  const details = { isMainFrame: true, requestingUrl: protocol.url };
+  const contents = { isDestroyed: () => false, getURL: () => protocol.url };
+  const win = { webContents: contents, isDestroyed: () => false };
+  const ask = (permission = 'fullscreen', frame = details, sender = contents) => {
+    const replies = [];
+    request(sender, permission, result => replies.push(result), frame);
+    assert.equal(replies.length, 1);
+    return replies[0];
+  };
+  protectSession(session);
+  assert.equal(ask(), false, 'shelf and help');
+  let active = { protocol, win };
+  protectSession(session, () => active);
+  assert.equal(ask(), true);
+  for (const name of ['automatic-fullscreen', 'media', 'geolocation', 'clipboard-read', 'notifications']) {
+    assert.equal(check(contents, name, protocol.url, details), false);
+    assert.equal(ask(name), false);
+  }
+  assert.equal(ask('fullscreen', null), false);
+  assert.equal(ask('fullscreen', { ...details, isMainFrame: false }), false);
+  assert.equal(ask('fullscreen', { ...details, requestingUrl: protocol.url + '#other' }), false);
+  assert.equal(ask('fullscreen', details, { ...contents }), false);
+  contents.getURL = () => 'about:blank';
+  assert.equal(ask(), false);
+  contents.getURL = () => protocol.url;
+  active.saving = true;
+  assert.equal(ask(), false);
+  active.saving = false;
+  win.isDestroyed = () => true;
+  assert.equal(ask(), false);
+  active = null;
+  assert.equal(ask(), false);
+});
+
 async function folder(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mn-shelf-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

@@ -35,7 +35,10 @@ async function assetChange(client, options) {
       fail('INVALID_ARGUMENT', 'Replacement requires --file with the target media extension (.jpg and .jpeg are equivalent).');
     }
     input.contentBase64 = await localAsset(file);
-  } else if (file) fail('INVALID_ARGUMENT', 'Only a replacement accepts --file.');
+  } else if (operation === 'move-batch') {
+    input.mappings = await localFile(file);
+    input.path ??= input.mappings?.[0]?.path;
+  } else if (file) fail('INVALID_ARGUMENT', 'Use --file only for replacement or move-batch.');
   return mode === 'preview' ? previewAssetChange(client, input) : commitAssetChange(client, input);
 }
 try {
@@ -76,7 +79,7 @@ try {
     else if (command === 'create-project') result = await createProject(client, { gameName: options.game, title: options.title, expectedWorkspaceId: options.workspace });
     else if (command === 'create-scene') result = await createScene(client, { ...selected, text: await localFile(options.file, false), expectedWorkspaceId: options.workspace });
     else if (command === 'assets') result = await listAssets(client, { gameName: options.game, category: options.category });
-    else if (command === 'asset-catalog') result = await listAssetCatalog(client, { gameName: options.game, category: options.category });
+    else if (command === 'asset-catalog') result = await listAssetCatalog(client, { gameName: options.game, category: options.category, scope: options.scope });
     else if (command === 'asset-references') result = await listAssetReferences(client, { gameName: options.game });
     else if (command === 'asset-change') result = await assetChange(client, options);
     else if (command === 'import-asset') result = await importAsset(client, { ...selected, contentBase64: await localAsset(options.file), expectedWorkspaceId: options.workspace });

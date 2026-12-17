@@ -18,6 +18,8 @@ async function run({ projectDir, backendRoot, authorToolsRoot, origin, gameName,
   const plans = createPlanStore(projectDir, items => service.validateSelection(items),
     new TextFileTransactions(() => path.dirname(projectDir)));
   switch (action) {
+    case 'stagePlans': return plans.forImage(value);
+    case 'stageMarks': return plans.marks(value, service.mark);
     case 'list': {
       const [assets, saved] = await Promise.all([service.list(),plans.list()]);
       return {gameName, assets, plans: saved};

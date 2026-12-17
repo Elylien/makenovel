@@ -38,8 +38,41 @@ function createPlanStore(projectDir, validateSelection, projectWrites) {
     return path.join(dir, name + '.json');
   }
   async function read(file) {
-    if (!(await fs.lstat(file)).isFile()) throw new Error('方案必须是普通 JSON 文件。');
+    const stat = await fs.lstat(file);
+    if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw new Error('方案须为 2 MiB 以内的普通 JSON 文件。');
     return fs.readFile(file);
+  }
+  async function forImage(source) {
+    if (typeof source !== 'string' || !source.startsWith('game/figure/')) throw new Error('请选择当前作品的立绘。');
+    if (!await directory()) return { plans: [], unreadable: 0 };
+    const plans = [];
+    let unreadable = 0;
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.json') || entry.name.startsWith('.')) continue;
+      try {
+        const { name, revision, items } = await load(entry.name.slice(0, -5));
+        if (items.some(item => item.path === source)) plans.push({ name, revision, paths: items.map(item => item.path) });
+      } catch { unreadable++; }
+    }
+    return { plans: plans.sort((a,b) => a.name.localeCompare(b.name, 'zh-CN')), unreadable };
+  }
+  async function marks(query, measure) {
+    const { name, revision, paths } = query || {};
+    const changed = () => new Error('校准方案已改变，请刷新后重试。');
+    const plan = await load(name);
+    if (!revision || plan.revision !== revision) throw changed();
+    if (!Array.isArray(paths) || paths.length < 1 || paths.length > 2 || new Set(paths).size !== paths.length) {
+      throw new Error('请选择一至两张立绘。');
+    }
+    const result = [];
+    for (const key of paths) {
+      const item = plan.items.find(i => i.path === key);
+      if (!item) throw new Error('立绘不在当前校准方案中。');
+      try { result.push(await measure(item)); }
+      catch { throw new Error('无法核对立绘，请检查文件并重新校准。'); }
+    }
+    if ((await load(name)).revision !== revision) throw changed();
+    return result;
   }
   async function list() {
     if (!await directory()) return [];
@@ -81,6 +114,6 @@ function createPlanStore(projectDir, validateSelection, projectWrites) {
     return { name, revision: digest(bytes), items };
   }
   const save = plan => projectWrites.withProjectWrite(path.basename(projectDir), () => saveLocked(plan));
-  return { list, load, save };
+  return { list, load, save, forImage, marks };
 }
 module.exports = { createPlanStore };

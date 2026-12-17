@@ -19,6 +19,10 @@ await build({
   entryPoints: {
     director: path.join(scene, 'directorSession.ts'),
     layout: path.join(scene, 'stageLayout.ts'),
+    cues: path.join(scene, 'stageCues.ts'),
+    timeline: path.join(scene, 'stageTimeline.ts'),
+    edits: path.join(scene, 'stageEdits.ts'),
+    assetNavigation: path.join(scene, '../../../components/Assets/assetNavigation.ts'),
     navigation: path.join(scene, 'directorNavigation.ts'),
     document: path.join(scene, 'sceneDocument.ts'),
     graph: path.join(scene, 'graphicalSourceEdits.ts'),
@@ -26,7 +30,8 @@ await build({
   },
   outdir: out, outExtension: { '.js': '.mjs' }, bundle: true, platform: 'browser', format: 'esm', target: 'es2022',
 });
-const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./director-session.test.mjs', import.meta.url)), fileURLToPath(new URL('./animation.test.mjs', import.meta.url)), fileURLToPath(new URL('./layout.test.mjs', import.meta.url))], {
+const tests = ['director-session', 'animation', 'layout', 'timeline', 'asset-navigation'].map(name => fileURLToPath(new URL('./' + name + '.test.mjs', import.meta.url)));
+const result = spawnSync(process.execPath, ['--test', ...tests], {
   stdio: 'inherit', env: { ...process.env, DIRECTOR_SESSION_TEST_BUNDLE: out },
 });
 if (result.error) throw result.error;

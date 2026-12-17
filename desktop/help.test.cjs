@@ -134,6 +134,8 @@ test('offline search covers titles, actual menu labels, aliases, error codes, sh
     ['epErm', 'troubleshooting'], ['PARSER_UNAVAILABLE', 'troubleshooting'], ['F6', 'shortcuts'],
     ['Ｃｔｒｌ + Shift + Ｆ', 'shortcuts'], ['确认每种条件', 'delivery'],
     ['发布作品', 'delivery'], ['复制交付说明', 'delivery'], ['预览恢复', 'assets'],
+    ['批量整理', 'assets'], ['移动目录', 'assets'], ['引用差异','assets'],
+    ['校准锚点', 'stage'], ['重播本段', 'stage'], ['动作编排', 'stage'], ['时间轴', 'stage'],
     ['在作品中查找剧本', 'search-replace'], ['作品恢复仓', 'recovery'], ['练习项目', 'getting-started'],
   ]) assert.equal(search(query)[0]?.topic.id, id, query);
   for (const query of ['', '   ', '.*[[]', '<script>invalid()</script>']) assert.deepEqual(search(query), []);

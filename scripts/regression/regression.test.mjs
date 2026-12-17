@@ -40,6 +40,10 @@ test('full contains quick once, including both repair paths and the saved previe
   }
   assert.ok(full.includes('scene-preview'));
   assert.ok(full.includes('test:maintenance'));
+  assert.ok(full.includes('test:asset-volume'));
+  assert.ok(!quick.includes('test:asset-volume'));
+  assert.ok(full.includes('test:release-formats'));
+  assert.ok(!quick.includes('test:release-formats'));
   assert.ok(!full.some(id => id.includes('native')));
   assert.deepEqual(select('full', ['documents', 'test:documents']).map(x => x.id), ['test:documents']);
   assert.equal(commands(select('quick', ['documents'])[0], scripts, {}, 'test').length, 2);
@@ -78,6 +82,11 @@ test('installer verifies the player once and window automation follows the selec
   assert.ok(!plan.some(s => s.id === 'player:verify'));
   assert.ok(plan.find(s => s.id === 'test:game-pack-native').after.includes('installer'));
   assert.ok(plan.find(s => s.id === 'test:studio-experience-native').after.includes('installer'));
+  const production = select('windows',['studio-production-native']);
+  assert.deepEqual(production.map(item => item.id), ['desktop:verify','player:verify','test:studio-production-native']);
+  assert.deepEqual(commands(production.at(-1), scripts, { studio:'编辑器', player:'播放器' }, root)[0].slice(-3),
+    ['编辑器','--production','播放器']);
+  assert.ok(plan.find(s => s.id === 'test:studio-production-native').after.includes('installer'));
   assert.ok(plan.find(s => s.id === 'test:player-progress-native').after.includes('installer'));
   assert.deepEqual(select('windows', ['player-progress-native']).map(s => s.id), ['player:verify', 'test:player-progress-native']);
   assert.deepEqual(select('windows', ['player:verify']).map(s => s.id), ['player:verify']);

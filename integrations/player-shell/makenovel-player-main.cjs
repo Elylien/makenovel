@@ -29,6 +29,23 @@ function protectEntryPath(win) {
   };
 }
 
+// The upstream window requests a 1600 × 900 client area. On Windows removing
+// the menu can grow the frame again after Electron fitted it to the desktop.
+// Fit the outer window once, in the display's logical coordinates.
+function fitInitialWindow(win) {
+  if (win.isDestroyed() || win.isMinimized() || win.isMaximized() || win.isFullScreen()) return;
+  const bounds = win.getBounds();
+  const { workArea } = require('electron').screen.getDisplayMatching(bounds);
+  if (workArea.width <= 0 || workArea.height <= 0) return;
+  const width = Math.min(bounds.width, workArea.width);
+  const height = Math.min(bounds.height, workArea.height);
+  const x = Math.max(workArea.x, Math.min(bounds.x, workArea.x + workArea.width - width));
+  const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - height));
+  if (x !== bounds.x || y !== bounds.y || width !== bounds.width || height !== bounds.height) {
+    win.setBounds({ x, y, width, height });
+  }
+}
+
 // Each launch resolves only its own package so junction aliases compare equally.
 const packagePath = ownPackagePath();
 const samePath = (left, right) => typeof right === 'string' &&
@@ -107,7 +124,10 @@ if (!app.requestSingleInstanceLock({ makenovelPlayerGuard: 1, packagePath })) {
       window.setMenuBarVisibility(false);
     }
     window.on('close', finishPlayerProgress);
-    window.once('ready-to-show', activate);
+    window.once('ready-to-show', () => {
+      fitInitialWindow(window);
+      activate();
+    });
     window.webContents.once('did-finish-load', activate);
   });
   void app.whenReady().then(activate);

@@ -1,6 +1,6 @@
 # 测试入口与证据
 
-更新于 2026-12-16，开发版本 `0.0.33`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
+更新于 2026-12-17，开发版本 `0.0.34`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
 
 ## 如何选测
 
@@ -9,7 +9,7 @@
 - 判断脚本结果时检查退出码和实际输出，区分通过、失败、跳过和未执行。补测替换原结果，同一用例只计一次。
 - 构建和文件校验说明产物的来源与完整性。编辑、预览和游玩体验看实际程序窗口。输入法、听感和异常恢复分别说明使用的输入、设备与故障场景。
 
-近期记录见 [0.0.33 创作、帮助与退出存档](evidence/STUDIO_PLAYER_0033.md)、[0.0.32 作品包与独立播放器](evidence/GAME_PACKAGE_PLAYER.md)、[Windows 导出与交付](evidence/REVIEW_WINDOWS_DELIVERY.md)。早期的模板、预设和 ZIP 验证见[第三十一轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
+近期记录见 [0.0.34 舞台、素材与交付](evidence/STUDIO_PLAYER_0034.md)、[0.0.33 创作、帮助与退出存档](evidence/STUDIO_PLAYER_0033.md)、[0.0.32 作品包与独立播放器](evidence/GAME_PACKAGE_PLAYER.md)、[Windows 导出与交付](evidence/REVIEW_WINDOWS_DELIVERY.md)。早期的模板、预设和 ZIP 验证见[第三十一轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
 
 ### 并行测试的共享资源
 
@@ -76,6 +76,32 @@ MSI 构建首次下载固定摘要的 WiX 工具，也可用 `-WixArchive '<本�
 作者可以直接使用菜单，或对已封存作品运行 `npm.cmd run game:pack -- '<作品目录>' '<新文件.mnpkg>'` 和 `npm.cmd run game:verify-pack -- '<文件.mnpkg>'`。输出请选择作品库外、支持硬链接的本地文件系统。命令行不会自动封存或覆盖文件。格式与兼容性见[作品包记录](evidence/GAME_PACKAGE_PLAYER.md)。
 
 原生测试使用已有的 `playwright-core`，如不能从项目直接解析，将环境变量 `MAKENOVEL_PLAYWRIGHT_CORE` 指向其绝对目录。在空闲桌面运行 `npm.cmd run test:game-pack-native -- '<播放器目录>' '<Studio目录>'`。默认使用本机 4868 端口，可用 `MAKENOVEL_TEST_PORT` 改写。省略 Studio 目录只测播放器。测试在 `.scratch/game-pack-windows` 下独立建档，使用真实窗口，自动回答目录与封存对话框，未触碰注册表。最后将完整备份导入空白资料目录，验证恢复后重启、继续游戏、快速读档和对非入口页面的跳转限制。
+
+### 校验并生成免安装交付包
+
+传入 Studio 或 Player 的完整构建目录。以下操作先核对源目录，生成 ZIP，解压至全新的 `.scratch/delivery` 目录，重新核对收据和逐文件摘要。只有全部通过才将 ZIP、使用说明和 `SHA256SUMS.txt` 放入独立的 `.local/studio-delivery/` 或 `.local/player-delivery/` 子目录。命令输出的 `extracted` 指向可直接进行实机复验的解压副本。
+
+```powershell
+npm.cmd run delivery:build -- -PackagePath "$studio" -CheckGuides
+if ($LASTEXITCODE -ne 0) { throw 'Studio ZIP verification failed' }
+npm.cmd run delivery:build -- -PackagePath "$player" -CheckGuides -IncludeInstaller
+if ($LASTEXITCODE -ne 0) { throw 'Player delivery verification failed' }
+```
+
+`-CheckGuides` 在打包前和解压后核对当前源码中的帮助。Studio 同时检查游戏模板中的帮助、两份工具说明和两处离线指南。仅在仓库中显示的段落不参与比较。复核历史版本时省略该开关，仍会校验原包收据。
+
+可省略 `-IncludeInstaller` 单独制作免安装版。该开关仅适用于 Player，需要相邻同名 MSI。命令会先检查安装表与内嵌文件摘要，复制后再次核对 MSI 摘要。此过程不安装软件。
+
+### 可选专项 · 大素材与快存
+
+使用本版已验证的 Player 和完成引擎同步的 Studio 构建，按[性能记录](PERFORMANCE.md#交付版素材规模对照)在空闲 Windows 桌面执行。小样本和大样本使用相同的四句对白，分别生成隔离工程、作品包和独立游戏。测量会创建临时资料目录和独立游戏导出目录，不进入用户资料库。每次重启都检查快档与自动继续对应的不同位置。与构建和其他原生窗口测试错开执行。
+
+```powershell
+npm.cmd run benchmark:game-volume -- small "$player"
+if ($LASTEXITCODE -ne 0) { throw 'Small game test failed' }
+npm.cmd run benchmark:game-volume -- large "$player"
+if ($LASTEXITCODE -ne 0) { throw 'Large game test failed' }
+```
 
 ### 可选专项 · 双播放器退出存档与离线选项
 
@@ -216,7 +242,7 @@ HTTP 与两个 WebSocket gateway 共用 loopback listener 并检查 Host、Origi
 | 命令 | 什么时候用 | 覆盖范围 |
 | --- | --- | --- |
 | `npm.cmd run test:quick` | 日常修改 | 入口自测、源码往返、身份与写回、基础分支、路线、封存、存档兼容与恢复、退出存档、离线选项、作品包、桌面命令和玩家外壳 |
-| `npm.cmd run test:full` | 跨模块集成、迁移前后对照 | 包含 quick，再跑前后端、作者工具、保存预览、演出、模拟服务、打包与故障恢复、补丁夹具、两个上游的独立重放、Runtime 与 Editor 构建收据校验。真实 Electron 另跑 windows |
+| `npm.cmd run test:full` | 跨模块集成、迁移前后对照 | 包含 quick，加测前后端、作者工具、保存预览、演出、模拟服务、打包与故障恢复、补丁重放、构建收据、素材数量与容量上限和 Windows 输出格式。真实窗口另跑 windows |
 | `npm.cmd run test:windows -- …` | 交付候选版 | 核对 Studio、Player、MSI、作品包和独立游戏，运行归档附件、两种 Electron 存储、练习引导、离线帮助布局、双端作品包流程、ZIP 解压与续玩、Player 关窗故障与独立游戏启动检查。另列六类[人工验收](#计划中的-windows-验收) |
 
 ```powershell
@@ -241,6 +267,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows automation incomplete or failed' }
 仅验证 Player 目录可用 `--only player:verify --player "$player"`。只跑双端作品包流程可用 `--only game-pack-native --studio "$studio" --player "$player"`，会先核对两个程序目录，任一失败都不会启动该流程。真实安装、离线机器、中文输入与听感等人工项分别记录结果。
 
 `test:studio-experience-native` 使用隔离资料库完成新手练习与空白创作，实际编辑对白、布置舞台、创建分支、核对切换主题、F1、草稿、F6、带前文预览、素材移动及撤销、路线用例和离线定位。用键盘在图形列表折叠、展开、执行、查找命令及插入删除，检查取消与删除后的焦点和模拟输入法选词。普通创作另查初始字段、分支行号、原标签、取消未应用的输入、保存个人配置与关窗重开。发布页验证取消、检查后改稿、清单和公开署名。使用打包的 Studio 时还会生成独立目录和 ZIP，解压、逐文件核对、分别启动、走到两个不同结局并重启续玩。最后交换两个程序使用的测试资料目录，确认解压版能续玩目录版的结局，目录版也能读回解压版的结局。成品流程用 Studio 随包工具比对轻量包、目录版与 ZIP 解压版的封存清单、完整作品文件列表和每个文件的字节，结果记入 `delivery`。轻量包交给 Player 打开。开发模式缺少成品外壳时跳过独立导出。
+
+如果系统实际拒绝了 Studio 复制 Windows 文件，保留失败日志和目录。用 `npm.cmd run test:studio-experience-native -- "$studio" "$player" --check-copy-denial` 单独复核失败处理。此项要求从界面实际收到 `EPERM` 或 `EACCES`，检查提示与诊断，再从检查页单独生成 ZIP。在两个新目录解压、逐文件比对、分别走完两个结局并交换资料目录续玩。此项通过不能计为直接目录发布通过。默认 Windows 回归仍要求直接发布目录和勾选试玩目录的 ZIP 都成功。
+
+`test:studio-production-native` 复核校准、动作排序、等待衔接、时间轴回放、重新打开后追加动作、脏稿与过期方案保护、批量改名、目录移动、素材标签和撤销。用同一段演出在两处对白采样，对照局部回放、F6、独立游戏及轻量包。打包版从发布页单独生成 ZIP，核对没有附加目录或导出副本。验证独立解压、取消选目录、拒绝内容更改、恢复原文后核验并试玩。重启后在隔离项目中放入一个超限文件，检查仅凭移动记录能否撤销目录移动。移除测试文件并刷新后继续撤销前一批改名。
+
+单独运行用 `npm.cmd run test:windows -- --only studio-production-native --studio "$studio" --player "$player"`。编辑器开发构建可运行 `npm.cmd run test:studio-experience-native -- --development --production`，省去成品导出与启动。
+
+在空闲桌面可指定单次进程缩放，例如 `npm.cmd run test:studio-experience-native -- "$studio" --production "$player" --scale=1.75`。支持 `1`、`1.25`、`1.5`、`1.75` 和 `2`。逐档启动独立的 Electron 进程，记录截图时的设备像素比、内容区和所在显示器的工作区。仅限制脚本主动设置的编辑器和工作台尺寸。预览、独立游戏和 Player 按默认尺寸打开，检查两处对白，并用游戏内按钮进入和退出全屏，确认回到原窗口、对白没有推进。在测试用 F6 配置中写入旧版全屏偏好，重新打开预览后核对窗口模式和原值。Player 另在全屏下返回书架，重开并读回上一次对白，再切回窗口。每档重新生成作品和导出目录。结果见 `.scratch/studio-experience/run-…/result.json` 中的 `displays` 和 `fullscreen`。系统显示设置保持原样，真实跨屏仍需另测。
+
+`npm.cmd run test:asset-volume` 单独核对[素材批量上限](../integrations/terre-tests/asset-volume.test.mjs)。需先构建编辑器，使用支持硬链接的本地文件系统，并为 512 MiB 素材和移动前备份留出空间。在隔离目录内用进程内 JSON 连接作者工具和已编译的服务端，不启动监听端口。
+
+- 256 个 PNG 在同一场景中被引用 4,096 次，多一处即拒绝预览。
+- 5 个 WAV 合计 512 MiB，其中 3 个各 128 MiB。分别给 128 MiB 和 64 MiB 的文件追加 1 字节，检查单文件和整批超限。目录和剧本未变，去掉测试字节后再继续。
+- 两组都要能在上限提交，从新客户端取回记录并撤销。对照剧本字节、文件身份、目录和素材摘要。
+
+`npm.cmd run test:release-formats` 调用已编译的 Terre 导出服务和 Studio 发布逻辑，用[小型测试模板](../integrations/terre-tests/release-formats.test.mjs)检查单独 ZIP、目录与附带试玩目录的 ZIP。覆盖旧检查失效、共享模板、自带引擎、原生库文件、ASAR 内容和私有记录排除。运行前需构建编辑器。模板中的启动文件只有测试文字，本组不启动程序。真实 DLL、启动与保护策略另由 Windows 回归验证。
 
 在 Windows 测试成品时，只为受测程序保留系统目录的搜索路径，去掉开发机的 Node、包管理器及仓库定位变量。核对程序确实从传入目录启动。普通成品流程的临时作者库和独立游戏解压目录含中文、空格、`#`、`%` 和字面量 `%20`。随包作者工具先用 `doctor` 核对测试资料目录，确认 `workspace` 与已保存源码返回同一个工作区，再创建新的命令行工程。核对单独的标识、空白剧本、媒体目录、初始配置与通用动画。结果见 `cliCreation`。外部测试驱动仍需 Node.js、PowerShell 7 和 Playwright。此项无法替代干净 Windows 实机验收。
 

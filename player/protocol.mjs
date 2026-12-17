@@ -64,6 +64,19 @@ export function rangeOf(value, size) {
   return start < end ? [start, end] : null;
 }
 
+// Keep automatic fullscreen and permission checks denied. Electron sends a
+// separate 'fullscreen' request for a user gesture in the current game.
+export function protectSession(target, currentGame = () => null) {
+  target.setPermissionCheckHandler(() => false);
+  target.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const game = currentGame();
+    const allowed = permission === 'fullscreen' && details?.isMainFrame === true &&
+      game && !game.saving && !game.win.isDestroyed() && contents === game.win.webContents &&
+      !contents.isDestroyed() && details.requestingUrl === game.protocol.url && contents.getURL() === game.protocol.url;
+    callback(Boolean(allowed));
+  });
+}
+
 export function createGameProtocol(pack, { engine, policy }) {
   // Same project/version keeps its origin even if the file is renamed, moved
   // or rebuilt. A new version has a different origin and separate player data.

@@ -23,15 +23,15 @@ const commandDefinitions = {
   'create-project': command('createProject', 'Create a blank MakeNovel project with an end-only start.txt and its own Game_key. Existing projects are protected.', { ...network, workspace, game: { ...game, description: 'New safe game directory name; must not already exist.' }, title: option('Native display title, single-line, at most 128 UTF-16 units, no semicolons.', true) }, 'author-project-create', 'create-project --origin http://127.0.0.1:3011 --workspace <observed-hash> --game new-story --title 新作品', 'Require created=true. Windows atomically publishes a prepared template; duplicate names refuse. Inspect after ambiguous failure before retrying.'),
   'create-scene': command('createScene', 'Create an absent validated UTF-8 scene, preserving its bytes and node identities.', { ...network, workspace, game, path: { ...scenePath, required: true, description: 'New game/scene/*.txt path; nested ordinary folders may be created.' }, file: option('Local UTF-8 native scene source, within 2 MiB.', true, { schema: 'scene-creation' }) }, 'author-scene-create', 'create-scene --origin http://127.0.0.1:3011 --workspace <observed-hash> --game new-story --path game/scene/chapter.txt --file chapter.txt', 'Require created=true and check returned revision. Uses expectedRevision:null; existing targets never change. Empty parent directories may remain after failed publication.'),
   assets: command('listAssets', 'List top-level asset metadata for supported categories.', { ...network, game, category: option('Native asset category.', false, { default: 'all', enum: ['all', 'background', 'figure', 'bgm', 'se', 'vocal', 'scene', 'animation', 'video'] }) }, 'service-read', 'assets --origin http://127.0.0.1:3011 --game my-game --category figure', 'Metadata only; does not decode or play assets.'),
-  'asset-catalog': command('listAssetCatalog', 'Recursively list ordinary asset files with byte revisions.', { ...network, game, category: option('Native asset category; select one to limit scanning.', false, { default: 'all', enum: ['all', 'background', 'figure', 'bgm', 'se', 'vocal', 'scene', 'animation', 'video'] }) }, 'service-read', 'asset-catalog --origin http://127.0.0.1:3011 --game my-game --category figure', 'Includes per-file SHA256, workspaceId, catalog revision and recent move records for undo or recovery. Hidden files omitted; links refuse. Rechecked reads are not an atomic snapshot or media decoding.'),
+  'asset-catalog': command('listAssetCatalog', 'List media and revisions or read move history without scanning media.', { ...network, game, scope: option('Use moves if a large catalog prevents recovery.', false, { default:'files', enum:['files','moves'] }), category: option('Native asset category; select one to limit scanning.', false, { default: 'all', enum: ['all', 'background', 'figure', 'bgm', 'se', 'vocal', 'scene', 'animation', 'video'] }) }, 'service-read', 'asset-catalog --origin http://127.0.0.1:3011 --game my-game --category figure', 'Files include SHA256, directory names, workspaceId, catalog revision and recent move records. Scope moves returns only the journal list with coverage move-history. Hidden files omitted; links refuse. Rechecked reads are not an atomic snapshot or media decoding.'),
   'asset-references': command('listAssetReferences', 'Find asset uses in saved scenes and locate their source statements.', { ...network, game }, 'service-read', 'asset-references --origin http://127.0.0.1:3011 --game my-game', 'Inspect references[].status for present, missing, dynamic, external or unresolved uses. Each row includes its expression, scenePath, one-based physical line, raw statement and sceneRevision.'),
-  'asset-change': { ...command('previewAssetChange', 'Preview or commit replacement, deletion, a move or its reversal.', { ...network, workspace, game,
-    path: option('Original game/<media category>/<file> path, including for undo.', true),
-    operation: option('Change one media file or undo a reviewed move.', true, { enum: ['replace', 'delete', 'move', 'undo-move'] }),
-    to: option('Only for move. New path in an existing folder of the same category and format.'),
+  'asset-change': { ...command('previewAssetChange', 'Preview or commit a media change, folder move, batch move or undo.', { ...network, workspace, game,
+    path: option('Original game/<media category>/<file or folder> path. For undo use the recorded path. In move-batch it defaults to the first source.'),
+    operation: option('Change media or undo one reviewed transaction.', true, { enum: ['replace', 'delete', 'move', 'move-batch', 'move-folder', 'undo-move'] }),
+    to: option('New path in the same category for move or move-folder. A folder destination must not exist.'),
     'move-id': option('Only for undo-move. Use a pending or completed id from asset-catalog moves.'),
     mode: option('Preview the impact or commit the exact previewed change.', true, { enum: ['preview', 'commit'] }),
-    file: option('Required for replacement in both modes. Select the same format as the target, within 16 MiB.'),
+    file: option('For move-batch, a UTF-8 JSON array of 1–256 {path, destination} pairs. For replace, same-format media within 16 MiB. Repeat for commit.'),
     'plan-hash': option('Required for commit. Use the planHash returned by preview.') }, 'author-asset-preview-or-write',
     'asset-change --origin http://127.0.0.1:3011 --workspace <observed-hash> --game my-game --path game/background/背景.png --operation replace --file background.png --mode preview',
     'Read impacts, blockers and canCommit. Commit with the same target, operation and content, and the exact plan hash. A successful commit returns committed:true and requiresReseal:true.'),
@@ -64,6 +64,7 @@ function freeze(value) {
 export const COMMANDS = freeze(commandDefinitions);
 
 const hash = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+const mediaPath = { type: 'string', maxLength: 1024, pattern: '^game/(background|figure|bgm|se|vocal|video)/.+' };
 const nodeId = { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9._:-]{0,95}$', description: 'Must be observed from source; -concat synthetic identities are refused.' };
 const source = { type: 'string', description: 'Lossless UTF-8 text, no NUL, at most 2 MiB encoded bytes. This byte bound and parser semantics are checked by the tool.' };
 const targetGame = { type: 'string', minLength: 1, maxLength: 255, description: 'Observed safe game directory segment, at most 255 UTF-16 code units. JSON Schema maxLength is only an outer bound. Windows reserved names, separators and disguised traversal are rejected by runtime validation.' };
@@ -100,14 +101,16 @@ const schemas = {
   'asset-import': obj({ gameName: targetGame, path: { type: 'string', maxLength: 1024, pattern: '^game/(background|figure|bgm|se|vocal|video)/.+' },
     contentBase64: { type: 'string', maxLength: 22369624, description: 'Canonical base64 of 1..16777216 bytes. CLI reads --file as binary. Extension and basic magic signature checked server-side; no decoding guarantee.' },
     expectedWorkspaceId: hash, expectedRevision: { type: 'null', description: 'Absent destination only; existing assets cannot be replaced.' } }),
-  'asset-change': { ...obj({ gameName: targetGame, path: { type: 'string', maxLength: 1024, pattern: '^game/(background|figure|bgm|se|vocal|video)/.+' },
-    expectedWorkspaceId: hash, operation: { enum: ['replace', 'delete', 'move', 'undo-move'] },
-    destination: { type: 'string', maxLength: 1024, pattern: '^game/(background|figure|bgm|se|vocal|video)/.+' }, moveId: hash, mode: { enum: ['preview', 'commit'] },
+  'asset-change': { ...obj({ gameName: targetGame, path: mediaPath,
+    expectedWorkspaceId: hash, operation: { enum: ['replace', 'delete', 'move', 'move-batch', 'move-folder', 'undo-move'] },
+    destination: mediaPath, moveId: hash, mode: { enum: ['preview', 'commit'] },
+    mappings: { type: 'array', minItems: 1, maxItems: 256, items: obj({ path: mediaPath, destination: mediaPath }) },
     expectedPlanHash: hash, contentBase64: { type: 'string', minLength: 4, maxLength: 22369624, description: 'Nonempty canonical base64 of a same-format replacement within 16 MiB.' },
   }, ['gameName', 'path', 'expectedWorkspaceId', 'operation', 'mode']),
     allOf: [
       { if: { properties: { operation: { const: 'replace' } } }, then: { required: ['contentBase64'] }, else: { not: { required: ['contentBase64'] } } },
-      { if: { properties: { operation: { const: 'move' } } }, then: { required: ['destination'] }, else: { not: { required: ['destination'] } } },
+      { if: { properties: { operation: { enum: ['move', 'move-folder'] } } }, then: { required: ['destination'] }, else: { not: { required: ['destination'] } } },
+      { if: { properties: { operation: { const: 'move-batch' } } }, then: { required: ['mappings'] }, else: { not: { required: ['mappings'] } } },
       { if: { properties: { operation: { const: 'undo-move' } } }, then: { required: ['moveId'] }, else: { not: { required: ['moveId'] } } },
       { if: { properties: { mode: { const: 'commit' } } }, then: { required: ['expectedPlanHash'] }, else: { not: { required: ['expectedPlanHash'] } } },
     ], description: 'POST authorAssetChange body. The JavaScript function name selects mode. CLI reads --file, maps --to to destination, --move-id to moveId and --plan-hash to expectedPlanHash.' },

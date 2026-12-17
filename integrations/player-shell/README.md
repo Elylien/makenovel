@@ -4,6 +4,8 @@
 
 每个实例申请锁前解析自己这份游戏包的实际路径。Windows 目录链接与其目标指向同一份包时，沿用同包的恢复和聚焦行为。
 
+窗口首次显示时，适配层按所在显示器的可用工作区校正越界的外框。上游默认申请 1600 × 900 的内容区，隐藏菜单后可能超过小桌面底边。坐标和尺寸使用系统提供的逻辑像素，保留副屏的负坐标。全屏、最大化和最小化窗口保持原状，后续调整窗口和重载页面不会重复套用。Studio 与命令行导出都使用这份入口。[显示检查](../../docs/evidence/STUDIO_PLAYER_0034.md#窗口缩放)
+
 适配层不修改 `app.name`、`userData`、存档 namespace 或原有玩家文件。当前缓存的运行时 `package.json.name` 是 `webgal-electron-project`，必须保持；上游构建配置中的 `build.productName: WebGAL` 不是这份运行时 manifest 的顶层 `productName`。不要为了区分作品而直接改应用名称或数据目录，否则旧档位置会改变。
 
 锁范围按当前固定 Electron **29.3.3 / Chromium 122.0.6261.156** 源码核实：Electron 将实际 `DIR_USER_DATA` 和应用名称传入 Windows `ProcessSingleton`；应用名称用于启动阶段的 mutex，实例发现与锁文件使用玩家数据目录。`appId` 和 EXE 的绝对路径不是该调用的锁键。已有 Chromium Web Locks 是每个 `StoragePartition` 内的内存锁，不能把同进程多个 renderer 的验收扩大为多个独立 Electron 主进程的保证。

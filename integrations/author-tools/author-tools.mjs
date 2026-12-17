@@ -144,12 +144,13 @@ export function getCapabilities() {
     creationOperations: ['getWorkspace', 'createProject', 'createScene'],
     creationLimits: { projectPlatform: 'win32', projectTemplate: 'installed-WebGAL-game-template', sceneMaxBytes: MAX_TEXT_BYTES, overwrite: false, workspaceRequired: true },
     assetOperations: ['listAssetCatalog', 'listAssetReferences', 'importAsset', 'previewAssetChange', 'commitAssetChange'], configOperations: ['readConfig', 'updateConfig'],
-    assetChange: { operations: ['replace', 'delete', 'move', 'undo-move'], workspaceAndPlanRequiredForCommit: true,
-      move: { maxBytes: 128 * 1024 * 1024, maxReferenceFiles: 128, sameCategory: true, sameFormat: true, overwrite: false } },
+    assetChange: { operations: ['replace', 'delete', 'move', 'move-batch', 'move-folder', 'undo-move'], workspaceAndPlanRequiredForCommit: true,
+      move: { maxBytes: 128 * 1024 * 1024, maxReferenceFiles: 128, sameCategory: true, sameFormat: true, overwrite: false },
+      batch: { maxFiles: 256, maxBytes: 512 * 1024 * 1024, maxDirectories: 256, createMissingParents: true, mergeFolders: false } },
     assetImport: { maxBytes: 16 * 1024 * 1024, overwrite: false, expectedRevision: null, validation: 'extension-and-basic-signature-not-decoding' },
     configUpdate: { modes: ['preview', 'commit'], workspaceAndRevisionRequired: true, identityReadOnly: ['Game_key'] },
     presetOperations: ['getPresets', 'createPresetOperations'], presetInsertion: 'insertPreset only uses the shared graphical preset builder; arbitrary setTempAnimation insertion is not enabled',
-    unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'arbitrary multi-file source edits', 'batch asset moves', 'automatic merge', 'preview or Windows acceptance'],
+    unsupported: ['model hosting', 'MCP transport', 'full presentation execution', 'arbitrary multi-file source edits', 'automatic merge', 'preview or Windows acceptance'],
   };
 }
 const storyInspector = createStoryInspector({ request, checkedSnapshot, validLiteralSegment, existingGame, target, fail, AuthorToolError, loadNative, sha256 });
@@ -314,14 +315,102 @@ function movePaths(path, destination) {
     && destination.startsWith('game/' + category + '/') && extension(path) && extension(path) === extension(destination)
     && !/[;{}$]/.test(destination) && destination.normalize('NFC').toLowerCase() !== path.normalize('NFC').toLowerCase();
 }
+const foldMedia = path => path.normalize('NFC').toLowerCase();
+function folderPaths(path, destination) {
+  if (!validAssetPath(path) || !validAssetPath(destination) || path.split('/')[1] !== destination.split('/')[1] ||
+      ['scene', 'animation'].includes(path.split('/')[1]) || /[;{}$]/.test(destination)) return false;
+  const [a,b] = [path,destination].map(name => foldMedia(name) + '/');
+  return !a.startsWith(b) && !b.startsWith(a);
+}
+function mappingList(mappings, path, result = false) {
+  if (!Array.isArray(mappings) || !mappings.length || mappings.length > 256) return false;
+  const files = new Set(), parents = new Map(), prefix = 'game/' + path.split('/')[1] + '/';
+  for (const item of mappings) {
+    if (!record(item) || !validAssetPath(item.path) || !item.path.startsWith(prefix) || !movePaths(item.path, item.destination)) return false;
+    if (result ? !Number.isSafeInteger(item.size) || item.size < 0 || item.size > 128 * 1024 * 1024 ||
+      typeof item.revision !== 'string' || !HASH.test(item.revision) : Object.keys(item).some(key => !['path','destination'].includes(key))) return false;
+    for (const name of [item.path, item.destination]) {
+      const folded = foldMedia(name);
+      if (files.has(folded) || parents.has(folded)) return false;
+      files.add(folded);
+      const parts = name.split('/');
+      while (parts.length > 3) {
+        parts.pop();
+        const parent = parts.join('/'), key = foldMedia(parent);
+        if (files.has(key) || parents.has(key) && parents.get(key) !== parent) return false;
+        parents.set(key, parent);
+      }
+    }
+  }
+  return true;
+}
+function validGroup(plan, input) {
+  const { kind, path, destination, mappings, current, directories } = plan;
+  const folder = kind === 'folder', undo = input.operation === 'undo-move';
+  if (!['batch','folder'].includes(kind) || !undo && kind !== input.operation.slice(5) ||
+      !(folder && Array.isArray(mappings) && !mappings.length) && !mappingList(mappings, path, true)) return false;
+  if (folder) {
+    if (!folderPaths(path, destination) || !undo && destination !== input.destination ||
+        mappings.some(item => !item.path.startsWith(path + '/') || item.destination !== destination + item.path.slice(path.length))) return false;
+  } else if (path !== mappings[0].path || destination !== mappings[0].destination ||
+      !undo && (input.mappings.length !== mappings.length ||
+        mappings.some((item, i) => item.path !== input.mappings[i].path || item.destination !== input.mappings[i].destination))) return false;
+  const names = new Set();
+  if (!record(directories)) return false;
+  for (const key of ['create','remove']) {
+    const group = directories[key], original = (key === 'create') === undo;
+    if (!Array.isArray(group) || group.length > 256 || original && !folder && group.length) return false;
+    for (const name of group) {
+      if (!validAssetPath(name) || names.has(foldMedia(name))) return false;
+      names.add(foldMedia(name));
+      if (original ? name !== path && !name.startsWith(path + '/') :
+        !mappings.some(item => item.destination.startsWith(name + '/')) &&
+        !(folder && (name === destination || name.startsWith(destination + '/') || destination.startsWith(name + '/')))) return false;
+    }
+  }
+  if (folder && (!directories[undo ? 'create' : 'remove'].includes(path) ||
+    plan.canCommit && !directories[undo ? 'remove' : 'create'].includes(destination))) return false;
+  const assets = new Set(mappings.flatMap(item => [item.path, item.destination]));
+  return plan.impacts.every(item => assets.has(item?.assetPath)) &&
+    current.size === mappings.reduce((total, item) => total + item.size, 0) && current.size <= 512 * 1024 * 1024 &&
+    current.revision === sha256(JSON.stringify(mappings.map(({path,destination,size,revision}) => ({path,destination,size,revision}))));
+}
 function referenceFile(path) {
   return typeof path === 'string' && path.split('/').every(validLiteralSegment)
     && /^(?:game\/(?:scene\/.+\.txt|config\.txt)|makenovel-(?:asset-credits\.json|figure-layouts\/[^/]+\.json))$/i.test(path);
 }
-export async function listAssetCatalog(client, { gameName, category = 'all' } = {}) {
+function checkMoveHistory(value, category) {
+  const ids = new Set();
+  if ((value.moveHistoryUnavailable !== undefined && typeof value.moveHistoryUnavailable !== 'boolean') ||
+      (value.moves !== undefined && (!Array.isArray(value.moves) || value.moves.length > 50))) {
+    fail('INVALID_SERVER_RESPONSE', 'Invalid asset move history.');
+  }
+  for (const item of value.moves ?? []) {
+    if (!record(item) || typeof item.id !== 'string' || !HASH.test(item.id) || ids.has(item.id)
+        || !validAssetPath(item.path) || !(item.kind === 'folder' ? folderPaths : movePaths)(item.path, item.destination)
+        || (item.kind !== undefined && (!['folder', 'batch'].includes(item.kind) || !Number.isSafeInteger(item.count) || item.count < (item.kind === 'folder' ? 0 : 1) || item.count > 256))
+        || category !== 'all' && category !== item.path.split('/')[1] || !['pending', 'complete'].includes(item.state)
+        || typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt))
+        || !Number.isSafeInteger(item.references) || item.references < 0 || item.references > 128) {
+      fail('INVALID_SERVER_RESPONSE', 'Invalid asset move record.');
+    }
+    ids.add(item.id);
+  }
+}
+
+export async function listAssetCatalog(client, { gameName, category = 'all', scope = 'files' } = {}) {
   existingGame(gameName);
   if (![...CATEGORIES, 'all'].includes(category)) fail('INVALID_ARGUMENT', 'Unknown asset category.');
-  const value = await request(client, 'authorAssets', { gameName, category });
+  if (scope !== 'files' && scope !== 'moves') fail('INVALID_ARGUMENT', 'Unknown asset catalog scope.');
+  if (scope === 'moves') {
+    const history = await request(client, 'authorAssets', { gameName, category, scope }, { defaultTimeoutMs: 60000 });
+    if (!record(history) || history.schemaVersion !== 1 || history.coverage !== 'move-history' ||
+        history.gameName !== gameName || history.category !== category || !HASH.test(history.workspaceId) ||
+        !Array.isArray(history.moves) || history.assets !== undefined) fail('INVALID_SERVER_RESPONSE', 'Invalid move history.');
+    checkMoveHistory(history, category);
+    return history;
+  }
+  const value = await request(client, 'authorAssets', { gameName, category }, { defaultTimeoutMs: 60000 });
   if (!record(value) || value.gameName !== gameName || !HASH.test(value.workspaceId) || !HASH.test(value.revision)
       || !Array.isArray(value.assets) || value.assets.length > 4096 || !Array.isArray(value.unavailableCategories)
       || value.coverage !== 'recursive-ordinary-files-with-byte-revisions') fail('INVALID_SERVER_RESPONSE', 'Invalid recursive asset catalog.');
@@ -333,21 +422,16 @@ export async function listAssetCatalog(client, { gameName, category = 'all' } = 
     try { assetTarget(gameName, entry.path); } catch { fail('INVALID_SERVER_RESPONSE', 'The catalog contains an unsafe asset path.'); }
     seen.add(entry.path);
   }
-  const ids = new Set();
-  if ((value.moveHistoryUnavailable !== undefined && typeof value.moveHistoryUnavailable !== 'boolean') ||
-      (value.moves !== undefined && (!Array.isArray(value.moves) || value.moves.length > 50))) {
-    fail('INVALID_SERVER_RESPONSE', 'Invalid asset move history.');
-  }
-  for (const item of value.moves ?? []) {
-    if (!record(item) || typeof item.id !== 'string' || !HASH.test(item.id) || ids.has(item.id)
-        || !validAssetPath(item.path) || !movePaths(item.path, item.destination)
-        || category !== 'all' && category !== item.path.split('/')[1] || !['pending', 'complete'].includes(item.state)
-        || typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt))
-        || !Number.isSafeInteger(item.references) || item.references < 0 || item.references > 128) {
-      fail('INVALID_SERVER_RESPONSE', 'Invalid asset move record.');
+  if (value.directories !== undefined) {
+    if (!Array.isArray(value.directories) || value.directories.length > 256) fail('INVALID_SERVER_RESPONSE', 'Invalid catalog directory list.');
+    for (const path of value.directories) {
+      if (!validAssetPath(path) || seen.has(path) || category !== 'all' && path.split('/')[1] !== category) {
+        fail('INVALID_SERVER_RESPONSE', 'Invalid catalog directory.');
+      }
+      seen.add(path);
     }
-    ids.add(item.id);
   }
+  checkMoveHistory(value, category);
   if (sha256(JSON.stringify(value.assets)) !== value.revision) fail('INVALID_SERVER_RESPONSE', 'Asset catalog revision does not match its entries.');
   return value;
 }
@@ -389,13 +473,17 @@ export async function importAsset(client, { gameName, path, contentBase64, expec
       || value.revision !== revision || value.size !== bytes.length || value.requiresReseal !== true) fail('INVALID_SERVER_RESPONSE', 'Asset import response is ambiguous; inspect the catalog before retrying.');
   return value;
 }
-async function changeAsset(client, mode, { gameName, path, operation, expectedWorkspaceId, contentBase64, expectedPlanHash, destination, moveId } = {}) {
+async function changeAsset(client, mode, { gameName, path, operation, expectedWorkspaceId, contentBase64, expectedPlanHash, destination, moveId, mappings } = {}) {
   assetTarget(gameName, path);
   creationWorkspace(expectedWorkspaceId);
   if (['scene', 'animation'].includes(path.split('/')[1])) fail('INVALID_PATH', 'Choose an existing image, audio or video asset.');
-  if (!['replace', 'delete', 'move', 'undo-move'].includes(operation)) fail('INVALID_ARGUMENT', 'Choose replace, delete, move or undo-move.');
-  if (operation === 'move' ? !movePaths(path, destination) : destination !== undefined) {
-    fail('INVALID_ARGUMENT', 'Only move takes --to, in the same category and file format.');
+  const batch = operation === 'move-batch', folder = operation === 'move-folder';
+  if (!['replace', 'delete', 'move', 'undo-move'].includes(operation) && !batch && !folder) fail('INVALID_ARGUMENT', 'Unknown asset operation.');
+  if (batch ? !mappingList(mappings, path) || path !== mappings[0].path : mappings !== undefined) {
+    fail('INVALID_ARGUMENT', 'Only move-batch takes a list of 1–256 distinct path and destination pairs in one media category.');
+  }
+  if (folder ? !folderPaths(path, destination) : operation === 'move' ? !movePaths(path, destination) : destination !== undefined) {
+    fail('INVALID_ARGUMENT', 'Use --to only with move or move-folder. Keep the category and file format.');
   }
   if (operation === 'undo-move' ? typeof moveId !== 'string' || !HASH.test(moveId) : moveId !== undefined) {
     fail('INVALID_ARGUMENT', 'Only undo-move takes --move-id from the asset catalog.');
@@ -405,7 +493,8 @@ async function changeAsset(client, mode, { gameName, path, operation, expectedWo
   if (!commit && expectedPlanHash !== undefined) fail('INVALID_ARGUMENT', 'Provide a planHash only when committing.');
   if (operation !== 'replace' && contentBase64 !== undefined) fail('INVALID_ARGUMENT', 'Only a replacement accepts file content.');
   const body = { gameName, path, operation, expectedWorkspaceId, mode };
-  if (operation === 'move') body.destination = destination;
+  if (operation === 'move' || folder) body.destination = destination;
+  if (batch) body.mappings = mappings.map(({ path, destination }) => ({ path, destination }));
   if (operation === 'undo-move') body.moveId = moveId;
   let replacement = null;
   if (operation === 'replace') {
@@ -414,7 +503,7 @@ async function changeAsset(client, mode, { gameName, path, operation, expectedWo
     body.contentBase64 = contentBase64;
   }
   if (commit) body.expectedPlanHash = expectedPlanHash;
-  const plan = await request(client, 'authorAssetChange', body, { defaultTimeoutMs: 60000 });
+  const plan = await request(client, 'authorAssetChange', body, { defaultTimeoutMs: batch || folder || operation === 'undo-move' ? 180000 : 60000 });
   if (plan?.schemaVersion !== 1 || plan.gameName !== gameName || plan.workspaceId !== expectedWorkspaceId
       || plan.path !== path || plan.operation !== operation || typeof plan.planHash !== 'string' || !HASH.test(plan.planHash)
       || plan.committed !== commit || typeof plan.canCommit !== 'boolean' || typeof plan.requiresReseal !== 'boolean'
@@ -424,12 +513,19 @@ async function changeAsset(client, mode, { gameName, path, operation, expectedWo
       || !Array.isArray(plan.blockers) || plan.blockers.some(blocker => typeof blocker !== 'string') || !Array.isArray(plan.impacts)) {
     fail('INVALID_SERVER_RESPONSE', 'Invalid asset change response. Inspect the target before retrying a commit.');
   }
-  if (operation === 'move' || operation === 'undo-move') {
-    if (!movePaths(path, plan.destination) || operation === 'move' && plan.destination !== destination
+  if (operation === 'move' || operation === 'undo-move' || folder || batch) {
+    const grouped = folder || batch || operation === 'undo-move' && plan.kind !== undefined;
+    if ((grouped ? !validGroup(plan, body) : !movePaths(path, plan.destination) || plan.mappings !== undefined || plan.kind !== undefined)
+        || operation === 'move' && plan.destination !== destination
         || (operation === 'undo-move' ? plan.moveId !== moveId : commit ? typeof plan.moveId !== 'string' || !HASH.test(plan.moveId) : plan.moveId !== null)
         || !Array.isArray(plan.files) || plan.files.length > 128
         || plan.files.some(file => !record(file) || !referenceFile(file.path) || !HASH.test(file.before) || !HASH.test(file.after))
-        || new Set(plan.files.map(file => file.path)).size !== plan.files.length) {
+        || new Set(plan.files.map(file => file.path)).size !== plan.files.length
+        || plan.diffs !== undefined && (!Array.isArray(plan.diffs) || plan.diffs.length > 100 ||
+          !Number.isSafeInteger(plan.changedLines) || plan.changedLines < plan.diffs.length ||
+          plan.diffs.some(item => !record(item) || !Number.isSafeInteger(item.line) || item.line < 1 ||
+            typeof item.before !== 'string' || typeof item.after !== 'string' || item.before.length > 512 || item.after.length > 512 ||
+            !plan.files.some(file => item.path === file.path)))) {
       fail('INVALID_SERVER_RESPONSE', 'Invalid destination, journal or reference files for this asset move.');
     }
   }

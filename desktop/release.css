@@ -59,8 +59,10 @@ li small { margin-top:3px; font-size:13px }
 .tag.warning { background:var(--warning-soft); color:var(--warning) }
 #empty,#waiting { padding:22px 0 }
 .note,#credit-state,.file-controls,.pane>button { margin-top:16px }
-#credit-option { display:flex; align-items:center; gap:6px; margin-top:16px; cursor:pointer }
-#credit-option input { min-height:auto; accent-color:var(--accent-button); margin:0 }
+#credit-option,#directory-option { display:flex; width:fit-content; align-items:center; gap:6px; margin-top:16px; cursor:pointer }
+#credit-option input,#directory-option input { min-height:auto; accent-color:var(--accent-button); margin:0 }
+#directory-option:not([hidden]) + .summary { margin-top:14px }
+#reason { user-select:text }
 pre,output { font:13px/1.7 Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--canvas); padding:14px 16px; border-radius:6px; margin:14px 0 0; display:block; color:var(--text-main) }
 .file-controls input { flex:1; min-width:100px }
 table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; table-layout:fixed; font-variant-numeric:tabular-nums }
@@ -71,7 +73,7 @@ th { background:var(--canvas); font-weight:500; color:var(--muted) }
 #completed { padding-top:24px; margin-top:20px; border-top:1px solid var(--line) }
 #completed h2 { color:var(--success); font-size:18px }
 #extra-file,details,.actions { margin-top:16px }
-#extra-file { overflow-wrap:anywhere; font-size:13px }
+#extra-file,#extracted { overflow-wrap:anywhere; font-size:13px }
 #instructions { user-select:text; margin-bottom:10px }
 #instructions:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
 summary { cursor:pointer }

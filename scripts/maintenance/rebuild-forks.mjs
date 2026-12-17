@@ -269,7 +269,21 @@ async function referenceReport(terre, engine, editor, { refs, lineEndings, track
   return result;
 }
 
-export async function rebuild(filename) {
+// Only accept exceptions proven by referenceReport from the two sets of bytes.
+// A successful compile alone does not show that we rebuilt the reviewed editor.
+export function checkReference({ runtime, editor }, runtimeManifest) {
+  check(runtime?.outputs && editor?.inputs && editor.outputs, 'Both runtime and editor build receipts are required.');
+  check(runtimeManifest && runtime.manifestSha256 === runtimeManifest, 'Runtime patch manifest differs from the build receipt.');
+  check(runtime.outputs.exact && runtime.outputs.matches > 0, 'Rebuilt engine differs from the reference.');
+  const { inputs, outputs } = editor;
+  const explained = new Set(inputs.lineEndingsOnly);
+  check(inputs.matches + explained.size > 0 && !inputs.added.length && !inputs.missing.length &&
+    inputs.changed.every(name => explained.has(name)), 'Editor inputs differ beyond verified line endings.');
+  check(outputs.matches > 0 && (outputs.exact || outputs.buildTimeOnly),
+    'Editor outputs differ beyond the verified build time. Inspect build.json and references/.');
+}
+
+export async function rebuild(filename, { requireMatch = false } = {}) {
   const { report: input, parent: work, sha256 } = await validatedReport(filename, 'clone-build', 'clone-inputs.json');
   const attempt = await fs.mkdtemp(path.join(work, 'attempt-'));
   console.log('Build logs:', attempt);
@@ -280,12 +294,17 @@ export async function rebuild(filename) {
   const report = {
     schemaVersion: 1, status: 'failed', startedAt: new Date().toISOString(), inputsSha256: sha256,
     node: process.version, yarn: input.yarn.version, runtimeCompatibilityId: input.runtimeCompatibilityId,
-    offline: true, installedFromRegistry: false, desktopBuilt: false, playerBuilt: false, steps: [],
+    offline: true, installedFromRegistry: false, desktopBuilt: false, playerBuilt: false, requireMatch, steps: [],
   };
   try {
     await validateInputs(work, input, git);
     report.dependencyCopiesVerified = true;
-    const refs = await captureReferences(attempt, terre, git);
+    const references = await captureReferences(attempt, terre, git);
+    if (requireMatch) {
+      for (const name of ['runtime', 'editor']) {
+        check(await stat(path.join(references.refs, name + '.json')), 'Missing ' + name + ' build receipt for --require-match.');
+      }
+    }
     const { env, guardSha256 } = await environment(work, attempt);
     report.networkGuardSha256 = guardSha256;
     const game = await collect(path.join(terre, template, 'game'));
@@ -304,7 +323,8 @@ export async function rebuild(filename) {
     report.template = await synchronize(webgal, terre, attempt, engine, game);
     report.editor = await editorHashes(terre);
     check(!git(terre, ['status', '--porcelain']), 'Editor build changed tracked sources.');
-    report.reference = await referenceReport(terre, engine, report.editor, refs, report.steps.find(step => step.name === 'frontend'));
+    report.reference = await referenceReport(terre, engine, report.editor, references, report.steps.find(step => step.name === 'frontend'));
+    if (requireMatch) checkReference(report.reference, input.sources.find(item => item.slug === 'webgal')?.manifestSha256);
     report.status = 'passed';
   } catch (error) {
     report.failure = error.message;
@@ -319,8 +339,10 @@ export async function rebuild(filename) {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   try {
-    check(process.argv.length === 3, 'Usage: node scripts/maintenance/rebuild-forks.mjs <clone-inputs.json>');
-    const report = await rebuild(process.argv[2]);
+    const requireMatch = process.argv[3] === '--require-match';
+    check(process.argv.length === (requireMatch ? 4 : 3),
+      'Usage: node scripts/maintenance/rebuild-forks.mjs <clone-inputs.json> [--require-match]');
+    const report = await rebuild(process.argv[2], { requireMatch });
     console.log('Fresh build completed. Reference comparison:', JSON.stringify(report.reference, null, 2));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

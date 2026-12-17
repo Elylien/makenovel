@@ -17,7 +17,7 @@ const { acquireProfileLock } = require('./profile-lock.cjs');
 const { importGame } = require('./import-game.cjs');
 const { openRecoveryWindow, hasRecoveryWrite } = require('./recovery-window.cjs');
 const { openCreditsWindow, hasCreditsWrite } = require('./asset-credits-window.cjs');
-const { openAlignmentWindow, hasAlignmentWrite } = require('./figure-alignment-window.cjs');
+const { openAlignmentWindow, hasAlignmentWrite, readStageAlignment } = require('./figure-alignment-window.cjs');
 const { openReleaseWindow, hasReleaseWrite } = require('./release-window.cjs');
 const { createNavigationGuard } = require('./navigation.cjs');
 const { findLatestExport, deliverExport } = require('./deliver-export.cjs');
@@ -535,6 +535,7 @@ function createMenus() {
         }
       }) },
       { label: '作品检查与创作提案…', accelerator: 'CmdOrCtrl+Shift+K', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record)) },
+      { label: '素材管理…', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record, { assetTarget: { mode: 'manage' } })) },
       { label: '立绘差分对齐…', click: menuAction(() => {
         const record = getCurrentGame()?.record;
         if (!record) throw new Error('请先打开要校准立绘的作品。');
@@ -643,6 +644,17 @@ if (config && app.requestSingleInstanceLock()) {
     if (action === 'initialTheme') return experience.theme(value, true);
     if (action === 'help') return openHandbook(win, value);
     if (game) {
+      if (action === 'stagePlans' || action === 'stageMarks' || action === 'alignment') {
+        const current = getCurrentGame(win);
+        if (!current || current.name !== game) throw new Error('请重新打开当前作品。');
+        const settings = { gameName: game, origin: config.origin, authorToolsRoot, backendRoot: config.backendRoot };
+        if (action === 'alignment') {
+          openAlignmentWindow({ ...settings, parent: win, verifiedAuthorDataRoot, hasPendingWrite });
+          return;
+        }
+        const projectDir = path.join(await verifiedAuthorDataRoot(), 'games', game);
+        return readStageAlignment(win, { ...settings, projectDir, action, value });
+      }
       if (action === 'publish') { openRelease(windows.ownerOf(win)); return; }
       if (action === 'workbench') { await openProjectWorkbench(windows.ownerOf(win)); return; }
       if (action === 'play') {
@@ -696,11 +708,11 @@ if (config && app.requestSingleInstanceLock()) {
   ipcMain.handle('makenovel-open-project', async (event, name) => {
     trustedEditor(event); await openProject(name); return { opened: true, gameName: name };
   });
-  ipcMain.handle('makenovel-open-asset-manager', (event, assetPath) => {
+  ipcMain.handle('makenovel-open-asset-manager', (event, assetPath, mode) => {
     const record = windows.ownerOf(trustedEditor(event));
     if (typeof assetPath !== 'string' || !/^game\/(background|figure|bgm|se|vocal|video)\/.+/.test(assetPath)
       || assetPath.split('/').some(part => !part || part.startsWith('.') || part.includes('\\'))) throw new Error('请选择作品里的素材文件。');
-    openProjectWorkbench(record, { assetTarget: assetPath });
+    openProjectWorkbench(record, { assetTarget: mode === 'folder' ? { mode, path: assetPath } : assetPath });
     return { opened: true };
   });
   ipcMain.handle('makenovel-open-library', async event => {

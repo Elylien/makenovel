@@ -14,22 +14,21 @@ await mkdir(out, { recursive: true });
 // Compile the production hook. Only the framework/lifecycle and game-step
 // boundaries are substituted, so tests dispatch its real registered handlers.
 const mocks = {
-  react: 'export const useCallback=f=>f;export const useRef=value=>({current:value});export const useEffect=f=>{const dispose=f();if(dispose)globalThis.__playerHotkey.cleanups.push(dispose);};',
+  react: 'export const useState=x=>[x,()=>{}];export const useCallback=f=>f;export const useRef=value=>({current:value});export const useEffect=f=>{const dispose=f();if(dispose)globalThis.__playerHotkey.cleanups.push(dispose);};',
   'react-redux': 'export const useDispatch=()=>action=>globalThis.__playerHotkey.dispatch(action);',
   '@/hooks/useGenSyncRef': 'export const useGenSyncRef=selector=>({get current(){const s=globalThis.__playerHotkey;return selector({GUI:s.gui.current,userData:{optionData:{keyBindings:s.bindings}}});}});',
   '@/hooks/useLifeCycle': 'export const useMounted=f=>f();export const useUnMounted=f=>globalThis.__playerHotkey.cleanups.push(f);export const useUpdated=()=>{};',
   '@/Core/controller/gamePlay/fastSkip': 'export const stopAll=()=>globalThis.__playerHotkey.stops++;export const startFast=()=>globalThis.__playerHotkey.fastStarts++;export const startTemporaryFast=()=>{};export const stopFast=()=>globalThis.__playerHotkey.fastStops++;',
   '@/Core/controller/gamePlay/nextSentence': 'export const nextSentence=()=>globalThis.__playerHotkey.next();',
   '@/Core/controller/storage/fastSaveLoad': 'export const fastSaveGame=()=>{};',
-  '@/Core/controller/storage/storageController': 'export const setStorage=()=>{};',
-  '@/Core/WebGAL': 'export const WebGAL={};',
+  '@/Core/controller/storage/storageController': 'export const setStorage=()=>globalThis.__playerHotkey.writes++;',
+  '@/Core/WebGAL': 'export const WebGAL={gameKey:"fixture"};',
   '@/store/guiInterface': 'export const MenuPanelTag={Save:1,Load:2,Option:3,Flowchart:4};',
   '@/store/GUIReducer': 'export const setVisibility=value=>value;',
   '@/store/store': 'export const webgalStore={};',
   '@/store/userDataReducer': 'export const setOptionData=value=>value;',
   '@/UI/Backlog/backlog.module.scss': 'export default {};',
   'lodash/throttle': 'export default f=>f;',
-  './useFullScreen': 'export default ()=>({isSupported:true,isFullScreen:false,toggle:()=>globalThis.__playerHotkey.fullscreen++});',
 };
 
 await build({

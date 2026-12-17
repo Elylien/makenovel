@@ -227,6 +227,37 @@ test('host rejects cross-project reads and imported proposals before dispatching
   }
 });
 
+test('asset reports export the reviewed blockers with a native path and exclusive create, and expire on cancel', async () => {
+  const { WorkbenchSession } = require('./workbench-session.cjs');
+  const report = { planHash: 'chosen', canCommit: false, blockers: ['引用已更改'], diffs: [{ before: '原', after: '新' }] };
+  class Session extends WorkbenchSession {
+    constructor() { super(async () => report); }
+  }
+  let dialogs = 0;
+  const writes = [];
+  const host = fixture({
+    dialog: { showSaveDialog: async () => ({ canceled: ++dialogs === 1, filePath: 'review.json' }) },
+    modules: { './workbench-session.cjs': { WorkbenchSession: Session },
+      'node:fs/promises': { writeFile: async (file, content, options) => {
+        writes.push({ file, content, flag: options.flag });
+        if (writes.length > 1) throw Object.assign(new Error('exists'), { code:'EEXIST' });
+      } } },
+  });
+  const win = host.openWorkbench(host.options), { event, invoke } = invocation(win, host.handlers);
+  const save = (planHash = report.planHash) => invoke(event, { action:'asset-export', value: { planHash, path:'ignore.json', blockers:[] } });
+  assert.equal((await save()).ok, false);
+  await invoke(event, { action:'asset-preview', value: { gameName:'original', operation:'move-folder', path:'game/figure/old', destination:'game/figure/new' } });
+  assert.equal((await save('stale')).ok, false);
+  assert.equal((await save()).result, null);
+  assert.equal(writes.length, 0);
+  assert.equal((await save()).result.saved, true);
+  assert.deepEqual(writes, [{ file:'review.json', content:JSON.stringify(report, null, 2)+'\n', flag:'wx' }]);
+  assert.match((await save()).error.message, /文件已存在/);
+  await invoke(event, { action:'asset-cancel' });
+  assert.equal((await save()).ok, false);
+  assert.equal(dialogs, 3);
+});
+
 test('replacement uses the file chosen by the native dialog and retains its previewed bytes for confirmation', async () => {
   const { WorkbenchSession } = require('./workbench-session.cjs');
   const seen = [];

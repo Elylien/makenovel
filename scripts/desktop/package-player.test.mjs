@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,6 +58,59 @@ test('player verification refuses a wrong application version or receipt without
   await fs.unlink(path.join(dir, reader));
   await save();
   await assert.rejects(verifyPlayer(dir), /Missing required player file/);
+});
+
+test('Windows delivery publishes only verified, extractable packages and hashes', { skip: process.platform !== 'win32' }, async t => {
+  const { dir, receipt, save } = await fixture(t);
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), '交付 [check] '));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  // Isolate all staging and published files while using the real Player verifier.
+  const script = path.join(root, 'scripts', 'Build-Delivery.ps1');
+  await fs.mkdir(path.join(root, 'scripts', 'desktop'), { recursive: true });
+  await fs.copyFile(new URL('../Build-Delivery.ps1', import.meta.url), script);
+  await fs.writeFile(path.join(root, 'scripts', 'desktop', 'package-guides.mjs'), `
+    import { verifyCurrentGuides } from ${JSON.stringify(new URL('./package-guides.mjs', import.meta.url).href)};
+    console.log(JSON.stringify({ checked: await verifyCurrentGuides(...process.argv.slice(2)) }));
+  `);
+  await fs.writeFile(path.join(root, 'scripts', 'desktop', 'package-player.mjs'), `
+    import { verifyPlayer } from ${JSON.stringify(new URL('./package-player.mjs', import.meta.url).href)};
+    if (process.argv[2] !== 'verify') throw new Error('Expected verify');
+    console.log(JSON.stringify(await verifyPlayer(process.argv[3])));
+  `);
+  const build = (source, ...options) => spawnSync('pwsh', ['-NoLogo', '-NoProfile', '-File', script, '-PackagePath', source, ...options],
+    { encoding: 'utf8', timeout: 30000, windowsHide: true });
+  const rejects = (pattern, ...args) => {
+    const result = build(...args);
+    assert.ifError(result.error);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, pattern);
+  };
+  rejects(/Choose exactly one/, root);
+  await fs.writeFile(path.join(root, 'makenovel-desktop.json'), '{}');
+  rejects(/Only Player supports/, root, '-IncludeInstaller');
+  await fs.writeFile(path.join(dir, 'makenovel-player.json'), '{');
+  rejects(/Package verification failed/, dir);
+  receipt.version = '9.8.7';
+  await save();
+  rejects(/metadata differs/, dir);
+  await assert.rejects(fs.stat(path.join(root, '.local')), { code: 'ENOENT' });
+  receipt.version = version;
+  await save();
+  rejects(/outdated help files/, dir, '-CheckGuides');
+  await assert.rejects(fs.stat(path.join(root, '.local')), { code: 'ENOENT' });
+  const success = build(dir);
+  assert.ifError(success.error);
+  assert.equal(success.status, 0, success.stderr);
+  const result = JSON.parse(success.stdout.slice(success.stdout.lastIndexOf('\n{')));
+  assert.equal(result.version, version);
+  assert.equal(result.installer, null);
+  assert.equal((await verifyPlayer(result.extracted)).files, result.files);
+  assert.equal(path.dirname(result.directory), path.join(root, '.local', 'player-delivery'));
+  const sums = await fs.readFile(path.join(result.directory, 'SHA256SUMS.txt'), 'utf8');
+  assert.deepEqual(sums.trim().split(/\r?\n/), result.checksums);
+  for (const name of [path.basename(result.zip), '使用说明.txt']) {
+    assert(result.checksums.includes(hash(await fs.readFile(path.join(result.directory, name))) + '  ' + name));
+  }
 });
 
 test('per-user installer carries the complete player and quotes the opening argument without changing UserChoice', () => {

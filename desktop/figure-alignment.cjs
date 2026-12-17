@@ -161,6 +161,18 @@ function createFigureService({ projectDir, PNG, readCatalog }) {
       anchor: { x: Math.round((bounds.left + bounds.right) / 2), y: bounds.bottom },
       dataUrl: 'data:image/png;base64,' + bytes.toString('base64') };
   }
+  // An existing plan already pins the validated PNG bytes. The stage only
+  // needs dimensions and the pixel anchor, never an absolute path or bitmap.
+  async function mark(item) {
+    const bytes = await readBytes(item);
+    checkPng(bytes);
+    const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
+    const { x, y } = item.anchor;
+    if (![x, y].every(Number.isSafeInteger) || x < 0 || x > width || y < 0 || y > height) {
+      throw new Error('锚点超出图片，请重新校准。');
+    }
+    return { path: item.path, width, height, anchor: { x, y } };
+  }
   async function validateSelection(items) {
     if (!Array.isArray(items) || items.length < 2 || items.length > 24) throw new Error('请选择 2 到 24 张不同的立绘。');
     const catalog = new Map((await list()).map(row => [row.path, row.revision]));
@@ -202,7 +214,7 @@ function createFigureService({ projectDir, PNG, readCatalog }) {
     } finally { await fs.rm(stage, { recursive: true, force: true }); }
     return { folder, ...layout, paths };
   }
-  return { list, inspect, validateSelection, generate };
+  return { list, inspect, validateSelection, generate, mark };
 }
 
 module.exports = { createFigureService, alignmentLayout };

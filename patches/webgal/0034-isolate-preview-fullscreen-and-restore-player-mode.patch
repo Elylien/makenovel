@@ -1,0 +1,154 @@
+diff --git a/packages/webgal/src/UI/Menu/Options/Display/Display.tsx b/packages/webgal/src/UI/Menu/Options/Display/Display.tsx
+index c11314c290d7a94c0d4ca4f8a93e2d1ae58eae85..af0823d7ad9cedf3fee0ff308d7ee510b35e0367 100644
+--- a/packages/webgal/src/UI/Menu/Options/Display/Display.tsx
++++ b/packages/webgal/src/UI/Menu/Options/Display/Display.tsx
+@@ -6,7 +6,7 @@ import styles from '@/UI/Menu/Options/options.module.scss';
+ import useFullScreen from '@/hooks/useFullScreen';
+ import useTrans from '@/hooks/useTrans';
+ import { RootState } from '@/store/store';
+-import { textSize } from '@/store/userDataInterface';
++import { fullScreenOption, textSize } from '@/store/userDataInterface';
+ import { setOptionData } from '@/store/userDataReducer';
+ import { useDispatch, useSelector } from 'react-redux';
+ import { OptionSlider } from '../OptionSlider';
+@@ -15,7 +15,7 @@ export function Display() {
+   const userDataState = useSelector((state: RootState) => state.userData);
+   const dispatch = useDispatch();
+   const t = useTrans('menu.options.pages.display.options.');
+-  const { isSupported: isFullscreenSupported, enter: enterFullscreen, exit: exitFullscreen } = useFullScreen();
++  const { isSupported: isFullscreenSupported, isFullScreen, enter: enterFullscreen, exit: exitFullscreen } = useFullScreen();
+   const fontOptions = useSelector((state: RootState) => state.GUI.fontOptions);
+   const fontOptionTexts = fontOptions.map((option) => {
+     if (option.labelKey) return t(option.labelKey);
+@@ -33,7 +33,7 @@ export function Display() {
+           <NormalButton
+             textList={t('fullScreen.options.on', 'fullScreen.options.off')}
+             functionList={[enterFullscreen, exitFullscreen]}
+-            currentChecked={userDataState.optionData.fullScreen}
++            currentChecked={isFullScreen ? fullScreenOption.on : fullScreenOption.off}
+           />
+         </NormalOption>
+       )}
+diff --git a/packages/webgal/src/UI/Title/Title.tsx b/packages/webgal/src/UI/Title/Title.tsx
+index 7a09a2df99b9be64e4b77a787e1b62ff058ea4a8..f2e63f5bd2301dbd2b23c996420d041d53104990 100644
+--- a/packages/webgal/src/UI/Title/Title.tsx
++++ b/packages/webgal/src/UI/Title/Title.tsx
+@@ -8,7 +8,7 @@ import { MenuPanelTag } from '@/store/guiInterface';
+ import useTrans from '@/hooks/useTrans';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ import useApplyStyle from '@/hooks/useApplyStyle';
+-import { keyboard } from '@/hooks/useHotkey';
++import useFullScreen from '@/hooks/useFullScreen';
+ import useConfigData from '@/hooks/useConfigData';
+ import { playBgm } from '@/Core/controller/stage/playBgm';
+ import { continueGame, startGame } from '@/Core/controller/gamePlay/startContinueGame';
+@@ -43,6 +43,7 @@ export default function Title() {
+   const GUIState = useSelector((state: RootState) => state.GUI);
+   const dispatch = useDispatch();
+   const fullScreen = userDataState.optionData.fullScreen;
++  const { isStudioPreview, enter } = useFullScreen();
+   const background = GUIState.titleBg;
+   const showBackground = background === '' ? 'rgba(0,0,0,1)' : `url("${background}")`;
+   const t = useTrans('title.');
+@@ -73,10 +74,7 @@ export default function Title() {
+         onClick={() => {
+           playBgm(GUIState.titleBgm);
+           dispatch(setVisibility({ component: 'isEnterGame', visibility: true }));
+-          if (fullScreen === fullScreenOption.on) {
+-            document.documentElement.requestFullscreen();
+-            if (keyboard) keyboard.lock(['Escape', 'F11']);
+-          }
++          if (!isStudioPreview && !routeHost() && fullScreen === fullScreenOption.on) void enter();
+         }}
+         onMouseEnter={playSeEnter}
+       />
+diff --git a/packages/webgal/src/hooks/useFullScreen.ts b/packages/webgal/src/hooks/useFullScreen.ts
+index 881992f7a85da03fc75b28821b48c45da5a4c278..2fc61aceaf3e48381bbdfb37ca6db6fd6dd2b3e7 100644
+--- a/packages/webgal/src/hooks/useFullScreen.ts
++++ b/packages/webgal/src/hooks/useFullScreen.ts
+@@ -4,11 +4,15 @@ const _isFullScreen = () => !!(document.fullscreenElement || (document as any).w
+ export default function useFullScreen(target: Element = document.documentElement): {
+   isSupported: boolean;
+   isFullScreen: boolean;
++  isStudioPreview: boolean;
+   enter: () => Promise<void>;
+   exit: () => Promise<void>;
+   toggle: () => Promise<void>;
+ } {
+-  const isSupported = document.fullscreenEnabled || (document as any).webkitFullscreenEnabled;
++  const isSupported = Boolean(document.fullscreenEnabled || (document as any).webkitFullscreenEnabled);
++  // F6 can open many draft revisions with the same game key. Its display
++  // mode belongs to the current window, not the saved player preferences.
++  const isStudioPreview = new URLSearchParams(window.location.search).has('makenovelPreviewSession');
+   const [isFullScreen, setFullScreen] = useState<boolean>(_isFullScreen());
+ 
+   useEffect(() => {
+@@ -20,16 +24,26 @@ export default function useFullScreen(target: Element = document.documentElement
+     return () => {
+       document.removeEventListener('fullscreenchange', onFullscreenChange);
+     };
+-  }, []);
++  }, [isSupported]);
+ 
+-  const enter = isSupported ? () => target.requestFullscreen() : async () => {};
+-  const exit = isSupported ? () => document.exitFullscreen() : async () => {};
++  const change = async (full: boolean) => {
++    if (!isSupported || full === _isFullScreen()) return;
++    try {
++      if (full) await target.requestFullscreen();
++      else await document.exitFullscreen();
++    } catch (error) {
++      // Denied requests must leave the title, controls and actual mode usable.
++      setFullScreen(_isFullScreen());
++      console.warn('Fullscreen request was not applied.', error);
++    }
++  };
+ 
+   return {
+     isSupported,
+-    isFullScreen: isFullScreen,
+-    enter,
+-    exit,
+-    toggle: () => (isFullScreen ? exit() : enter()),
++    isFullScreen,
++    isStudioPreview,
++    enter: () => change(true),
++    exit: () => change(false),
++    toggle: () => change(!_isFullScreen()),
+   };
+ }
+diff --git a/packages/webgal/src/hooks/useHotkey.tsx b/packages/webgal/src/hooks/useHotkey.tsx
+index e9f1b23c29ff9ea75066efd70dee4671b8910ab2..56442fc8a62294878e0f039b76295c6672b022ef 100644
+--- a/packages/webgal/src/hooks/useHotkey.tsx
++++ b/packages/webgal/src/hooks/useHotkey.tsx
+@@ -30,13 +30,6 @@ export interface HotKeyType {
+   AutoSave: {} | boolean;
+ }
+ 
+-export interface Keyboard {
+-  lock: (keys: string[]) => Promise<void>;
+-  unlock: () => Promise<void>;
+-}
+-
+-export const keyboard: Keyboard | undefined = 'keyboard' in navigator && (navigator.keyboard as any); // FireFox and Safari not support
+-
+ // export const fastSaveGameKey = `FastSaveKey`;
+ // export const isFastSaveKey = `FastSaveActive`;
+ 
+@@ -431,13 +424,13 @@ function hasScrollToBottom(dom: Element) {
+  * F11 进入全屏
+  */
+ export function useToggleFullScreen() {
+-  const { isSupported, isFullScreen, toggle } = useFullScreen();
++  const { isSupported, isFullScreen, isStudioPreview, toggle } = useFullScreen();
+   const dispatch = useDispatch();
+ 
+   usePressBinding('fullscreen', () => isSupported, toggle);
+   useEffect(() => {
+-    if (!isSupported) return;
++    if (!isSupported || isStudioPreview) return;
+     dispatch(setOptionData({ key: 'fullScreen', value: isFullScreen ? 0 : 1 }));
+     if (WebGAL.gameKey) setStorage();
+-  }, [isSupported, isFullScreen]);
++  }, [isSupported, isFullScreen, isStudioPreview]);
+ }

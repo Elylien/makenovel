@@ -7,7 +7,7 @@
   const types = {
     pack: ['轻量作品包', '使用 MakeNovel Player 打开，离线游玩。'],
     directory: ['Windows 目录', '包含播放器，交付整个文件夹。'],
-    zip: ['Windows ZIP', '完整解压后运行。同时生成可试玩的游戏目录。'],
+    zip: ['Windows ZIP', '完整解压后运行 WebGAL.exe。'],
   };
   const levelName = { all: '全部', error: '必须处理', warning: '需确认', info: '提示' };
   const scopeName = { new: '新增', changed: '已修改', same: '未变更', removed: '已移除', runtime: '播放器', engine: '引擎' };
@@ -28,12 +28,16 @@
     for (const button of nodes('button')) button.disabled = busy;
     get('formats').disabled = busy;
     get('include-credits').disabled = busy || !plan?.creditText;
+    get('keep-directory').disabled = busy || plan?.kind !== 'zip';
     get('publish').disabled = busy || !plan || plan.counts.error > 0;
     document.querySelector('main').setAttribute('aria-busy', String(busy));
   }
   function clear() {
     plan = null;
     get('review').hidden = get('completed').hidden = true;
+    get('diagnostic').hidden = true;
+    get('reason').textContent = '';
+    get('diagnostic').querySelector('details').open = false;
     get('include-credits').checked = false;
     get('publish').hidden = false;
   }
@@ -42,14 +46,26 @@
     busy = true;
     controls();
     message(working || '');
-    try { await task(); }
+    try {
+      await task();
+      if (working && get('feedback').textContent === working) message('');
+    }
     catch (error) {
+      const denied = (format() === 'directory' || (format() === 'zip' && get('keep-directory').checked))
+        && /Windows 拒绝复制“(.+?)”（(EPERM|EACCES)）/.exec(error.message);
       if (error.stale) clear();
       if (!plan && get('completed').hidden) {
         get('waiting').hidden = false;
-        get('waiting').textContent = error.message;
+        get('waiting').textContent = denied
+          ? 'Windows 拒绝复制“' + denied[1] + '”（' + denied[2] + '）。请检查写入权限和防护记录。不要分发未完成的目录。'
+          : error.message;
         get('waiting').className = 'error';
-        message('处理后请重新检查。');
+        if (denied) {
+          get('reason').textContent = error.message;
+          get('diagnostic').hidden = false;
+          document.querySelector('main').scrollTop = 0;
+        }
+        message(denied ? '可单独生成 ZIP。解压时仍需系统允许写入。' : '处理后请重新检查。');
       } else message(error.message, true);
     } finally { busy = false; controls(); }
   }
@@ -151,6 +167,7 @@
       const report = await unwrap(api.check(kind));
       if (report.kind !== kind) throw new Error('交付方式已变化。');
       plan = report;
+      get('directory-option').hidden = kind !== 'zip';
       filter = 'all'; limit = 60; shown = 30;
       get('filter').value = ''; get('scope').value = 'all';
       get('game-name').textContent = report.gameName;
@@ -183,7 +200,8 @@
   function publish() {
     if (!plan || plan.counts.error) return;
     void perform(async () => {
-      const result = await unwrap(api.publish(plan.token, get('include-credits').checked));
+      const result = await unwrap(api.publish(plan.token, get('include-credits').checked,
+        plan.kind === 'zip' && get('keep-directory').checked));
       if (result.canceled) { message('已取消。'); return; }
       clear();
       get('completed').hidden = false; get('publish').hidden = true;
@@ -193,6 +211,10 @@
       get('instructions').textContent = result.instructions;
       get('extra-file').textContent = result.creditsFile ? '附带署名 · ' + result.creditsFile.split(/[\\/]/).at(-1) : result.creditsWarning || '';
       get('extra-file').hidden = !get('extra-file').textContent;
+      get('play').hidden = result.kind === 'zip' && !result.directory;
+      get('verify-extraction').hidden = !get('play').hidden;
+      get('extracted').hidden = true;
+      get('extracted').textContent = '';
       get('play').textContent = result.kind === 'pack' ? '打开作品包' : result.kind === 'zip' ? '试玩目录副本' : '试玩';
       get('hash').textContent = '封存版本  ' + result.manifestHash + (result.sha256 ? '\nSHA-256  ' + result.sha256 : '');
       document.querySelector('main').scrollTop = 0;
@@ -202,7 +224,15 @@
 
   for (const button of nodes('[data-panel]')) button.onclick = () => panel(button.dataset.panel);
   for (const button of nodes('[data-level]')) button.onclick = () => { filter = button.dataset.level; shown = 30; issues(); };
-  for (const control of nodes('[name=format]')) control.onchange = check;
+  for (const control of nodes('[name=format]')) control.onchange = () => {
+    get('keep-directory').checked = false;
+    check();
+  };
+  get('review-zip').onclick = () => {
+    document.querySelector('[name=format][value=zip]').checked = true;
+    get('keep-directory').checked = false;
+    check();
+  };
   get('filter').oninput = get('scope').onchange = () => { limit = 60; files(); };
   get('more-files').onclick = () => { limit += 60; files(); };
   get('more-issues').onclick = () => { shown += 30; issues(); };
@@ -223,7 +253,26 @@
       message('请按 Ctrl+C 复制。');
     }
   });
-  get('play').onclick = () => perform(() => unwrap(api.play()), '正在核对成品…');
+  get('verify-extraction').onclick = () => perform(async () => {
+    let result;
+    try { result = await unwrap(api.verifyExtraction()); }
+    catch (error) {
+      get('play').hidden = get('extracted').hidden = true;
+      throw error;
+    }
+    if (result.canceled) return;
+    get('extracted').textContent = '已核对 · ' + result.directory;
+    get('extracted').hidden = false;
+    get('play').textContent = '试玩';
+    get('play').hidden = false;
+  }, '正在核对解压目录…');
+  get('play').onclick = () => perform(async () => {
+    try { await unwrap(api.play()); }
+    catch (error) {
+      if (!get('verify-extraction').hidden) get('play').hidden = get('extracted').hidden = true;
+      throw error;
+    }
+  }, '正在核对成品…');
   get('locate').onclick = () => perform(() => unwrap(api.locate()));
   check();
 })();

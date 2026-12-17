@@ -10,7 +10,7 @@ try {
     parts.push(chunk);
   }
   const { action, origin, value } = JSON.parse(Buffer.concat(parts).toString('utf8'));
-  const client = tools.createClient({ origin, ...(action.startsWith('asset-') ? { timeoutMs: 60000 } : {}) });
+  const client = tools.createClient({ origin, ...(['asset-references','asset-catalog'].includes(action) ? { timeoutMs: 60000 } : {}) });
   let result;
   if (action === 'projects') result = await tools.listProjects(client);
   else if (action === 'scenes') result = await tools.listScenes(client, value);

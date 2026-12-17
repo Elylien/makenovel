@@ -45,6 +45,7 @@ export const suites = [
     command: [...ps('scripts/Sync-Runtime.ps1'), '-Action', 'Check'] },
   { id: 'editor-build', group: 'full', type: 'verified', needs: ['editor-receipt'],
     command: ['node', 'scripts/desktop/editor-build-receipt.mjs', 'check'] },
+  ...entries('full', 'asset-volume release-formats', ['terre', 'editor-receipt']),
 
   ...entries('windows', 'help-layout', ['local-browser']),
   ...entries('windows', 'project-files-native', ['studio-runtime']),
@@ -65,6 +66,9 @@ export const suites = [
   { id: 'test:studio-experience-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
     needs: ['studio', 'player', 'playwright'], port: '4897',
     args: ['@studio', '@player'], after: ['desktop:verify', 'player:verify'] },
+  { id: 'test:studio-production-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
+    alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4898',
+    args: ['@studio', '--production', '@player'], after: ['desktop:verify', 'player:verify'] },
   { id: 'test:player-progress-native', group: 'windows', type: 'windows', evidenceDir: 'close-windows',
     needs: ['player', 'parser', 'playwright'], args: ['@player'], after: ['player:verify'] },
 ];

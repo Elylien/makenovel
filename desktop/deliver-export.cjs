@@ -170,7 +170,11 @@ async function deliverExport({ verified, parent, logRoot, gamesRoot }) {
       if (await digest(input, realSource) !== hash) throw new Error(`交付期间源文件已改变：${name}`);
       await fs.mkdir(path.dirname(output), { recursive: true });
       await plainDirectory(path.dirname(output));
-      await fs.copyFile(input, output, constants.COPYFILE_EXCL);
+      try { await fs.copyFile(input, output, constants.COPYFILE_EXCL); }
+      catch (error) {
+        if (!['EPERM', 'EACCES'].includes(error.code)) throw error;
+        throw new Error(`Windows 拒绝复制“${path.basename(input)}”（${error.code}）。请检查写入权限和防护记录。\n${error.message}`);
+      }
       if (await digest(output, destination) !== hash) throw new Error(`交付副本校验失败：${name}`);
     }
     sameHashes(await snapshot(source), verified.hashes, '原导出包');

@@ -150,6 +150,7 @@ async function fixture(options = {}) {
   let openSearch, openReleaseLine;
   const context = vm.createContext({ document, window: { authorWorkbench: { invoke, onOpenSearch(callback) { openSearch = callback; }, onSourceTarget(callback) { openReleaseLine = callback; } }, localStorage: storage }, crypto: require('node:crypto').webcrypto, console });
   vm.runInContext(draftsScript, context, { filename: 'desktop/workbench-drafts.js' });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'workbench-organize.js'), 'utf8'), context, { filename: 'desktop/workbench-organize.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
   vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
   for (const name of ['story-route-map.js', 'workbench-route-map.js', 'route-cases.js', 'workbench-cases.js', 'workbench-replace.js']) {
@@ -625,12 +626,116 @@ test('moving a reviewed file invalidates validation, refreshes sources and offer
   f.assertSerialized();
 });
 
+test('batch selection spans filters and pages, validates naming and keeps the draft across a stale preview', async () => {
+  const prefix = 'game/figure/';
+  const assets = Array.from({length:52}, (_,i) => ({ path: prefix + '组' + (i<50 ? '一' : '二') + '/i' + String(i).padStart(2,'0') + '.png', size: 1000 }));
+  const reports = [];
+  const f = await fixture({ asset(action,value) {
+    if (action === 'asset-catalog') return { assets, workspaceId:'selected' };
+    if (action === 'asset-preview') {
+      reports.push(value);
+      return { ...value, kind:'batch', current:{size:2000,revision:'a'}, destination:value.mappings[0].destination,
+        mappings:value.mappings.map(item => ({...item,size:1000})), files:[], impacts:[], blockers:[], canCommit:true, planHash:'batch' };
+    }
+    if (action === 'asset-commit') throw Object.assign(new Error('重新预览'), {code:'ASSET_PLAN_CHANGED'});
+    if (action === 'asset-cancel') return {};
+    throw new Error(action);
+  } });
+  const { get } = f;
+  const input = (id, value) => { get(id).value = value; get(id).oninput(); };
+  get('asset-category').value = 'figure'; await get('asset-category').onchange();
+  get('asset-mode-batch').click();
+  assert.equal(get('asset-one').hidden,true);
+  assert.equal(get('batch-items').children.length,48);
+  get('batch-next').click();
+  assert.equal(get('batch-items').children.length,4);
+  input('batch-search','组二');
+  get('batch-all').checked = true; get('batch-all').onchange();
+  input('batch-search','');
+  assert(get('batch-all').indeterminate);
+  input('batch-target','新图');
+  get('batch-naming').value = 'sequence'; get('batch-naming').onchange();
+  input('batch-width','90');
+  assert(get('batch-preview').disabled);
+  input('batch-width','4'); input('batch-prefix','角色 #');
+  get('batch-tree').checked=true; get('batch-tree').onchange();
+  await get('batch-preview').click();
+  assert.equal(get('asset-inputs').hidden,true);
+  assert.equal(get('asset-pairs').children.length,2);
+  assert.deepEqual(clone(reports[0].mappings), [
+    {path:assets[50].path,destination:prefix+'新图/组二/角色 #0001.png'},
+    {path:assets[51].path,destination:prefix+'新图/组二/角色 #0002.png'},
+  ]);
+  await get('asset-commit').click();
+  assert.equal(get('asset-plan').hidden,true);
+  assert.equal(get('batch-target').value,'新图');
+  assert.equal(get('batch-preview').disabled,false);
+  await get('batch-preview').click();
+  assert.deepEqual(reports[1],reports[0]);
+  await get('asset-cancel').click();
+  get('batch-clear').click();
+  assert.equal(get('batch-preview').disabled,true);
+  f.assertSerialized();
+});
+
+test('folder view refuses descendants, preserves inputs and exports blocked locations without committing', async () => {
+  const path = 'game/figure/内部', assets = [{ path:path+'/a.png', size:250 }, {path:path+'/另/b.png',size:300}];
+  const f = await fixture({ asset(action,value) {
+    if (action === 'asset-catalog') return { assets, workspaceId:'selected' };
+    if (action === 'asset-preview') return { ...value, kind:'folder', current:{size:550,revision:'a'}, mappings:[], files:[],
+      impacts:[{sourcePath:'style.css',reason:'模板',raw:'url(a.png)',certainty:'possible',kind:'template',line:5}],
+      blockers:['待核对'],canCommit:false,planHash:'blocked' };
+    if (action === 'asset-export' || action === 'asset-cancel') return {saved:true};
+    throw new Error(action);
+  } });
+  const { get } = f;
+  get('asset-category').value = 'figure'; await get('asset-category').onchange();
+  get('asset-mode-folder').click();
+  get('folder-source').value=path; get('folder-source').onchange();
+  for (const target of ['内部','内部/子目录','../新目录','a;bad']) {
+    get('folder-target').value=target; get('folder-target').oninput();
+    assert(get('folder-preview').disabled);
+  }
+  get('folder-target').value='另一个'; get('folder-target').oninput();
+  await get('folder-preview').click();
+  assert.deepEqual(f.calls.at(-1).value,{gameName:'alpha',operation:'move-folder',expectedWorkspaceId:'selected',path,destination:'game/figure/另一个'});
+  assert(get('asset-commit').disabled);
+  assert.match(get('asset-impacts').textContent,/style.css/);
+  await get('asset-export').click();
+  assert.equal(f.calls.at(-1).action,'asset-export');
+  assert.deepEqual(f.calls.at(-1).value,{planHash:'blocked'});
+  await get('asset-cancel').click();
+  assert.equal(get('folder-target').value,'另一个');
+  f.assertSerialized();
+});
+
+test('a failed catalog scan still permits recovery from the same category without offering file edits', async () => {
+  const record = { id:'move', state:'pending', kind:'folder', path:'game/figure/old', destination:'game/figure/new', count:2 };
+  const f = await fixture({ asset: (action,value) => {
+    if (action !== 'asset-catalog') return null;
+    if (!value.scope) throw Object.assign(new Error('目录过大'),{code:'CATALOG_TOO_LARGE'});
+    assert.deepEqual({ ...value },{ gameName:'alpha', category:'figure', scope:'moves' });
+    return { coverage:'move-history', moves:[record], workspaceId:'workspace' };
+  } });
+  f.get('asset-category').value='figure';
+  await f.get('asset-category').onchange();
+  assert.match(f.get('asset-state').textContent,/目录超出扫描限制，仅显示移动记录/);
+  assert.equal(f.get('asset-inputs').dataset.historyOnly,'true');
+  assert.equal(f.get('asset-undo').disabled,false);
+  assert.equal(f.get('asset-record').value,'move');
+  for (const id of ['asset-replace','asset-delete','asset-move','folder-preview','batch-preview']) assert(f.get(id).disabled);
+  await f.get('asset-undo').click();
+  assert.deepEqual(f.calls.at(-1).value, { gameName:'alpha', path:record.path, operation:'undo-move', moveId:'move', expectedWorkspaceId:'workspace' });
+  f.assertSerialized();
+});
+
 test('recovery can be reached even before a media path has been re-published', async () => {
   const record = { id: 'abc', state: 'pending', path: 'game/background/old.png', destination: 'game/background/new.png' };
   const f = await fixture({ asset: action => action === 'asset-catalog' ? { assets: [], moves: [record], workspaceId: 'workspace' } : null });
   f.get('asset-category').value = 'background'; await f.get('asset-category').onchange();
   assert.equal(f.get('asset-undo').disabled, false);
   assert.equal(f.get('asset-undo').textContent, '预览恢复');
+  assert.equal(f.get('asset-inputs').dataset.historyOnly, 'true');
   assert.equal(f.get('asset-record').value, record.id);
   assert.equal(f.get('asset-replace').disabled, true);
   await f.get('asset-undo').click();
@@ -731,7 +836,7 @@ test('a late inspection from the previous project cannot replace the current rep
   hold.result.resolve(report('alpha')); await Promise.all([checking, changing]);
   assert.equal(f.get('inspection-detail').hidden, true); assert.equal(f.get('issues').children.length, 0);
   assert.deepEqual(f.get('scene-cards').children.map(button => button.dataset.scenePath), catalogs.beta.map(item => item.path));
-  assert.match(f.get('check-state').textContent, /尚未检查/); f.assertSerialized();
+  assert.match(f.get('check-state').textContent, /仅检查已保存的剧本/); f.assertSerialized();
 });
 
 test('commit blocks context changes until completion, sends no renderer proposal bytes and clears stale snapshots', async () => {

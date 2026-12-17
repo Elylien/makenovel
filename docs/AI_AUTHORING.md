@@ -99,7 +99,7 @@ $report.references | Where-Object { $_.command -eq 'say' -and $_.category -eq 'v
 
 ## 替换、删除、移动与撤销素材
 
-`asset-change` 一次操作一个已有媒体文件。换图时先预览哪些场景、配置项或模板会受影响，提交后这些位置继续使用原素材路径。删除只对没有直接引用、可能引用或其他阻止原因的目标开放，提交时将文件移至系统回收站。换图和删除都针对作品已保存的内容。
+`asset-change` 支持单文件替换、删除、移动，以及批量改名和目录移动。换图时先预览哪些场景、配置项或模板会受影响，提交后这些位置继续使用原素材路径。删除只对没有直接引用、可能引用或其他阻止原因的目标开放，提交时将文件移至系统回收站。换图和删除都针对作品已保存的内容。
 
 ```powershell
 $origin = 'http://127.0.0.1:3011'
@@ -138,7 +138,39 @@ $review.blockers
 - `--to` 是完整的新路径。目标必须在当前类别下已存在的目录内。单文件上限 128 MiB。保留原扩展名，避免仅改变大小写。遇到目录链接、重名、模板、动态或无法精确改写的引用时先处理阻止项。
 - 核对剧本、配置、署名与立绘校准的差异。确认 `canCommit` 后，执行 `node integrations/author-tools/cli.mjs @move --mode commit --plan-hash $review.planHash`，记录结果里的 `moveId`。检查退出码，再重新读取目录和受影响的文件。
 - 撤销时将操作参数改成 `--operation undo-move --move-id <moveId>`，保留原 `--path`，省略 `--to` 和 `--file`。先预览，再用**撤销预览自己的** `planHash` 提交。连续改名从最近一次开始。
-- 中断后用 `asset-catalog` 检查 `moves`。未完成记录也能用 `undo-move` 预览恢复。遇到后续编辑或版本冲突时，保留原文件、目标文件及资料库下的 `.makenovel-asset-moves` 备份。确认无误再重新封存和交付。
+- 中断后用 `asset-catalog --origin $origin --game my-game --category figure --scope moves` 只读移动记录，按实际情况替换作品名和类别。返回值标明 `coverage: "move-history"`，不含素材清单和目录修订。即使素材目录超出扫描限额，仍可查找 `moves`，按记录用 `undo-move` 预览恢复。遇到后续编辑或版本冲突时，保留原文件、目标文件及资料库下的 `.makenovel-asset-moves` 备份。确认无误再重新封存和交付。
+
+### 批量改名或移动目录
+
+先读 `asset-catalog`。用 `assets` 选择文件，`directories` 也列出空目录。目录清单的 `revision` 只覆盖文件，提交依据是本次预览的 `planHash`。下列命令使用上面的 `$origin` 和 `$workspace`，将作品名和路径改成实际值。
+
+批量操作使用 UTF-8 JSON 数组，每项指定一对作品相对路径。把清单保存在作品目录外。
+
+```json
+[
+  { "path": "game/figure/A.png", "destination": "game/figure/立绘/01.png" },
+  { "path": "game/figure/B.png", "destination": "game/figure/立绘/02.png" }
+]
+```
+
+```powershell
+$common = @('asset-change', '--origin', $origin, '--workspace', $workspace.workspaceId, '--game', 'my-game')
+$batch = $common + @('--operation', 'move-batch', '--file', 'E:/创作素材/mapping.json')
+$folder = $common + @('--operation', 'move-folder', '--path', 'game/figure/立绘', '--to', 'game/figure/角色')
+$operation = $batch   # 整个目录移动时改用 $folder
+$review = node integrations/author-tools/cli.mjs @operation --mode preview | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '素材预览失败' }
+$review.mappings | Format-Table path, destination, size
+$review.directories
+$review.diffs | Format-Table path, line, before, after -Wrap
+$review.blockers
+```
+
+- `move-batch` 从第一项读取原路径。API 调用显式传入首项的 `path` 和整个 `mappings` 数组。确认提交时传入原清单和对应的预览摘要。支持在同一类别下新建目标子目录。
+- `move-folder` 传目录路径，无需清单。原目录和新目录不能互相包含。新目录必须不存在，空子目录会保留。链接、非媒体附属文件、动态或无法确定的引用将阻止提交。
+- 预览的 `changedLines` 是差异总行数，`diffs` 提供前 100 行，每侧最长 512 个字符。可同时核对 `impacts`、`files` 与 `directories`。禁止覆盖、交换或仅更改大小写。
+- 每批最多 256 个媒体文件、512 MiB、4,096 处引用和 128 份引用文件（合计 16 MiB）。单个文件最多 128 MiB。子目录深度不超过 16 层。
+- 确认预览后，在 `canCommit` 为真时执行 `node integrations/author-tools/cli.mjs @operation --mode commit --plan-hash $review.planHash`。检查退出码并记录 `moveId` 和 `path`。撤销时沿用单文件的 `undo-move` 流程，原路径取该记录的 `path`，每次恢复一整批。
 
 ## 素材、配置与演出预设（0.0.31）
 
@@ -304,8 +336,8 @@ node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --p
 | 修改有限对白、登记ID、插入命令/预设 | `propose/review/validate/commit`，`presets/preset-operations` | 单场景四种操作；没有任意源码替换、节点删除/重排或完整分支向导协议 |
 | 新建作品/场景 | `workspace/create-project/create-scene` | 明确工作区、只创建不存在目标；Windows项目原子发布，场景保留原生源码字节；不自动接入入口、封存或导出 |
 | 新增媒体与有限配置修改 | `import-asset/config/config-update` | 媒体16MiB、仅新增；配置明确预览/提交及workspace/revision，Game_key只读 |
-| 移动、改名、替换或删除单个媒体 | `asset-change` | 预览后按摘要提交，移动支持撤销与中断恢复，删除受直接和可能引用保护 |
-| 资源重命名、模板修改 | Terre 内部 HTTP 端点 | 此作者 CLI 尚未覆盖 |
+| 单文件替换与删除、批量改名、目录移动 | `asset-change` | 预览后按摘要提交，移动支持撤销与中断恢复，删除受直接和可能引用保护 |
+| 非媒体资源重命名、模板修改 | Terre 内部 HTTP 端点 | 此作者 CLI 尚未覆盖 |
 | 作品封存/验证 | 开发仓库 `npm.cmd run game:seal -- -GamePath <作品根目录> -Action Verify/Init/Update`；包内 `resources/game-manifest/cli.mjs` | 独立工具，不属于author-tools命令；显式停止作者写入后封存，需遵守原工具的参数和结果格式 |
 | Windows游戏导出 | 开发仓库 `npm.cmd run game:export -- -GamePath <作品根目录> -OutputName <名称>`；Studio菜单 | 导出工具有独立构建/来源要求，未与author-tools的JSON错误契约统一 |
 | 真实预览窗口、从指定句播放、播放器菜单/存档 | 当前使用原生界面 | 此CLI无视觉预览和玩家控制端点；控制流报告不能取代这些操作 |
@@ -328,7 +360,9 @@ node integrations/author-tools/cli.mjs commit --origin http://127.0.0.1:3011 --p
 | `INVALID_PATH` / `INVALID_OPERATION` / `UNSUPPORTED_STATEMENT` | 查阅能力声明，采用受支持的本地目标和操作；高级编辑交给原生源码流程 |
 | `HTTP_REQUEST_FAILED` | 可能尚未送出，也可能服务端已经接收写入。先重新读取源码和revision确认结果，再决定下一步，不能盲目重放提交 |
 | `SCENE_CHANGED` / `SCENE_CATALOG_CHANGED` | 只读检查期间源码或目录已变化，整份报告被拒绝；等待保存完成后重新检查 |
-| `INSPECTION_LIMIT` / `INSPECTION_TIMEOUT` | 只读检查超出数量、体积或时间边界；没有写入源码，也没有返回不完整报告，缩小作品或排除服务问题后重试 |
+| `CATALOG_TOO_LARGE` | 缩小到单个素材类别。若该类别仍超限，检查单文件 128 MiB 与总量 512 MiB 的限制。只查移动历史可用 `asset-catalog --scope moves` |
+| `UNSAFE_PATH` | 移动前检查路径、链接、文件类型与单文件大小。直接用路径预览超过 128 MiB 的文件也会触发此错误 |
+| `INSPECTION_LIMIT` / `INSPECTION_TIMEOUT` | 只读检查超出数量、体积或时间边界。检查单批容量、引用数和服务状态。预览失败不会写入源码或返回截断的可提交计划 |
 
 JSON成功结果写到stdout；工具异常的结构化JSON写到stderr，退出码为1。调用脚本应检查原生命令退出码，同时检查 `validate.valid` 与 `commit.committed`。`inspect` 发现内容错误仍以退出码 0 返回完整报告，须另外检查 `summary.errorCount`；`run-story` 则必须检查 `status`、`reason` 和省略项。传输、畸形响应、版本变化和检查限制失败走 stderr/退出码 1。
 

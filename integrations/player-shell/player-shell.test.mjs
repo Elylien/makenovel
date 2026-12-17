@@ -19,6 +19,7 @@ const closeSource = await fs.readFile(path.join(directory, 'close-progress.cjs')
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 function harness({ locked = true, load = () => {}, lockError, appPath = path.resolve('first-package/resources/app.asar'),
+  workArea = { x: 0, y: 0, width: 1920, height: 1040 },
   setDeadline = setTimeout, clearDeadline = clearTimeout } = {}) {
   const app = new EventEmitter();
   const calls = [];
@@ -40,7 +41,8 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
     return new Promise(resolve => { dismiss = resolve; });
   } };
   const context = vm.createContext({ process: { platform: process.platform }, setTimeout: setDeadline, clearTimeout: clearDeadline, require(name) {
-    if (name === 'electron') return { app, dialog, BrowserWindow: { getAllWindows: () => windows } };
+    if (name === 'electron') return { app, dialog, BrowserWindow: { getAllWindows: () => windows },
+      screen: { getDisplayMatching: () => ({ workArea }) } };
     if (name === 'node:path') return path;
     if (name === 'node:fs') return fsSync;
     if (name === 'node:url') return { pathToFileURL };
@@ -51,11 +53,14 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
   } });
   const run = () => vm.runInContext(guardSource, context, { filename: adapter.ENTRY });
   const launchAgain = (data = { makenovelPlayerGuard: 1, packagePath: app.getAppPath() }) => app.emit('second-instance', {}, [], '', data);
-  function window({ minimized = false, destroyed = false, flush = async () => {}, loadFile, loadURL } = {}) {
+  function window({ minimized = false, destroyed = false, flush = async () => {}, loadFile, loadURL,
+    bounds = { x: 100, y: 40, width: 1620, height: 960 }, maximized = false, fullScreen = false } = {}) {
     const win = Object.assign(new EventEmitter(), {
       loadFile, loadURL,
       webContents: Object.assign(new EventEmitter(), { executeJavaScript: flush }), isDestroyed: () => destroyed,
       isMinimized: () => minimized,
+      isMaximized: () => maximized, isFullScreen: () => fullScreen,
+      getBounds: () => bounds, setBounds: value => calls.push(['bounds', { ...value }]),
       restore() { calls.push(['restore']); minimized = false; },
       show() { calls.push(['show']); }, focus() { calls.push(['focus']); },
     });
@@ -305,6 +310,35 @@ test('a different package sharing the profile focuses the original and explains 
   assert.equal(h.calls.filter(call => call[0] === 'upstream').length, 1);
   h.dismiss(); await new Promise(resolve => setImmediate(resolve));
   h.launchAgain(other); assert.equal(h.notices.length, 2);
+});
+
+test('the first game frame fits the work area after the menu is hidden, without refitting on later loads', () => {
+  for (const [workArea, bounds, expected] of [
+    [{ x: 0, y: 0, width: 1280, height: 764 }, { x: 0, y: 0, width: 1281, height: 785 }, { x: 0, y: 0, width: 1280, height: 764 }],
+    [{ x: 0, y: 0, width: 1463, height: 874 }, { x: 0, y: 0, width: 1464, height: 896 }, { x: 0, y: 0, width: 1463, height: 874 }],
+    [{ x: -1500, y: 32, width: 1500, height: 950 }, { x: -1200, y: -80, width: 1280, height: 720 },
+      { x: -1280, y: 32, width: 1280, height: 720 }],
+  ]) {
+    const h = harness({ workArea }); h.run();
+    const win = h.window({ bounds });
+    win.emit('ready-to-show');
+    win.emit('did-finish-load');
+    win.emit('ready-to-show');
+    assert.deepEqual(h.calls.filter(([name]) => name === 'bounds'), [['bounds', expected]]);
+  }
+});
+
+test('startup keeps intentional window states, a fitting window and an unavailable display unchanged', () => {
+  for (const state of [{ fullScreen: true }, { maximized: true }, { minimized: true }, { destroyed: true }]) {
+    const h = harness({ workArea: { x: 0, y: 0, width: 1280, height: 764 } }); h.run();
+    h.window(state).emit('ready-to-show');
+    assert(!h.calls.some(([name]) => name === 'bounds'));
+  }
+  for (const workArea of [undefined, { x: 0, y: 0, width: 0, height: 0 }]) {
+    const h = harness({ workArea }); h.run();
+    h.window().emit('ready-to-show');
+    assert(!h.calls.some(([name]) => name === 'bounds'));
+  }
 });
 
 test('second launch before ready/window creation is retained until the real window is shown', async () => {

@@ -77,7 +77,8 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
     const child = spawn(nodeExecutable, [path.join(__dirname, 'workbench-runner.mjs'), authorToolsRoot], { windowsHide: true, env, stdio: ['pipe', 'pipe', 'pipe'] });
     children.add(child);
     const parts = []; let size = 0, stderr = '', failure;
-    const timer = setTimeout(() => { failure = new Error('工具请求超时，请重新读取作品核对结果。'); child.kill(); }, action.startsWith('asset-') ? 75000 : 60000);
+    const timer = setTimeout(() => { failure = new Error('工具请求超时，请重新读取作品核对结果。'); child.kill(); },
+      ['asset-preview', 'asset-commit'].includes(action) ? 195000 : action.startsWith('asset-') ? 75000 : 60000);
     // Batch preparation returns both source revisions for the reviewed scenes.
     const outputLimit = (action === 'replace-prepare' ? 64 : 20) * 1024 * 1024;
     child.stdout.on('data', chunk => { size += chunk.length; if (size > outputLimit) { failure = new Error(action === 'replace-prepare' ? '本批场景源码过大，请减少所选场景再应用。' : '工具响应过大。'); child.kill(); } else parts.push(chunk); });
@@ -152,7 +153,7 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
           session.assertCurrent(epoch);
           if (write && (result.applied || result.issues.length)) {
             session.validatedHash = null;
-            session.assetPlan = null;
+            session.clearAssetPlan();
           }
           return { ok: true, result };
         } finally { if (write) writingWindows.delete(win); }
@@ -160,9 +161,10 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
       let replacementName;
       if (action === 'asset-preview') {
         await session.perform('asset-cancel');
-        const { gameName, path: targetPath, operation, expectedWorkspaceId, destination, moveId } = value;
+        const { gameName, path: targetPath, operation, expectedWorkspaceId, destination, moveId, mappings } = value;
         value = { gameName, path: targetPath, operation, expectedWorkspaceId };
-        if (operation === 'move') value.destination = destination;
+        if (operation === 'move' || operation === 'move-folder') value.destination = destination;
+        if (operation === 'move-batch') value.mappings = mappings;
         if (operation === 'undo-move') value.moveId = moveId;
         if (operation === 'replace') {
           const extension = path.extname(targetPath).toLowerCase();
@@ -183,6 +185,17 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
           } finally { await file.close(); }
           replacementName = path.basename(filename);
         }
+      }
+      if (action === 'asset-export') {
+        const report = session.assetReport;
+        if (!report || report.planHash !== value?.planHash) throw new Error('请重新预览素材更改。');
+        const chosen = await dialog.showSaveDialog(win, { title: '导出素材检查清单', defaultPath: 'makenovel-assets-' + report.planHash.slice(0, 8) + '.json',
+          filters: [{ name: 'JSON', extensions: ['json'] }] });
+        if (chosen.canceled) return { ok: true, result: null };
+        session.assertCurrent(epoch);
+        try { await fs.writeFile(chosen.filePath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }
+        catch (error) { if (error.code === 'EEXIST') throw new Error('文件已存在，请选择新名称。'); throw error; }
+        return { ok: true, result: { saved: true } };
       }
       if (action === 'export') {
         if (!session.proposal) throw new Error('请先生成或打开提案。');
@@ -206,9 +219,10 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
             session.assertCurrent(epoch);
             const undo = plan.input.operation === 'undo-move';
             const [from, to] = undo ? [plan.destination, plan.input.path] : [plan.input.path, plan.destination];
-            const verb = undo ? '恢复原路径' : '移动素材';
+            const verb = undo ? '恢复原路径' : plan.kind === 'folder' ? '移动目录' : '移动素材';
+            const names = plan.kind === 'batch' ? '' : from + '\n→ ' + to + '\n';
             prompt = { title: '确认素材更改', message: verb + '并更新引用？',
-              detail: from + '\n→ ' + to + '\n涉及 ' + plan.files.length + ' 个引用文件。', buttons: ['取消', verb] };
+              detail: names + (plan.count ? plan.count + ' 个素材 · ' : '') + plan.files.length + ' 个引用文件', buttons: ['取消', verb] };
           } else {
             const verb = plan.input.operation === 'replace' ? '替换' : '删除';
             const detail = plan.input.operation === 'delete' ? plan.input.path + '\n将文件移至系统回收站。' : plan.input.path;
@@ -227,9 +241,12 @@ function openWorkbench({ parent, origin, authorToolsRoot, nodeExecutable, curren
         if (action === 'run-story') return { ok: true, result: { ...result, previewKey: previewKey(result) } };
         if (action === 'asset-commit' && result?.committed && !parent.isDestroyed()) {
           const change = { gameName: currentGame, path: result.path, operation: result.operation };
+          if (result.operation === 'replace' && result.replacement?.revision) change.revision = result.replacement.revision;
           if (result.destination) {
             change.destination = result.destination;
             change.files = result.files.map(file => file.path);
+            if (result.kind) change.kind = result.kind;
+            if (result.mappings) change.mappings = result.mappings.map(({path,destination}) => ({path,destination}));
           }
           try { parent.webContents.send('makenovel-asset-changed', change); }
           catch { /* The disk write has already completed. A reopened editor will read the new snapshots. */ }

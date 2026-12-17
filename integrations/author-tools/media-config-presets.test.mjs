@@ -81,6 +81,14 @@ test('move plans validate distinct paths, changed-file types and journal identit
   const catalog = { gameName, workspaceId, assets: [], unavailableCategories: [], moves: [entry],
     revision: hash('[]'), coverage: 'recursive-ordinary-files-with-byte-revisions' };
   assert.deepEqual((await listAssetCatalog(fixture(() => catalog).client, { gameName })).moves, [entry]);
+  const history = {schemaVersion:1, gameName, category:'figure', workspaceId, moves:[entry],coverage:'move-history'};
+  const historyInput = {gameName, category:'figure',scope:'moves'};
+  assert.deepEqual(await listAssetCatalog(fixture(() => history).client,historyInput),history);
+  for (const invalid of [{assets:[]},{category:'se'}, {moves:[{ ...entry, id:'../' }]}, {coverage:catalog.coverage}]) {
+    await assert.rejects(listAssetCatalog(fixture(() => ({...history,...invalid})).client,historyInput),
+      {code:'INVALID_SERVER_RESPONSE'});
+  }
+  await assert.rejects(listAssetCatalog(fixture(() => history).client,{gameName}),{code:'INVALID_SERVER_RESPONSE'});
   for (const bad of [{ id: '../' }, { state: 'unknown' }, { destination: path }, { references: 129 }]) {
     await assert.rejects(listAssetCatalog(fixture(() => ({ ...catalog, moves: [{ ...entry, ...bad }] })).client, { gameName }),
       { code: 'INVALID_SERVER_RESPONSE' });
@@ -99,6 +107,37 @@ test('move plans validate distinct paths, changed-file types and journal identit
   for (const bad of [{ destination: 'game/figure/x.png' }, { moveId: id }, { files: [file, file] }, { files: [{ ...file, path: 'index.html' }] }]) {
     await assert.rejects(previewAssetChange(fixture(() => ({ ...plan, ...bad })).client, input), { code: 'INVALID_SERVER_RESPONSE' });
   }
+});
+
+test('batch and folder previews bind every path, directory, impact, file count and media revision', async () => {
+  const path = 'game/figure/组', destination = 'game/figure/新组';
+  const input = { gameName, path, destination, expectedWorkspaceId: workspaceId, operation: 'move-folder' };
+  const mappings = ['1','2'].map(name => ({ path: path+'/'+name+'.png', destination: destination+'/'+name+'.png', size: 1, revision: hash(name) }));
+  const current = { size: 2, revision: hash(JSON.stringify(mappings)) };
+  const directories = { create: [destination, destination+'/空'], remove:[path,path+'/空'] };
+  const report = { schemaVersion: 1, gameName, workspaceId, path, destination, operation: input.operation, mappings, directories,
+    current, kind:'folder', replacement:null, files:[], impacts:[], blockers:[], moveId:null, committed:false, canCommit:true, requiresReseal:false, planHash:hash('plan') };
+  const server = changes => fixture(() => ({ ...report,...changes })).client;
+  assert.deepEqual(await previewAssetChange(server({}),input),report);
+  const empty = { mappings: [], current: { size:0, revision:hash('[]') } };
+  assert.deepEqual(await previewAssetChange(server(empty),input),{ ...report,...empty });
+  await assert.rejects(previewAssetChange(server({ ...empty,directories:{ create:['game/figure/越界'],remove:[path] } }),input),
+    {code:'INVALID_SERVER_RESPONSE'});
+  for (const bad of [{ kind: 'batch' }, { mappings: [] }, { mappings: [...mappings,mappings[0]] }, { current: {...current,size:1} },
+    { mappings:[{...mappings[0],destination:'game/figure/别处.png'}] }, { directories:{...directories,remove:['game/figure']} },
+    { directories:{...directories,create:['game/figure/其他']} }, { current: {...current,revision:hash('bad')} }]) {
+    await assert.rejects(previewAssetChange(server(bad),input), {code:'INVALID_SERVER_RESPONSE'});
+  }
+  const {client, requests} = fixture();
+  for (const bad of [path,path+'/子目录','game/figure/../外部','game/video/新组']) {
+    await assert.rejects(previewAssetChange(client,{...input,destination:bad}),{code:'INVALID_ARGUMENT'});
+  }
+  assert.equal(requests.length,0);
+  const moveId = hash('move');
+  const undo = {gameName,path,expectedWorkspaceId:workspaceId,operation:'undo-move',moveId};
+  const restored = await previewAssetChange(server({operation:undo.operation,moveId,
+    directories:{create:directories.remove,remove:directories.create}}),undo);
+  assert.equal(restored.kind,'folder');
 });
 
 test('asset change ties a commit to its preview, workspace and replacement bytes', async () => {

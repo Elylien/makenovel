@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createLibrary, isPackPath, packageArgument } from './library.mjs';
-import { createGameProtocol, loadEngine } from './protocol.mjs';
+import { createGameProtocol, loadEngine, protectSession } from './protocol.mjs';
 import closeProgress from '../integrations/player-shell/close-progress.cjs';
 import handbooks from '../desktop/help-window.cjs';
 
@@ -58,11 +58,6 @@ function protect(win, gameEntry) {
     if (!gameEntry || url !== gameEntry || win.webContents.getURL() !== gameEntry) event.preventDefault();
   });
   win.webContents.on('will-attach-webview', event => event.preventDefault());
-}
-
-function protectSession(target) {
-  target.setPermissionCheckHandler(() => false);
-  target.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 }
 
 async function leaveGame(game) {
@@ -205,7 +200,7 @@ async function launch() {
   engine = await loadEngine(enginePath, engineFiles);
   protectSession(session.defaultSession);
   const target = gameSession();
-  protectSession(target);
+  protectSession(target, () => active);
   target.protocol.handle('mnplay', request => active?.protocol.handle(request) ?? new Response(null, { status: 404 }));
   target.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !/^(mnplay|blob|data):/.test(details.url) });

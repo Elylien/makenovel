@@ -51,7 +51,24 @@ if ($LASTEXITCODE -ne 0) { throw '查看本次 attempt 目录的日志和 build.
 - `status: passed` 表示两个克隆独立编译成功，模板核对通过，克隆内 Git 工作树干净。逐字节相同性由 `reference.runtime.outputs.exact` 和 `reference.editor.outputs.exact` 单独表示。本机缺少 `.local/runtime-sync/*-build.json` 时对应的对照项会缺席。
 - `inputs.lineEndingsOnly` 只列出核对过两侧 UTF-8 文件、除 CRLF 与 LF 外逐字相同的源文件。`outputs.buildTimeOnly` 只在差异恰好涉及入口脚本、其 gzip 及 HTML 引用，两个 gzip 均解压为对应原件，且两个脚本只差一次构建期间生成的时间戳时才会出现。没有这个字段的差异要单独复核。原始 SHA-256 和文件名单始终保留。
 
+### 按已有构建清单严格核对
+
+若本机已有当前版本的运行时和编辑器构建清单，可在上面最后一步改用 `node scripts/maintenance/rebuild-forks.mjs $inputs --require-match`。需在两份新克隆还未构建时选择这个选项。两份清单缺一、运行时补丁摘要不符、引擎文件不同或编辑器出现未经验证的差异，命令均返回非零退出码。编译完成后拒绝的差异留在 `build.json` 中，报告含 `requireMatch: true`。只允许已核实的输入换行差异、入口脚本内的一处构建时间及其对应的压缩副本与 HTML 引用变化。原始文件与摘要保留。省略选项时仍可在没有对照清单的机器上验证独立构建。
+
 需要单独验证工具时运行 `node --test scripts/maintenance/*.test.mjs`。合成夹具在 `.scratch` 构造两个小仓库，覆盖二进制、中文路径、重叠修改、未跟踪补丁、忽略文件、来源异常、独立克隆、回退、目录联接边界、构建隔离和对照规则。
+
+## 2026-12-17 的本机记录
+
+0.0.34 使用 Windows x64、Node.js 22.17.0 和 Yarn 1.22.22。WebGAL 的 35 份补丁和 Terre 的 60 份补丁均已在独立仓库重放。两次倒序回退分别回到各自的起始树。本次没有改动远程仓库和子模块指针。
+
+| 对象 | 最后一个补丁应用后的树 | 独立依赖副本 | 产物逐字节一致 |
+| --- | --- | ---: | ---: |
+| WebGAL | `5ce526fcb76f882ab8d459fdadf50a01952ddf0d` | 47,251 个文件 | 26 / 26 |
+| WebGAL_Terre | `dcad1715c9e5f75d59364a3d33ec309264bbd611` | 154,032 个文件 | 306 / 309 |
+
+第一次对照定位到语言服务依赖的 CommonJS 包装差异。在编辑器生产构建采用固定的首次加载规则后，用一对全新的克隆执行 `--require-match`，通过严格核对。编辑器共 467 个输入，451 个完全一致，16 个只差换行。输出中主脚本携带的构建时刻、gzip 副本和 HTML 引用不同。逐一解压核对并归一化这一处构建时间与文件名后，主脚本 SHA-256 同为 `7d7eb895796831a804913c805641f7e02224bb30df0b6522fc159dc7ab13235b`。
+
+本机原始记录为 `.scratch/fork-rehearsal-LzePTL/rehearsal.json`、`.scratch/clone-build-Xvu9OP/clone-inputs.json` 和 `.scratch/clone-build-Xvu9OP/attempt-V5WPpU/build.json`。执行日志为 `docs/evidence/local/production-0034/` 下的 `207-rehearse`、`208-prepare`、`209-link` 和 `210-strict-build`。[本版完整核对](../evidence/STUDIO_PLAYER_0034.md)
 
 ## 2026-12-16 的本机记录
 

@@ -132,6 +132,14 @@
     {
       "file": "0033-rehearse-a-checked-route-in-isolation.patch",
       "sha256": "d9e9efdfeff9bb9de0a02b3bedde4ca3f831180635bd508845cf9da7a1918367"
+    },
+    {
+      "file": "0034-isolate-preview-fullscreen-and-restore-player-mode.patch",
+      "sha256": "a6dd8035bf2cf5d56d55e65d31ecad719e5c1e7458f82543b03d69a0810637b9"
+    },
+    {
+      "file": "0035-isolate-ui-sounds-from-stage-checkpoints.patch",
+      "sha256": "ad5031ff2069c91aaee681708d79abbb1f97709753df5f5a4e7c9c4adc7f98ce"
     }
   ]
 }

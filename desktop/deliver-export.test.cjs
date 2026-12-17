@@ -188,7 +188,8 @@ test('copy permission failure leaves diagnostics and never changes source', asyn
   const f = await fixture(t); const verified = await findLatestExport(f.options);
   const originalCopy = fs.copyFile;
   fs.copyFile = async () => { throw Object.assign(new Error('EPERM controlled fixture'), { code: 'EPERM' }); };
-  try { await assert.rejects(deliverExport({ verified, parent: f.parent, logRoot: f.logRoot }), /EPERM controlled fixture/); }
+  try { await assert.rejects(deliverExport({ verified, parent: f.parent, logRoot: f.logRoot }),
+    /Windows 拒绝复制“[^”]+”（EPERM）。请检查写入权限和防护记录。\nEPERM controlled fixture/); }
   finally { fs.copyFile = originalCopy; }
   const [name] = await fs.readdir(f.parent);
   assert.ok((await fs.readFile(path.join(f.parent, name, INCOMPLETE), 'utf8')).includes('EPERM'));

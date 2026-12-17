@@ -76,6 +76,24 @@ async function fixture(t) {
     pauseCatalog: callback => { beforeCatalog = callback; } };
 }
 
+test('the stage reads the active plan in source order and receives only image sizes and pixel marks', async t => {
+  const f = await fixture(t);
+  const saved = (await f.job('savePlan', { name: '表情', items: f.items, revision: null })).result;
+  const paths = f.items.map(item => item.path);
+  const query = { name: saved.name, revision: saved.revision, paths };
+  await fs.writeFile(path.join(f.projectDir, 'makenovel-figure-layouts', 'bad.json'), '{');
+  assert.deepEqual((await f.job('stagePlans', paths[1])).result, { plans: [query], unreadable: 1 });
+  assert.deepEqual((await f.job('stagePlans', 'game/figure/其他.png')).result.plans, []);
+  assert.deepEqual((await f.job('stageMarks', { ...query, paths: paths.toReversed() })).result,
+    paths.toReversed().map(file => ({ path: file, width: 3, height: 2, anchor: { x: 1, y: 1 } })));
+  for (const changes of [{ name: '../表情' }, { paths: ['game/figure/其他.png'] }, { revision: 'new' }, { paths: [] },
+    { paths: [paths[1], paths[1]] }]) assert.ok((await f.job('stageMarks', { ...query, ...changes })).error);
+  await fs.writeFile(path.join(f.projectDir, paths[1]), 'stale');
+  assert.match((await f.job('stageMarks', query)).error, /重新校准/);
+  assert.equal((await f.job('stageMarks', { ...query, paths: [paths[0]] })).result.length, 1);
+  assert.deepEqual((await f.job('loadPlan', saved.name)).result, saved);
+});
+
 test('a Studio plan queued behind a deletion rechecks figure revisions before saving', async t => {
   const f = await fixture(t);
   const entered = Promise.withResolvers(), release = Promise.withResolvers();

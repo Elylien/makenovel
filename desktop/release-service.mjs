@@ -7,6 +7,7 @@ import { changed, desktopRevision, reviewRelease, sha } from './release-review.m
 import config from './config.cjs';
 import delivery from './deliver-export.cjs';
 import zip from './deliver-zip.cjs';
+import { publishZipOnly } from './release-zip.mjs';
 
 const load = filename => import(pathToFileURL(filename).href);
 export async function releaseContext({ gameName, kind, origin, authorRoot, toolsRoot, manifestCli, backend, backupRoot, logRoot }) {
@@ -24,18 +25,21 @@ export async function releaseContext({ gameName, kind, origin, authorRoot, tools
     require, zip, gamesRoot, root, exportRoot: path.join(authorRoot, 'Exported_Games') };
 }
 
-async function buildWindows(context, windows, parent, sealed) {
+async function buildWindows(context, windows, parent, sealed, keepDirectory) {
   const { gameName, kind, require, root, exporter, logRoot, exportRoot, gamesRoot, manifest } = context;
   const asar = require('@electron/asar');
   const { shellRoot } = windows.locations;
-  await manifest.assertPlainDirectory(path.dirname(exportRoot));
-  await fs.mkdir(exportRoot).catch(error => { if (error.code !== 'EEXIST') throw error; });
-  await manifest.assertPlainDirectory(exportRoot);
   const verifySeal = async () => {
     const seal = await manifest.verifyGame(root);
     if (seal.projectId !== sealed.projectId || seal.manifestHash !== sealed.manifestHash) throw changed();
     return { projectId: seal.projectId, manifestHash: seal.manifestHash };
   };
+  if (kind === 'zip' && !keepDirectory) {
+    return publishZipOnly(context, windows, parent, verifySeal);
+  }
+  await manifest.assertPlainDirectory(path.dirname(exportRoot));
+  await fs.mkdir(exportRoot).catch(error => { if (error.code !== 'EEXIST') throw error; });
+  await manifest.assertPlainDirectory(exportRoot);
   const receipt = await exporter.exportDesktopGame({
     ...windows.locations, exportRoot, verifySeal,
     assertPreview(inputs) {
@@ -70,7 +74,8 @@ async function buildWindows(context, windows, parent, sealed) {
 
 export async function publishRelease(context, input) {
   const { root, gameName, kind, gamesRoot, manifest, writer, backupRoot } = context;
-  const { token, destination, includeCredits } = input;
+  const { token, destination, includeCredits, keepDirectory = false } = input;
+  if (typeof keepDirectory !== 'boolean' || (keepDirectory && kind !== 'zip')) throw new Error('交付选项无效。');
   await manifest.assertPlainDirectory(destination);
   const parent = await writer.checkDeliveryDirectory(destination, gamesRoot);
   const { source, report, windows, ledger, creditsRevision } = await reviewRelease(context);
@@ -88,7 +93,7 @@ export async function publishRelease(context, input) {
     const name = config.projectNamePrefix(gameName, 80) + '-' + manifestHash.slice(0, 8) + '-' + randomUUID().slice(0, 8) + '.mnpkg';
     const result = await writer.writePack({ gameRoot: root, output: path.join(parent, name), gamesRoot, expectedHash: manifestHash });
     output = { location: result.filename, fileCount: result.fileCount, sha256: result.sha256, bytes: result.bytes };
-  } else output = await buildWindows(context, windows, parent, sealed);
+  } else output = await buildWindows(context, windows, parent, sealed, keepDirectory);
   const result = { ...output, kind, manifestHash };
   if (includeCredits) {
     try {

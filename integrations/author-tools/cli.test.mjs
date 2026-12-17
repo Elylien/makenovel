@@ -71,6 +71,9 @@ async function fixture(t, source = original) {
       assert.equal(payload.gameName, gameName);
       assert.equal(payload.path, scenePath);
       output = { text, revision: hash(text), workspaceId };
+    } else if (request.url === '/api/manageGame/authorAssets' && request.method === 'POST') {
+      assert.deepEqual(payload,{ gameName, category:'figure', scope:'moves' });
+      output = { schemaVersion:1, gameName, category:'figure', workspaceId, moves:[], coverage:'move-history' };
     } else if (request.url === '/api/manageGame/authorAssetReferences' && request.method === 'POST') {
       output = { schemaVersion: 1, workspaceId, gameName, scenesScanned: 1, references: [{
         category: 'background', path: null, expression: '{weather}.png', status: 'dynamic',
@@ -86,6 +89,16 @@ async function fixture(t, source = original) {
         output.destination = payload.destination || 'game/background/新 封面.jpg';
         output.moveId = payload.moveId || (mode === 'commit' ? hash('move') : null);
         output.files = [{ path: 'game/config.txt', before: hash('before'), after: hash('after') }];
+      } else if (operation === 'move-folder' || operation === 'move-batch') {
+        const folder = operation === 'move-folder';
+        output.kind = folder ? 'folder' : 'batch';
+        output.destination = payload.destination ?? payload.mappings[0].destination;
+        const list = folder ? [{ path: target + '/x.jpg', destination: payload.destination + '/x.jpg' }] : payload.mappings;
+        output.mappings = list.map(item => ({...item, size: 1, revision: hash(item.path)}));
+        output.current = { size: list.length, revision: hash(JSON.stringify(output.mappings)) };
+        output.moveId = mode === 'commit' ? hash('batch') : null;
+        output.files = [];
+        output.directories = { create: folder ? [payload.destination] : [], remove: folder ? [target] : [] };
       }
     } else if (request.url === '/api/manageGame/saveTextSnapshot' && request.method === 'POST') {
       saves.push(payload);
@@ -155,6 +168,16 @@ test('CLI asset-references prints the saved scene location and target expression
   assert.deepEqual(f.requests.map(({ url, body }) => ({ url, body })), [{ url: '/api/manageGame/authorAssetReferences', body: { gameName } }]);
 });
 
+test('CLI can request move history without scanning a large directory', async t => {
+  const f = await fixture(t);
+  const args = ['asset-catalog', '--origin', f.origin, '--game', gameName, '--category','figure','--scope','moves'];
+  const report = success(await run(args));
+  assert.equal(report.coverage,'move-history');
+  assert.deepEqual(report.moves,[]);
+  assert.equal(report.assets,undefined);
+  assert.equal(f.requests.length,1);
+});
+
 test('CLI asset-change selects same-format bytes and sends the plan hash only for commit', async t => {
   const f = await fixture(t), workspace = hash('isolated CLI protocol fixture');
   const file = path.join(f.directory, '新封面.JPEG');
@@ -172,6 +195,28 @@ test('CLI asset-change selects same-format bytes and sends the plan hash only fo
   refusal(await run([...base, '--operation', 'replace', '--file', file + '.png', '--mode', 'preview']), 'INVALID_ARGUMENT');
   refusal(await run([...base, '--operation', 'delete', '--mode', 'commit']), 'INVALID_ARGUMENT');
   assert.equal(f.requests.length, 2);
+});
+
+test('CLI accepts explicit JSON pairs, exact reviewed batch commits and folder paths', async t => {
+  const f = await fixture(t), workspace = hash('isolated CLI protocol fixture');
+  const base = ['asset-change', '--origin', f.origin, '--game', gameName, '--workspace', workspace];
+  const file = path.join(f.directory, '清单 #%.json');
+  const mappings = ['1','2'].map(name => ({ path: 'game/figure/'+name+'.png', destination: 'game/figure/新 图#1%/'+name+'.png' }));
+  await writeFile(file, '\uFEFF' + JSON.stringify(mappings));
+  const batch = [...base, '--operation','move-batch','--file',file];
+  const plan = success(await run([...batch, '--mode','preview']));
+  const result = success(await run([...batch, '--mode','commit','--plan-hash',plan.planHash]));
+  assert.equal(result.moveId,hash('batch'));
+  assert.deepEqual(f.requests[0].body.mappings,mappings);
+  assert.equal(f.requests[1].body.path,mappings[0].path);
+  assert.equal(f.requests[1].body.expectedPlanHash,plan.planHash);
+  const tree = [...base,'--operation','move-folder','--path','game/background/原图','--to','game/background/新图'];
+  assert.equal(success(await run([...tree,'--mode','preview'])).kind,'folder');
+  refusal(await run([...tree,'--file',file,'--mode','preview']),'INVALID_ARGUMENT');
+  refusal(await run([...batch,'--path',mappings[1].path,'--mode','preview']),'INVALID_ARGUMENT');
+  await writeFile(file,JSON.stringify([mappings[0],mappings[0]]));
+  refusal(await run([...batch,'--mode','preview']),'INVALID_ARGUMENT');
+  assert.equal(f.requests.length,3);
 });
 
 test('CLI move uses the original asset path for a separately reviewed undo', async t => {

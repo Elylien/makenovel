@@ -5,17 +5,26 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { snapshot, sameHashes } from '../../desktop/deliver-export.cjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MANIFEST_PATH, REPO_ROOT } from '../game-manifest/manifest.mjs';
 
-const [studio, mode, previousStudio, ...rest] = process.argv.slice(2);
+const inputs = process.argv.slice(2);
+const checkCopyDenial = inputs.at(-1) === '--check-copy-denial';
+if (checkCopyDenial) inputs.pop();
+const scaleOption = inputs.at(-1)?.startsWith('--scale=') ? inputs.pop() : undefined;
+const [studio, mode, previousStudio, ...rest] = inputs;
 const upgrade = mode === '--upgrade-from';
+const production = mode === '--production';
 const validUpgrade = previousStudio && previousStudio !== '--development' && studio !== '--development';
-if (!studio || rest.length || (upgrade ? !validUpgrade : previousStudio)) {
-  throw new Error('Expected <Studio folder|--development> [Player folder] or <Studio folder> --upgrade-from <older Studio folder>');
+if (!studio || rest.length || (upgrade ? !validUpgrade : !production && previousStudio) ||
+    (checkCopyDenial && (upgrade || production || studio === '--development' || !mode)) ||
+    (scaleOption !== undefined && (!production || !/^--scale=(?:1|1\.25|1\.5|1\.75|2)$/.test(scaleOption)))) {
+  throw new Error('Expected <Studio folder|--development> [Player folder] [--check-copy-denial] or <Studio> --production [Player folder] [--scale=1.5] or <Studio folder> --upgrade-from <older Studio folder>');
 }
-const player = upgrade ? null : mode;
+const scale = scaleOption ? Number(scaleOption.split('=')[1]) : null;
+const player = upgrade ? null : production ? previousStudio : mode;
 const { _electron } = createRequire(import.meta.url)(process.env.MAKENOVEL_PLAYWRIGHT_CORE || 'playwright-core');
 const scratch = path.join(REPO_ROOT, '.scratch', 'studio-experience');
 await fs.mkdir(scratch, { recursive: true });
@@ -37,6 +46,17 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 const visible = (page, name) => page.getByText(name, { exact: true }).first().waitFor();
 const snap = async (page, name) => {
   await page.evaluate(() => document.fonts.ready.then(() => true));
+  if (scale) {
+    const content = await (await app.browserWindow(page)).evaluate(win => win.getContentBounds());
+    const area = await app.evaluate(({ screen }, bounds) => screen.getDisplayMatching(bounds).workArea, content);
+    const ratio = await page.evaluate(() => devicePixelRatio);
+    (result.displays ??= []).push({ name, ratio, content, area });
+    assert.equal(ratio, scale, name + ' pixel ratio');
+    for (const [axis, size] of [['x', 'width'], ['y', 'height']]) {
+      assert(content[axis] >= area[axis] - 2 && content[axis] + content[size] <= area[axis] + area[size] + 2,
+        name + ' extends beyond the work area on ' + axis);
+    }
+  }
   await page.screenshot({ path: folder(name + '.png'), animations: 'disabled', scale: 'css' });
 };
 const exists = name => fs.stat(name).then(() => true, e => { if (e.code !== 'ENOENT') throw e; return false; });
@@ -79,7 +99,8 @@ function packagedEnvironment(source) {
 async function launch(options, previous = false) {
   const packaged = process.platform === 'win32' && studio !== '--development';
   const environment = packaged ? packagedEnvironment(options.env) : options.env;
-  app = await _electron.launch({ ...options, env: environment, timeout: 60000 });
+  const args = scale ? [...options.args, '--force-device-scale-factor=' + scale] : options.args;
+  app = await _electron.launch({ ...options, args, env: environment, timeout: 60000 });
   const onWindow = page => watch(page, previous);
   app.on('window', onWindow);
   for (const page of app.windows()) onWindow(page);
@@ -150,6 +171,27 @@ async function focus(page) {
   const win = await app.browserWindow(page);
   await win.evaluate(win => { if (win.isMinimized()) win.restore(); win.focus(); });
   return win;
+}
+async function resizeProduction(page, width, height) {
+  const win = await focus(page);
+  await win.evaluate(win => win.unmaximize());
+  if (scale) {
+    // Only clamp explicit test sizes. A window opened by the app must fit on its own.
+    const { outer, inner } = await win.evaluate(win => ({ outer: win.getBounds(), inner: win.getContentBounds() }));
+    const area = await app.evaluate(({ screen }, bounds) => screen.getDisplayMatching(bounds).workArea, outer);
+    width = Math.min(width, area.width - (outer.width - inner.width) - 8);
+    height = Math.min(height, area.height - (outer.height - inner.height) - 8);
+  }
+  const actual = await win.evaluate((win, { width, height, scale }) => {
+    win.setContentSize(width, height);
+    if (scale) win.center();
+    return win.getContentBounds();
+  }, { width, height, scale });
+  // At fractional DPI Windows rounds each edge and the frame insets. Wait
+  // for the renderer to match the native result, including its height.
+  assert(Math.abs(actual.width - width) <= 4 && Math.abs(actual.height - height) <= 4,
+    'Requested ' + width + ' x ' + height + ', native content ' + JSON.stringify(actual));
+  await page.waitForFunction(size => Math.abs(innerWidth - size.width) <= 2 && Math.abs(innerHeight - size.height) <= 2, actual);
 }
 async function key(page, keyCode, modifiers = []) {
   const win = await focus(page);
@@ -785,8 +827,15 @@ async function tryRelease(legacyPack) {
   step('Reviewed delivery inventory and public credits at two window sizes. Cancel and a late edit preserved the seal. Generated an identical verified pack and a separate public credit file.');
   if (studio !== '--development') {
     for (const kind of ['directory', 'zip']) {
-      await page.locator('input[name=format][value=' + kind + ']').check();
+      if (checkCopyDenial && kind === 'zip') await control('review-zip').click();
+      else await page.locator('input[name=format][value=' + kind + ']').check();
       await ready();
+      assert(await page.locator('input[name=format][value=' + kind + ']').isChecked());
+      assert.equal(await control('directory-option').isVisible(), kind === 'zip');
+      if (kind === 'zip') {
+        assert(!await control('keep-directory').isChecked());
+        if (!checkCopyDenial) await control('keep-directory').check();
+      }
       await button(page, '交付文件').click();
       await control('filter').fill('WebGAL.exe');
       assert.equal(await page.locator('#rows tr').count(), 1);
@@ -794,6 +843,24 @@ async function tryRelease(legacyPack) {
       assert.equal(await page.locator('#rows tr').count(), 0);
       await control('filter').fill('');
       await control('publish').click(); await idle(180000);
+      if (checkCopyDenial && kind === 'directory') {
+        // A distinct, opt-in denial case. The normal Windows suite still
+        // requires both real directories. Do not turn an unexpected error green.
+        assert(!await control('completed').isVisible());
+        const notice = await control('waiting').innerText();
+        assert.match(notice, /Windows 拒绝复制“[^”]+”（(?:EPERM|EACCES)）/);
+        assert(!notice.includes(run));
+        assert(await control('review-zip').isVisible());
+        assert(!await control('reason').isVisible());
+        await control('diagnostic').locator('summary').click();
+        assert((await control('reason').innerText()).includes(run));
+        await control('diagnostic').locator('summary').click();
+        await snap(page, 'publish-denied');
+        assert.deepEqual(await fs.readFile(sealed), before);
+        result.directoryDenied = notice;
+        step('Windows denied the directory export. Confirmed no success indication and a separate diagnostic panel.');
+        continue;
+      }
       assert(await control('completed').isVisible(), await control('waiting').innerText());
       const output = await control('location').innerText();
       assert.equal(path.dirname(output), destination);
@@ -803,8 +870,15 @@ async function tryRelease(legacyPack) {
       assert.equal(instructions.includes('完整解压'), kind === 'zip');
       if (kind === 'zip') assert((await fs.stat(output)).size > 1000000);
       const directory = kind === 'zip' ? output.slice(0, -4) : output;
-      assert(await exists(path.join(directory, 'WebGAL.exe')));
-      assert(!await exists(path.join(directory, 'makenovel-export.json')));
+      if (checkCopyDenial) {
+        assert(!await exists(directory));
+        assert(!await control('play').isVisible());
+        assert(!await control('diagnostic').isVisible());
+      } else {
+        assert(await control('play').isVisible());
+        assert(await exists(path.join(directory, 'WebGAL.exe')));
+        assert(!await exists(path.join(directory, 'makenovel-export.json')));
+      }
       assert.deepEqual(await fs.readFile(sealed), before);
       result[kind] = output;
       await snap(page, 'publish-' + kind);
@@ -909,26 +983,44 @@ async function verifySameWork(packPath, roots) {
   }
 }
 
+async function extractDelivery(file, target) {
+  assert.equal(path.extname(file), '.zip');
+  assert([folder('delivery'), folder('release')].includes(path.dirname(file)));
+  const unpacked = folder(target);
+  await fs.mkdir(unpacked);
+  execFileSync('pwsh', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+    '$ErrorActionPreference = "Stop"; [IO.Compression.ZipFile]::ExtractToDirectory($env:MN_TEST_ZIP, $env:MN_TEST_OUTPUT)'],
+  { windowsHide: true, timeout: 90000, env: { ...env, MN_TEST_ZIP: file, MN_TEST_OUTPUT: unpacked } });
+  const name = path.basename(file, '.zip');
+  assert.deepEqual(await fs.readdir(unpacked), [name]);
+  const extracted = path.join(unpacked, name);
+  assert(await exists(path.join(extracted, 'WebGAL.exe')));
+  assert(!await exists(path.join(extracted, 'makenovel-export.json')));
+  assert.match(await fs.readFile(path.join(extracted, '开始游戏.txt'), 'utf8'), /WebGAL\.exe/);
+  return extracted;
+}
+
 async function playPublishedWindows(packPath) {
   // Only open the synthetic project exported by this run. No installed Player,
   // file associations, personal game data or existing user projects are used.
   assert.equal(path.dirname(result.zip), folder('release'));
-  assert.equal(path.dirname(result.directory), folder('release'));
-  const unpacked = folder('解压试玩 #100% %20');
-  await fs.mkdir(unpacked);
-  execFileSync('pwsh', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
-    '$ErrorActionPreference = "Stop"; [IO.Compression.ZipFile]::ExtractToDirectory($env:MN_TEST_ZIP, $env:MN_TEST_OUTPUT)'],
-  { windowsHide: true, timeout: 90000, env: { ...env, MN_TEST_ZIP: result.zip, MN_TEST_OUTPUT: unpacked } });
-  const name = path.basename(result.zip, '.zip');
-  assert.deepEqual(await fs.readdir(unpacked), [name]);
-  const extracted = path.join(unpacked, name);
+  const extracted = await extractDelivery(result.zip, '解压试玩 #100% %20');
   const extractedFiles = await snapshot(extracted);
-  assert(extractedFiles['开始游戏.txt']);
-  delete extractedFiles['开始游戏.txt'];
-  sameHashes(extractedFiles, await snapshot(result.zip.slice(0, -4)), '解压的游戏');
+  let first = result.directory;
+  if (checkCopyDenial) {
+    assert(result.directoryDenied && !first);
+    first = await extractDelivery(result.zip, '另一位置');
+    sameHashes(extractedFiles, await snapshot(first), '迁移解压位置');
+    result.secondExtraction = first;
+  } else {
+    assert.equal(path.dirname(first), folder('release'));
+    delete extractedFiles['开始游戏.txt'];
+    sameHashes(extractedFiles, await snapshot(result.zip.slice(0, -4)), '解压的游戏');
+  }
   result.extracted = extracted;
-  result.delivery = await verifySameWork(packPath, [result.directory, extracted]);
-  step('Compared the complete game manifest, file list and every game file between the portable pack, directory and ZIP.');
+  result.delivery = await verifySameWork(packPath, [first, extracted]);
+  step('Compared the complete game manifest and game files in the portable pack and ' +
+    (checkCopyDenial ? 'two ZIP extractions.' : 'the directory and ZIP.'));
 
   async function openGame(cwd, id) {
     const profile = folder(id + '-profile');
@@ -953,7 +1045,7 @@ async function playPublishedWindows(packPath) {
     app = null;
   }
 
-  const direct = await openGame(result.directory, 'directory');
+  const direct = await openGame(first, 'directory');
   await play(direct, true, 'directory');
   await savedClose(direct);
   const zipped = await openGame(extracted, 'unpacked');
@@ -970,10 +1062,115 @@ async function playPublishedWindows(packPath) {
     await savedClose(restarted);
   }
   await resumeIn(extracted, 'unpacked', '第二个结局', 'unpacked-resumed');
-  step('Launched the directory, extracted and compared the ZIP, reached different endings and continued the extracted game after restart.');
+  step('Reached different endings, then continued the extracted game after restart.');
   await resumeIn(extracted, 'directory', '第一个结局', 'moved-to-zip');
-  await resumeIn(result.directory, 'unpacked', '第二个结局', 'moved-to-directory');
+  await resumeIn(first, 'unpacked', '第二个结局', 'moved-to-directory');
   step('Resumed each profile in the other delivery and confirmed the two endings remained distinct.');
+}
+
+async function checkProductionExports(play) {
+  await accept('封存并制作作品包');
+  await menu(editor, '创作工具', '制作当前作品的轻量作品包…');
+  await until(async () => (await calls()).some(item => item.title === '作品包已就绪'), 'pack after editing stage', 50000);
+  const delivery = folder('delivery');
+  const file = (await fs.readdir(delivery)).find(name => name.endsWith('.mnpkg'));
+  assert(file, 'Portable pack is missing');
+  const pack = path.join(delivery, file);
+  result.pack = pack;
+  const before = await fs.readdir(delivery);
+  const listExports = () => fs.readdir(path.join(author, 'Exported_Games')).catch(e => {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  });
+  const existingExports = await listExports();
+  const page = await opened(() => menu(editor, '创作工具', '发布作品…'));
+  const idle = (timeout = 35000) => page.locator('main[aria-busy="false"]').waitFor({ timeout });
+  await idle();
+  await page.locator('input[name=format][value=zip]').check();
+  await idle();
+  assert(await page.locator('#publish').isEnabled(), await page.locator('#findings').innerText());
+  assert(await page.locator('#keep-directory').isVisible());
+  assert(!await page.locator('#keep-directory').isChecked());
+  await snap(page, 'publish-single');
+  await accept('确认发布');
+  await page.locator('#publish').click();
+  await idle(180000);
+  assert(await page.locator('#completed').isVisible(), await page.locator('main').innerText());
+  const zip = await page.locator('#location').innerText();
+  assert.equal(path.dirname(zip), delivery);
+  assert.deepEqual((await fs.readdir(delivery)).sort(), [...before, path.basename(zip)].sort());
+  assert(!await page.locator('#play').isVisible());
+  assert.match(await page.locator('#instructions').textContent(), /完整解压/);
+  const hash = createHash('sha256').update(await fs.readFile(zip)).digest('hex');
+  assert((await page.locator('#hash').textContent()).includes(hash));
+  assert.deepEqual(await listExports(), existingExports);
+  await snap(page, 'publish-single-done');
+  result.zip = zip;
+  result.zipSha256 = hash;
+  const directory = await extractDelivery(zip, '试玩 #100% %20');
+  result.extracted = directory;
+  await app.evaluate(({ dialog }, extracted) => {
+    let cancel = true;
+    dialog.showOpenDialog = async (...args) => {
+      if (args.at(-1).buttonLabel !== '核对目录') throw new Error('Unexpected extraction dialog');
+      if (cancel) { cancel = false; return { canceled: true }; }
+      return { canceled: false, filePaths: [extracted] };
+    };
+  }, directory);
+  const checkFolder = async () => { await page.locator('#verify-extraction').click(); await idle(60000); };
+  await checkFolder();
+  assert(!await page.locator('#play').isVisible());
+  const instructions = path.join(directory, '开始游戏.txt');
+  const original = await fs.readFile(instructions);
+  await fs.appendFile(instructions, 'changed');
+  await checkFolder();
+  assert.match(await page.locator('#feedback').innerText(), /解压目录.*开始游戏.txt/);
+  assert(!await page.locator('#play').isVisible());
+  await fs.writeFile(instructions, original);
+  await checkFolder();
+  assert(await page.locator('#play').isVisible(), await page.locator('#feedback').innerText());
+  assert((await page.locator('#extracted').innerText()).includes(directory));
+  assert.equal(await page.locator('#feedback').innerText(), '');
+  await snap(page, 'publish-extracted');
+  // Capture the OS handoff. Launch the exact target below with an isolated
+  // profile so this test never opens the author's own player data.
+  await app.evaluate(({ shell }) => {
+    globalThis.playTargets = [];
+    shell.openPath = async file => { globalThis.playTargets.push(file); return ''; };
+  });
+  const playTargets = () => app.evaluate(() => globalThis.playTargets);
+  const tryPlay = async () => { await page.locator('#play').click(); await idle(60000); };
+  await fs.appendFile(instructions, 'changed after verification');
+  await tryPlay();
+  assert.match(await page.locator('#feedback').innerText(), /交付目录.*开始游戏.txt/);
+  assert(!await page.locator('#play').isVisible());
+  assert.deepEqual(await playTargets(), []);
+  await fs.writeFile(instructions, original);
+  await checkFolder();
+  await tryPlay();
+  const targets = await playTargets();
+  assert.deepEqual(targets, [path.join(directory, 'WebGAL.exe')]);
+  assert.equal(await page.locator('#feedback').innerText(), '');
+  step('Play refused a change after extraction verification, then selected exactly the rechecked executable.');
+  await closeWindow(page);
+  await stop();
+  result.delivery = await verifySameWork(pack, [directory]);
+  step('The single ZIP matched its published digest, was the only new delivery and contained the same work as the pack.');
+  const game = await launch({ cwd: directory, executablePath: targets[0], env,
+    args: ['--user-data-dir=' + folder('standalone'), proxy] });
+  await play(game, 'standalone');
+  await stop();
+  if (player) {
+    const cwd = path.resolve(player);
+    for (const phase of ['player', 'player-resume']) {
+      const shelf = await launch({ cwd, executablePath: path.join(cwd, 'MakeNovel Player.exe'), env,
+        args: ['--user-data-dir=' + folder('player'), proxy, pack] });
+      const window = await until(() => app.windows().find(page => page !== shelf), 'Player game');
+      await play(window, phase);
+      await closeWindow(window, () => key(window, 'F10'));
+      await stop();
+    }
+  }
 }
 
 async function playDelivered(file) {
@@ -1460,6 +1657,40 @@ async function checkStudioAndPlayer() {
 
 try {
   if (upgrade) await checkStudioUpgrade();
+  else if (production) {
+    const { checkProduction } = await import('./studio-production.mjs');
+    await checkProduction({
+      author, project, scene, folder, result, button, help, visible, step, snap, until, opened, resizeProduction,
+      closeWindow, menu, accept, stop, stageText, advance, focus, calls, checkProductionExports, packaged: studio !== '--development',
+      async selectReplacement(filename) {
+        await app.evaluate(({dialog}, filename) => {
+          dialog.showOpenDialog = async (...args) => args.at(-1).title === '选择替换素材'
+            ? { canceled:false,filePaths:[filename] } : { canceled:true };
+        },filename);
+      },
+      async open() {
+        await startStudio();
+        await app.evaluate(({dialog},filePath) => {
+          dialog.showSaveDialog = async (...args) => args.at(-1).title === '导出素材检查清单'
+            ? {canceled:false,filePath} : {canceled:true};
+        },folder('review.json'));
+        await button(library, '新建作品').waitFor();
+        const welcome = library.locator('section[aria-label="新手教程"]');
+        if (await welcome.isVisible()) {
+          await library.keyboard.press('Escape');
+          await welcome.waitFor({ state: 'detached' });
+        }
+        editor = await opened(() => library.evaluate(name => window.makenovelDesktop.openProject(name), path.basename(project)));
+        await editor.getByRole('tab', { name: '导出', exact: true }).waitFor({ timeout: 45000 });
+        await resizeProduction(editor, 1420, 890);
+        const start = button(editor, '打开 start.txt');
+        await start.or(button(editor, '添加对白')).first().waitFor();
+        if (await start.isVisible()) await start.click();
+        await button(editor, '添加对白').waitFor();
+        return editor;
+      },
+    });
+  }
   else await checkStudioAndPlayer();
   await stop();
   assert(!result.dialogs.some(item => item.sync), 'Exercise should finish with no unresolved draft');

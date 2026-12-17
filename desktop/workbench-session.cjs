@@ -1,6 +1,7 @@
 // The main process retains the reviewed proposal; the renderer cannot supply commit bytes.
 class WorkbenchSession {
-  constructor(run) { this.run = run; this.proposal = null; this.validatedHash = null; this.assetPlan = null; this.busy = false; this.epoch = 0; this.committing = false; }
+  constructor(run) { this.run = run; this.proposal = null; this.validatedHash = null; this.clearAssetPlan(); this.busy = false; this.epoch = 0; this.committing = false; }
+  clearAssetPlan() { this.assetPlan = null; this.assetReport = null; }
   assertCurrent(epoch) {
     if (epoch !== this.epoch) throw Object.assign(new Error('已切换当前内容，旧操作结果已取消。'), { code: 'WORKBENCH_DISCARDED' });
   }
@@ -9,7 +10,7 @@ class WorkbenchSession {
     // to cancel a write after the transaction has started.
     if (action === 'discard') {
       if (this.committing) throw Object.assign(new Error('提案正在提交，请等待结果后切换。'), { code: 'WORKBENCH_COMMITTING' });
-      this.epoch++; this.proposal = null; this.validatedHash = null; this.assetPlan = null;
+      this.epoch++; this.proposal = null; this.validatedHash = null; this.clearAssetPlan();
       return { discarded: true };
     }
     if (this.busy) throw new Error('操作正在进行，请稍候。');
@@ -22,18 +23,22 @@ class WorkbenchSession {
     };
     try {
       if (['projects', 'source', 'scenes', 'inspect', 'search-story', 'asset-references', 'asset-catalog', 'run-story'].includes(action)) return await runCurrent(action, value);
-      if (action === 'asset-cancel') { this.assetPlan = null; return { cancelled: true }; }
+      if (action === 'asset-cancel') { this.clearAssetPlan(); return { cancelled: true }; }
       if (action === 'asset-preview') {
-        this.assetPlan = null;
-        const report = await runCurrent(action, value);
-        if (report.canCommit) this.assetPlan = { input: value, hash: report.planHash,
-          destination: report.destination, files: report.files?.map(file => file.path) ?? [] };
+        this.clearAssetPlan();
+        // Capture the complete mapping before crossing the process boundary.
+        const input = JSON.parse(JSON.stringify(value));
+        const report = await runCurrent(action, input);
+        this.assetReport = report;
+        if (report.canCommit) this.assetPlan = { input, hash: report.planHash,
+          destination: report.destination, count: report.mappings?.length, kind: report.kind,
+          files: report.files?.map(file => file.path) ?? [] };
         return report;
       }
       if (action === 'asset-commit') {
         const plan = this.assetPlan;
         if (!plan || value?.planHash !== plan.hash) throw new Error('请重新预览本次素材更改。');
-        this.assetPlan = null;
+        this.clearAssetPlan();
         this.committing = true;
         if (plan.destination) this.validatedHash = null;
         return await runCurrent(action, { ...plan.input, expectedPlanHash: plan.hash });
@@ -58,7 +63,7 @@ class WorkbenchSession {
         const hash = this.validatedHash; this.validatedHash = null;
         this.committing = true;
         const result = await runCurrent('commit', { proposal: this.proposal, hash });
-        this.assetPlan = null;
+        this.clearAssetPlan();
         this.proposal = null;
         return result;
       }

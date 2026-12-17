@@ -10,6 +10,7 @@ async function invoke(action, value) {
 }
 contextBridge.exposeInMainWorld('studioRelease', {
   check: kind => invoke('check', kind), open: target => invoke('open', target),
-  publish: (token, includeCredits) => invoke('publish', { token, includeCredits }),
+  publish: (token, includeCredits, keepDirectory) => invoke('publish', { token, includeCredits, keepDirectory }),
+  verifyExtraction: () => invoke('verify-extraction'),
   play: () => invoke('play'), locate: () => invoke('locate'),
 });
