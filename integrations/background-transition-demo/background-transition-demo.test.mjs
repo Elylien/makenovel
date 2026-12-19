@@ -26,6 +26,16 @@ const statements = result => result.sentenceList.filter(item => item.commandRaw 
 const arg = (sentence, key) => sentence.args.find(entry => entry.key === key)?.value;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
+test('empty title media and the no-music setting do not request a folder or a missing file', async () => {
+  for (const has of [() => undefined, () => false]) {
+    assert.equal(await configAssetUrl('none', fileType.bgm, has), '');
+    assert.equal(await configAssetUrl('', fileType.bgm, has), '');
+    assert.equal(await configAssetUrl('', fileType.background, has), '');
+    assert.equal(await configAssetUrl('none.ogg', fileType.bgm, has), './game/bgm/none.ogg');
+  }
+  assert.equal(await configAssetUrl('none', fileType.bgm, name => name === 'game/bgm/none'), './game/bgm/none');
+});
+
 test('title configuration prefers an exact media filename and preserves existing URL fragments', async t => {
   const files = new Set(['game/background/章#1/夜景#2.png', 'game/bgm/晚#风.ogg', 'game/background/title.svg']);
   const has = path => files.has(path);

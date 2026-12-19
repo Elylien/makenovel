@@ -14,7 +14,7 @@ const mocks = {
   'store/store.ts': ctx + 'export const webgalStore={getState:()=>({userData:{globalGameVar:h.globalVars}}),dispatch:p=>{h.globalVars[p.key]=p.value;}};',
   'store/userDataReducer.ts': 'export const setScriptManagedGlobalVar=p=>p;',
   'Core/controller/storage/storageController.ts': 'export const dumpToStorageFast=()=>{};',
-  'Core/Modules/stage/stageStateManager.ts': ctx + 'export const stageStateManager={getCalculationStageState:()=>h.stage,setStageVar:p=>{h.stage.GameVar[p.key]=p.value;}};',
+  'Core/Modules/stage/stageStateManager.ts': ctx + 'export const stageStateManager={getCalculationStageState:()=>h.stage,setStage:(key,value)=>{h.stage[key]=value},setStageVar:p=>{h.stage.GameVar[p.key]=p.value;}};',
   'Core/controller/gamePlay/runScript.ts': ctx + 'export const runScript=s=>h.run(s);',
   'Core/controller/gamePlay/nextSentence.ts': ctx + 'export const continueSentence=()=>h.continue();',
   'Core/controller/scene/sceneFetcher.ts': ctx + 'export const sceneFetcher=async url=>{h.fetches.push(url);const v=h.files.get(url.replace(/^\\.\\//,""));if(v===undefined)throw new Error("missing scene "+url);return v;};',

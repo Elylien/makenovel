@@ -59,7 +59,54 @@ test('malformed, oversized and incompatible files never expose a commit action',
 });
 test('preview and unready states disable file selection',()=>{
   const h=harness();h.status.preview=true;h.render();assert.equal(h.button('从备份恢复此版本').props.disabled,true);
+  assert.equal(h.button('本机副本').props.disabled,true);
   h.status.preview=false;h.status.ready=false;h.render();assert.equal(h.button('从备份恢复此版本').props.disabled,true);
+  assert.equal(h.button('本机副本').props.disabled,true);
+});
+
+test('local history pages, downloads and cancels review without replacing any player records',async()=>{
+  const items=Array.from({length:6},(_,i)=>({key:String(i),createdAt:'2026-01-01T00:00:00Z',records:3,saves:i}));
+  const h=harness({list:async()=>({items,unreadable:1}),copy:async(_s,_scope,_hash,item)=>({copy:item.key})});
+  h.button('本机副本').props.onClick(); await tick(); h.render();
+  assert.match(text(h.tree),/1 份副本无法核对/);
+  h.button('下一页').props.onClick(); h.render();
+  assert.equal(h.button('下一页').props.disabled,true);
+  h.button('导出').props.onClick(); await tick(); h.render();
+  assert.deepEqual(h.downloads,[[{copy:'3'},'makenovel-local-copy']]);
+  assert.match(text(h.tree),/请求下载/);
+  h.button('查看并恢复').props.onClick(); await tick(); h.render();
+  assert.ok(h.button('保留副本并恢复'));
+  h.button('取消').props.onClick(); h.render();
+  assert.ok(h.button('查看并恢复')); assert.equal(h.button('下一页').props.disabled,true);
+  h.copy=async()=>{throw new Error('副本已变化');};
+  h.button('查看并恢复').props.onClick(); await tick(); h.render();
+  assert.match(text(h.tree),/副本已变化/); assert.equal(h.button('保留副本并恢复'),undefined);
+  h.button('关闭').props.onClick(); h.render();
+  assert.equal(h.button('关闭'),undefined); assert.deepEqual(h.commits,[]);
+});
+
+test('closing a slow local scan cannot replace a later review',async()=>{
+  const a=deferred(); let aborted;
+  const h=harness({list:(_s,_scope,_hash,signal)=>{aborted=signal;return a.promise;}});
+  h.button('本机副本').props.onClick();h.render();
+  h.button('关闭').props.onClick();h.render();
+  assert.equal(aborted.aborted,true);
+  h.choose(); await tick(); h.render();
+  a.resolve({items:[],unreadable:0});await tick(); h.render();
+  assert.ok(h.button('保留副本并恢复')); assert.deepEqual(h.commits,[]);
+});
+
+test('a checked version with paused writes can still export local copies', async()=>{
+  const items=[{key:'1',createdAt:'2026-01-01T00:00:00Z',records:3,saves:1}];
+  const h=harness({readOnly:true,list:async()=>({items,unreadable:0}),copy:async()=>({copy:'safe'})});
+  assert.equal(h.button('从备份恢复此版本').props.disabled,true);
+  assert.equal(h.button('本机副本').props.disabled,false);
+  h.button('本机副本').props.onClick(); await tick(); h.render();
+  assert.equal(h.button('查看并恢复').props.disabled,true);
+  assert.match(text(h.tree),/暂停写入/);
+  h.button('导出').props.onClick(); await tick();
+  assert.deepEqual(h.downloads,[[{copy:'safe'},'makenovel-local-copy']]);
+  assert.deepEqual(h.commits,[]);
 });
 test('unmounted preflight cannot publish or commit a late result',async()=>{
   const h=harness(),wait=deferred();h.prepare=()=>wait.promise;h.choose();h.unmount();wait.resolve(plan);await tick();

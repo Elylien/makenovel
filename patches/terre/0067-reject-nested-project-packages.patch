@@ -1,0 +1,184 @@
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+index f0cb70441ba95a981eda64c3d4ed78b403df32a8..1dc6be0caea2dff00fdc634324322591665578e6 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.spec.ts
+@@ -91,6 +91,15 @@ describe('desktop Windows export', () => {
+     expect(JSON.parse(await fs.readFile(join(result.outputDirectory, 'makenovel-export.json'), 'utf8'))).toMatchObject(result);
+   });
+ 
++  it('refuses copied private records in game and engine assets before staging an export', async () => {
++    await write(join(sourceRoot, 'game/other.json'), '{"format":"makenovel-asset-review","version":1}');
++    await expect(exportDesktopGame(options())).rejects.toThrow('game/other.json');
++    await fs.unlink(join(sourceRoot, 'game/other.json'));
++    await write(join(sharedTemplateRoot, 'assets/backup.json'), '{"schemaVersion":1,"entries":{"game/a.png":{}}}');
++    await expect(exportDesktopGame(options())).rejects.toThrow('assets/backup.json');
++    expect(await fs.readdir(exportRoot)).toEqual([]);
++  });
++
+   it('uses a distinct output on every export and preserves previous files', async () => {
+     const first = await exportDesktopGame(options());
+     await write(join(first.outputDirectory, 'keep.txt'), 'old export');
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index 84d78051e5fc7786786c91baf06a27361ed141fd..73710187d734243aa95827d104b20301e67e5fd2 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -37,7 +37,7 @@ export async function plainDirectory(directory: string) {
+ }
+ 
+ /** Snapshot exact files, rejecting links and Windows path ambiguity. */
+-export async function desktopFileHashes(root: string): Promise<Hashes> {
++export async function desktopFileHashes(root: string, reviewDigests?: Set<string>): Promise<Hashes> {
+   await plainDirectory(root);
+   const result: Hashes = Object.create(null);
+   const folded = new Set<string>();
+@@ -49,8 +49,18 @@ export async function desktopFileHashes(root: string): Promise<Hashes> {
+       folded.add(name.toLowerCase());
+       if (entry.isSymbolicLink()) throw new Error(`不支持链接文件：${name}`);
+       if (entry.isDirectory()) await walk(name);
+-      else if (entry.isFile()) result[name] = hash(await fs.readFile(path.join(root, name)));
+-      else throw new Error(`不支持的文件类型：${name}`);
++      else if (entry.isFile()) {
++        const bytes = await fs.readFile(path.join(root, name));
++        result[name] = hash(bytes);
++        // Match the two JSON headers emitted by Studio even after Save As.
++        // Only the hashes of files in the final public tree are checked.
++        if (reviewDigests && /\.json$/i.test(name)) {
++          const header = bytes.toString('utf8', 0, 4096);
++          if (/^\s*\{\s*"format"\s*:\s*"makenovel-asset-review"\s*[,}]/.test(header) ||
++              /^\s*\{\s*"schemaVersion"\s*:\s*1\s*,\s*"entries"\s*:\s*\{\s*"game\//.test(header))
++            reviewDigests.add(result[name]);
++        }
++      } else throw new Error(`不支持的文件类型：${name}`);
+     }
+   }
+   await walk('');
+@@ -107,14 +117,21 @@ interface DesktopExportOptions {
+   assertPreview?: (files: Awaited<ReturnType<typeof inspectDesktopFiles>>) => void;
+ }
+ 
++export function checkReviewFiles(publicHashes: Hashes, reviewDigests: Set<string>) {
++  for (const [name, digest] of Object.entries(publicHashes)) {
++    if (reviewDigests.has(digest)) throw new Error('请移出内部素材审核记录。' + name);
++  }
++}
++
+ export async function inspectEngineFiles(options: Pick<DesktopExportOptions,
+   'sourceRoot' | 'sharedTemplateRoot' | 'gameName' | 'config'>) {
+   const { sourceRoot, sharedTemplateRoot, config } = options;
+   assertDesktopGameName(options.gameName);
+-  const source = await desktopFileHashes(sourceRoot);
++  const reviewDigests = new Set<string>();
++  const source = await desktopFileHashes(sourceRoot, reviewDigests);
+   if (!has(source, 'game/config.txt')) throw new Error('作品缺少配置文件。');
+   const engineRoot = has(source, 'index.html') ? sourceRoot : sharedTemplateRoot;
+-  const engineSnapshot = engineRoot === sourceRoot ? source : await desktopFileHashes(engineRoot);
++  const engineSnapshot = engineRoot === sourceRoot ? source : await desktopFileHashes(engineRoot, reviewDigests);
+   const engine = Object.fromEntries(Object.entries(engineSnapshot).filter(([name]) => !isGame(name) && !isAuthorProjectEntry(name)));
+   if (!has(engine, 'index.html') || !has(engine, 'manifest.json')) throw new Error('播放器模板缺少入口或 manifest.json。');
+   if (typeof config.Game_name !== 'string' || typeof config.Description !== 'string')
+@@ -122,7 +139,7 @@ export async function inspectEngineFiles(options: Pick<DesktopExportOptions,
+   const manifestText = await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8');
+   if (hash(manifestText) !== engine['manifest.json']) throw new Error('播放器模板在读取时发生变化。');
+   const exportManifest = buildPlayerManifest(manifestText, config);
+-  return { source, engineRoot, engineSnapshot, engine, exportManifest };
++  return { source, engineRoot, engineSnapshot, engine, exportManifest, reviewDigests };
+ }
+ 
+ /** The release page and the exporter compute the very same public and shell inventory.
+@@ -130,8 +147,8 @@ export async function inspectEngineFiles(options: Pick<DesktopExportOptions,
+ export async function inspectDesktopFiles(options: Pick<DesktopExportOptions,
+   'sourceRoot' | 'sharedTemplateRoot' | 'shellRoot' | 'gameName' | 'config'>) {
+   const { shellRoot } = options;
+-  const { source, engineRoot, engineSnapshot, engine, exportManifest } = await inspectEngineFiles(options);
+-  const shell = await desktopFileHashes(shellRoot);
++  const { source, engineRoot, engineSnapshot, engine, exportManifest, reviewDigests } = await inspectEngineFiles(options);
++  const shell = await desktopFileHashes(shellRoot, reviewDigests);
+   const appPrefix = 'resources/app/';
+   for (const required of ['WebGAL.exe', `${appPrefix}main.js`, `${appPrefix}preload.js`, `${appPrefix}package.json`]) {
+     if (!has(shell, required)) throw new Error(`Windows 播放器模板缺少 ${required}。`);
+@@ -148,6 +165,7 @@ export async function inspectDesktopFiles(options: Pick<DesktopExportOptions,
+   delete publicHashes['webgal-serviceworker.js'];
+   publicHashes['manifest.json'] = hash(exportManifest);
+   for (const [name, value] of Object.entries(source)) if (isGame(name)) publicHashes[name] = value;
++  checkReviewFiles(publicHashes, reviewDigests);
+   const expected = Object.fromEntries(Object.entries(shellApp).filter(([name]) => !name.startsWith('public/')));
+   for (const [name, value] of Object.entries(publicHashes)) expected[`public/${name}`] = value;
+   return { source, engineRoot, engineSnapshot, shell, appPrefix, expected, exportManifest, publicHashes };
+diff --git a/packages/terre2/src/Modules/manage-game/web-export.spec.ts b/packages/terre2/src/Modules/manage-game/web-export.spec.ts
+index 4b10b67beb32b0bf140ef31818dda36d187bfeb4..1b577a2387bcbab9e45aa2af4bc07f294082b757 100644
+--- a/packages/terre2/src/Modules/manage-game/web-export.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/web-export.spec.ts
+@@ -43,6 +43,27 @@ describe('static and optional template exports', () => {
+     expect(await fs.readFile(join(options.exportRoot, 'web/game/scene/start.txt'), 'utf8')).toBe('old game');
+   });
+ 
++  it('will not publish a second packed project inside a self-contained engine', async () => {
++    const before = await fs.readdir(options.exportRoot);
++    await put(options.sourceRoot, 'index.html');
++    await put(options.sourceRoot, 'manifest.json', '{}');
++    await put(options.sourceRoot, 'assets/another.MNPKG');
++    await expect(exportWebGame(options)).rejects.toThrow('another.MNPKG');
++    expect(await fs.readdir(options.exportRoot)).toEqual(before);
++  });
++
++  it('checks the final public JSON records and keeps unrelated custom resources', async () => {
++    const name = 'assets/makenovel-asset-credits.json';
++    const renamed = '{"format":"makenovel-asset-review","version":1}';
++    await put(options.sourceRoot, 'index.html');
++    await put(options.sourceRoot, 'manifest.json', '{}');
++    await put(options.sourceRoot, 'makenovel-asset-credits.json', renamed);
++    await put(options.sourceRoot, name, '{"name":"credits"}');
++    expect((await exportWebGame(options)).fileHashes).toHaveProperty([name]);
++    await put(options.sourceRoot, name, renamed);
++    await expect(exportWebGame(options)).rejects.toThrow(name);
++  });
++
+   it('no output for a missing engine or private file, or after a refused review', async () => {
+     await expect(exportWebGame({ ...options, assertPreview() { throw new Error('changed'); } })).rejects.toThrow('changed');
+     await put(options.sourceRoot, 'game/docs/private/never.txt');
+diff --git a/packages/terre2/src/Modules/manage-game/web-export.ts b/packages/terre2/src/Modules/manage-game/web-export.ts
+index ab565fd403d110cce8bdbc6660a624b6f742b5c0..b8bbdd6470c1f1790d31146f8842de14621399a7 100644
+--- a/packages/terre2/src/Modules/manage-game/web-export.ts
++++ b/packages/terre2/src/Modules/manage-game/web-export.ts
+@@ -4,7 +4,7 @@ import { constants } from 'fs';
+ import * as path from 'path';
+ import { gzip } from 'zlib';
+ import { promisify } from 'util';
+-import { assertDesktopHashes, desktopFileHashes, inspectEngineFiles, plainDirectory } from './desktop-export';
++import { assertDesktopHashes, checkReviewFiles, desktopFileHashes, inspectEngineFiles, plainDirectory } from './desktop-export';
+ 
+ type WebInput = Parameters<typeof inspectEngineFiles>[0];
+ const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+@@ -14,7 +14,7 @@ const incomplete = 'MAKENOVEL_DELIVERY_INCOMPLETE.txt';
+ // Produce one exact inventory for both the review page and the writer. A web
+ // build has no Windows shell, ASAR, editor bridge or author-only project data.
+ export async function inspectWebFiles(options: WebInput) {
+-  const { source, engineRoot, engine, exportManifest } = await inspectEngineFiles(options);
++  const { source, engineRoot, engine, exportManifest, reviewDigests } = await inspectEngineFiles(options);
+   const entries = new Map<string, { file?: string; data?: Buffer; hash: string; size: number }>();
+   const put = (name: string, data: Buffer) => entries.set(name, { data, hash: digest(data), size: data.length });
+   const include = async (name: string, file: string, hash: string) => {
+@@ -50,7 +50,9 @@ export async function inspectWebFiles(options: WebInput) {
+       folded.set(key, prefix);
+     }
+   }
+-  return { entries, engineRoot, publicHashes: Object.fromEntries(Array.from(entries, ([name, entry]) => [name, entry.hash])) };
++  const publicHashes = Object.fromEntries(Array.from(entries, ([name, entry]) => [name, entry.hash]));
++  checkReviewFiles(publicHashes, reviewDigests);
++  return { entries, engineRoot, publicHashes };
+ }
+ 
+ export type WebFiles = Awaited<ReturnType<typeof inspectWebFiles>>;
+@@ -66,9 +68,10 @@ export async function writeWebEntries(entries: WebFiles['entries'], output: stri
+ }
+ 
+ export function checkPublicEntries(files: Pick<WebFiles, 'publicHashes'>) {
+-  const internal = /(?:^|\/)(?:\.git|\.env(?:\..+)?|\.ssh|\.makenovel-[^/]+|docs\/private|makenovel-asset-credits\.json|makenovel-figure-layouts|makenovel-export\.json|[^/]+-素材审核\.json|[^/]+\.(?:key|pfx|p12|pem|partial|bak|orig|log))(?=\/|$)/i;
++  const internal = /(?:^|\/)(?:\.git|\.env(?:\..+)?|\.ssh|\.makenovel-[^/]+|docs\/private|makenovel-figure-layouts|makenovel-export\.json|[^/]+-素材审核\.json|[^/]+\.(?:key|pfx|p12|pem|partial|bak|orig|log|mnpkg))(?=\/|$)/i;
+   for (const name of Object.keys(files.publicHashes)) {
+-    if (internal.test(name) || name.split('/').some(part => part.toLowerCase() === incomplete.toLowerCase()))
++    if (internal.test(name) || /^(?:game\/(?:.*\/)?)?makenovel-asset-credits\.json$/i.test(name)
++      || name.split('/').some(part => part.toLowerCase() === incomplete.toLowerCase()))
+       throw new Error('请移出私有材料或内部记录。' + name);
+   }
+ }

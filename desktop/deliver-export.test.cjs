@@ -58,6 +58,38 @@ test('delivery preserves every game file and keeps the receipt containing local 
   assert.deepEqual(await snapshot(result.destination), publicFiles);
 });
 
+test('offline directory check is a sibling and excludes local paths, receipts and later edits', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const verified = await findLatestExport(f.options);
+  const copy = await deliverExport({ verified, parent: f.parent, logRoot: f.logRoot });
+  const result = { ...copy, kind: 'directory', location: copy.destination, directory: copy.destination };
+  const page = await writeReleaseCheck(result, parent => parent);
+  assert.equal(page, copy.destination + '-核对.html');
+  assert.deepEqual(await snapshot(copy.destination), Object.assign(Object.create(null), copy.fileHashes));
+  const html = await fs.readFile(page, 'utf8');
+  assert(!html.includes(path.basename(f.root)) && !html.includes('makenovel-export.json'));
+  const { files, folder } = JSON.parse(html.match(/<script id="catalog" type="application\/json">(.+?)<\/script>/)[1]);
+  assert.deepEqual(files, []);
+  assert.equal(folder.kind, 'directory');
+  assert.deepEqual(Object.fromEntries(folder.entries.map(e => [e.name, e.sha256])), copy.fileHashes);
+  assert.equal(await writeReleaseCheck(result, parent => parent), page);
+  await fs.writeFile(path.join(copy.destination, 'd3dcompiler_47.dll'), 'changed');
+  await assert.rejects(writeReleaseCheck(result, parent => parent), /改变|更改/);
+  assert.equal(await fs.readFile(page, 'utf8'), html);
+});
+
+test('directory checks revalidate the destination after rereading the game', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const verified = await findLatestExport(f.options);
+  const copy = await deliverExport({ verified, parent: f.parent, logRoot: f.logRoot });
+  const result = { ...copy, kind: 'directory', location: copy.destination, directory: copy.destination };
+  let checks = 0;
+  await assert.rejects(writeReleaseCheck(result, parent => ++checks < 4 ? parent : f.root), /位置/);
+  assert.deepEqual(await fs.readdir(f.parent), [path.basename(copy.destination)]);
+});
+
 test('a Windows delivery cannot write DLLs into a different author project or change its seal', async t => {
   const f = await fixture(t);
   const verified = await findLatestExport(f.options);

@@ -2,7 +2,10 @@
 # Audit the locally built MSI and its original player side by side. Never
 # install it, execute a packaged binary or apply its registry changes here.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$PackagePath)
+param(
+    [Parameter(Mandatory)][string]$PackagePath,
+    [string]$PreviousPackagePath
+)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $IsWindows) { throw 'Windows Installer is required.' }
@@ -13,12 +16,72 @@ $msi = (Resolve-Path -LiteralPath "$player.msi").Path
 if ($LASTEXITCODE -ne 0) { throw 'Player directory failed verification.' }
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $db = $installer.OpenDatabase($msi, 0)
-function Read-InstallerRecords([string]$Sql) {
-    $view = $db.OpenView($Sql)
+function Read-InstallerRecords([string]$Sql, $Database = $db) {
+    $view = $Database.OpenView($Sql)
     try {
         $null = $view.Execute()
         while ($record = $view.Fetch()) { ,$record }
     } finally { $null = $view.Close() }
+}
+function Test-UpgradeTables([string]$PlayerDirectory, $Database) {
+    $expected = (Get-Content -LiteralPath (Join-Path $PlayerDirectory 'makenovel-player.json') -Raw | ConvertFrom-Json).version
+    $fields = @{}
+    foreach ($row in (Read-InstallerRecords 'SELECT * FROM Property' $Database)) {
+        $fields[$row.StringData(1)] = $row.StringData(2)
+    }
+    $family = '{BFB28F40-0EE1-4038-9539-24C155002AC9}'
+    if ($fields.ProductName -cne 'MakeNovel Player' -or $fields.ProductVersion -cne $expected -or
+        $fields.ProductLanguage -ne '2052' -or $fields.UpgradeCode -ne $family -or
+        $fields.ProductCode -notmatch '^\{[a-f0-9-]{36}\}$' -or $fields.ContainsKey('ALLUSERS')) {
+        throw "Unexpected product identity, version or installation scope in $PlayerDirectory"
+    }
+    $secure = $fields.SecureCustomProperties.Split(';')
+    $rules = @(foreach ($row in (Read-InstallerRecords 'SELECT * FROM Upgrade' $Database)) {
+        if ($row.StringData(7) -notin $secure) { throw 'Unsecured Upgrade property' }
+        (1..7 | ForEach-Object { $row.StringData($_) }) -join '|'
+    })
+    if ($rules.Count -ne 2 -or "$family||$expected|2052|1||WIX_UPGRADE_DETECTED" -cnotin $rules -or
+        "$family|$expected||2052|2||WIX_DOWNGRADE_DETECTED" -cnotin $rules) { throw 'Unexpected upgrade or downgrade range' }
+    $conditions = @(Read-InstallerRecords 'SELECT * FROM LaunchCondition' $Database)
+    if (-not ($conditions | Where-Object { $_.StringData(1) -ceq 'NOT WIX_DOWNGRADE_DETECTED' -and $_.StringData(2) })) {
+        throw 'Missing downgrade rejection'
+    }
+    $sequence = @{}
+    foreach ($row in (Read-InstallerRecords 'SELECT * FROM InstallExecuteSequence' $Database)) {
+        $sequence[$row.StringData(1)] = [int]$row.StringData(3)
+    }
+    if (-not (0 -lt $sequence.FindRelatedProducts -and $sequence.FindRelatedProducts -lt $sequence.LaunchConditions -and
+        0 -lt $sequence.AppSearch -and $sequence.AppSearch -lt $sequence.LaunchConditions -and
+        $sequence.LaunchConditions -lt $sequence.RemoveExistingProducts -and $sequence.RemoveExistingProducts -lt $sequence.InstallInitialize)) {
+        throw 'Unexpected upgrade action sequence'
+    }
+    $search = @(Read-InstallerRecords 'SELECT * FROM AppSearch' $Database)
+    $source = @(Read-InstallerRecords 'SELECT * FROM RegLocator' $Database)
+    if ($search.Count -ne 1 -or $search[0].StringData(1) -cne 'EXISTINGPACKTYPE' -or $search[0].StringData(2) -cne 'CheckPackType' -or
+        $source.Count -ne 1 -or $source[0].StringData(1) -cne 'CheckPackType' -or $source[0].StringData(2) -ne '0' -or
+        $source[0].StringData(3) -cne '.mnpkg' -or $source[0].StringData(4) -or $source[0].StringData(5) -ne '18') {
+        throw 'Missing lookup of the existing .mnpkg default type'
+    }
+    $identities = @{}
+    foreach ($row in (Read-InstallerRecords 'SELECT * FROM Component' $Database)) {
+        $identities[$row.StringData(1)] = $row.StringData(2)
+    }
+    return @{ Version = [version]$expected; Product = $fields.ProductCode; Components = $identities }
+}
+$current = Test-UpgradeTables $player $db
+Write-Output "Verified version $($current.Version), product family, upgrade, downgrade and association search tables."
+if ($PreviousPackagePath) {
+    $previous = (Resolve-Path -LiteralPath $PreviousPackagePath).Path.TrimEnd('\')
+    $prior = Test-UpgradeTables $previous ($installer.OpenDatabase("$previous.msi", 0))
+    if ($prior.Version -ge $current.Version -or $prior.Product -eq $current.Product) { throw 'Expected a distinct older product' }
+    $common = 0
+    foreach ($key in $prior.Components.Keys) {
+        if (-not $current.Components.ContainsKey($key)) { continue }
+        if ($prior.Components[$key] -ne $current.Components[$key]) { throw "Component identity changed: $key" }
+        $common++
+    }
+    if ($common -lt 2) { throw 'No common player components' }
+    Write-Output "Compared $($prior.Version) -> $($current.Version), $common shared component GUIDs match. No installation performed."
 }
 $work = Join-Path $root ('.scratch/player-installer/audit-' + [guid]::NewGuid().ToString('N'))
 $payload = Join-Path $work 'payload'
@@ -53,9 +116,18 @@ if ($contents['PlayerExe'] -ne 'MakeNovel Player.exe') { throw 'Invalid main exe
 $keys = @{}
 foreach ($record in (Read-InstallerRecords 'SELECT * FROM Registry')) {
     if ($record.StringData(2) -ne '1' -or $record.StringData(3) -match 'UserChoice') { throw 'Unexpected registry entry' }
-    $keys[$record.StringData(3)] = $record.StringData(5)
+    $key = $record.StringData(3)
+    if ($key -eq 'Software\MakeNovel\Player\Components') { continue }
+    if ($keys.ContainsKey($key) -or $key -notlike 'Software\Classes\*') { throw "Unexpected registry path $key" }
+    $component = if ($key -eq 'Software\Classes\.mnpkg') { 'DefaultType' } else { 'OpenWith' }
+    $name = if ($key -eq 'Software\Classes\.mnpkg\OpenWithProgids') { 'MakeNovel.GamePackage' } else { '' }
+    if ($record.StringData(6) -cne $component -or [string]$record.StringData(4) -cne $name) { throw "Unexpected registry mapping $key" }
+    $keys[$key] = [string]$record.StringData(5)
 }
-if ($keys['Software\Classes\MakeNovel.GamePackage\shell\open\command'] -cne '"[#PlayerExe]" "%1"' -or
+if ($keys.Count -ne 5 -or $keys['Software\Classes\.mnpkg\OpenWithProgids'] -cne '' -or
+    $keys['Software\Classes\MakeNovel.GamePackage'] -cne 'MakeNovel 作品包' -or
+    $keys['Software\Classes\MakeNovel.GamePackage\DefaultIcon'] -cne '"[#PlayerExe]",0' -or
+    $keys['Software\Classes\MakeNovel.GamePackage\shell\open\command'] -cne '"[#PlayerExe]" "%1"' -or
     $keys['Software\Classes\.mnpkg'] -ne 'MakeNovel.GamePackage') { throw 'Unexpected association' }
 $shortcut = Read-InstallerRecords 'SELECT * FROM Shortcut'
 if ($shortcut.StringData(2) -ne 'ProgramMenuFolder' -or $shortcut.StringData(5) -ne '[#PlayerExe]') { throw 'Unexpected shortcut' }

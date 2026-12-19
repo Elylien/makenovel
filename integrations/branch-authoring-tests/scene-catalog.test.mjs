@@ -23,6 +23,12 @@ test('catalog reads current work, encodes segments and includes nested supported
   assert.deepEqual(calls, ['/api/assets/readAssets/games/%E4%B8%AD%E6%96%87%E4%BD%9C%E5%93%81/game/scene',
     '/api/assets/readAssets/games/%E4%B8%AD%E6%96%87%E4%BD%9C%E5%93%81/game/scene/%E7%AC%AC%E4%BA%8C%E7%AB%A0']);
 });
+test('project names with percent or hash are encoded as a single literal path segment', async t => {
+  const calls = [];
+  mock(t, async url => { calls.push(url); return { data: { dirInfo: [file('start.txt')] } }; });
+  assert.deepEqual(await readBranchSceneCatalog('games/100% # %20/game/scene/start.txt'), ['start.txt']);
+  assert.deepEqual(calls, ['/api/assets/readAssets/games/100%25%20%23%20%2520/game/scene']);
+});
 test('invalid source paths cannot issue a catalog request', async t => {
   mock(t, () => { throw Error('Unexpected request'); });
   for (const value of ['games/a/game/scene/../x.txt','games/a/game/scene/a%2fb.txt','games/a/game/scene/','games/a/game/bgm/a.txt','https://other/game/scene/a.txt'])

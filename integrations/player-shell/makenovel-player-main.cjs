@@ -2,7 +2,7 @@
 // Keep app.name and userData unchanged so existing player data remains in place.
 const { app, BrowserWindow, dialog, Menu } = require('electron');
 const path = require('node:path');
-const { realpathSync } = require('node:fs');
+const { readFileSync, realpathSync, statSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { confirmProgressClose } = require('./close-progress.cjs');
 const { createHandbook } = require('./help-window.cjs');
@@ -10,6 +10,20 @@ const { createHandbook } = require('./help-window.cjs');
 function ownPackagePath() {
   const location = path.resolve(app.getAppPath());
   try { return realpathSync.native(location); } catch { return location; }
+}
+
+// The locked template opts every game into Steam's in-process GPU workaround.
+// On Windows it can leave WebGAL.exe running after the last window closes.
+// Preserve Steam launches, explicit overrides and unknown configurations.
+function useSeparateGpu() {
+  if (process.platform !== 'win32' || !app.isPackaged || app.commandLine.hasSwitch('in-process-gpu') ||
+      process.env.SteamAppId || process.env.SteamGameId || process.env.SteamOverlayGameId) return false;
+  try {
+    const config = path.join(app.getAppPath(), 'public', 'game', 'config.txt');
+    const info = statSync(config);
+    if (!info.isFile() || info.size > 1024 * 1024) return false;
+    return !/^[ \t\uFEFF]*Steam_AppID[ \t]*:[ \t]*[^\s;|]/m.test(readFileSync(config, 'utf8'));
+  } catch { return false; }
 }
 
 // The locked main.js calls loadFile('./public/index.html') after construction.
@@ -130,9 +144,26 @@ if (!app.requestSingleInstanceLock({ makenovelPlayerGuard: 1, packagePath })) {
     });
     window.webContents.once('did-finish-load', activate);
   });
-  void app.whenReady().then(activate);
+  void app.whenReady().then(() => {
+    if (app.isPackaged) {
+      const { session, ipcMain } = require('electron');
+      require('./asset-check.cjs').registerAssetCheck({
+        session: session.defaultSession, ipcMain, appRoot: app.getAppPath(),
+        owns: sender => gameWindows().some(win => win.webContents === sender),
+      });
+    }
+    activate();
+  });
   const existingQuitHooks = new Set(app.listeners('before-quit'));
+  const separateGpu = useSeparateGpu();
   require('./main.js');
+  if (separateGpu) {
+    // main.js sets this synchronously, then steamworks.js adds it again after
+    // creating the first window. Keep acceleration enabled in its own process.
+    const restoreGpuMode = () => app.commandLine.removeSwitch('in-process-gpu');
+    restoreGpuMode();
+    void app.whenReady().then(restoreGpuMode);
+  }
   // The locked shell calls app.quit() from the window's close listener too.
   // Its Steam/shortcut teardown must not run when the player chooses to stay.
   for (const listener of app.listeners('before-quit')) {

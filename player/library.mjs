@@ -21,10 +21,10 @@ export function createLibrary(root) {
   async function load() {
     try {
       const data = JSON.parse(await fs.readFile(filename, 'utf8'));
-      if (data.version !== 1 || !Array.isArray(data.entries) || !data.entries.every(entry =>
+      if (!data || data.version !== 1 || !Array.isArray(data.entries) || !data.entries.every(entry =>
         entry && validId(entry.id) && isPackPath(entry.path) && typeof entry.title === 'string' &&
         typeof entry.description === 'string' && Number.isSafeInteger(entry.bytes) && entry.bytes > 0 &&
-        Number.isFinite(Date.parse(entry.playedAt)))) throw new Error('Invalid history');
+        typeof entry.playedAt === 'string' && Number.isFinite(Date.parse(entry.playedAt)))) throw new Error('Invalid history');
       entries = data.entries.slice(0, MAX_RECENT);
     } catch (error) {
       if (error.code === 'ENOENT') return;

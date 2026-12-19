@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { buffer } from 'node:stream/consumers';
 import { computeManifestHash, MANIFEST_PATH, sealGame, verifyGame } from './manifest.mjs';
 import { openPack, packHeader, verifyPack } from './pack-reader.mjs';
-import { writePack } from './pack-writer.mjs';
+import { checkDeliveryDirectory, writePack } from './pack-writer.mjs';
 import { createGameProtocol } from '../../player/protocol.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -44,6 +44,57 @@ async function fixture(t) {
   const update = () => sealGame(gameRoot, { update: true, backupRoot });
   return { root, gamesRoot, gameRoot, file, output, manifest, add, write, update };
 }
+
+test('new packs refuse internal materials even when a legacy seal includes them', async t => {
+  const f = await fixture(t);
+  for (const name of ['game/docs/Private/notes.txt', 'game/1-素材审核.json', 'game/keys/test.PEM', 'game/scene/start.bak',
+    'game/assets/其他作品.MNPKG']) {
+    await f.add(name, 'internal material');
+    await f.update();
+    await assert.rejects(f.write(), error => error.code === 'INTERNAL_MATERIAL' && error.message.includes(name));
+    await assert.rejects(fs.stat(f.output), { code: 'ENOENT' });
+    await fs.unlink(f.file(name));
+  }
+});
+
+test('the writer recognizes renamed Studio review and ledger headers without blocking unrelated JSON', async t => {
+  const f = await fixture(t);
+  const file = 'game/other.json';
+  for (const value of [{ format:'makenovel-asset-review', version:1, items:[] },
+    { schemaVersion:1, entries:{ 'game/background/file.png': { author:'private' } } }]) {
+    await f.add(file, '\uFEFF' + JSON.stringify(value, null, 2));
+    await f.update();
+    await assert.rejects(f.write(), { code: 'INTERNAL_MATERIAL' });
+  }
+  await f.add(file, '{"schemaVersion":1,"entries":{"animations":[]}}');
+  await f.update();
+  await f.write();
+});
+
+test('the writer checks single and batch move journals and does not interfere with undo', async t => {
+  const f = await fixture(t);
+  const canonical = await fs.realpath(f.gamesRoot);
+  const workspaceId = sha(process.platform === 'win32' ? canonical.toLowerCase() : canonical);
+  const gameName = path.basename(f.gameRoot);
+  const home = path.join(f.root, '.makenovel-asset-moves', sha(JSON.stringify([workspaceId, gameName])));
+  for (const version of [1, 2]) {
+    const data = JSON.stringify({ version, workspaceId, gameName, files: [], path: picture,
+      destination: 'game/background/New.png', ...(version === 2 ? { mappings: [] } : {}) });
+    const dir = path.join(home, version === 1 ? '' : 'batches', sha(data));
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'record.json'), data);
+    await assert.rejects(f.write(), { code: 'MOVE_PENDING' });
+    await fs.writeFile(path.join(dir, 'complete'), '');
+    await fs.writeFile(path.join(dir, 'restoring'), '');
+    await assert.rejects(f.write(), { code: 'MOVE_PENDING' });
+    await fs.writeFile(path.join(dir, 'restored'), '');
+    await f.write();
+    await fs.unlink(f.output);
+    await fs.appendFile(path.join(dir, 'record.json'), ' ');
+    await assert.rejects(f.write(), { code: 'MOVE_HISTORY_UNAVAILABLE' });
+    await fs.writeFile(path.join(dir, 'record.json'), data);
+  }
+});
 
 test('a sealed work is a deterministic content-only file without author paths, private records or placeholders', async t => {
   const f = await fixture(t);
@@ -105,6 +156,43 @@ test('the public two-argument pack command cannot invalidate a second project ou
   await assert.rejects(promisify(execFile)(process.execPath, [cli, 'build', f.gameRoot, output]), /作品库/);
   await assert.rejects(fs.stat(output), { code: 'ENOENT' });
   assert.equal((await verifyGame(sibling)).manifestHash, manifest.manifestHash);
+});
+
+test('published files cannot pollute Studio, Player or their subdirectories', async t => {
+  const f = await fixture(t);
+  for (const kind of ['desktop', 'player']) {
+    const dir = path.join(f.root, kind);
+    const nested = path.join(dir, 'resources/app');
+    await fs.mkdir(nested, { recursive: true });
+    await fs.writeFile(path.join(dir, 'makenovel-' + kind + '.json'), '{}');
+    for (const parent of [dir, nested]) {
+      const before = await fs.readdir(parent);
+      await assert.rejects(checkDeliveryDirectory(parent), /程序目录外/);
+      await assert.rejects(f.write({ output: path.join(parent, '作品.mnpkg') }), /程序目录外/);
+      assert.deepEqual(await fs.readdir(parent), before);
+    }
+  }
+});
+
+test('a destination cannot be a different project root, a bundled engine or an asset folder outside this library', async t => {
+  const f = await fixture(t);
+  const otherLibrary = path.join(f.root, '其他资料库');
+  const other = path.join(otherLibrary, '未封存');
+  await fs.mkdir(path.join(other, 'game'), { recursive: true });
+  await fs.writeFile(path.join(other, 'game/config.txt'), 'Game_key:other;');
+  await fs.writeFile(path.join(other, 'index.html'), 'custom engine');
+  for (const sub of ['', 'game', 'assets', 'icons', 'images/nested']) {
+    const parent = path.join(other, sub);
+    await fs.mkdir(parent, { recursive: true });
+    const output = path.join(parent, '错误.mnpkg');
+    await assert.rejects(f.write({ output }), /作品库/);
+    await assert.rejects(checkDeliveryDirectory(parent), /作品库/);
+    await assert.rejects(fs.stat(output), { code: 'ENOENT' });
+  }
+  const sibling = path.join(otherLibrary, '交付');
+  await fs.mkdir(sibling);
+  const output = path.join(sibling, '成功.mnpkg');
+  assert.equal((await f.write({ output })).filename, output);
 });
 
 test('reject stale or replaced versions without modifying author files, then pack the explicit update', async t => {

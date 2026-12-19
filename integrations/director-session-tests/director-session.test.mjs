@@ -13,10 +13,44 @@ const { createDirectorSession: open, editDirectorSession: edit, commitDirectorSe
   editDirectorFigureTransition: editFigure, directorFigureTransitionMaximum } = await load('director');
 const { createDirectorSourceNavigation: navigation, resolveDirectorNavigation: locate } = await load('navigation');
 const { SceneDocument } = await load('document');
-const { nativeRanges } = await load('graph');
+const { nativeRanges, insertGraphicalStatement } = await load('graph');
+const { getFileCommand } = await load('fileCommands');
 const runtime = await load('runtimeParser');
 const runtimeParser = new runtime.default(undefined, name => name, [], runtime.SCRIPT_CONFIG);
 const runtimeParse = source => runtimeParser.parse(source.replace(/^\uFEFF/, ''), 'director', 'director.txt').sentenceList;
+
+test('file commands insert a single selected path before end and remain readable by the runtime', () => {
+  assert.equal(getFileCommand('say:对白;'), undefined);
+  const files = {
+    changeBg: '背景/夜%25%23%3B.svg', changeFigure: '人物/甲.png', changeFigureDiff: '人物/乙.png',
+    bgm: '配乐.ogg', playVideo: '开场.webm', playEffect: '脚步.wav', miniAvatar: '头像.png',
+    unlockCg: '纪念.png', unlockBgm: '音乐.mp3', setAnimation: '移动.json',
+    callScene: '子目录/后续.txt', changeScene: '第二段.txt', choose: '子目录/分支.txt',
+  };
+  for (const [name, file] of Object.entries(files)) {
+    const command = getFileCommand(name + ':;');
+    const statement = command.statement(file, '返回');
+    assert.ok(command.extensions.includes(path.extname(file)), name);
+    const { source } = insertGraphicalStatement('end;\n', statement, null);
+    const parsed = runtimeParse(source.trimEnd());
+    assert.equal(parsed.length, 2, name);
+    assert.equal(parsed[0].content, name === 'choose' ? '返回:' + file : name === 'setAnimation' ? '移动' : file, name);
+    assert.match(source, /^.*@makenovel-node .*\nend;/);
+  }
+});
+test('new dialogue remains empty, choices require a title and six stop commands work without media', () => {
+  const { source } = insertGraphicalStatement('end;\n', 'say:;', null);
+  assert.equal(runtimeParse(source)[0].content, '');
+  assert.throws(() => getFileCommand('choose:;').statement('next.txt'), /选项名称/);
+  for (const name of ['changeBg','changeFigure','changeFigureDiff','miniAvatar','bgm','playEffect']) {
+    const source = getFileCommand(name + ':;');
+    assert.ok(source.stopAction);
+    const stop = source.statement('none');
+    assert.equal(stop, name + ':none;');
+    assert.equal(runtimeParse(stop)[0].content, ''); // native contentParser normalizes the stop sentinel
+  }
+  assert.equal(getFileCommand('playVideo:;').stopAction, undefined);
+});
 const semantics = statements => statements.map(({ commandRaw, content, args, startLine, endLine }) => ({ commandRaw, content, args, startLine, endLine }));
 const target = (session, command) => session.nodes.find(node => node.command === command);
 const A = 'a'.repeat(64);

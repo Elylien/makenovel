@@ -8,6 +8,7 @@ import { checkEditorBuild } from '../../scripts/desktop/editor-build-receipt.mjs
 import { commitAssetChange, createClient, listAssetCatalog, previewAssetChange } from '../author-tools/author-tools.mjs';
 
 const require = createRequire(import.meta.url);
+const { readProjectCatalog } = require('../../desktop/asset-credits.cjs');
 const scratch = fileURLToPath(new URL('../../.scratch/', import.meta.url));
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -156,10 +157,19 @@ test('move and undo 512 MiB, rejecting a single extra byte per file or per batch
       await add((i + 1) + '.wav', 'bgm', 1, name => wave(name, size, i));
     }
   }, async ({ file, scene, client, catalog, move, original }) => {
+    // Audio alone is exactly at the per-scan limit. The script takes the full
+    // catalog over it. Studio must still be able to review both categories.
+    const readAll = () => readProjectCatalog({ listAssetCatalog }, client(), catalog.gameName);
+    await assert.rejects(listAssetCatalog(client(), { gameName: catalog.gameName }), { code: 'CATALOG_TOO_LARGE' });
+    const combined = await readAll();
+    assert.equal(combined.assets.filter(item => item.category === 'bgm').length, sizes.length);
+    assert.equal(combined.assets.filter(item => item.category === 'scene').length, 1);
+    assert.deepEqual(combined.moves, []);
     for (const [i, code] of [[0, 'UNSAFE_PATH'], [4, 'INSPECTION_LIMIT']]) {
       const target = file(move.mappings[i].path);
       await fs.appendFile(target, Buffer.from([1]));
       await assert.rejects(listAssetCatalog(client(), catalog), { code: 'CATALOG_TOO_LARGE' });
+      await assert.rejects(readAll(), /背景音乐.*128 MiB.*512 MiB/);
       await assert.rejects(previewAssetChange(client(), move), { code });
       assert.equal((await fs.stat(target)).size, sizes[i] * MiB + 1);
       assert.equal(await fs.readFile(scene, 'utf8'), original);

@@ -7,9 +7,11 @@ const { promisify } = require('node:util');
 const { pathToFileURL } = require('node:url');
 const { projectNamePrefix } = require('./config.cjs');
 
-async function checkDeliveryDirectory(manifestCli, parent, gamesRoot) {
+async function checkDeliveryDirectory(manifestCli, parent, gamesRoot, hardLink) {
   const writer = await import(pathToFileURL(path.join(path.dirname(manifestCli), 'pack-writer.mjs')));
-  return writer.checkDeliveryDirectory(parent, gamesRoot);
+  const destination = await writer.checkDeliveryDirectory(parent, gamesRoot);
+  if (hardLink !== undefined) await writer.probeDeliveryDirectory(destination, hardLink);
+  return destination;
 }
 
 async function runTool(node, cli, args) {
@@ -62,8 +64,9 @@ async function confirmOfflineReview(gameName, review, ask) {
   }
 }
 
-async function prepareGamePack({ gamesRoot, gameName, parent, node, manifestCli, backupRoot, confirmSeal, confirmOffline, progress }) {
+async function prepareGamePack({ gamesRoot, gameName, parent, node, manifestCli, backupRoot, confirmSeal, confirmOffline, progress, checkSaved }) {
   const gameRoot = path.join(gamesRoot, gameName);
+  await checkSaved?.();
   const destination = await checkDeliveryDirectory(manifestCli, parent, gamesRoot);
   const cli = path.join(path.dirname(manifestCli), 'pack-cli.mjs');
   progress('正在检查离线选项与封存版本');
@@ -71,6 +74,8 @@ async function prepareGamePack({ gamesRoot, gameName, parent, node, manifestCli,
   if (review.locations.length || review.omitted) {
     if (!await confirmOfflineReview(gameName, review, confirmOffline)) return null;
   } else if (review.sealAction && !await confirmSeal()) return null;
+  await checkSaved?.();
+  await checkDeliveryDirectory(manifestCli, destination, gamesRoot, true);
   let seal = review;
   if (review.sealAction) {
     progress('正在封存已保存的文件');
@@ -79,7 +84,8 @@ async function prepareGamePack({ gamesRoot, gameName, parent, node, manifestCli,
   const prefix = projectNamePrefix(gameName, 80);
   const filename = path.join(destination, `${prefix}-${seal.manifestHash.slice(0, 8)}-${randomUUID().slice(0, 6)}.mnpkg`);
   progress('正在制作并逐文件核验作品包');
+  if (review.sealAction) await checkSaved?.();
   return runTool(node, cli, ['build', gameRoot, filename, gamesRoot, seal.manifestHash]);
 }
 
-module.exports = { runTool, sealSavedGame, prepareGamePack, checkDeliveryDirectory };
+module.exports = { runTool, sealSavedGame, prepareGamePack, checkDeliveryDirectory, confirmOfflineReview };

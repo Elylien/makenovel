@@ -38,6 +38,7 @@ async function fixture(origin = baseURI) {
   const calls = [];
   let hook;
   globalThis.document = { baseURI };
+  globalThis.location = new URL('./index.html', baseURI);
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
     assert.equal(url.origin, new URL(baseURI).origin);
@@ -84,6 +85,28 @@ function snapshot(manifest) {
 
 function rehash(value) { value.manifestHash = computeManifestHash(value); return value; }
 
+test('a confirmed import blocks close during verification without freezing or resetting the session', async () => {
+  const isolated = await import(pathToFileURL(path.join(bundleRoot, 'compatibility.mjs')).href + '?import-check');
+  isolated.setSaveStorageEnabled(true);
+  const epoch = isolated.getSaveStorageEpoch();
+  isolated.startImportCheck();
+  assert.equal(isolated.getSaveStatus().importInProgress, true);
+  assert.throws(() => isolated.startImportCheck(), /正在恢复/);
+  isolated.cancelImportCheck();
+  assert.equal(isolated.isSaveImportRestartRequired(), false);
+  assert.equal(isolated.getSaveStatus().importInProgress, false);
+  assert.equal(isolated.isSaveStorageEnabled(), true);
+  assert.equal(isolated.getSaveStorageEpoch(), epoch);
+  isolated.startImportCheck();
+  isolated.beginSaveImport();
+  isolated.cancelImportCheck();
+  assert.equal(isolated.getSaveStatus().importInProgress, true);
+  assert.equal(isolated.isSaveStorageEnabled(), false);
+  isolated.finishSaveImport(true);
+  assert.equal(isolated.getSaveStatus().importInProgress, false);
+  assert.equal(isolated.isSaveImportRestartRequired(), true);
+});
+
 test('production runtime accepts author-tool canonical contract with WebCrypto', async () => {
   const f = await fixture();
   assert.equal(runtime.RUNTIME_COMPATIBILITY_ID, RUNTIME_COMPATIBILITY_ID);
@@ -101,6 +124,102 @@ test('the native package reader owns media checks while saves still re-read scri
   assert.equal(f.calls.filter(call => call.relative === 'game/scene/start.txt').length, 2);
   f.setHook(name => name === MANIFEST_PATH ? new Response(null, { status: 409 }) : undefined);
   await assert.rejects(runtime.validateForSave(), /无法读取/);
+});
+
+test('standalone checks media on every save and re-reads scenes, bootstrap and both manifests', async t => {
+  const f = await fixture('file:///C:/Example%20folder/resources/app.asar/public/');
+  await fs.mkdir(path.join(f.directory,'game/animation'));
+  await fs.writeFile(path.join(f.directory,'game/animation/entry.json'), '[]');
+  await f.update();
+  const { checkAssets } = require('../player-shell/asset-check.cjs');
+  let checks = 0;
+  globalThis.__makenovelCheckAssetsV1 = async () => { checks++; return checkAssets(f.directory); };
+  t.after(() => { delete globalThis.__makenovelCheckAssetsV1; });
+  await f.ready();
+  f.calls.length = 0;
+  await runtime.validateForSave();
+  assert.equal(checks, 2);
+  const count = name => f.calls.filter(call => call.relative === name).length;
+  assert.equal(count(MANIFEST_PATH), 2);
+  assert.equal(count('game/background/pixel #%.bin'), 0);
+  for (const name of ['game/animation/entry.json','game/scene/start.txt','game/config.txt']) assert.equal(count(name), 1);
+  const media = path.join(f.directory, 'game/background/pixel #%.bin');
+  await fs.writeFile(media, Buffer.from([0, 255, 128, 8]));
+  await assert.rejects(runtime.validateForSave(), /pixel #%.bin/);
+  assert.equal(checks, 3);
+  await fs.writeFile(media, f.sources['game/background/pixel #%.bin']);
+  await runtime.validateForSave();
+  assert.equal(checks, 4);
+  f.setHook(name => name === 'game/scene/start.txt' ? new Response('changed') : undefined);
+  await assert.rejects(runtime.validateForSave(), /start\.txt/);
+  let reads = 0;
+  f.setHook(name => name === MANIFEST_PATH && ++reads === 2 ? new Response(null, { status:409 }) : undefined);
+  await assert.rejects(runtime.validateForSave(), /无法读取/);
+});
+
+test('standalone never accepts an arbitrary success or a different checked inventory', async t => {
+  const f = await fixture('file:///C:/game/');
+  await f.ready();
+  t.after(() => { delete globalThis.__makenovelCheckAssetsV1; });
+  const { checkAssets } = require('../player-shell/asset-check.cjs');
+  const actual = await checkAssets(f.directory);
+  for (const proof of [true, -1, 999, '', '0'.repeat(64), {ok:true}, { digest:'0'.repeat(64), failed:0 },
+      {digest:actual.digest}, {...actual, failed:1000}, {...actual,failed:-2}]) {
+    globalThis.__makenovelCheckAssetsV1 = () => proof;
+    await assert.rejects(runtime.validateForSave(), /清单与当前游戏不一致/);
+  }
+});
+
+test('a relative base in a custom file entry must not delegate checks of a different game directory', async t => {
+  const f = await fixture('file:///C:/app.asar/public/alternative/');
+  globalThis.location = new URL('file:///C:/app.asar/public/index.html');
+  const { checkAssets } = require('../player-shell/asset-check.cjs');
+  let called = 0;
+  globalThis.__makenovelCheckAssetsV1 = () => { called++; return checkAssets(f.directory); };
+  t.after(() => { delete globalThis.__makenovelCheckAssetsV1; });
+  await f.ready();
+  f.setHook(name => name.startsWith('game/background/') ? new Response('changed') : undefined);
+  await assert.rejects(runtime.validateForSave(), /pixel #%.bin/);
+  assert.equal(called, 0);
+});
+
+test('old shells, busy native verifier and failed IPC still read and verify all media', async t => {
+  const f = await fixture('file:///C:/game/');
+  await f.ready();
+  t.after(() => { delete globalThis.__makenovelCheckAssetsV1; });
+  f.setHook(name => name.startsWith('game/background/') ? new Response('changed') : undefined);
+  for (const method of [undefined, async () => null, async () => { throw Error('legacy shell'); }]) {
+    globalThis.__makenovelCheckAssetsV1 = method;
+    await assert.rejects(runtime.validateForSave(), /pixel #%.bin/);
+  }
+});
+
+test('standalone still hashes entries beyond the native read limit in the renderer', async t => {
+  const f = await fixture('file:///C:/game/');
+  const large = 'game/background/large.bin';
+  await fs.writeFile(path.join(f.directory, large), Buffer.alloc(16 * 1024 * 1024 + 1));
+  await f.update();
+  const { checkAssets } = require('../player-shell/asset-check.cjs');
+  globalThis.__makenovelCheckAssetsV1 = () => checkAssets(f.directory);
+  t.after(() => { delete globalThis.__makenovelCheckAssetsV1; });
+  await f.ready();
+  assert.equal(f.calls.filter(call => call.relative === large).length, 1);
+  f.setHook(name => name === large ? new Response('changed') : undefined);
+  await assert.rejects(runtime.validateForSave(), /large\.bin/);
+});
+
+test('the standalone hook never participates in HTTP or mnplay saves', async t => {
+  let called = 0;
+  globalThis.__makenovelCheckAssetsV1 = () => { called++; return null; };
+  t.after(() => { delete globalThis.__makenovelCheckAssetsV1; });
+  for (const origin of [baseURI, 'mnplay://book/']) {
+    const f = await fixture(origin);
+    await f.ready();
+    await runtime.validateForSave();
+    const count = f.calls.filter(call => call.relative === 'game/background/pixel #%.bin').length;
+    assert.equal(count, origin === baseURI ? 2 : 0);
+  }
+  assert.equal(called, 0);
 });
 
 test('manifest validation rejects identity, schema, runtime, hash and unsafe file contracts', async () => {
@@ -153,6 +272,26 @@ test('same version validates native stage, call frames and backlog sources witho
   assert.equal(result.sceneSources.get('./game/scene/start.txt'), f.sources['game/scene/start.txt']);
   assert.equal(result.sceneSources.size, 2);
   assert.equal(JSON.stringify(save), original);
+});
+
+test('old saves remain readable and short dialogue metadata is bounded in both the current stage and history', async () => {
+  const f = await fixture();
+  await f.ready();
+  const save = snapshot(f.manifest);
+  await runtime.assertCompatibleSnapshot(save);
+  const accepted = { id: 'visit', scene: save.sceneData.sceneUrl, exit: 'leave', limit: 3, mode: 'dynamic', topics: ['repair'] };
+  save.nowStageState.dialogueProgress = accepted;
+  save.backlog[0].currentStageState.dialogueProgress = { ...accepted, mode: 'fixed' };
+  await runtime.assertCompatibleSnapshot(save);
+  for (const current of [true, false]) {
+    for (const bad of [{ mode: 'other' }, { topics: ['a','b','c','d'] }, { apiKey: 'x' }, { input: 'unsent' }]) {
+      const changed = structuredClone(save);
+      const stage = current ? changed.nowStageState : changed.backlog[0].currentStageState;
+      Object.assign(stage.dialogueProgress, bad);
+      await assert.rejects(runtime.assertCompatibleSnapshot(changed), /短对话/);
+    }
+  }
+  assert.deepEqual(save.nowStageState.dialogueProgress, accepted);
 });
 
 test('read history distinguishes same-named chapters, normalizes aliases and adopts only unambiguous old marks', async () => {

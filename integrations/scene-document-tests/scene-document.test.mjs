@@ -48,9 +48,11 @@ function harness(raw = null, historyOptions) {
     read: async () => ({ ...disk }),
     save: async (text, expectedRevision) => { calls.push({ text, expectedRevision }); disk = { text, revision: B }; return { ...disk }; },
   };
-  const storage = { read: () => stored, write: value => { stored = value; }, clear: () => { stored = null; } };
+  const copies = [];
+  const storage = { read: () => stored, write: value => { stored = value; }, clear: () => { stored = null; },
+    archive: (snapshot, reason) => copies.push({ ...snapshot, reason }) };
   const document = new SceneDocument(transport, storage, undefined, historyOptions);
-  return { document, transport, storage, calls, stored: () => stored, setDisk: value => { disk = value; } };
+  return { document, transport, storage, copies, calls, stored: () => stored, setDisk: value => { disk = value; } };
 }
 const savedDraft = (text, revision = A) => JSON.stringify({ version: 1, text, revision });
 
@@ -598,6 +600,100 @@ test('same-revision refresh preserves history while a clean external reload rese
   assert.equal(h.document.getSnapshot().historyVersion, version + 1);
   assert.equal(h.document.getSnapshot().canUndo, false);
   assert.equal(h.document.getSnapshot().canRedo, false);
+});
+
+async function conflictingDocument() {
+  const h = harness();
+  await h.document.load();
+  h.document.edit('\uFEFFsay:本地;\r\nend;\n');
+  h.setDisk({ revision: B, text: 'say:外部;\n' });
+  await h.document.load();
+  assert.equal(h.document.getSnapshot().status, 'conflict');
+  return h;
+}
+
+test('comparing is read-only, using disk archives the exact draft with its original revision', async () => {
+  const h = await conflictingDocument();
+  const original = h.stored();
+  const review = await h.document.compareDisk();
+  assert.equal(review.local, JSON.parse(original).text);
+  assert.deepEqual(review.disk, { text: 'say:外部;\n', revision: B });
+  assert.equal(h.stored(), original);
+  assert.deepEqual(h.copies, []);
+  assert.equal(await h.document.resolveComparison(review, 'disk'), true);
+  assert.equal(h.document.getSnapshot().text, review.disk.text);
+  assert.equal(h.document.getSnapshot().status, 'saved');
+  assert.deepEqual(h.copies, [{ revision: A, text: review.local, reason: 'draft' }]);
+  assert.equal(h.stored(), null);
+  assert.equal(await h.document.resolveComparison(review, 'draft'), false);
+  assert.deepEqual(h.calls, []);
+});
+
+test('keeping the local text snapshots the compared disk version and still requires a new revision-checked save', async () => {
+  const h = await conflictingDocument();
+  const review = await h.document.compareDisk();
+  assert.equal(await h.document.resolveComparison(review, 'draft'), true);
+  assert.deepEqual(h.copies, [{ ...review.disk, reason: 'disk' }]);
+  assert.equal(h.document.getSnapshot().status, 'dirty');
+  assert.deepEqual(h.calls, []);
+  assert.equal(h.stored(), savedDraft(review.local, B));
+  assert.equal(h.document.undo(), true);
+  assert.equal(h.document.getSnapshot().text, review.disk.text);
+  assert.equal(h.document.redo(), true);
+  assert.equal(await h.document.save(), true);
+  assert.deepEqual(h.calls, [{ text: review.local, expectedRevision: B }]);
+});
+
+test('failed or missing durable backup never clears a draft, including a direct reload and a stale recovery', async () => {
+  for (const failure of ['quota', 'unavailable']) {
+    const h = await conflictingDocument();
+    const original = h.stored();
+    if (failure === 'quota') h.storage.archive = () => { throw new Error('quota'); };
+    else delete h.storage.archive;
+    const review = await h.document.compareDisk();
+    assert.equal(await h.document.resolveComparison(review, 'disk'), false);
+    await h.document.reloadDisk();
+    assert.equal(h.stored(), original);
+    assert.equal(h.document.getSnapshot().text, review.local);
+    assert.match(h.document.getSnapshot().message, /副本/);
+    assert.equal(h.document.getSnapshot().status, 'conflict');
+    assert.equal(h.document.getSnapshot().canUndo, true);
+    assert.deepEqual(h.calls, []);
+  }
+  const h = harness();
+  await h.document.load();
+  h.document.recoverDraft({ text: 'say:stale;', revision: C });
+  await h.document.reloadDisk();
+  assert.deepEqual(h.copies, [{ text: 'say:stale;', revision: C, reason: 'draft' }]);
+});
+
+test('stale comparisons, including ABA edits, intervening disk saves and another document, cannot switch versions', async () => {
+  for (const action of ['aba', 'disk', 'foreign', 'pending', 'ime']) {
+    const h = await conflictingDocument();
+    let review = await h.document.compareDisk();
+    if (action === 'aba') { h.document.undo(); h.document.redo(); }
+    if (action === 'disk') h.setDisk({ text: 'newer', revision: C });
+    if (action === 'foreign') review = await (await conflictingDocument()).document.compareDisk();
+    if (action === 'ime') h.document.setComposing(true);
+    const request = deferred();
+    if (action === 'pending') h.transport.read = () => request.promise;
+    const result = h.document.resolveComparison(review, 'draft');
+    if (action === 'pending') { h.document.edit('typed'); request.resolve(review.disk); }
+    assert.equal(await result, false, action);
+    assert.equal(h.document.getSnapshot().status, 'conflict');
+    assert.equal(h.document.getSnapshot().text, action === 'pending' ? 'typed' : review.local);
+    assert.deepEqual(h.copies, []);
+    assert.deepEqual(h.calls, []);
+  }
+});
+
+test('switching after unknown session data never drops either the original bytes or further changes', async () => {
+  const h = harness('{unrecognized');
+  await h.document.load();
+  h.document.edit('say:修订;');
+  await h.document.reloadDisk();
+  assert.deepEqual(h.copies.map(x => x.text), ['{unrecognized', 'say:修订;']);
+  assert.equal(h.stored(), null);
 });
 
 test('explicit disk reload clears both stacks and conflict provenance', async () => {

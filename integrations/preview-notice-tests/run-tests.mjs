@@ -22,10 +22,14 @@ const mocks = {
     export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx;`,
   localforage: 'export default {};',
   './SaveImportPanel': 'export const SaveImportPanel=()=>null;',
+  '@/Core/controller/storage/playerStorageSession': 'export const waitForBackupWrites=async()=>{};',
   '@/Core/controller/storage/saveBackup': `export const captureSaveBackup=()=>{throw Error('Unexpected backup');};
+    export const captureVersionBackup=()=>{throw Error('Unexpected version backup');};
     export const verifySaveBackup=()=>{throw Error('Unexpected backup');};`,
   '@/Core/controller/storage/makenovelCompatibility': `const h=()=>globalThis.__previewNoticeStore;
     export const getSaveStatus=()=>h().get();
+    export const getSaveStorageEpoch=()=>1;
+    export const localCopyVersion=()=>undefined;
     export const subscribeSaveStatus=callback=>h().subscribe(callback);
     export const clearSaveError=()=>h().clearError();
     export const reportSaveError=()=>{throw Error('Unexpected backup error');};`,

@@ -5,6 +5,22 @@ import path from 'node:path';
 
 const { followAssetFolder, followAssetTabs } = await import(pathToFileURL(
   path.join(process.env.DIRECTOR_SESSION_TEST_BUNDLE, 'assetNavigation.mjs')));
+const { checkAssetSelection, validEntryName } = await import(pathToFileURL(
+  path.join(process.env.DIRECTOR_SESSION_TEST_BUNDLE, 'assetImport.mjs')));
+
+test('picker imports validate the entire batch before upload and preserve literal names', () => {
+  for (const good of ['背景 50% #1.png', 'Chapter(1).txt', '脚本%20.txt']) assert(validEntryName(good));
+  for (const bad of ['.txt', 'a.', ' ..', 'b ', 'aux.wav', 'a/b', 'c\\d', '%252f', '段'.repeat(86)]) assert(!validEntryName(bad));
+  const check = (...names) => checkAssetSelection(names.map(name => ({ name, size: 17 })), ['.png', '.svg']);
+  assert.equal(check('背景 50% #1.PNG', '背景;2.sVg'), 'valid');
+  assert.equal(check('背景.png', '背景.PNG'), 'duplicate');
+  assert.equal(check('e\u0301.png', 'é.png'), 'duplicate');
+  assert.equal(check('背景.png', '背景.png.txt'), 'format');
+  assert.equal(check('背景.png', '../背景2.png'), 'name');
+  assert.equal(check(' 背景.png'), 'name');
+  assert.equal(check('.png'), 'format');
+  assert.equal(checkAssetSelection([{ name: '角色.png', size: 0 }], ['.png']), 'empty');
+});
 const scene = {type:'scene', name:'start.txt', path:'scene/start.txt'};
 const figure = {type:'asset', name:'A.png', path:'figure/组/A.png'};
 const sound = {type:'asset', name:'A.wav', path:'se/组/A.wav'};

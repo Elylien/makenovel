@@ -2,7 +2,8 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, shell, session, nativeTheme } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { runTool, sealSavedGame, prepareGamePack, checkDeliveryDirectory } = require('./game-pack.cjs');
+const { sealSavedGame, prepareGamePack } = require('./game-pack.cjs');
+const { checkEditorSaved } = require('./editor-state.cjs');
 const { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, projectEditorUrl, withPreviewSession } = require('./config.cjs');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
@@ -18,9 +19,8 @@ const { importGame } = require('./import-game.cjs');
 const { openRecoveryWindow, hasRecoveryWrite } = require('./recovery-window.cjs');
 const { openCreditsWindow, hasCreditsWrite } = require('./asset-credits-window.cjs');
 const { openAlignmentWindow, hasAlignmentWrite, readStageAlignment } = require('./figure-alignment-window.cjs');
-const { openReleaseWindow, hasReleaseWrite } = require('./release-window.cjs');
+const { openReleaseWindow, hasReleaseWrite, notifyCreditsChanged } = require('./release-window.cjs');
 const { createNavigationGuard } = require('./navigation.cjs');
-const { findLatestExport, deliverExport } = require('./deliver-export.cjs');
 
 app.setName('MakeNovel Studio');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -345,6 +345,7 @@ async function sealCurrentWork() {
   if (!game) throw new Error('请先在编辑器中打开要封存的作品。');
   sealing = true;
   try {
+    await checkEditorSaved(ipcMain, game.record.window);
     const answer = await dialog.showMessageBox(editorWindow, {
       type: 'question', title: '封存作品版本',
       message: `为“${game.name}”生成当前文件的版本清单？`,
@@ -352,10 +353,11 @@ async function sealCurrentWork() {
       buttons: ['取消', '生成版本清单'], defaultId: 0, cancelId: 0,
     });
     if (answer.response !== 1) return;
+    await checkEditorSaved(ipcMain, game.record.window);
     const gameRoot = path.join(await verifiedAuthorDataRoot(), 'games', game.name);
     const result = await sealSavedGame({ node: config.nodePath, manifestCli, gameRoot, backupRoot: path.join(config.dataRoot, 'manifest-backups') });
     await dialog.showMessageBox(editorWindow, {
-      type: 'info', title: '版本清单已生成', message: '封存完成。可以在“创作工具”中制作轻量作品包，或在编辑器中导出独立 EXE。',
+      type: 'info', title: '版本清单已生成', message: '封存完成。可在「创作工具 → 发布作品」选择交付方式。',
       detail: `已记录 ${result.files} 个作品文件。${result.backupPath ? '\n更新前的版本清单已保存备份。' : ''}`, buttons: ['完成'],
     });
   } finally { sealing = false; }
@@ -369,6 +371,15 @@ async function packCurrentWork() {
   const title = win.getTitle();
   delivering = true;
   try {
+    await checkEditorSaved(ipcMain, win);
+    // Present the incompatible format before asking for a destination.
+    // The publishing worker still checks the files again on every build.
+    const writer = await import(pathToFileURL(path.join(path.dirname(manifestCli), 'pack-writer.mjs')).href);
+    const root = path.join(await verifiedAuthorDataRoot(), 'games', game.name);
+    if (await writer.hasProjectEngine(root)) {
+      if (!win.isDestroyed()) openRelease(game.record, 'pack');
+      return;
+    }
     const chosen = await dialog.showOpenDialog(win, {
       title: `选择《${game.name}》的作品包保存位置（使用已保存文件，需 MakeNovel Player 游玩）`,
       properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents'),
@@ -376,6 +387,7 @@ async function packCurrentWork() {
     });
     if (chosen.canceled) return;
     const result = await prepareGamePack({
+      checkSaved: () => checkEditorSaved(ipcMain, win),
       gamesRoot: path.join(await verifiedAuthorDataRoot(), 'games'), gameName: game.name, parent: chosen.filePaths[0],
       node: config.nodePath, manifestCli, backupRoot: path.join(config.dataRoot, 'manifest-backups'),
       progress: text => { win.setTitle(`MakeNovel Studio · ${text}`); win.setProgressBar(2); },
@@ -409,62 +421,6 @@ async function packCurrentWork() {
   }
 }
 
-async function deliverCurrentWork(format = 'directory') {
-  const editorWindow = dialogParent();
-  const originalTitle = editorWindow?.getTitle();
-  if (hasPendingWrite()) throw new Error('作品正在写入，请等待当前操作完成。');
-  const game = getCurrentGame();
-  if (!game) throw new Error('请先打开要交付的作品。');
-  delivering = true;
-  try {
-    const authorRoot = await verifiedAuthorDataRoot();
-    const seal = await runTool(config.nodePath, manifestCli, ['verify', '--game', path.join(authorRoot, 'games', game.name)]);
-    if (seal.verified !== true) throw new Error('请先保存并封存当前作品，再导出 EXE。');
-    const verified = await findLatestExport({ exportRoot: path.join(authorRoot, 'Exported_Games'),
-      gameName: game.name, seal, shellRoot: path.join(config.backendRoot, 'assets/templates/WebGAL_Electron_Template'),
-      asar: require(require.resolve('@electron/asar', { paths: [config.backendRoot] })) });
-    const chosen = await dialog.showOpenDialog(editorWindow, {
-      title: format === 'zip' ? '选择游戏 ZIP 的保存位置（同时保留完整目录副本）' : '选择 Windows 游戏的交付位置（将在其中新建完整目录）',
-      properties: ['openDirectory', 'createDirectory'], defaultPath: app.getPath('documents'),
-    });
-    if (chosen.canceled) return;
-    const gamesRoot = path.join(authorRoot, 'games');
-    await checkDeliveryDirectory(manifestCli, chosen.filePaths[0], gamesRoot);
-    editorWindow.setTitle(format === 'zip' ? 'MakeNovel Studio · 正在生成与核验游戏 ZIP' : 'MakeNovel Studio · 正在复制与核验游戏');
-    if (format === 'zip') {
-      const { deliverZip } = require('./deliver-zip.cjs');
-      const result = await deliverZip({ verified, parent: chosen.filePaths[0], logRoot: config.logRoot, gamesRoot,
-        archiver: require(require.resolve('archiver', { paths: [config.backendRoot] })),
-        yauzl: require(require.resolve('yauzl', { paths: [config.backendRoot] })) });
-      const answer = await dialog.showMessageBox(editorWindow, {
-        type: 'info', title: '游戏 ZIP 已就绪', message: `已逐文件核验 ${result.fileCount} 个游戏文件。`,
-        detail: `ZIP：${result.zip}\n\n可分发这个 ZIP。玩家解压整个文件夹后双击 WebGAL.exe，无需 Studio、Node 或浏览器。\n保留了完整目录副本及使用说明。\n校验 SHA256：${result.zipSha256}`,
-        buttons: ['完成', '定位 ZIP 文件'], defaultId: 0, cancelId: 0,
-      });
-      if (answer.response === 1) shell.showItemInFolder(result.zip);
-      return;
-    }
-    const result = await deliverExport({ verified, parent: chosen.filePaths[0], logRoot: config.logRoot, gamesRoot });
-    const answer = await dialog.showMessageBox(editorWindow, {
-      type: 'info', title: 'Windows 游戏已交付', message: `已复制并核对 ${result.fileCount} 个文件。`,
-      detail: `交付目录：${result.destination}\n\n运行其中的 WebGAL.exe。分发时请保留完整文件夹。\n原导出和原收据保持不变。\n核验记录：${result.reportPath}`,
-      buttons: ['完成', '打开交付目录'], defaultId: 0, cancelId: 0,
-    });
-    if (answer.response === 1) {
-      const error = await shell.openPath(result.destination);
-      if (error) await dialog.showMessageBox(editorWindow, { type: 'warning', title: '游戏已交付，目录未打开',
-        message: '文件复制与核验已成功，但文件资源管理器未能打开目标。',
-        detail: `交付目录：${result.destination}\n${error}`, buttons: ['知道了'] });
-    }
-  } catch (error) {
-    const reason = error.stderr ? String(error.stderr).trim() : error.message;
-    throw new Error(`无法交付当前作品。请先保存、封存并成功导出 Windows EXE。\n${reason}`);
-  } finally {
-    delivering = false;
-    if (editorWindow && !editorWindow.isDestroyed()) editorWindow.setTitle(originalTitle);
-  }
-}
-
 function openProjectWorkbench(record, destination = {}) {
   if (!record) throw new Error('请先打开所属作品的编辑窗口。');
   const win = require('./workbench.cjs').openWorkbench({ parent: record.window, origin: config.origin,
@@ -475,17 +431,18 @@ function openProjectWorkbench(record, destination = {}) {
   }
   return win;
 }
-function openRelease(record) {
+function openRelease(record, format) {
   if (!record) throw new Error('请先在编辑器中打开要发布的作品。');
   const parent = record.window, gameName = record.gameName;
   const win = openReleaseWindow({
-    parent, gameName, manifestCli, origin: config.origin, nodePath: config.nodePath, toolsRoot: authorToolsRoot,
+    parent, gameName, format, manifestCli, origin: config.origin, nodePath: config.nodePath, toolsRoot: authorToolsRoot,
     backend: config.backendRoot, logRoot: config.logRoot, backupRoot: path.join(config.dataRoot, 'manifest-backups'),
     verifiedAuthorDataRoot, hasPendingWrite, observePack: observeLessonPack,
     navigate(tool, row, workspaceId) {
       if (tool === 'editor') return focusWindow(parent);
       if (tool === 'credits') return openCreditsWindow({ parent, gameName, origin: config.origin,
-        authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite });
+        target: row?.creditTarget, onSaved: notifyCreditsChanged,
+        authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite, manifestCli });
       if (tool === 'assets') return openProjectWorkbench(record, { assetTarget: row.where });
       const sourceTarget = row?.revision && row.where.startsWith('game/scene/')
         ? { path: row.where, line: row.line, revision: row.revision, workspaceId, gameName } : undefined;
@@ -545,16 +502,16 @@ function createMenus() {
       { label: '素材署名与发行清单…', click: menuAction(() => {
         const record = getCurrentGame()?.record;
         if (!record) throw new Error('请先打开要登记素材的作品。');
-        openCreditsWindow({ parent: record.window, gameName: record.gameName, origin: config.origin,
-          authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite });
+        openCreditsWindow({ parent: record.window, gameName: record.gameName, origin: config.origin, onSaved: notifyCreditsChanged,
+          authorToolsRoot, verifiedAuthorDataRoot, hasPendingWrite, manifestCli });
       }) },
       { label: '在作品中查找剧本…', accelerator: 'CmdOrCtrl+Shift+F', click: menuAction(() => openProjectWorkbench(getCurrentGame()?.record, { openSearch: true })) },
       { type: 'separator' },
       { label: '发布作品…', click: menuAction(() => openRelease(getCurrentGame()?.record)) },
       { label: '封存当前作品版本…', click: menuAction(sealCurrentWork) },
       { label: '制作当前作品的轻量作品包…', click: menuAction(packCurrentWork) },
-      { label: '交付当前作品的 Windows 游戏…', click: menuAction(() => deliverCurrentWork()) },
-      { label: '制作当前作品的游戏 ZIP…', click: menuAction(() => deliverCurrentWork('zip')) },
+      { label: '发布 Windows 目录…', click: menuAction(() => openRelease(getCurrentGame()?.record, 'directory')) },
+      { label: '发布 Windows ZIP…', click: menuAction(() => openRelease(getCurrentGame()?.record, 'zip')) },
     ] },
     { label: '游玩', submenu: [
       { label: '在独立窗口游玩当前作品', accelerator: 'F6', click: menuAction(() => {
@@ -655,7 +612,7 @@ if (config && app.requestSingleInstanceLock()) {
         const projectDir = path.join(await verifiedAuthorDataRoot(), 'games', game);
         return readStageAlignment(win, { ...settings, projectDir, action, value });
       }
-      if (action === 'publish') { openRelease(windows.ownerOf(win)); return; }
+      if (action === 'publish') { openRelease(windows.ownerOf(win), value); return; }
       if (action === 'workbench') { await openProjectWorkbench(windows.ownerOf(win)); return; }
       if (action === 'play') {
         const current = getCurrentGame(win);

@@ -4,10 +4,28 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { isWithin } = require('./import-game.cjs');
 const { projectNamePrefix } = require('./config.cjs');
+const { fileDigest } = require('./delivery-digest.cjs');
 const RECEIPT = 'makenovel-export.json';
 const INCOMPLETE = 'MAKENOVEL_DELIVERY_INCOMPLETE.txt';
+const CREDITS = '素材署名.txt';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const hashPattern = /^[a-f0-9]{64}$/;
+
+// The Windows folder and the streaming ZIP must ship exactly the same
+// reviewed text, never a filename supplied by the renderer or the ledger.
+function checkCreditName(names) {
+  if (names.some(name => name.split('/')[0].toLowerCase() === CREDITS)) {
+    throw new Error('素材署名与播放器文件名冲突，请检查播放器模板。');
+  }
+}
+
+function creditEntry(hashes, credits) {
+  if (!credits) return null;
+  if (typeof credits.text !== 'string' || !credits.text.trim()) throw new Error('公开署名为空，请重新检查。');
+  checkCreditName(Object.keys(hashes));
+  const bytes = Buffer.from(credits.text);
+  return { name: CREDITS, bytes, hash: sha(bytes) };
+}
 
 function safeSegment(name) {
   return typeof name === 'string' && name && name !== '.' && name !== '..'
@@ -27,19 +45,22 @@ async function plainDirectory(directory) {
   }
 }
 
-async function digest(file, root) {
+async function digest(file, root, index, relative) {
   const stat = await fs.lstat(file);
   if (!stat.isFile() || stat.isSymbolicLink() || !isWithin(root, await fs.realpath(file)))
     throw new Error(`文件类型或位置已改变：${file}`);
-  const hash = createHash('sha256');
+  const hash = index ? fileDigest() : createHash('sha256');
   for await (const bytes of createReadStream(file)) hash.update(bytes);
   const after = await fs.lstat(file);
   if (!after.isFile() || after.isSymbolicLink() || stat.ino !== after.ino || stat.size !== after.size || stat.mtimeMs !== after.mtimeMs)
     throw new Error(`读取期间文件已改变：${file}`);
-  return hash.digest('hex');
+  if (!index) return hash.digest('hex');
+  const entry = hash.finish(relative);
+  index.push(entry);
+  return entry.sha256;
 }
 
-async function snapshot(root, ignoreMarker = false) {
+async function snapshot(root, ignoreMarker = false, index) {
   await plainDirectory(root);
   const realRoot = await fs.realpath(root);
   const hashes = Object.create(null);
@@ -52,7 +73,7 @@ async function snapshot(root, ignoreMarker = false) {
       folded.add(name.toLowerCase());
       if (entry.isSymbolicLink()) throw new Error(`不支持链接文件：${name}`);
       if (entry.isDirectory()) { await plainDirectory(path.join(root, name)); await walk(name); }
-      else if (entry.isFile()) hashes[name] = await digest(path.join(root, name), realRoot);
+      else if (entry.isFile()) hashes[name] = await digest(path.join(root, name), realRoot, index, name);
       else throw new Error(`不支持的文件类型：${name}`);
     }
   }
@@ -140,7 +161,7 @@ async function findLatestExport({ exportRoot, gameName, seal, shellRoot, asar })
   return { ...selected, hashes, gameName };
 }
 
-async function deliverExport({ verified, parent, logRoot, gamesRoot }) {
+async function deliverExport({ verified, parent, logRoot, gamesRoot, credits }) {
   const source = verified.source;
   await plainDirectory(parent);
   await plainDirectory(source);
@@ -157,6 +178,7 @@ async function deliverExport({ verified, parent, logRoot, gamesRoot }) {
   // Verify it on both source scans, but never ship it to players.
   const fileHashes = { ...verified.hashes };
   delete fileHashes[RECEIPT];
+  const extra = creditEntry(fileHashes, credits);
   const destination = path.join(realParent, `${projectNamePrefix(verified.gameName, 80)}-delivery-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`);
   // Exclusive mkdir and COPYFILE_EXCL: never merge, replace or reuse an output.
   await fs.mkdir(destination);
@@ -177,8 +199,14 @@ async function deliverExport({ verified, parent, logRoot, gamesRoot }) {
       }
       if (await digest(output, destination) !== hash) throw new Error(`交付副本校验失败：${name}`);
     }
+    if (extra) {
+      await plainDirectory(destination);
+      await fs.writeFile(path.join(destination, extra.name), extra.bytes, { flag: 'wx' });
+      fileHashes[extra.name] = extra.hash;
+    }
     sameHashes(await snapshot(source), verified.hashes, '原导出包');
     sameHashes(await snapshot(destination, true), fileHashes, '交付副本');
+    if (extra) await credits.verify();
     const report = { schemaVersion: 1, status: 'success', checkedAt: new Date().toISOString(), source, destination,
       executable: path.join(destination, 'WebGAL.exe'), projectId: verified.receipt.projectId,
       manifestHash: verified.receipt.manifestHash, fileCount: Object.keys(fileHashes).length,
@@ -198,4 +226,5 @@ async function deliverExport({ verified, parent, logRoot, gamesRoot }) {
   }
 }
 
-module.exports = { findLatestExport, deliverExport, snapshot, sameHashes, INCOMPLETE };
+module.exports = { findLatestExport, deliverExport, snapshot, sameHashes, plainDirectory, INCOMPLETE,
+  CREDITS, creditEntry, checkCreditName };

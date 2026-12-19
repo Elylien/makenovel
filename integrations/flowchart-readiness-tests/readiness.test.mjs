@@ -170,6 +170,43 @@ test('overlapping windows keep both unlocked nodes and a stale window clears bot
   assert.deepEqual(h.errors, []);
 });
 
+for (const action of ['unlock', 'clear', 'failed unlock']) test('close waits for flowchart ' + action + ' before storage access', async t => {
+  if (action === 'clear') await h.flow.unlockCurrentScene();
+  const gate = deferred();
+  if (action === 'clear') {
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true, value: { request: async (name, run) => {
+        assert.equal(name, 'makenovel-flowchart:fixture');
+        await gate.promise;
+        return run();
+      } },
+    });
+    t.after(() => { delete navigator.locks; });
+  } else {
+    const validate = h.validate;
+    h.validate = () => { h.validate = validate; return gate.promise; };
+  }
+  const change = action === 'clear' ? h.flow.clearProgress() : h.flow.unlockCurrentScene();
+  let receipt;
+  const close = runtime.flushPlayerProgressOnClose().then(result => { receipt = result; });
+  await flush();
+  const premature = receipt;
+  if (action === 'failed unlock') gate.reject(new Error('source changed'));
+  else gate.resolve(h.metadata);
+  await Promise.all([change, close]);
+  assert.equal(premature, undefined, 'close acknowledged an operation still waiting for validation or lock');
+  assert.equal(h.playerWrites.length, 1);
+  if (action === 'failed unlock') {
+    assert.deepEqual(receipt, { status: 'failed', reason: 'write' });
+    assert.equal(h.writes.length, 0);
+    assert.match(h.errors[0], /source changed/);
+  } else {
+    assert.deepEqual(receipt, { status: 'saved' });
+    if (action === 'clear') assert.deepEqual([...h.disk.keys()], []);
+    else assertOnce();
+  }
+});
+
 test('an index write failure leaves existing progress readable and does not advertise the new snapshot', async () => {
   h.disk.set('fixture-flowchart', ['main-previous']);
   h.disk.set('fixture-flowchart-main-previous', { index: -1 });

@@ -40,6 +40,63 @@ test('portable ZIP retains a complete folder, exact ASAR bytes and launch instru
   assert.equal((await fs.readdir(f.parent)).filter(name => name.endsWith('.partial')).length, 0);
 });
 
+test('checked credits match in the playable directory and ZIP, without changing the source', async t => {
+  const f = await fixture(t);
+  const text = '素材署名\r\n演奏 · 茶\r\n';
+  let checks = 0;
+  const result = await deliverZip({ ...f, credits: { text, verify: async () => { checks++; } } });
+  assert.equal(await fs.readFile(path.join(result.directory, '素材署名.txt'), 'utf8'), text);
+  assert.equal(result.entryHashes[path.basename(result.directory) + '/素材署名.txt'], createHash('sha256').update(text).digest('hex'));
+  assert.equal(await verifyZip(result.zip, result.entryHashes, yauzl), 6);
+  assert.deepEqual(await snapshot(f.verified.source), f.verified.hashes);
+  assert.deepEqual((await fs.readdir(f.parent)).sort(), [path.basename(result.directory), path.basename(result.zip)].sort());
+  assert.ok(checks >= 2);
+});
+
+test('reader checks use the ZIP inventory including its guide, even when a playable folder is kept', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const data = Buffer.alloc(8 * 1024 * 1024 + 37, 21);
+  await fs.writeFile(path.join(f.verified.source, 'resources/app.asar'), data);
+  await fs.writeFile(path.join(f.verified.source, '许可 & 说明.txt'), '');
+  f.verified.hashes = await snapshot(f.verified.source);
+  const sent = await deliverZip(f);
+  const result = { ...sent, kind: 'zip', location: sent.zip, sha256: sent.zipSha256,
+    fileHashes: { ...f.verified.hashes } };
+  const file = await writeReleaseCheck(result, parent => parent);
+  const html = await fs.readFile(file, 'utf8');
+  const { files, folder } = JSON.parse(html.match(/<script id="catalog" type="application\/json">(.+?)<\/script>/)[1]);
+  assert.deepEqual(files.map(f => f.name), [path.basename(sent.zip)]);
+  assert.equal(folder.kind, 'zip');
+  assert.equal(folder.entries.length, sent.entryCount);
+  for (const { name, sha256 } of folder.entries) {
+    assert.equal(sha256, sent.entryHashes[path.basename(sent.directory) + '/' + name]);
+  }
+  const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+  assert.deepEqual(folder.entries.find(e => e.name === 'resources/app.asar').blocks,
+    [hash(data.subarray(0, -37)), hash(data.subarray(-37))]);
+  assert.deepEqual(folder.entries.find(e => e.name === '许可 & 说明.txt').blocks, []);
+  assert(folder.entries.some(e => e.name === '开始游戏.txt'));
+  assert(!html.includes(path.basename(f.root)));
+  const changed = { ...result, directoryFiles: result.directoryFiles.slice(1) };
+  await assert.rejects(writeReleaseCheck(changed, parent => parent), /清单/);
+  const malformed = structuredClone(result.directoryFiles);
+  const large = malformed.find(e => e.name === 'resources/app.asar');
+  large.blocks[0] = [large.blocks[0]];
+  await assert.rejects(writeReleaseCheck({ ...result, directoryFiles: malformed }, parent => parent), /清单/);
+  assert.equal(await fs.readFile(file, 'utf8'), html);
+});
+
+test('a conflicting player file blocks attached credits without replacing the original', async t => {
+  const f = await fixture(t);
+  const previous = path.join(f.verified.source, '素材署名.TXT');
+  await fs.writeFile(previous, 'existing');
+  f.verified.hashes = await snapshot(f.verified.source);
+  await assert.rejects(deliverZip({ ...f, credits: { text: 'new', verify: async () => {} } }), /署名.*冲突/);
+  assert.equal(await fs.readFile(previous, 'utf8'), 'existing');
+  assert.deepEqual(await fs.readdir(f.parent), []);
+});
+
 test('the player ZIP and directory exclude the receipt with the author profile path', async t => {
   const f = await fixture(t);
   const file = path.join(f.verified.source, 'makenovel-export.json');

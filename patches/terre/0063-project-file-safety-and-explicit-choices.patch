@@ -1,0 +1,2439 @@
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index 8cb670f13902d940a7b6a749c993e170db580a22..03925b66aecc1683339d42b3b2a74026769b92e9 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -4,7 +4,7 @@ import { getAssetEditorBridge } from '@/utils/desktopBridge';
+ import { api } from '@/api';
+ import { useValue } from '@/hooks/useValue';
+ import { followAssetFolder } from './assetNavigation';
+-import { assetNameKey, checkAssetSelection } from './assetImport';
++import { assetNameKey, checkAssetSelection, validEntryName } from './assetImport';
+ import { ChangeEvent, CSSProperties, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+ import styles from './Assets.module.scss';
+ import {
+@@ -420,29 +420,31 @@ export default function Assets({
+     }
+   };
+ 
+-  const handleCreateNewFile = async (source: string, name: string) => {
+-    await api.assetsControllerCreateNewFile({ source, name });
+-    fileFunction?.create && (await fileFunction.create(source, name, 'file'));
+-    handleRefresh();
+-  };
++  const writing = useRef(false);
++  const [savingEntry, setSavingEntry] = useState(false);
++  async function editEntry(save: () => Promise<unknown>, after: () => Promise<void> | void) {
++    if (writing.current) return;
++    writing.current = true;
++    setSavingEntry(true);
++    setNotice(null);
++    try {
++      await save();
++      await after();
++      handleRefresh();
++    } catch (error) {
++      const message = axios.isAxiosError(error) && error.response?.data?.message;
++      setNotice({ directory: directoryKey, message: typeof message === 'string' ? message : t`操作未完成，请刷新后核对文件。` });
++    } finally {
++      writing.current = false;
++      setSavingEntry(false);
++    }
++  }
+ 
+-  const handleCreateNewFolder = async (source: string, name: string) => {
+-    await api.assetsControllerCreateNewFolder({ source, name });
+-    fileFunction?.create && (await fileFunction.create(source, name, 'dir'));
+-    handleRefresh();
+-  };
++  const handleBackupFile = (source: string) => editEntry(
++    () => api.assetsControllerCopyFileWithIncrement({ source }), () => fileFunction?.backup?.(source));
+ 
+-  const handleBackupFile = async (source: string) => {
+-    await api.assetsControllerCopyFileWithIncrement({ source });
+-    fileFunction?.backup && (await fileFunction.backup(source));
+-    handleRefresh();
+-  };
+-
+-  const handleRenameFile = async (source: string, newName: string) => {
+-    await api.assetsControllerRename({ source, newName });
+-    fileFunction?.rename && (await fileFunction.rename(source, newName));
+-    handleRefresh();
+-  };
++  const handleRenameFile = (source: string, newName: string) => editEntry(
++    () => api.assetsControllerRename({ source, newName }), () => fileFunction?.rename?.(source, newName));
+ 
+   const handleDeleteFile = async (source: string) => {
+     try {
+@@ -466,13 +468,24 @@ export default function Assets({
+   const newFileExtensionName = useValue(extNameTypes?.includes('scene') ? '.txt' : '');
+   const uploadAssetPopoverOpen = useValue(false);
+ 
+-  const checkHasFile = (fileNmae: string) => (files?.find((item) => item.name === fileNmae) ? true : false);
+-  const disableCreateFile = useMemo(
+-    () =>
+-      newFileName.value.trim() === '' ||
+-      checkHasFile(newFileName.value.trim() + (createNewFilePopoverOpen.value ? newFileExtensionName.value : '')),
+-    [newFileName.value, newFileExtensionName.value, createNewFilePopoverOpen.value],
+-  );
++  const occupied = useMemo(() => new Set(files?.map(item => assetNameKey(item.name))), [files]);
++  const checkHasFile = (name: string) => occupied.has(assetNameKey(name.trim()));
++  const newEntryName = newFileName.value.trim() + (createNewFilePopoverOpen.value ? newFileExtensionName.value : '');
++  const invalidEntry = !!newFileName.value && (!newFileName.value.trim() || !validEntryName(newEntryName));
++  const disableCreateFile = savingEntry || !newFileName.value || invalidEntry || checkHasFile(newEntryName);
++  function createEntry() {
++    if (disableCreateFile) return;
++    const isFile = createNewFilePopoverOpen.value;
++    const source = currentFullPath.join('/'), name = newEntryName;
++    void editEntry(
++      () => isFile ? api.assetsControllerCreateNewFile({ source, name }) : api.assetsControllerCreateNewFolder({ source, name }),
++      async () => {
++        (isFile ? createNewFilePopoverOpen : createNewFolderPopoverOpen).set(false);
++        newFileName.set('');
++        await fileFunction?.create?.(source, name, isFile ? 'file' : 'dir');
++      },
++    );
++  }
+ 
+   const handleSort = (field: ISortBy) => {
+     if (!updateSortBy || !updateSortOrder) return;
+@@ -564,18 +577,15 @@ export default function Assets({
+                 <PopoverSurface
+                   onKeyDown={(event) => {
+                     event.stopPropagation();
+-                    if (event.key === 'Enter' && !isImeKeyEvent(event) && !checkHasFile(newFileName.value.trim() + newFileExtensionName.value)) {
+-                      handleCreateNewFile(
+-                        currentFullPath.join('/'),
+-                        `${newFileName.value.trim()}${newFileExtensionName.value}`,
+-                      );
+-                      createNewFilePopoverOpen.set(false);
+-                      newFileName.set('');
++                    if (event.key === 'Enter' && !isImeKeyEvent(event) && event.target instanceof HTMLInputElement) {
++                      event.preventDefault();
++                      createEntry();
+                     }
+                   }}
+                 >
+                   <div style={{ display: 'flex', flexFlow: 'column', gap: '16px' }}>
+                     <Subtitle1>{t`新建文件`}</Subtitle1>
++                    {invalidEntry && <span role="alert">{t`名称无效，请检查字符和长度。`}</span>}
+                     <Tooltip
+                       content={{
+                         children: t`已存在文件或文件夹 ${
+@@ -611,14 +621,7 @@ export default function Assets({
+                     <Button
+                       appearance="primary"
+                       disabled={disableCreateFile}
+-                      onClick={() => {
+-                        handleCreateNewFile(
+-                          currentFullPath.join('/'),
+-                          `${newFileName.value.trim()}${newFileExtensionName.value}`,
+-                        );
+-                        createNewFilePopoverOpen.set(false);
+-                        newFileName.set('');
+-                      }}
++                      onClick={createEntry}
+                     >{t`创建`}</Button>
+                   </div>
+                 </PopoverSurface>
+@@ -639,15 +642,15 @@ export default function Assets({
+                 <PopoverSurface
+                   onKeyDown={(event) => {
+                     event.stopPropagation();
+-                    if (event.key === 'Enter' && !isImeKeyEvent(event) && !checkHasFile(newFileName.value)) {
+-                      handleCreateNewFolder(currentFullPath.join('/'), newFileName.value.trim());
+-                      createNewFolderPopoverOpen.set(false);
+-                      newFileName.set('');
++                    if (event.key === 'Enter' && !isImeKeyEvent(event) && event.target instanceof HTMLInputElement) {
++                      event.preventDefault();
++                      createEntry();
+                     }
+                   }}
+                 >
+                   <div style={{ display: 'flex', flexFlow: 'column', gap: '16px' }}>
+                     <Subtitle1>{t`新建文件夹`}</Subtitle1>
++                    {invalidEntry && <span role="alert">{t`名称无效，请检查字符和长度。`}</span>}
+                     <Tooltip
+                       content={{
+                         children: t`已存在文件或文件夹 ${newFileName.value}，请输入其他名称`,
+@@ -669,11 +672,7 @@ export default function Assets({
+                     <Button
+                       appearance="primary"
+                       disabled={disableCreateFile}
+-                      onClick={() => {
+-                        handleCreateNewFolder(currentFullPath.join('/'), newFileName.value.trim());
+-                        createNewFolderPopoverOpen.set(false);
+-                        newFileName.set('');
+-                      }}
++                      onClick={createEntry}
+                     >{t`创建`}</Button>
+                   </div>
+                 </PopoverSurface>
+diff --git a/packages/origine2/src/components/Assets/FileElement.module.scss b/packages/origine2/src/components/Assets/FileElement.module.scss
+index 1423cc1f487474f8b623cc25f0de9dbc6581780f..3da2d389559f8d31e2128b000ddd1e75b7af6571 100644
+--- a/packages/origine2/src/components/Assets/FileElement.module.scss
++++ b/packages/origine2/src/components/Assets/FileElement.module.scss
+@@ -1,4 +1,8 @@
+ .file {
++  &:focus-visible {
++    outline: 2px solid var(--colorStrokeFocus2, #538cea);
++    outline-offset: -2px;
++  }
+   display: inline-flex;
+   align-items: center;
+   gap: 2px;
+@@ -57,4 +61,4 @@
+ 
+ .inputDanger::after {
+   border-bottom: var(--border-danger-lg) !important;
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/components/Assets/FileElement.tsx b/packages/origine2/src/components/Assets/FileElement.tsx
+index fdfc1b99d8c07a152ec31aa15762db67901c4ed6..861dd3ece15f4857a25884355ce6f81368de3d79 100644
+--- a/packages/origine2/src/components/Assets/FileElement.tsx
++++ b/packages/origine2/src/components/Assets/FileElement.tsx
+@@ -1,6 +1,6 @@
+ import { encodeFilePath } from '@/utils/encodeFilePath';
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+-import { checkFileName } from '@/utils/checkFileName';
++import { validEntryName } from './assetImport';
+ import { extractExtension, getDirIcon, getFileIcon } from '@/utils/getFileIcon';
+ import {
+   Button,
+@@ -71,7 +71,12 @@ export default function FileElement({
+ 
+   const is_picture = (extName: string) => (extractExtension(extName) === 'image' ? true : false);
+ 
+-  const isAccessible = checkFileName(newFileName.value);
++  const candidate = newFileName.value.trim();
++  const isAccessible = validEntryName(candidate);
++  const occupied = checkHasFile(candidate);
++  const rename = () => {
++    if (isAccessible && !occupied) void handleRenameFile(filePath, candidate);
++  };
+ 
+   return (
+     <Tooltip
+@@ -112,6 +117,16 @@ export default function FileElement({
+         ref={FileItemSelfRef}
+         key={file.name}
+         onClick={() => handleOpenFile(file)}
++        role={isProtected ? 'button' : undefined}
++        aria-label={isProtected ? file.name : undefined}
++        tabIndex={isProtected ? 0 : undefined}
++        onKeyDown={event => {
++          if (!isProtected || event.target !== event.currentTarget || isImeKeyEvent(event) || event.repeat ||
++            !['Enter', ' '].includes(event.key)) return;
++          event.preventDefault();
++          event.stopPropagation();
++          handleOpenFile(file);
++        }}
+         className={`${styles.file} ${selected ? styles.fileSelected : ''} ${
+           type === 'list' ? styles.list : styles.grid
+         }`}
+@@ -181,7 +196,7 @@ export default function FileElement({
+           )}
+ 
+           <div className={styles.fileAction}>
+-            {!file.isDir && (
++            {!isProtected && !file.isDir && (
+               <Tooltip content={t`创建副本`} relationship="label" positioning="below">
+                 <Button
+                   icon={<SaveCopyIcon style={{ width: '16px' }} />}
+@@ -218,16 +233,9 @@ export default function FileElement({
+                     onClick={(e) => e.stopPropagation()}
+                     onKeyDown={(e) => {
+                       e.stopPropagation();
+-                      if (
+-                        e.key === 'Enter' &&
+-                        !isImeKeyEvent(e) &&
+-                        !(
+-                          newFileName.value.trim() === '' ||
+-                          !isAccessible ||
+-                          (checkHasFile(newFileName.value) && newFileName.value !== file.name)
+-                        )
+-                      ) {
+-                        handleRenameFile(filePath, newFileName.value.trim());
++                      if (e.key === 'Enter' && !isImeKeyEvent(e) && e.target instanceof HTMLInputElement) {
++                        e.preventDefault();
++                        rename();
+                       }
+                     }}
+                   >
+@@ -235,7 +243,7 @@ export default function FileElement({
+                       <Subtitle2>{t`重命名`}</Subtitle2>
+                       <Tooltip
+                         content={{
+-                          children: `${t`文件名不可包含特殊符号`}: '/\\:*#%&?@"<>|'`,
++                          children: t`名称无效，请检查字符和长度。`,
+                           style: { color: 'var(--danger)' },
+                         }}
+                         relationship="inaccessible"
+@@ -248,13 +256,13 @@ export default function FileElement({
+                             style: { color: 'var(--danger)' },
+                           }}
+                           relationship="description"
+-                          visible={checkHasFile(newFileName.value) && newFileName.value !== file.name}
++                          visible={occupied && candidate !== file.name}
+                           positioning="below"
+                         >
+                           <Input
+                             value={newFileName.value}
+                             className={
+-                              checkHasFile(newFileName.value) && newFileName.value !== file.name
++                              occupied && candidate !== file.name
+                                 ? styles.inputDanger
+                                 : ''
+                             }
+@@ -271,12 +279,8 @@ export default function FileElement({
+                       </Tooltip>
+                       <Button
+                         appearance="primary"
+-                        disabled={
+-                          newFileName.value.trim() === '' ||
+-                          !isAccessible ||
+-                          (checkHasFile(newFileName.value) && newFileName.value !== file.name)
+-                        }
+-                        onClick={() => handleRenameFile(filePath, newFileName.value.trim())}
++                        disabled={!isAccessible || occupied}
++                        onClick={rename}
+                       >{t`重命名`}</Button>
+                     </div>
+                   </PopoverSurface>
+diff --git a/packages/origine2/src/components/Assets/assetImport.ts b/packages/origine2/src/components/Assets/assetImport.ts
+index 629d47d009bd3920b45deb9d6d8ef43ef3506d36..ac2424dab854ace4835bc9183265633b48012156 100644
+--- a/packages/origine2/src/components/Assets/assetImport.ts
++++ b/packages/origine2/src/components/Assets/assetImport.ts
+@@ -1,13 +1,27 @@
+ export const assetNameKey = (name: string) => name.normalize('NFC').toLowerCase();
+ 
++export function validEntryName(name: string) {
++  if (!name || name !== name.trim() || name.startsWith('.') || name.endsWith('.') ||
++    /[\\/:*?"<>|\u0000-\u001f\u007f]/u.test(name) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ||
++    new TextEncoder().encode(name).length > 255) return false;
++  let part = name;
++  while (part.includes('%')) {
++    const next = part.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
++    if (next === part) break;
++    if (next === '.' || next === '..' || /[\\/]/.test(next)) return false;
++    part = next;
++  }
++  return true;
++}
++
+ export function checkAssetSelection(files: readonly Pick<File, 'name' | 'size'>[], allowed: readonly string[]) {
+   const names = new Set<string>();
+   for (const { name, size } of files) {
+     const key = assetNameKey(name);
+     if (names.has(key)) return 'duplicate';
+     if (!size) return 'empty';
+-    if (!name.trim() || name !== name.trim() || /[\\/\u0000-\u001f]/u.test(name)) return 'name';
+     if (allowed.length && !allowed.some(ext => key.endsWith(ext.toLowerCase()) && key.length > ext.length)) return 'format';
++    if (!validEntryName(name)) return 'name';
+     names.add(key);
+   }
+   return 'valid';
+diff --git a/packages/origine2/src/components/Studio/GettingStarted.tsx b/packages/origine2/src/components/Studio/GettingStarted.tsx
+index 56ee56f0d5dafff9c075036f5e800f26a8e5b6f1..8d86de16946bd136e9c06491dc35968c8c59121f 100644
+--- a/packages/origine2/src/components/Studio/GettingStarted.tsx
++++ b/packages/origine2/src/components/Studio/GettingStarted.tsx
+@@ -271,7 +271,7 @@ export function EditorLesson() {
+         {lesson.step < 5 && !opening.active && <button className={needsScript ? styles.primary : undefined} onClick={opening.open}>打开脚本</button>}
+         {lesson.step === 5 && <button onClick={() => void studio('play').catch(error => setError(describe(error)))}>试玩 F6</button>}
+         {lesson.step === 6 && <button onClick={() => void studio('workbench').catch(error => setError(describe(error)))}>检查作品</button>}
+-        {lesson.step === 6 && <button onClick={() => void studio('publish').catch(error => setError(describe(error)))}>发布作品</button>}
++        {lesson.step === 6 && <button onClick={() => void studio('publish', 'pack').catch(error => setError(describe(error)))}>制作轻量作品包</button>}
+         {complete && <span>✓ 已核对</span>}
+         <button disabled={busy || lesson.step === 1} onClick={() => void move('back')}>上一步</button>
+         <button disabled={busy} onClick={() => void move('skip')}>跳过</button>
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 877accddd908052b56275c15c024eca0b2360221..f45005641b4a83d500f9b5f852cccc18e02ff62c 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -41,9 +41,6 @@ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;
+ msgid "BGM"
+ msgstr "BGM"
+ 
+-msgid "BGM 播放状态"
+-msgstr "BGM playback status"
+-
+ msgid "BGM 音量"
+ msgstr "BGM volume"
+ 
+@@ -107,9 +104,6 @@ msgstr "return:;"
+ msgid "RGB电影滤镜"
+ msgstr "RGB film"
+ 
+-msgid "say:对话;"
+-msgstr ""
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -437,15 +431,6 @@ msgstr "Associated figure"
+ msgid "关闭"
+ msgstr "Disabled"
+ 
+-msgid "关闭小头像"
+-msgstr "Hide the avatar"
+-
+-msgid "关闭效果音"
+-msgstr "Stop the sound effect"
+-
+-msgid "关闭背景"
+-msgstr "Hide the background"
+-
+ msgid "关闭预览窗口"
+ msgstr "Close preview pane"
+ 
+@@ -668,6 +653,9 @@ msgstr "Right Align"
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+ msgstr ""
+ 
++msgid "名称无效，请检查字符和长度。"
++msgstr ""
++
+ msgid "向上添加"
+ msgstr "Add above"
+ 
+@@ -896,12 +884,6 @@ msgstr "Mini avatar image"
+ msgid "小头像容器"
+ msgstr "Mini avatar container"
+ 
+-msgid "小头像文件"
+-msgstr "Avatar file"
+-
+-msgid "小头像显示状态"
+-msgstr "Mini avatar display status"
+-
+ msgid "尚未添加任何字体"
+ msgstr "No fonts added yet"
+ 
+@@ -923,9 +905,6 @@ msgstr "Center"
+ msgid "居中对齐"
+ msgstr "Center Align"
+ 
+-msgid "展示小头像"
+-msgstr "Show avatar"
+-
+ msgid "展示未解锁节点"
+ msgstr "Show locked nodes"
+ 
+@@ -1196,9 +1175,6 @@ msgstr "Play a short video"
+ msgid "播放一段效果音"
+ msgstr "Play a sound effect"
+ 
+-msgid "播放效果音"
+-msgstr "Play sound effect"
+-
+ msgid "播放视频"
+ msgstr "Play video"
+ 
+@@ -1208,6 +1184,9 @@ msgstr "Operation"
+ msgid "操作失败"
+ msgstr "Operation failed"
+ 
++msgid "操作未完成，请刷新后核对文件。"
++msgstr ""
++
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+ msgstr ""
+ 
+@@ -1238,21 +1217,12 @@ msgstr "Sound effect ID (Input ID makes this effect loop, you can't stop it by t
+ msgid "效果音 音量"
+ msgstr "Sound effect volume"
+ 
+-msgid "效果音播放状态"
+-msgstr "Sound effect playback status"
+-
+-msgid "效果音文件"
+-msgstr "Sound effect file"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr ""
+ 
+ msgid "文件名"
+ msgstr "File name"
+ 
+-msgid "文件名不可包含特殊符号"
+-msgstr "File name cannot contain special characters"
+-
+ msgid "文件名无效，请改名后导入。"
+ msgstr ""
+ 
+@@ -1403,12 +1373,6 @@ msgstr "Display effect"
+ msgid "显示文本框"
+ msgstr "Show text box"
+ 
+-msgid "显示立绘"
+-msgstr "Show figure"
+-
+-msgid "显示背景"
+-msgstr "Show background"
+-
+ msgid "显示预览窗口"
+ msgstr "Show preview window"
+ 
+@@ -1583,9 +1547,6 @@ msgstr "Reading user data settings"
+ msgid "正常"
+ msgstr "Normal"
+ 
+-msgid "正常播放 BGM"
+-msgstr "Play BGM normally"
+-
+ msgid "正片叠底"
+ msgstr "Multiply"
+ 
+@@ -1691,6 +1652,9 @@ msgstr "Add node"
+ msgid "添加语句"
+ msgstr "Add statement"
+ 
++msgid "添加选项"
++msgstr ""
++
+ msgid "清除当前舞台的特殊效果"
+ msgstr "Clear special effects of current stage"
+ 
+@@ -1700,9 +1664,6 @@ msgstr "Clear tip"
+ msgid "清除特效"
+ msgstr "Clear effects"
+ 
+-msgid "清除立绘"
+-msgstr "Clear figure"
+-
+ msgid "清除筛选"
+ msgstr ""
+ 
+@@ -1901,9 +1862,6 @@ msgstr ""
+ msgid "立绘插图的ID"
+ msgstr "ID of figure illustration"
+ 
+-msgid "立绘文件"
+-msgstr "Figure file"
+-
+ msgid "立绘清除参数"
+ msgstr "Figure clear parameter"
+ 
+@@ -1958,9 +1916,6 @@ msgstr "Bounce out"
+ msgid "结束后保持"
+ msgstr "Hold after end"
+ 
+-msgid "结束当前 BGM 的播放"
+-msgstr "Stop playing current BGM"
+-
+ msgid "结束当前游戏并回到标题画面"
+ msgstr "End current game and return to title screen"
+ 
+@@ -2033,18 +1988,9 @@ msgstr "Background image size"
+ msgid "背景图片"
+ msgstr "Background image"
+ 
+-msgid "背景文件"
+-msgstr "Background file"
+-
+-msgid "背景显示状态"
+-msgstr "Background display status"
+-
+ msgid "背景音乐"
+ msgstr "Background music"
+ 
+-msgid "背景音乐文件"
+-msgstr "Background music file"
+-
+ msgid "背景颜色"
+ msgstr "Background color"
+ 
+@@ -2198,6 +2144,9 @@ msgstr "Voice"
+ msgid "语音音量"
+ msgstr "Voice volume"
+ 
++msgid "请使用不含脚本分隔符的名称。"
++msgstr ""
++
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "Open the asset folder and review each file before deleting it."
+ 
+@@ -2348,18 +2297,9 @@ msgstr "Choose image file"
+ msgid "选择场景文件"
+ msgstr "Choose scene file"
+ 
+-msgid "选择小头像"
+-msgstr "Choose avatar"
+-
+-msgid "选择小头像文件"
+-msgstr "Choose avatar file"
+-
+ msgid "选择应用的模板"
+ msgstr "Select apply template"
+ 
+-msgid "选择效果音文件"
+-msgstr "Choose sound effect file"
+-
+ msgid "选择文件"
+ msgstr "Choose file"
+ 
+@@ -2378,12 +2318,6 @@ msgstr "Choose Figure File"
+ msgid "选择背景图片"
+ msgstr "Choose background image"
+ 
+-msgid "选择背景文件"
+-msgstr "Choose background file"
+-
+-msgid "选择背景音乐"
+-msgstr "Choose Background Music"
+-
+ msgid "选择语音文件"
+ msgstr "Choose voice file"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 2a1ba1b60a7bb267efd45aac5951452890a11203..6c17ec3690507daff97224459ea277cb37a237ca 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -41,9 +41,6 @@ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;
+ msgid "BGM"
+ msgstr "BGM"
+ 
+-msgid "BGM 播放状态"
+-msgstr "BGM再生状態"
+-
+ msgid "BGM 音量"
+ msgstr "BGM 音量"
+ 
+@@ -107,9 +104,6 @@ msgstr "return:;"
+ msgid "RGB电影滤镜"
+ msgstr "RGB映画"
+ 
+-msgid "say:对话;"
+-msgstr ""
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -437,15 +431,6 @@ msgstr "関連する立ち絵"
+ msgid "关闭"
+ msgstr "閉鎖中"
+ 
+-msgid "关闭小头像"
+-msgstr "アバターを非表示"
+-
+-msgid "关闭效果音"
+-msgstr "効果音を停止"
+-
+-msgid "关闭背景"
+-msgstr "背景画像を非表示"
+-
+ msgid "关闭预览窗口"
+ msgstr "プレビューウィンドウを閉じる"
+ 
+@@ -668,6 +653,9 @@ msgstr "右揃え"
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+ msgstr ""
+ 
++msgid "名称无效，请检查字符和长度。"
++msgstr ""
++
+ msgid "向上添加"
+ msgstr "上に追加"
+ 
+@@ -896,12 +884,6 @@ msgstr "アバター画像"
+ msgid "小头像容器"
+ msgstr "アバターコンテナ"
+ 
+-msgid "小头像文件"
+-msgstr "アバターファイル"
+-
+-msgid "小头像显示状态"
+-msgstr "ミニアバター表示状態"
+-
+ msgid "尚未添加任何字体"
+ msgstr "まだフォントが追加されていません"
+ 
+@@ -923,9 +905,6 @@ msgstr "中央揃え"
+ msgid "居中对齐"
+ msgstr "中央揃え"
+ 
+-msgid "展示小头像"
+-msgstr "アバターを表示"
+-
+ msgid "展示未解锁节点"
+ msgstr "未解放ノードを表示"
+ 
+@@ -1196,9 +1175,6 @@ msgstr "動画ファイルを再生する"
+ msgid "播放一段效果音"
+ msgstr "効果音を再生します"
+ 
+-msgid "播放效果音"
+-msgstr "効果音を再生"
+-
+ msgid "播放视频"
+ msgstr "動画の再生"
+ 
+@@ -1208,6 +1184,9 @@ msgstr "操作"
+ msgid "操作失败"
+ msgstr "操作に失敗しました"
+ 
++msgid "操作未完成，请刷新后核对文件。"
++msgstr ""
++
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+ msgstr ""
+ 
+@@ -1238,21 +1217,12 @@ msgstr "効果音ID(効果音をループし、このIDを使用して後ほど
+ msgid "效果音 音量"
+ msgstr "効果音 音量"
+ 
+-msgid "效果音播放状态"
+-msgstr "効果音再生状態"
+-
+-msgid "效果音文件"
+-msgstr "効果音ファイル"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr ""
+ 
+ msgid "文件名"
+ msgstr "ファイル名"
+ 
+-msgid "文件名不可包含特殊符号"
+-msgstr "ファイル名に使用できない特殊文字"
+-
+ msgid "文件名无效，请改名后导入。"
+ msgstr ""
+ 
+@@ -1403,12 +1373,6 @@ msgstr "エフェクト"
+ msgid "显示文本框"
+ msgstr "テキストボックスを表示"
+ 
+-msgid "显示立绘"
+-msgstr "立ち絵を表示"
+-
+-msgid "显示背景"
+-msgstr "背景画像を表示"
+-
+ msgid "显示预览窗口"
+ msgstr "プレビューウィンドウを表示"
+ 
+@@ -1583,9 +1547,6 @@ msgstr "ユーザーデータ設定を読み込み中"
+ msgid "正常"
+ msgstr "通常"
+ 
+-msgid "正常播放 BGM"
+-msgstr "BGMを再生"
+-
+ msgid "正片叠底"
+ msgstr "乗算"
+ 
+@@ -1691,6 +1652,9 @@ msgstr "ノードを追加"
+ msgid "添加语句"
+ msgstr "ステートメントを追加"
+ 
++msgid "添加选项"
++msgstr ""
++
+ msgid "清除当前舞台的特殊效果"
+ msgstr "現在のステージの特殊効果をクリア"
+ 
+@@ -1700,9 +1664,6 @@ msgstr "チップをクリア"
+ msgid "清除特效"
+ msgstr "特殊効果をクリア"
+ 
+-msgid "清除立绘"
+-msgstr "立ち絵をクリア"
+-
+ msgid "清除筛选"
+ msgstr ""
+ 
+@@ -1901,9 +1862,6 @@ msgstr ""
+ msgid "立绘插图的ID"
+ msgstr "関連する立ち絵のID"
+ 
+-msgid "立绘文件"
+-msgstr "立ち絵ファイル"
+-
+ msgid "立绘清除参数"
+ msgstr "立ち絵クリアパラメータ"
+ 
+@@ -1958,9 +1916,6 @@ msgstr "バウンスアウト"
+ msgid "结束后保持"
+ msgstr "終了後保持"
+ 
+-msgid "结束当前 BGM 的播放"
+-msgstr "BGMを停止"
+-
+ msgid "结束当前游戏并回到标题画面"
+ msgstr "ゲームが終了され、タイトル画面に戻ります"
+ 
+@@ -2033,18 +1988,9 @@ msgstr "背景画像サイズ"
+ msgid "背景图片"
+ msgstr "背景画像"
+ 
+-msgid "背景文件"
+-msgstr "背景画像ファイル"
+-
+-msgid "背景显示状态"
+-msgstr "背景表示状態"
+-
+ msgid "背景音乐"
+ msgstr "BGM"
+ 
+-msgid "背景音乐文件"
+-msgstr "BGMファイル"
+-
+ msgid "背景颜色"
+ msgstr "背景色"
+ 
+@@ -2198,6 +2144,9 @@ msgstr "ボイス"
+ msgid "语音音量"
+ msgstr "ボイス音量"
+ 
++msgid "请使用不含脚本分隔符的名称。"
++msgstr ""
++
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "素材フォルダーを開き、削除の影響をファイルごとに確認してください。"
+ 
+@@ -2348,18 +2297,9 @@ msgstr "画像ファイルを選択"
+ msgid "选择场景文件"
+ msgstr "シーンファイルを選択"
+ 
+-msgid "选择小头像"
+-msgstr "アバターを選択"
+-
+-msgid "选择小头像文件"
+-msgstr "アバター画像ファイルを選択"
+-
+ msgid "选择应用的模板"
+ msgstr "適用テンプレートを選択"
+ 
+-msgid "选择效果音文件"
+-msgstr "効果音ファイルを選択"
+-
+ msgid "选择文件"
+ msgstr "ファイルを選択"
+ 
+@@ -2378,12 +2318,6 @@ msgstr "立ち絵ファイルを選択"
+ msgid "选择背景图片"
+ msgstr "背景画像を選択"
+ 
+-msgid "选择背景文件"
+-msgstr "背景画像ファイルを選択"
+-
+-msgid "选择背景音乐"
+-msgstr "BGMを選択"
+-
+ msgid "选择语音文件"
+ msgstr "音声ファイルを選択"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index f41b3c456f64a267b49fdf5812769211acda349f..be2d982bfc3cf4a6120ed0d39b327650a89f6e45 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -41,9 +41,6 @@ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;
+ msgid "BGM"
+ msgstr "BGM"
+ 
+-msgid "BGM 播放状态"
+-msgstr "BGM 재생 상태"
+-
+ msgid "BGM 音量"
+ msgstr "BGM 음량"
+ 
+@@ -107,9 +104,6 @@ msgstr "return:;"
+ msgid "RGB电影滤镜"
+ msgstr "RGB 영화 필터"
+ 
+-msgid "say:对话;"
+-msgstr ""
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -437,15 +431,6 @@ msgstr "연결된 스탠딩"
+ msgid "关闭"
+ msgstr "닫기"
+ 
+-msgid "关闭小头像"
+-msgstr "미니 프로필 끄기"
+-
+-msgid "关闭效果音"
+-msgstr "효과음 끄기"
+-
+-msgid "关闭背景"
+-msgstr "배경 끄기"
+-
+ msgid "关闭预览窗口"
+ msgstr "미리보기 창 닫기"
+ 
+@@ -668,6 +653,9 @@ msgstr "우측 정렬"
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+ msgstr ""
+ 
++msgid "名称无效，请检查字符和长度。"
++msgstr ""
++
+ msgid "向上添加"
+ msgstr "위로 추가"
+ 
+@@ -896,12 +884,6 @@ msgstr "미니 프로필 이미지"
+ msgid "小头像容器"
+ msgstr "미니 프로필 용기"
+ 
+-msgid "小头像文件"
+-msgstr "미니 프로필 파일"
+-
+-msgid "小头像显示状态"
+-msgstr "미니 프로필 표시 상태"
+-
+ msgid "尚未添加任何字体"
+ msgstr "아직 폰트가 추가되지 않았습니다"
+ 
+@@ -923,9 +905,6 @@ msgstr "가운데 정렬"
+ msgid "居中对齐"
+ msgstr "가운데 맞춤"
+ 
+-msgid "展示小头像"
+-msgstr "미니 프로필 표시"
+-
+ msgid "展示未解锁节点"
+ msgstr "잠금 해제되지 않은 노드 표시"
+ 
+@@ -1196,9 +1175,6 @@ msgstr "비디오 클립 재생"
+ msgid "播放一段效果音"
+ msgstr "효과음 클립 재생"
+ 
+-msgid "播放效果音"
+-msgstr "효과음 재생"
+-
+ msgid "播放视频"
+ msgstr "비디오 재생"
+ 
+@@ -1208,6 +1184,9 @@ msgstr "조작"
+ msgid "操作失败"
+ msgstr "조작 실패"
+ 
++msgid "操作未完成，请刷新后核对文件。"
++msgstr ""
++
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+ msgstr ""
+ 
+@@ -1238,21 +1217,12 @@ msgstr "효과음 ID (입력 시 효과음이 루프되며, 나중에 이 ID를
+ msgid "效果音 音量"
+ msgstr "효과음 음량"
+ 
+-msgid "效果音播放状态"
+-msgstr "효과음 재생 상태"
+-
+-msgid "效果音文件"
+-msgstr "효과음 파일"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr ""
+ 
+ msgid "文件名"
+ msgstr "파일 이름"
+ 
+-msgid "文件名不可包含特殊符号"
+-msgstr "파일 이름에 특수 기호를 포함할 수 없습니다"
+-
+ msgid "文件名无效，请改名后导入。"
+ msgstr ""
+ 
+@@ -1403,12 +1373,6 @@ msgstr "이펙트 표시"
+ msgid "显示文本框"
+ msgstr "대화창 표시"
+ 
+-msgid "显示立绘"
+-msgstr "스탠딩 표시"
+-
+-msgid "显示背景"
+-msgstr "배경 표시"
+-
+ msgid "显示预览窗口"
+ msgstr "미리보기 창 표시"
+ 
+@@ -1583,9 +1547,6 @@ msgstr "사용자 데이터 설정을 읽는 중"
+ msgid "正常"
+ msgstr "정상"
+ 
+-msgid "正常播放 BGM"
+-msgstr "정상적으로 BGM 재생"
+-
+ msgid "正片叠底"
+ msgstr "곱하기"
+ 
+@@ -1691,6 +1652,9 @@ msgstr "노드 추가"
+ msgid "添加语句"
+ msgstr "문장 추가"
+ 
++msgid "添加选项"
++msgstr ""
++
+ msgid "清除当前舞台的特殊效果"
+ msgstr "현재 스테이지의 이펙트 초기화"
+ 
+@@ -1700,9 +1664,6 @@ msgstr "알림 초기화"
+ msgid "清除特效"
+ msgstr "특수 효과 초기화"
+ 
+-msgid "清除立绘"
+-msgstr "스탠딩 초기화"
+-
+ msgid "清除筛选"
+ msgstr ""
+ 
+@@ -1901,9 +1862,6 @@ msgstr ""
+ msgid "立绘插图的ID"
+ msgstr "스탠딩 일러스트 ID"
+ 
+-msgid "立绘文件"
+-msgstr "스탠딩 파일"
+-
+ msgid "立绘清除参数"
+ msgstr "스탠딩 초기화 매개변수"
+ 
+@@ -1958,9 +1916,6 @@ msgstr "종점 튕김"
+ msgid "结束后保持"
+ msgstr "종료 후 유지"
+ 
+-msgid "结束当前 BGM 的播放"
+-msgstr "현재 BGM 재생 종료"
+-
+ msgid "结束当前游戏并回到标题画面"
+ msgstr "현재 게임을 종료하고 타이틀 화면으로 돌아갑니다"
+ 
+@@ -2033,18 +1988,9 @@ msgstr "배경 이미지 크기"
+ msgid "背景图片"
+ msgstr "배경 이미지"
+ 
+-msgid "背景文件"
+-msgstr "배경 파일"
+-
+-msgid "背景显示状态"
+-msgstr "배경 표시 상태"
+-
+ msgid "背景音乐"
+ msgstr "배경음악"
+ 
+-msgid "背景音乐文件"
+-msgstr "배경음악 파일"
+-
+ msgid "背景颜色"
+ msgstr "배경 색상"
+ 
+@@ -2198,6 +2144,9 @@ msgstr "음성"
+ msgid "语音音量"
+ msgstr "음성 볼륨"
+ 
++msgid "请使用不含脚本分隔符的名称。"
++msgstr ""
++
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "리소스 폴더를 열어 파일별로 삭제 영향을 확인하세요."
+ 
+@@ -2348,18 +2297,9 @@ msgstr "이미지 파일 선택"
+ msgid "选择场景文件"
+ msgstr "장면 파일 선택"
+ 
+-msgid "选择小头像"
+-msgstr "미니 프로필 선택"
+-
+-msgid "选择小头像文件"
+-msgstr "미니 프로필 파일 선택"
+-
+ msgid "选择应用的模板"
+ msgstr "적용할 템플릿 선택"
+ 
+-msgid "选择效果音文件"
+-msgstr "효과음 파일 선택"
+-
+ msgid "选择文件"
+ msgstr "파일 선택"
+ 
+@@ -2378,12 +2318,6 @@ msgstr "스탠딩 파일 선택"
+ msgid "选择背景图片"
+ msgstr "배경 이미지 선택"
+ 
+-msgid "选择背景文件"
+-msgstr "배경 파일 선택"
+-
+-msgid "选择背景音乐"
+-msgstr "배경음악 선택"
+-
+ msgid "选择语音文件"
+ msgstr "음성 파일 선택"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index db395e64abc034483a445b09d678136747f428ec..5b3fdf31dd749ca145b57ff0ad92acd0d8b736a4 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -41,9 +41,6 @@ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;
+ msgid "BGM"
+ msgstr "BGM"
+ 
+-msgid "BGM 播放状态"
+-msgstr "BGM 播放状态"
+-
+ msgid "BGM 音量"
+ msgstr "BGM 音量"
+ 
+@@ -107,9 +104,6 @@ msgstr "return:;"
+ msgid "RGB电影滤镜"
+ msgstr "RGB电影滤镜"
+ 
+-msgid "say:对话;"
+-msgstr "say:对话;"
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -437,15 +431,6 @@ msgstr "关联立绘"
+ msgid "关闭"
+ msgstr "关闭"
+ 
+-msgid "关闭小头像"
+-msgstr "关闭小头像"
+-
+-msgid "关闭效果音"
+-msgstr "关闭效果音"
+-
+-msgid "关闭背景"
+-msgstr "关闭背景"
+-
+ msgid "关闭预览窗口"
+ msgstr "关闭预览窗口"
+ 
+@@ -668,6 +653,9 @@ msgstr "右对齐"
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+ msgstr "同名素材已存在。可选择已有文件或改名后导入。"
+ 
++msgid "名称无效，请检查字符和长度。"
++msgstr "名称无效，请检查字符和长度。"
++
+ msgid "向上添加"
+ msgstr "向上添加"
+ 
+@@ -896,12 +884,6 @@ msgstr "小头像图像"
+ msgid "小头像容器"
+ msgstr "小头像容器"
+ 
+-msgid "小头像文件"
+-msgstr "小头像文件"
+-
+-msgid "小头像显示状态"
+-msgstr "小头像显示状态"
+-
+ msgid "尚未添加任何字体"
+ msgstr "尚未添加任何字体"
+ 
+@@ -923,9 +905,6 @@ msgstr "居中"
+ msgid "居中对齐"
+ msgstr "居中对齐"
+ 
+-msgid "展示小头像"
+-msgstr "展示小头像"
+-
+ msgid "展示未解锁节点"
+ msgstr "展示未解锁节点"
+ 
+@@ -1196,9 +1175,6 @@ msgstr "播放一小段视频"
+ msgid "播放一段效果音"
+ msgstr "播放一段效果音"
+ 
+-msgid "播放效果音"
+-msgstr "播放效果音"
+-
+ msgid "播放视频"
+ msgstr "播放视频"
+ 
+@@ -1208,6 +1184,9 @@ msgstr "操作"
+ msgid "操作失败"
+ msgstr "操作失败"
+ 
++msgid "操作未完成，请刷新后核对文件。"
++msgstr "操作未完成，请刷新后核对文件。"
++
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+ msgstr "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+ 
+@@ -1238,21 +1217,12 @@ msgstr "效果音 ID（输入以使效果音循环，后面再用这个 id 来
+ msgid "效果音 音量"
+ msgstr "效果音 音量"
+ 
+-msgid "效果音播放状态"
+-msgstr "效果音播放状态"
+-
+-msgid "效果音文件"
+-msgstr "效果音文件"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr "文件为空，请重新选择。"
+ 
+ msgid "文件名"
+ msgstr "文件名"
+ 
+-msgid "文件名不可包含特殊符号"
+-msgstr "文件名不可包含特殊符号"
+-
+ msgid "文件名无效，请改名后导入。"
+ msgstr "文件名无效，请改名后导入。"
+ 
+@@ -1403,12 +1373,6 @@ msgstr "显示效果"
+ msgid "显示文本框"
+ msgstr "显示文本框"
+ 
+-msgid "显示立绘"
+-msgstr "显示立绘"
+-
+-msgid "显示背景"
+-msgstr "显示背景"
+-
+ msgid "显示预览窗口"
+ msgstr "显示预览窗口"
+ 
+@@ -1583,9 +1547,6 @@ msgstr "正在读取用户数据设置"
+ msgid "正常"
+ msgstr "正常"
+ 
+-msgid "正常播放 BGM"
+-msgstr "正常播放 BGM"
+-
+ msgid "正片叠底"
+ msgstr "正片叠底"
+ 
+@@ -1691,6 +1652,9 @@ msgstr "添加节点"
+ msgid "添加语句"
+ msgstr "添加语句"
+ 
++msgid "添加选项"
++msgstr "添加选项"
++
+ msgid "清除当前舞台的特殊效果"
+ msgstr "清除当前舞台的特殊效果"
+ 
+@@ -1700,9 +1664,6 @@ msgstr "清除提示"
+ msgid "清除特效"
+ msgstr "清除特效"
+ 
+-msgid "清除立绘"
+-msgstr "清除立绘"
+-
+ msgid "清除筛选"
+ msgstr "清除筛选"
+ 
+@@ -1901,9 +1862,6 @@ msgstr "立绘动作与多段动画"
+ msgid "立绘插图的ID"
+ msgstr "立绘插图的ID"
+ 
+-msgid "立绘文件"
+-msgstr "立绘文件"
+-
+ msgid "立绘清除参数"
+ msgstr "立绘清除参数"
+ 
+@@ -1958,9 +1916,6 @@ msgstr "终点弹跳"
+ msgid "结束后保持"
+ msgstr "结束后保持"
+ 
+-msgid "结束当前 BGM 的播放"
+-msgstr "结束当前 BGM 的播放"
+-
+ msgid "结束当前游戏并回到标题画面"
+ msgstr "结束当前游戏并回到标题画面"
+ 
+@@ -2033,18 +1988,9 @@ msgstr "背景图像大小"
+ msgid "背景图片"
+ msgstr "背景图片"
+ 
+-msgid "背景文件"
+-msgstr "背景文件"
+-
+-msgid "背景显示状态"
+-msgstr "背景显示状态"
+-
+ msgid "背景音乐"
+ msgstr "背景音乐"
+ 
+-msgid "背景音乐文件"
+-msgstr "背景音乐文件"
+-
+ msgid "背景颜色"
+ msgstr "背景颜色"
+ 
+@@ -2198,6 +2144,9 @@ msgstr "语音"
+ msgid "语音音量"
+ msgstr "语音音量"
+ 
++msgid "请使用不含脚本分隔符的名称。"
++msgstr "请使用不含脚本分隔符的名称。"
++
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "请先进入素材目录，逐个预览文件的删除影响。"
+ 
+@@ -2348,18 +2297,9 @@ msgstr "选择图片文件"
+ msgid "选择场景文件"
+ msgstr "选择场景文件"
+ 
+-msgid "选择小头像"
+-msgstr "选择小头像"
+-
+-msgid "选择小头像文件"
+-msgstr "选择小头像文件"
+-
+ msgid "选择应用的模板"
+ msgstr "选择应用的模板"
+ 
+-msgid "选择效果音文件"
+-msgstr "选择效果音文件"
+-
+ msgid "选择文件"
+ msgstr "选择文件"
+ 
+@@ -2378,12 +2318,6 @@ msgstr "选择立绘文件"
+ msgid "选择背景图片"
+ msgstr "选择背景图片"
+ 
+-msgid "选择背景文件"
+-msgstr "选择背景文件"
+-
+-msgid "选择背景音乐"
+-msgstr "选择背景音乐"
+-
+ msgid "选择语音文件"
+ msgstr "选择语音文件"
+ 
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index ce9b7dba1a1112a1b07fa9b1edb7feeb033dd0ee..328a02416af43b1746e1dee57ebe1a44b95ca36b 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -39,11 +39,11 @@ export default function ChooseFile(props: IChooseFile) {
+ 
+   function checkFilePathValidity(filePath: string): boolean {
+     const ranges: { start: number; width: number }[] = [];
+-    const regex = / -|[*#%&?@"<>|:]/g;
++    const regex = / -|[*#%&?@"<>|:{}]/g;
+     let match;
+ 
+     while ((match = regex.exec(filePath)) !== null) {
+-      if (props.assetUrl && (match[0] === '%' || match[0] === '#')) continue;
++      if (props.assetUrl && /^[%#{}]$/.test(match[0])) continue;
+       const start = match.index;
+       const width = match[0].length;
+ 
+@@ -137,7 +137,7 @@ export default function ChooseFile(props: IChooseFile) {
+     props.onChange({
+       ...file,
+       // Media URLs must survive both scene syntax and URL decoding.
+-      name: props.assetUrl ? fileName.replace(/[%#;]/g, encodeURIComponent) : fileName.replace(/;/g, '\\;'),
++      name: props.assetUrl ? fileName.replace(/[%#;{}]/g, encodeURIComponent) : fileName.replace(/;/g, '\\;'),
+     });
+   }
+ 
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index eb636335d4e8123465006bfd1903c7db7167bc1c..32364e672eb19a10e5b4c216d3ee67659f5b90fc 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -669,7 +669,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       if (index >= 0) rowVirtualizer.scrollToIndex(index, { align: 'center' });
+     }} />
+     <div className={styles.branchTools}>
+-      <button type="button" onClick={() => addNewSentenceAttach(t`say:对话;`)} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>添加对白</button>
++      <button type="button" onClick={() => addNewSentenceAttach('say:;')} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>添加对白</button>
+       <button type="button" title="添加选项、分支对白和汇合" onClick={openBranchWizard} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+     </div>
+     {locatedSourceValid && locatedSource && !locatedSource.edit && <div className={styles.sourceLocation}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx
+index 0bfc70a797634e35039b62b87d578829b1714e78..99e768f1301577fa3ac835b4a52bf7273aee3c9a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx
+@@ -1,13 +1,11 @@
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
++import { MediaFileField } from "../components/MediaFileField";
+ import { useValue } from "../../../../hooks/useValue";
+-import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+ import {getArgByKey} from "../utils/getArgByKey";
+ import { t } from "@lingui/macro";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { extNameMap } from "../../ChooseFile/chooseFileConfig";
+ 
+ export default function Bgm(props: ISentenceEditorProps) {
+   const bgmFile = useValue(props.sentence.content);
+@@ -40,25 +38,7 @@ export default function Bgm(props: ISentenceEditorProps) {
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+-      <CommonOptions key="isNoDialog" title={t`BGM 播放状态`}>
+-        <TerreToggle title="" onChange={(newValue) => {
+-          if(!newValue){
+-            bgmFile.set(t`选择背景音乐`);
+-          }else
+-            bgmFile.set('none');
+-          submit();
+-        }} onText={t`结束当前 BGM 的播放`} offText={t`正常播放 BGM`} isChecked={isNoFile} />
+-      </CommonOptions>
+-      {!isNoFile && <CommonOptions key="1" title={t`背景音乐文件`}>
+-        <>
+-          {bgmFile.value + "\u00a0\u00a0"}
+-          <ChooseFile title={t`选择背景音乐`} basePath={['bgm']} selectedFilePath={bgmFile.value} onChange={(fileDesc) => {
+-            bgmFile.set(fileDesc?.name ?? "");
+-            submit();
+-          }}
+-          extNames={extNameMap.get('audio')} />
+-        </>
+-      </CommonOptions>}
++      <MediaFileField command="bgm" value={bgmFile.value} onChange={file => { bgmFile.set(file); submit(); }} />
+       {!isNoFile && <CommonOptions title={t`BGM 音量`} key="2">
+         <input value={volume.value}
+           onChange={(ev) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index 525a38a5b759e022eca4513e2dc6b3dacb1c3044..f53ad1198b84667b21c3d33a664c175b51c59fc6 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -2,19 +2,16 @@ import CommonOptions from "../components/CommonOption";
+ import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import {ISentenceEditorProps} from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
++import { MediaFileField } from "../components/MediaFileField";
+ import {useValue} from "../../../../hooks/useValue";
+ import {getArgByKey} from "../utils/getArgByKey";
+ import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+ import { Button } from "@fluentui/react-components";
+ import { t } from "@lingui/macro";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { extNameMap, stageImageExtensions } from "../../ChooseFile/chooseFileConfig";
+ import { EditorPreviewClient } from "@/utils/editorPreviewClient";
+-import { AssetPreview } from "../components/AssetPreview";
+ import { useGlobalEffectEditor } from "@/hooks/useGlobalEffectEditor";
+ import { IgnoreDefaultOption } from "../components/IgnoreDefaultOption";
+-import { assetUrlLabel } from "@/utils/encodeFilePath";
+ 
+ export default function ChangeBg(props: ISentenceEditorProps) {
+   const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+@@ -111,26 +108,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+       submit();
+     }} />}
+     <div className={styles.editItem}>
+-      <CommonOptions key="isNoDialog" title={t`背景显示状态`}>
+-        <TerreToggle title="" onChange={(newValue) => {
+-          if (!newValue) {
+-            bgFile.set(t`选择背景文件`);
+-          } else
+-            bgFile.set("none");
+-          submit();
+-        }} onText={t`关闭背景`} offText={t`显示背景`} isChecked={isNoFile}/>
+-      </CommonOptions>
+-      {!isNoFile && <CommonOptions key="1" title={t`背景文件`}>
+-        <div className={styles.filePreviewRow}>
+-          <AssetPreview basePath="background" file={bgFile.value} />
+-          <span>{assetUrlLabel(bgFile.value)}</span>
+-          <ChooseFile title={t`选择背景文件`} basePath={['background']} assetUrl selectedFilePath={bgFile.value} onChange={(fileDesc) => {
+-            bgFile.set(fileDesc?.name ?? "");
+-            submit();
+-          }}
+-          extNames={[...stageImageExtensions, ...extNameMap.get('video') ?? []]}/>
+-        </div>
+-      </CommonOptions>}
++      <MediaFileField command="changeBg" value={bgFile.value} onChange={file => { bgFile.set(file); submit(); }} />
+       {!isNoFile && <CommonOptions key="3" title={t`解锁名称`}>
+         <input value={unlockName.value}
+           onChange={(ev) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index addd4edf9b0ce79ddcf647870dc4e5fd6d11eafe..eba5581b2988fa2fa73a3983f196cc136cd8bfcd 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -2,7 +2,7 @@ import CommonOptions from "../components/CommonOption";
+ import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
++import { MediaFileField } from "../components/MediaFileField";
+ import { useValue } from "../../../../hooks/useValue";
+ import { getArgByKey } from "../utils/getArgByKey";
+ import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+@@ -14,13 +14,10 @@ import useEditorStore from "@/store/useEditorStore";
+ import { t } from "@lingui/macro";
+ import WheelDropdown from "@/pages/editor/GraphicalEditor/components/WheelDropdown";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { extNameMap, stageImageExtensions } from "../../ChooseFile/chooseFileConfig";
+ import SearchableCascader from "@/pages/editor/GraphicalEditor/components/SearchableCascader";
+ import { useEaseTypeOptions } from "@/hooks/useEaseTypeOptions";
+ import { EditorPreviewClient } from "@/utils/editorPreviewClient";
+ import { OptionCategory } from "../components/OptionCategory";
+-import { AssetPreview } from "../components/AssetPreview";
+-import { assetUrlLabel } from "@/utils/encodeFilePath";
+ import { useGlobalEffectEditor } from "@/hooks/useGlobalEffectEditor";
+ import { IgnoreDefaultOption } from "../components/IgnoreDefaultOption";
+ import {
+@@ -460,39 +457,13 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+       submit();
+     }} />}
+     <div className={styles.editItem}>
+-      <CommonOptions key="isNoDialog" title={t`清除立绘`}>
+-        <TerreToggle title="" onChange={(newValue) => {
+-          if (!newValue) {
+-            figureFile.set(t`选择立绘文件`);
+-          } else
+-            figureFile.set("none");
+-          submit();
+-        }} onText={t`清除立绘`} offText={t`显示立绘`} isChecked={isNoFile} />
+-      </CommonOptions>
++      <MediaFileField command="changeFigure" value={figureFile.value} onChange={file => { figureFile.set(file); submit(); }} />
+       <CommonOptions key="clearFigure" title={t`立绘清除参数`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           clear.set(newValue);
+           submit();
+         }} onText={t`使用 clear 参数清除`} offText={t`不使用 clear 参数`} isChecked={clear.value} />
+       </CommonOptions>
+-      {!isNoFile &&
+-        <CommonOptions key="1" title={t`立绘文件`}>
+-          <div className={styles.filePreviewRow}>
+-            <AssetPreview basePath="figure" file={figureFile.value} />
+-            <span>{assetUrlLabel(figureFile.value)}</span>
+-            <ChooseFile
+-              title={t`选择立绘文件`}
+-              basePath={['figure']}
+-              assetUrl
+-              selectedFilePath={figureFile.value}
+-              onChange={(fileDesc) => {
+-                figureFile.set(fileDesc?.name ?? "");
+-                submit();
+-              }}
+-              extNames={[...stageImageExtensions, ...extNameMap.get('json') ?? []]}
+-            />
+-          </div>
+-        </CommonOptions>}
+       <CommonOptions title={t`z-index`} key="z-index">
+         <input value={zIndex.value}
+           onChange={(ev) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+index 5947a7d50f246c14757ddc0097b484a3e0449e6e..c495ac10fd82ed6bd975641e661c56bfb72ba28e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+@@ -1,7 +1,7 @@
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
++import { MediaFileField } from "../components/MediaFileField";
+ import { useValue } from "../../../../hooks/useValue";
+ import { getArgByKey } from "../utils/getArgByKey";
+ import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+@@ -9,9 +9,6 @@ import { useEffect } from "react";
+ import { t } from "@lingui/macro";
+ import WheelDropdown from "@/pages/editor/GraphicalEditor/components/WheelDropdown";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { stageImageExtensions } from "../../ChooseFile/chooseFileConfig";
+-import { AssetPreview } from "../components/AssetPreview";
+-import { assetUrlLabel } from "@/utils/encodeFilePath";
+ import {
+   FigureAssociatedAnimationOptions,
+   useFigureAssociatedAnimation,
+@@ -74,41 +71,7 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+   return (
+     <div className={styles.sentenceEditorContent}>
+       <div className={styles.editItem}>
+-        <CommonOptions key="isNoDialog" title={t`清除立绘`}>
+-          <TerreToggle
+-            title=""
+-            onChange={(newValue) => {
+-              if (!newValue) {
+-                figureFile.set(t`选择立绘文件`);
+-              } else {
+-                figureFile.set("none");
+-              }
+-              submit();
+-            }}
+-            onText={t`清除立绘`}
+-            offText={t`显示立绘`}
+-            isChecked={isNoFile}
+-          />
+-        </CommonOptions>
+-        {!isNoFile && (
+-          <CommonOptions key="1" title={t`立绘文件`}>
+-            <div className={styles.filePreviewRow}>
+-              <AssetPreview basePath="figure" file={figureFile.value} />
+-              <span>{assetUrlLabel(figureFile.value)}</span>
+-              <ChooseFile
+-                title={t`选择立绘文件`}
+-                basePath={['figure']}
+-                assetUrl
+-                selectedFilePath={figureFile.value}
+-                onChange={(fileDesc) => {
+-                  figureFile.set(fileDesc?.name ?? "");
+-                  submit();
+-                }}
+-                extNames={stageImageExtensions}
+-              />
+-            </div>
+-          </CommonOptions>
+-        )}
++        <MediaFileField command="changeFigureDiff" value={figureFile.value} onChange={file => { figureFile.set(file); submit(); }} />
+         <CommonOptions title={t`立绘位置`} key="3">
+           <WheelDropdown
+             options={figurePositions}
+@@ -150,4 +113,3 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+     </div>
+   );
+ }
+-
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+index b98f79cb4b6f365926b9577d79b01fedcb0dc7b1..ac7e1257884f5883b549849248b8b0d9c1dbd50b 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+@@ -1,4 +1,5 @@
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
++import { validChoiceText } from '../components/choiceText';
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import { useValue } from "../../../../hooks/useValue";
+@@ -72,15 +73,19 @@ interface IChooseTargetDialogProps {
+   target: string;
+   sceneLabels: string[];
+   labelNames?: ReadonlyMap<string, string>;
+-  onSelect: (target: string) => void;
++  creating?: boolean;
++  onSelect: (target: string, name: string) => void;
+ }
+ 
+ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+   const open = useValue(false);
+   const manualLabel = useValue("");
++  const name = useValue("");
++  const ready = !props.creating || validChoiceText(name.value);
+ 
+   const selectTarget = (target: string) => {
+-    props.onSelect(target);
++    if (!ready || !target.trim()) return;
++    props.onSelect(target, name.value.trim());
+     open.set(false);
+   };
+ 
+@@ -88,20 +93,28 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+   const hasTarget = props.target.trim().length > 0;
+   return <Dialog open={open.value} onOpenChange={(_, data) => open.set(data.open)}>
+     <DialogTrigger disableButtonEnhancement>
+-      <Button className={styles.chooseTargetButton} onClick={() => manualLabel.set(targetType === "label" ? props.target : "")}>
+-        {t`选择跳转目标`}
++      <Button className={styles.chooseTargetButton} icon={props.creating ? <AddIcon /> : undefined} onClick={() => {
++        name.set("");
++        manualLabel.set(targetType === "label" ? props.target : "");
++      }}>
++        {props.creating ? t`添加选项` : t`选择跳转目标`}
+       </Button>
+     </DialogTrigger>
+     <DialogSurface className={styles.chooseTargetDialogSurface}>
+       <DialogBody>
+-        <DialogTitle>{t`选择跳转目标`}</DialogTitle>
++        <DialogTitle>{props.creating ? t`添加选项` : t`选择跳转目标`}</DialogTitle>
+         <DialogContent className={styles.chooseTargetDialogContent}>
++          {props.creating && <section className={styles.chooseTargetSection}>
++            <div className={styles.chooseTargetSectionTitle}>{t`选项名称`}</div>
++            <Input aria-label={t`选项名称`} value={name.value} onChange={(_, data) => name.set(data.value)} />
++            {!!name.value && !ready && <span role="alert">{t`请使用不含脚本分隔符的名称。`}</span>}
++          </section>}
+           <section className={styles.chooseTargetSection}>
+             <div className={styles.chooseTargetSectionTitle}>{t`跳转到场景`}</div>
+             <div className={styles.chooseTargetSectionBody}>
+-              <ChooseFile title={t`选择场景文件`} basePath={["scene"]} selectedFilePath={props.target} onChange={(newFile) => {
++              {ready ? <ChooseFile title={t`选择场景文件`} basePath={["scene"]} selectedFilePath={props.target} onChange={(newFile) => {
+                 selectTarget(newFile?.name ?? "");
+-              }} extNames={extNameMap.get("scene")} />
++              }} extNames={extNameMap.get("scene")} /> : <Button disabled>{t`选择`}</Button>}
+               {targetType === "scene" && hasTarget && <span className={styles.chooseTargetCurrent}>{props.target}</span>}
+             </div>
+           </section>
+@@ -111,6 +124,7 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+               {props.sceneLabels.length > 0
+                 ? props.sceneLabels.map(label => <Button
+                   key={label}
++                  disabled={!ready}
+                   title={label}
+                   appearance={props.target === label ? "primary" : "secondary"}
+                   onClick={() => selectTarget(label)}
+@@ -128,14 +142,14 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+                 onChange={(_, data) => manualLabel.set(data.value)}
+                 placeholder={t`输入标签名`}
+                 onKeyDown={(event) => {
+-                  if (event.key === "Enter" && !isImeKeyEvent(event) && manualLabel.value.trim()) {
++                  if (event.key === "Enter" && !isImeKeyEvent(event) && validChoiceText(manualLabel.value)) {
+                     selectTarget(manualLabel.value.trim());
+                   }
+                 }}
+               />
+               <Button
+                 appearance="primary"
+-                disabled={!manualLabel.value.trim()}
++                disabled={!ready || !validChoiceText(manualLabel.value)}
+                 onClick={() => selectTarget(manualLabel.value.trim())}
+               >
+                 {t`使用此标签`}
+@@ -260,14 +274,14 @@ export default function Choose(props: ISentenceEditorProps) {
+   return <div className={styles.sentenceEditorContent}>
+     {chooseList}
+     <div className={styles.chooseBranchAddRow}>
+-      <Button
+-        appearance="subtle"
+-        icon={<AddIcon />}
+-        title={t`添加语句`}
+-        aria-label={t`添加语句`}
+-        onClick={() => {
++      <ChooseTargetDialog
++        creating
++        target=""
++        sceneLabels={sceneLabels}
++        labelNames={props.labelNames}
++        onSelect={(target, name) => {
+           const newList = cloneDeep(chooseItems.value);
+-          newList.push({ conditionPrefix: "", parts: [t`选项`, t`选择场景文件`], advanced: false });
++          newList.push({ conditionPrefix: "", parts: [name, target], advanced: false });
+           chooseItems.set(newList);
+           submit();
+         }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/MiniAvatar.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/MiniAvatar.tsx
+index 9916b0295bba78347f0cf944a44ffb0c15bd1250..b0a05a7c7671b4d0a80a1f0b85d88733262eb53f 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/MiniAvatar.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/MiniAvatar.tsx
+@@ -1,16 +1,13 @@
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
++import { MediaFileField } from "../components/MediaFileField";
+ import { useValue } from "../../../../hooks/useValue";
+-import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+ import {t} from "@lingui/macro";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { extNameMap } from "../../ChooseFile/chooseFileConfig";
+ 
+ export default function MiniAvatar(props: ISentenceEditorProps) {
+   const fileName = useValue(props.sentence.content);
+-  const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+   const submit = () => {
+     const submitString = combineSubmitString(
+       props.sentence.commandRaw,
+@@ -24,25 +21,7 @@ export default function MiniAvatar(props: ISentenceEditorProps) {
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+-      <CommonOptions key="isNoDialog" title={t`小头像显示状态`}>
+-        <TerreToggle title="" onChange={(newValue) => {
+-          if(!newValue){
+-            fileName.set(t`选择小头像`);
+-          }else
+-            fileName.set("none");
+-          submit();
+-        }} onText={t`关闭小头像`} offText={t`展示小头像`} isChecked={isNoFile} />
+-      </CommonOptions>
+-      {!isNoFile && <CommonOptions key="1" title={t`小头像文件`}>
+-        <>
+-          {fileName.value + "\u00a0\u00a0"}
+-          <ChooseFile title={t`选择小头像文件`} basePath={['figure']} selectedFilePath={fileName.value} onChange={(fileDesc) => {
+-            fileName.set(fileDesc?.name ?? "");
+-            submit();
+-          }}
+-          extNames={extNameMap.get('image')?.filter(item => item !== '.jpg')} />
+-        </>
+-      </CommonOptions>}
++      <MediaFileField command="miniAvatar" value={fileName.value} onChange={file => { fileName.set(file); submit(); }} />
+       {props.extraOptions}
+     </div>
+   </div>;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
+index fbb8b23ed7faa1dfc630b74c67c8d56114df7901..0c2a0763cf04b00a57188ca7bf2da5732fb1ec4d 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
+@@ -1,17 +1,14 @@
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
++import { MediaFileField } from "../components/MediaFileField";
+ import { useValue } from "../../../../hooks/useValue";
+ import { getArgByKey } from "../utils/getArgByKey";
+-import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+ import { t } from "@lingui/macro";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { extNameMap } from "../../ChooseFile/chooseFileConfig";
+ 
+ export default function PlayEffect(props: ISentenceEditorProps) {
+   const fileName = useValue(props.sentence.content);
+-  const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+   const id = useValue(getArgByKey(props.sentence, "id").toString() ?? "");
+   const volume = useValue(getArgByKey(props.sentence, "volume").toString() ?? "");
+   const submit = () => {
+@@ -30,25 +27,7 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+-      <CommonOptions key="isNoDialog" title={t`效果音播放状态`}>
+-        <TerreToggle title="" onChange={(newValue) => {
+-          if (!newValue) {
+-            fileName.set(t`选择效果音文件`);
+-          } else
+-            fileName.set("none");
+-          submit();
+-        }} onText={t`关闭效果音`} offText={t`播放效果音`} isChecked={isNoFile} />
+-      </CommonOptions>
+-      {!isNoFile &&<CommonOptions key="1" title={t`效果音文件`}>
+-        <>
+-          {fileName.value + "\u00a0\u00a0"}
+-          <ChooseFile title={t`选择效果音文件`} basePath={['vocal']} selectedFilePath={fileName.value} onChange={(fileDesc) => {
+-            fileName.set(fileDesc?.name ?? "");
+-            submit();
+-          }}
+-          extNames={extNameMap.get('audio')} />
+-        </>
+-      </CommonOptions>}
++      <MediaFileField command="playEffect" value={fileName.value} onChange={file => { fileName.set(file); submit(); }} />
+       <CommonOptions title={t`效果音 音量`} key="2">
+         <input value={volume.value}
+           onChange={(ev) => {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+index 6173e0bb2b60dd587b7cb3a2214c7d54e7d84244..33adb150f019577c00ace8b4c54c5f0a9cefddd7 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+@@ -102,7 +102,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.say,
+     title: () => t`普通对话`,
+-    initialText: () => t`say:对话;`,
++    initialText: () => 'say:;',
+     component: Say,
+     icon: <CommentOne className={styles.iconSvg} theme="multi-color" size="24"/>,
+     descText: () => t`添加一句对话，可以附带语音`
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+index 5ffbef9f77a0e3b9edef62e295645eac319b5e92..d37c39517debb5c5c26eea550310806a58fec10a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+@@ -29,6 +29,9 @@
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
++  max-width: 100%;
++  flex-wrap: wrap;
++  > span { overflow-wrap: anywhere; }
+ }
+ 
+ .flex1 {
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+index dc820403ad550c260b80566b951f7b06b4eec3b4..5d60bfd828bfd56be432b29326a8d25353c14323 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+@@ -2,6 +2,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+ import { isImeKeyEvent } from "@/utils/isImeKeyEvent";
+ import { sentenceEditorConfig } from "../SentenceEditor";
+ import { getFileCommand } from "./fileCommands";
++import { validChoiceText } from "./choiceText";
+ import ChooseFile from "../../ChooseFile/ChooseFile";
+ import { useValue } from "../../../../hooks/useValue";
+ import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger } from "@fluentui/react-components";
+@@ -47,6 +48,7 @@ const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
+ 
+ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+   const [query, setQuery] = useState('');
++  const [option, setOption] = useState('');
+   const [selection, setSelection] = useState<{ title: string; statement: string }>();
+   const fileCommand = getFileCommand(props.fileStatement ?? selection?.statement ?? '');
+   const composing = useRef(false);
+@@ -56,6 +58,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+     if (!props.open) {
+       composing.current = false;
+       setSelection(undefined);
++      setOption('');
+       setQuery('');
+       return;
+     }
+@@ -110,15 +113,25 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+         <div className={stylesAs.pickerHeader}>
+           {selection && !props.fileStatement && <Button size="small" onClick={() => setSelection(undefined)}>返回语句</Button>}
+           <DialogTitle>{selection?.title ?? props.titleText}</DialogTitle>
++          {fileCommand?.stopAction && <Button size="small" onClick={() => {
++            props.onChoose(fileCommand.statement('none'));
++            props.onOpenChange(false);
++          }}>{fileCommand.stopAction}</Button>}
+           <DialogTrigger action="close">
+             <Button appearance="subtle" aria-label="关闭" icon={<DismissIcon />} />
+           </DialogTrigger>
+         </div>
+-        {fileCommand ? <ChooseFile inline key={fileCommand.command} basePath={[fileCommand.folder]}
++        {fileCommand?.command === 'choose' && <label className={stylesAs.filter}>
++          选项名称
++          <input autoFocus value={option} onChange={event => setOption(event.target.value)} />
++          {!!option && !validChoiceText(option) && <span role="alert">请使用不含脚本分隔符的名称。</span>}
++        </label>}
++        {fileCommand ? fileCommand.command === 'choose' && !validChoiceText(option) ? null :
++        <ChooseFile inline key={fileCommand.command} basePath={[fileCommand.folder]}
+           assetUrl={fileCommand.assetUrl} extNames={fileCommand.extensions} hiddenFiles={fileCommand.hidden}
+           onChange={file => {
+             if (!props.open || !file?.name) return;
+-            props.onChoose(fileCommand.statement(file.name));
++            props.onChoose(fileCommand.statement(file.name, option));
+             props.onOpenChange(false);
+           }} /> : <>
+         <div className={stylesAs.filter}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/MediaFileField.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/MediaFileField.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..952b055e6a3fd187df1d04fdb26098ad75131e35
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/MediaFileField.tsx
+@@ -0,0 +1,28 @@
++import { Button } from '@fluentui/react-components';
++import { assetUrlLabel } from '@/utils/encodeFilePath';
++import ChooseFile from '../../ChooseFile/ChooseFile';
++import { AssetPreview } from './AssetPreview';
++import CommonOptions from './CommonOption';
++import { getFileCommand, mediaLabels, type MediaCommand } from './fileCommands';
++import styles from '../SentenceEditor/sentenceEditor.module.scss';
++
++// Only a completed selection or an explicit stop may modify a command.
++// The picker remains available on a stop command in an empty project.
++export function MediaFileField({ command, value, onChange }: {
++  command: MediaCommand; value: string; onChange: (path: string) => void;
++}) {
++  const source = getFileCommand(command)!;
++  const [title, stop, stopped] = mediaLabels(command);
++  const active = !!value && value !== 'none';
++  return <CommonOptions title={title}>
++    <div className={styles.filePreviewRow}>
++      {active && source.assetUrl && (source.folder === 'background' || source.folder === 'figure') &&
++        <AssetPreview basePath={source.folder} file={value} />}
++      <span>{active ? (source.assetUrl ? assetUrlLabel(value) : value) : stopped}</span>
++      <ChooseFile title={'选择' + title} basePath={[source.folder]} assetUrl={source.assetUrl}
++        selectedFilePath={active ? value : ''} extNames={source.extensions}
++        onChange={file => { if (file?.name && file.name !== value) onChange(file.name); }} />
++      {active && <Button size="small" onClick={() => onChange('none')}>{stop}</Button>}
++    </div>
++  </CommonOptions>;
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts b/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..47dda184c13cc97a42c5bcaedd51858bd6fabc4f
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts
+@@ -0,0 +1,4 @@
++// A new fixed option must remain one literal label in the native choose grammar.
++export function validChoiceText(text: string) {
++  return !!text.trim() && !/[\\:;|{}\r\n]|->| -/.test(text.trim());
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts b/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
+index 3ad3a2ca74cc460e6da1cf10dbbdba4de426f875..b2efa0286ea55eaaeb02ceaa9708285fae5a29d3 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
+@@ -1,4 +1,5 @@
+ import { extNameMap, stageImageExtensions } from '../../ChooseFile/chooseFileConfig';
++import { validChoiceText } from './choiceText';
+ 
+ interface Source {
+   folder: string;
+@@ -7,6 +8,17 @@ interface Source {
+   hidden?: string[];
+ }
+ 
++const stopActions = {
++  changeBg: ['背景', '关闭背景', '已关闭'],
++  changeFigure: ['立绘', '清除立绘', '已清除'],
++  changeFigureDiff: ['立绘差分', '清除立绘', '已清除'],
++  bgm: ['背景音乐', '停止音乐', '已停止'],
++  playEffect: ['音效', '停止音效', '已停止'],
++  miniAvatar: ['小头像', '关闭小头像', '已关闭'],
++};
++export type MediaCommand = keyof typeof stopActions;
++export function mediaLabels(command: MediaCommand) { return stopActions[command]; }
++
+ const sources = new Map<string, Source>([
+   ['changeBg', { folder: 'background', extensions: [...stageImageExtensions, ...extNameMap.get('video') ?? []], assetUrl: true }],
+   ['changeFigure', { folder: 'figure', extensions: [...stageImageExtensions, ...extNameMap.get('json') ?? []], assetUrl: true }],
+@@ -27,12 +39,14 @@ export function getFileCommand(statement: string) {
+   const command = statement.split(/[:;]/, 1)[0].trim();
+   const source = sources.get(command);
+   if (!source) return;
++  const stopAction = Object.hasOwn(stopActions, command) ? mediaLabels(command as MediaCommand)[1] : undefined;
+   return {
+-    command, ...source,
++    command, ...source, stopAction,
+     // ChooseFile returns a relative, script-ready name. Never re-encode it.
+-    statement(name: string) {
++    statement(name: string, option?: string) {
++      if (command === 'choose' && !validChoiceText(option ?? '')) throw new Error('请输入有效的选项名称。');
+       const value = command === 'setAnimation' ? name.replace(/\.json$/i, '') : name;
+-      return command + ':' + (command === 'choose' ? '选项:' : '') + value + ';';
++      return command + ':' + (command === 'choose' ? option!.trim() + ':' : '') + value + ';';
+     },
+   };
+ }
+diff --git a/packages/terre2/src/Modules/assets/assets.controller.ts b/packages/terre2/src/Modules/assets/assets.controller.ts
+index c4348dca9d09ee920492d0f44955a6328ea3436c..0a6f115031ac981c0ae7d7d51019165bd4d2bc52 100644
+--- a/packages/terre2/src/Modules/assets/assets.controller.ts
++++ b/packages/terre2/src/Modules/assets/assets.controller.ts
+@@ -28,6 +28,7 @@ import {
+ import { FilesInterceptor } from '@nestjs/platform-express';
+ import { _open } from '../../util/open';
+ import { multipartFilename } from '../../util/multipart-filename';
++import { safeAuthorSegment } from '../webgal-fs/author-config';
+ 
+ @Controller('api/assets')
+ @ApiTags('Assets')
+@@ -93,6 +94,7 @@ export class AssetsController {
+   async createNewFile(
+     @Body() createNewFileData: CreateNewFileDto,
+   ): Promise<string | void> {
++    if (!safeAuthorSegment(createNewFileData.name)) throw new BadRequestException('文件名无效。');
+     const path = this.webgalFs.getPathFromRoot(
+       `public/${createNewFileData.source}/${createNewFileData.name}`,
+     );
+diff --git a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+index 13b54c2c53ba0e461f47f652c17dc54b3f0d4dab..ec7f2bbb9f1cc6fc80a7fa6983a521c017953e32 100644
+--- a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+@@ -11,7 +11,7 @@ import { UserDataService } from '../user-data/user-data.service';
+ jest.mock('../../util/open', () => ({ _open: jest.fn() }));
+ jest.mock('./player-engine-files', () => ({ copyPlayerEngine: jest.fn(), writePlayerManifest: jest.fn() }));
+ jest.mock('./desktop-export', () => ({ assertDesktopGameName: jest.fn(), exportDesktopGame: jest.fn() }));
+-jest.mock('./web-export', () => ({ exportWebGame: jest.fn() }));
++jest.mock('./web-export', () => ({ ...jest.requireActual('./web-export'), exportWebGame: jest.fn() }));
+ 
+ describe('export completion is separate from opening its folder', () => {
+   const mode = process.env.WEBGAL_DESKTOP_MODE;
+@@ -39,6 +39,9 @@ describe('export completion is separate from opening its folder', () => {
+ 
+   it('returns the original successful receipt when opening is accepted', async () => {
+     expect(await service.exportGame('game', 'electron-windows')).toBe(receipt);
++    const { assertPreview } = (exportDesktopGame as jest.Mock).mock.calls[0][0];
++    expect(() => assertPreview({ publicHashes: { '.env': 'secret' } })).toThrow(/私有材料/);
++    expect(() => assertPreview({ publicHashes: { 'game/scene/start.txt': 'ok' } })).not.toThrow();
+     expect(_open).toHaveBeenCalledWith(receipt.outputDirectory);
+   });
+ 
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index ae2803a9838982cabe9881f58ea8d68d22f2c5b0..33a37a212c9c06a19d68850988ec8d0406c3b34a 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -197,7 +197,7 @@ export class ManageGameController {
+   async getDerivativeEngines() {
+     const path = UserDataService.getDerivativeEngineRoot();
+     if (!(await this.webgalFs.existsDir(path))) {
+-      await this.webgalFs.mkdir(path, '');
++      return [];
+     }
+     const readDirResult = await this.webgalFs.getDirInfo(path);
+     return readDirResult.filter((e) => e.isDir).map((e) => e.name);
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index ed28b69c1a4882f1b7a2bcfdeed542012f9ecee9..62a94f54112f36e4bd34f2f884824e8e9e66f798 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -15,7 +15,7 @@ import { promisify } from 'util';
+ import { execFile } from 'child_process';
+ import { join } from 'path';
+ import * as fs from 'fs/promises';
+-import { exportWebGame } from './web-export';
++import { checkPublicEntries, exportWebGame } from './web-export';
+ import { exportAndroidProject } from './android-export';
+ import { assertDesktopGameName, DesktopExportReceipt, exportDesktopGame } from './desktop-export';
+ import { UserDataService } from '../user-data/user-data.service';
+@@ -322,7 +322,7 @@ export class ManageGameService {
+       `/public/games/${gameDir}/icons`,
+     );
+     if (!(await this.webgalFs.existsDir(iconsDir))) {
+-      await this.webgalFs.mkdir(iconsDir, '');
++      return { platforms: [] };
+     }
+     const dirInfo = await this.webgalFs.getDirInfo(iconsDir);
+     const platformDirs = dirInfo
+@@ -351,6 +351,7 @@ export class ManageGameService {
+           sharedTemplateRoot: UserDataService.getEngineTemplateRoot(),
+           shellRoot: UserDataService.getInstallPath('assets/templates/WebGAL_Electron_Template'),
+           exportRoot: UserDataService.getExportRoot(), config: await this.getGameConfig(gameName),
++          assertPreview: checkPublicEntries,
+           pack: (directory, archive) => this.packElectronAppAsar(directory, archive),
+         });
+         const directoryOpenWarning = await this.openExportDirectory(receipt.outputDirectory);
+@@ -396,30 +397,11 @@ export class ManageGameService {
+       const gameDir = this.webgalFs.getPathFromRoot(
+         `/public/games/${gameName}/game/`,
+       );
+-      // 如果导出文件夹不存在就创建
+-      if (!(await this.webgalFs.existsDir('Exported_Games')))
+-        await this.webgalFs.mkdir('Exported_Games', '');
+-      // 检查导出文件夹是否存在这个游戏
+-      const exportedGamesDir = await this.webgalFs.getDirInfo(
+-        this.webgalFs.getPathFromRoot(`/Exported_Games`),
+-      );
+-      let isThisGameExist = false;
+-      exportedGamesDir.forEach((e) => {
+-        const info: IFileInfo = e as IFileInfo;
+-        if (info.name === gameName && info.isDir) {
+-          isThisGameExist = true;
+-        }
+-      });
+-      // 获取游戏配置
+       const gameConfig = await this.getGameConfig(gameName);
+       // 获取导出目录
+       const exportDir = this.webgalFs.getPathFromRoot(
+         `/Exported_Games/${gameName}`,
+       );
+-      if (!isThisGameExist) {
+-        // 创建游戏导出目录
+-        await this.webgalFs.mkdir(exportDir, '');
+-      }
+ 
+       // 将游戏复制到导出目录，并附加对应的模板
+       // 导出 electron-windows
+@@ -428,7 +410,7 @@ export class ManageGameService {
+           const electronExportDir = this.webgalFs.getPath(
+             `${exportDir}/electron-windows`,
+           );
+-          await this.webgalFs.mkdir(electronExportDir, '');
++          await fs.mkdir(electronExportDir, { recursive: true });
+           await this.webgalFs.copy(
+             this.webgalFs.getPathFromRoot(
+               `/assets/templates/WebGAL_Electron_Template/`,
+@@ -487,7 +469,7 @@ export class ManageGameService {
+           const electronExportDir = this.webgalFs.getPath(
+             `${exportDir}/electron-linux`,
+           );
+-          await this.webgalFs.mkdir(electronExportDir, '');
++          await fs.mkdir(electronExportDir, { recursive: true });
+           await this.webgalFs.copy(
+             this.webgalFs.getPathFromRoot(
+               `/assets/templates/WebGAL_Electron_Template/`,
+@@ -530,7 +512,7 @@ export class ManageGameService {
+           const electronExportDir = this.webgalFs.getPath(
+             `${exportDir}/WebGAL.app`,
+           );
+-          await this.webgalFs.mkdir(electronExportDir, '');
++          await fs.mkdir(electronExportDir, { recursive: true });
+           await this.webgalFs.copy(
+             this.webgalFs.getPathFromRoot(
+               `/assets/templates/WebGAL_Electron_Template/`,
+diff --git a/packages/terre2/src/Modules/manage-game/web-export.ts b/packages/terre2/src/Modules/manage-game/web-export.ts
+index c2ec4c9ad006eb131e1b89878e33feb0a8686486..ab565fd403d110cce8bdbc6660a624b6f742b5c0 100644
+--- a/packages/terre2/src/Modules/manage-game/web-export.ts
++++ b/packages/terre2/src/Modules/manage-game/web-export.ts
+@@ -65,10 +65,11 @@ export async function writeWebEntries(entries: WebFiles['entries'], output: stri
+   }
+ }
+ 
+-export function checkPublicEntries(files: WebFiles) {
++export function checkPublicEntries(files: Pick<WebFiles, 'publicHashes'>) {
+   const internal = /(?:^|\/)(?:\.git|\.env(?:\..+)?|\.ssh|\.makenovel-[^/]+|docs\/private|makenovel-asset-credits\.json|makenovel-figure-layouts|makenovel-export\.json|[^/]+-素材审核\.json|[^/]+\.(?:key|pfx|p12|pem|partial|bak|orig|log))(?=\/|$)/i;
+-  for (const name of files.entries.keys()) {
+-    if (internal.test(name)) throw new Error('请移出私有材料或内部记录。' + name);
++  for (const name of Object.keys(files.publicHashes)) {
++    if (internal.test(name) || name.split('/').some(part => part.toLowerCase() === incomplete.toLowerCase()))
++      throw new Error('请移出私有材料或内部记录。' + name);
+   }
+ }
+ 
+@@ -76,7 +77,7 @@ export async function exportWebGame(options: WebInput & {
+   exportRoot: string; assertPreview?: (files: WebFiles) => void; verifySeal?: () => Promise<unknown>;
+ }) {
+   const { entries, publicHashes, engineRoot } = await inspectWebFiles(options);
+-  checkPublicEntries({ entries, publicHashes, engineRoot });
++  checkPublicEntries({ publicHashes });
+   options.assertPreview?.({ entries, publicHashes, engineRoot });
+   await options.verifySeal?.();
+   await plainDirectory(options.exportRoot);
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.service.ts b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+index 544484ff224356bb7c2a60922b98473b1a24e122..7dd5d6370a1c34d3c04a13e178bc7c39d7192c36 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.service.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+@@ -42,8 +42,8 @@ export class ManageTemplateService {
+    * 获取模板列表
+    */
+   async getTemplateList(): Promise<TemplateInfoDto[]> {
+-    await this.webgalFs.mkdir(UserDataService.getUserTemplateRoot(), '');
+     const userTemplateRoot = UserDataService.getUserTemplateRoot();
++    await fsp.mkdir(userTemplateRoot, { recursive: true });
+     const installTemplateRoot =
+       UserDataService.getInstallPath('public/templates');
+     const userTemplates = (await this.webgalFs.existsDir(userTemplateRoot))
+diff --git a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+index ba0c24c0a0a40df0653545918cf797574d5cacd8..d13dd09ce2065dde19873bdc2398f01717fbee2e 100644
+--- a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+@@ -55,6 +55,17 @@ describe('percent signs in project and asset paths', () => {
+     await fs.rm(profile, { recursive: true, force: true });
+   });
+ 
++  it('keeps optional icon reads side-effect free and rejects empty or duplicate folder names', async () => {
++    const name = names[0];
++    await expect(app.get(ManageGameService).getIcons(name)).resolves.toEqual({ platforms: [] });
++    await expect(fs.stat(join(profile, 'games', name, 'icons'))).rejects.toMatchObject({ code: 'ENOENT' });
++    const source = 'public/games/' + name + '/game/background';
++    await post('mkdir', { source, name: '' }).expect(400);
++    await post('mkdir', { source, name: 'Images' }).expect(201);
++    await post('mkdir', { source, name: 'IMAGES' }).expect(409);
++    expect(await fs.readdir(join(profile, 'games', name, 'game/background'))).toEqual(['Images']);
++  });
++
+   it.each(['/api/assets/upload', '/api/manageGame/uploadFiles'])('keeps Unicode multipart filenames on %s', async route => {
+     const gameName = '港口 回忆';
+     const assetDir = 'game/background';
+@@ -117,6 +128,52 @@ describe('percent signs in project and asset paths', () => {
+     expect(await fs.readFile(join(physical, 'new.txt'), 'utf8')).toBe('replacement');
+   });
+ 
++  it('duplicates literal filenames exclusively past 999 without replacing a sibling', async () => {
++    const dir = `games/${names[0]}/game/background`;
++    const target = (name: string) => join(profile, dir, name);
++    const copy = (name: string) => request(app.getHttpServer()).post('/api/assets/copyFileWithIncrement').send({ source: dir + '/' + name });
++    await fs.writeFile(target('背景(1).png'), 'new');
++    await fs.writeFile(target('背景(1)_001.png'), 'previous');
++    await copy('背景(1).png').expect(201);
++    expect(await fs.readFile(target('背景(1)_001.png'), 'utf8')).toBe('previous');
++    expect(await fs.readFile(target('背景(1)_002.png'), 'utf8')).toBe('new');
++    await fs.writeFile(target('背景(1)_999.PNG'), 'previous');
++    await fs.writeFile(target('背景(1)_1000.png'), 'previous');
++    await copy('背景(1).png').expect(201);
++    expect(await fs.readFile(target('背景(1)_1001.png'), 'utf8')).toBe('new');
++    expect(await fs.readFile(target('背景(1)_1000.png'), 'utf8')).toBe('previous');
++  });
++
++  it('refuses occupied, protected and invalid rename targets and reports a missing source', async () => {
++    const dir = `games/${names[0]}/game/scene`;
++    const rename = (name: string, newName: string) => request(app.getHttpServer()).post('/api/assets/rename')
++      .send({ source: dir + '/' + name, newName });
++    const previous = await fs.readFile(join(profile, dir, 'start.txt'));
++    await fs.writeFile(join(profile, dir, 'chapter.txt'), 'first');
++    await fs.writeFile(join(profile, dir, 'é.txt'), 'other');
++    await rename('chapter.txt', 'START.txt').expect(409);
++    await rename('chapter.txt', 'start.txt ').expect(400);
++    await rename('chapter.txt', 'e\u0301.txt').expect(409);
++    await rename('start.txt', 'next.txt').expect(409);
++    await rename('chapter.txt', '100% #1.txt').expect(201);
++    await rename('chapter.txt', 'next.txt').expect(400);
++    expect(await fs.readFile(join(profile, dir, 'start.txt'))).toEqual(previous);
++    expect(await fs.readFile(join(profile, dir, '100% #1.txt'), 'utf8')).toBe('first');
++  });
++
++  it('validates empty file and folder names and refuses duplicate folders', async () => {
++    const source = `games/${names[0]}/game/scene`;
++    const create = (kind: string, name: string) => request(app.getHttpServer()).post('/api/assets/createNew' + kind).send({ source, name });
++    for (const kind of ['File', 'Folder']) {
++      for (const name of ['.txt', ' ', 'aux.txt', 'bad.', 'nested/name', '%2f']) await create(kind, name).expect(400);
++    }
++    await create('Folder', 'A').expect(201);
++    await create('Folder', 'a').expect(409);
++    await create('File', 'A/test.txt').expect(400);
++    await create('File', '有效 %20.txt').expect(201);
++    expect((await fs.readdir(join(profile, source))).sort()).toEqual(['A', 'start.txt', '有效 %20.txt']);
++  });
++
+   it('does not follow a substituted upload directory', async () => {
+     const game = 'games/港口 回忆/game';
+     const elsewhere = join(profile, 'other');
+diff --git a/packages/terre2/src/Modules/webgal-fs/project-uploads.ts b/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
+index 6e2734b70d7f4ff3333d64e79093549bcfcbd5d3..3bbb44001b47834c5e1b76a6216fe9d4e27e8c99 100644
+--- a/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
++++ b/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
+@@ -1,6 +1,7 @@
+ import { BadRequestException, HttpException } from '@nestjs/common';
+ import * as fs from 'fs/promises';
+-import { isAbsolute, join, relative, sep } from 'path';
++import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'path';
++import { constants } from 'fs';
+ import { safeAuthorSegment } from './author-config';
+ import { managedAssetLocation } from './asset-management-path';
+ 
+@@ -33,6 +34,98 @@ async function checkDirectory(root: string, parts: string[]) {
+   return true;
+ }
+ 
++function nameConflict(): never {
++  throw new HttpException({ code: 'NAME_CONFLICT', message: '名称已使用或受保护，请更换名称。' }, 409);
++}
++
++// Use on-disk names, including case and Unicode aliases on a case-sensitive volume.
++async function siblings(root: string, dir: string) {
++  const part = relative(root, dir);
++  const segments = part ? part.split(sep) : [];
++  if (!isAbsolute(part) && segments[0] !== '..' &&
++    (!segments.every(safeAuthorSegment) || !await checkDirectory(root, segments)))
++    throw new BadRequestException('作品目录已变化，请刷新。');
++  return new Set((await fs.readdir(dir)).map(fold));
++}
++
++function projectKey(root: string, file: string) {
++  const local = relative(root, file);
++  const segments = local.split(sep);
++  return isAbsolute(local) || segments[0] === '..' ? '' : segments.slice(1).map(fold).join('/');
++}
++
++export async function createProjectDirectory(root: string, dir: string, name: string) {
++  if (!safeAuthorSegment(name)) throw new BadRequestException('目录名无效。');
++  const target = join(dir, name);
++  const key = projectKey(root, target);
++  if (reserved.has(key) || key === 'game/scene/start.txt' || (await siblings(root, dir)).has(fold(name))) nameConflict();
++  await fs.mkdir(target).catch(error => {
++    if (error.code === 'EEXIST') nameConflict();
++    throw new BadRequestException('无法新建目录，请检查写入权限。');
++  });
++}
++
++export async function renameProjectEntry(root: string, source: string, name: string) {
++  if (!safeAuthorSegment(name) || !safeAuthorSegment(basename(source))) throw new BadRequestException('名称无效。');
++  const dir = dirname(source), target = join(dir, name);
++  for (const key of [projectKey(root, source), projectKey(root, target)]) {
++    if (reserved.has(key) || ['game/scene/start.txt', 'game', 'game/scene', 'game/animation'].includes(key)) nameConflict();
++  }
++  if ((await siblings(root, dir)).has(fold(name))) nameConflict();
++  const before = await fs.lstat(source, { bigint: true }).catch(() => null);
++  if (!before || (!before.isFile() && !before.isDirectory())) throw new BadRequestException('文件或目录已变化，请刷新。');
++  try {
++    if (before.isDirectory()) {
++      await fs.rename(source, target);
++      return;
++    }
++    // rename() can silently replace a file. Claim the new name exclusively;
++    // on a volume without hard links fall back to an exclusive copy.
++    let linked = true;
++    try { await fs.link(source, target); }
++    catch (error) {
++      if (!['EPERM', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EINVAL', 'EXDEV'].includes(error.code)) throw error;
++      linked = false;
++      await fs.copyFile(source, target, constants.COPYFILE_EXCL);
++    }
++    const [after, created] = await Promise.all([source, target].map(file => fs.lstat(file, { bigint: true })));
++    if (!created.isFile() || created.size !== before.size || before.dev !== after.dev || before.ino !== after.ino ||
++      before.size !== after.size || before.mtimeNs !== after.mtimeNs ||
++      (linked && (created.dev !== before.dev || created.ino !== before.ino)))
++      throw new Error('source changed');
++    await fs.unlink(source);
++  } catch (error) {
++    if (['EEXIST', 'ENOTEMPTY'].includes(error.code)) nameConflict();
++    throw new BadRequestException('重命名未完成，请刷新目录核对文件。');
++  }
++}
++
++export async function duplicateProjectFile(root: string, source: string) {
++  const dir = dirname(source), ext = extname(source), base = basename(source, ext);
++  const occupied = await siblings(root, dir);
++  const info = await fs.lstat(source).catch(() => null);
++  if (!info?.isFile() || !safeAuthorSegment(basename(source))) throw new BadRequestException('请选择普通文件。');
++  const prefix = fold(base) + '_', suffix = fold(ext);
++  let maximum = 0;
++  for (const name of occupied) {
++    if (!name.startsWith(prefix) || !name.endsWith(suffix)) continue;
++    const number = name.slice(prefix.length, name.length - suffix.length);
++    if (/^\d{3,}$/.test(number) && Number.isSafeInteger(Number(number))) maximum = Math.max(maximum, Number(number));
++  }
++  for (let index = maximum + 1; Number.isSafeInteger(index); index++) {
++    const name = `${base}_${String(index).padStart(3, '0')}${ext}`;
++    if (!safeAuthorSegment(name)) throw new BadRequestException('副本名称过长，请缩短原文件名。');
++    const target = join(dir, name);
++    try {
++      await fs.copyFile(source, target, constants.COPYFILE_EXCL);
++      return target;
++    } catch (error) {
++      if (error.code !== 'EEXIST') throw new BadRequestException('无法创建副本，请检查剩余空间和写入权限。');
++    }
++  }
++  throw new BadRequestException('副本编号超出范围，请更换文件名。');
++}
++
+ // Project uploads only add files. An explicit edit or replacement has its own
+ // revision checks. Check the whole batch before creating any directory or file.
+ export async function uploadProjectFiles(root: string, directory: string, files: Upload[]) {
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index cc2d16b4b80a6c46fa45d4e4e1d64cbbb47263d2..84edd535597db8043748024f1c5c09ed49d47f34 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -14,7 +14,7 @@ import { createHash } from 'crypto';
+ import { AuthorCreation } from './author-creation';
+ import { AuthorAssets } from './author-assets';
+ import { managedAssetLocation } from './asset-management-path';
+-import { uploadProjectFiles } from './project-uploads';
++import { createProjectDirectory, duplicateProjectFile, renameProjectEntry, uploadProjectFiles } from './project-uploads';
+ import { inspectAuthorConfig, patchAuthorConfig, safeAuthorGameName } from './author-config';
+ 
+ const pExecFile = promisify(execFile);
+@@ -354,18 +354,9 @@ export class WebgalFsService {
+    * @param dirName 文件夹名称
+    */
+   async mkdir(src, dirName) {
+-    if (!WebgalFsService.checkFileName(dirName)) return false;
+     const normalizedSrc = this.normalizeFsPath(src);
+-    const dirPath = join(normalizedSrc, dirName);
+-
+-    return await fs
+-      .mkdir(dirPath)
+-      .then(() => {
+-        this.logger.log(`创建文件夹: ${dirPath}`);
+-      })
+-      .catch(() => {
+-        this.logger.log(`跳过文件夹创建（已存在）: ${dirPath}`);
+-      });
++    if (!this.isPathInsideAllowedRoots(normalizedSrc)) throw new BadRequestException('目录无效。');
++    return this.withLegacyPathWrite(normalizedSrc, () => createProjectDirectory(this.gamesRoot(), normalizedSrc, dirName));
+   }
+ 
+   /**
+@@ -385,19 +376,14 @@ export class WebgalFsService {
+    * @param newName 新文件名
+    */
+   async renameFile(oldPath: string, newName: string) {
+-    if (!WebgalFsService.checkFileName(newName)) return false;
++    if (!this.isPathInsideAllowedRoots(oldPath) || !safeAuthorGameName(newName)) throw new BadRequestException('名称或路径无效。');
+     const newPath = join(dirname(oldPath), newName);
+ 
+     return this.withLegacyPathWrite(oldPath, async () => {
+       if (await this.isManagedMedia(oldPath) || await this.isManagedMedia(newPath)) this.assetPlanRequired();
+-      try {
+-        await fs.rename(oldPath, newPath);
+-        this.logger.log(`重命名文件: ${oldPath} -> ${newPath}`);
+-        return 'File renamed!';
+-      } catch {
+-        this.logger.warn(`重命名文件失败（文件不存在）: ${oldPath}`);
+-        return 'File not exist!';
+-      }
++      await renameProjectEntry(this.gamesRoot(), oldPath, newName);
++      this.logger.log(`重命名文件: ${oldPath} -> ${newPath}`);
++      return 'File renamed!';
+     });
+   }
+ 
+@@ -533,6 +519,8 @@ export class WebgalFsService {
+    */
+   async createEmptyFile(path: string) {
+     if (await this.isActiveScenePath(path) && await this.exists(path)) this.sceneRevisionRequired();
++    if (this.isPathInsideAllowedRoots(path) && !WebgalFsService.hasInvalidPathSegments(path) &&
++        await uploadProjectFiles(this.gamesRoot(), dirname(path), [{ fileName: basename(path), file: Buffer.alloc(0) }])) return 'created';
+     try {
+       if (!this.isPathInsideAllowedRoots(path)) {
+         throw new Error('Path is out of allowed roots');
+@@ -702,29 +690,8 @@ export class WebgalFsService {
+    * 复制文件并以“原文件名_编号.扩展名”方式增量保存
+    */
+   async copyFileWithIncrement(filePath: string): Promise<string> {
+-    const dir = dirname(filePath);
+-    const ext = extname(filePath);
+-    const base = basename(filePath, ext);
+-
+-    // 读取目录下所有文件
+-    const files = await fs.readdir(dir);
+-    // 匹配类似 xxx_序号.txt 的文件
+-    const regex = new RegExp(`^${base}_(\\d{3})${ext.replace('.', '\\.')}$`);
+-    let maxNum = 0;
+-    for (const file of files) {
+-      const match = file.match(regex);
+-      if (match) {
+-        const num = parseInt(match[1], 10);
+-        if (num > maxNum) maxNum = num;
+-      }
+-    }
+-    const nextNum = (maxNum + 1).toString().padStart(3, '0');
+-    const newName = `${base}_${nextNum}${ext}`;
+-    const newPath = join(dir, newName);
+-
+-    await fs.copyFile(filePath, newPath);
+-    this.logger.log(`复制文件: ${filePath} -> ${newPath}`);
+-    return newPath;
++    if (!this.isPathInsideAllowedRoots(filePath)) throw new BadRequestException('文件路径无效。');
++    return duplicateProjectFile(this.gamesRoot(), filePath);
+   }
+ 
+   /**

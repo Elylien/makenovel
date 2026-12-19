@@ -166,12 +166,25 @@ test('close deduplicates concurrent calls, and returning after timeout cancels o
 });
 
 test('restored data is not overwritten by a stale exit snapshot; import in progress is not a safe skip', async () => {
+  h.storeState.GUI.showTitle = true;
+  h.saveStatus = { importInProgress: true };
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'blocked', reason: 'import' });
+  h.saveStatus = { importInProgress: false };
+  assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'title' });
+  h.storeState.GUI.showTitle = false;
   h.saveStatus = { restartRequired: true, importInProgress: true };
   assert.equal((await runtime.flushPlayerProgressOnClose()).status, 'blocked');
   h.saveStatus = { restartRequired: true, importInProgress: false };
   assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'restart' });
   h.saveStatus = { preview: true };
   assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'preview' });
+  assert.deepEqual(h.writes, []);
+});
+test('an import confirmed as the close request drains cannot be skipped as title', async () => {
+  h.storeState.GUI.showTitle = true;
+  const pending = runtime.flushPlayerProgressOnClose();
+  h.saveStatus = { importInProgress: true };
+  assert.deepEqual(await pending, { status: 'blocked', reason: 'import' });
   assert.deepEqual(h.writes, []);
 });
 test('completed animation behind a menu is not saved before its deferred story continuation', async () => {

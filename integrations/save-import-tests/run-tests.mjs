@@ -16,16 +16,18 @@ const stubs = {
   '@/Core/WebGAL': ctx + 'export const WebGAL=h.WebGAL;',
   './makenovelCompatibility': ctx + `
     export const captureSaveCompatibility=()=>h.enabled?h.meta:undefined;
-    export const getSaveStatus=()=>({scope:h.scope});
+    export const getSaveStatus=()=>({scope:h.scope,importInProgress:h.checking || h.committing});
     export const getSaveStorageEpoch=()=>h.epoch;
     export const isSaveStorageEnabled=()=>h.enabled;
     export const isSaveImportRestartRequired=()=>h.restart;
     export const getSaveUnavailableMessage=m=>m;
     export const setSaveStorageEnabled=v=>{h.enabled=v&&!h.restart;h.epoch++;};
     export const reportSaveError=e=>h.errors.push(e.message);
-    export const beginSaveImport=()=>{h.restart=true;h.enabled=false;h.epoch++;};
-    export const finishSaveImport=v=>{h.finished=v;};
-    export const validateForSave=async()=>{h.versionChecks++;if(h.validationError)throw h.validationError;return h.meta;};
+    export const startImportCheck=()=>{if(h.checking||h.restart)throw Error('正在恢复');h.checking=true;};
+    export const cancelImportCheck=()=>{h.checking=false;};
+    export const beginSaveImport=()=>{h.checking=false;h.committing=true;h.restart=true;h.enabled=false;h.epoch++;};
+    export const finishSaveImport=v=>{h.committing=false;h.finished=v;};
+    export const validateForSave=async()=>{h.versionChecks++;await h.validationGate;if(h.validationError)throw h.validationError;return h.meta;};
     export const createSnapshotPreflightValidator=async()=>{h.batchChecks++;return async s=>{
       h.checked.push(s);if(s.makenovel?.manifestHash!==h.meta.manifestHash)throw Error('快照版本不匹配');
       return {rawScene:'say:first;\\nsay:second;',sceneSources:new Map([['game/scene/parent.txt','say:parent;']])};
@@ -34,6 +36,7 @@ const stubs = {
     export const sha256=async()=>'';
     export const readVerifiedVocalAsset=async()=>new Blob();`,
   './playerStorageSession': ctx + `export const hasPlayerStorageSession=n=>h.hasLease&&n===h.WebGAL.gameKey;
+    export const trackPlayerWrite=p=>p;
     export const withExclusivePlayerImport=async(n,fn)=>{h.exclusiveCalls++;if(h.lockError)throw h.lockError;return fn();};
     export const setPlayerStorage=()=>{throw Error('preflight must not write');};`,
   '../../parser/sceneParser': `export const SCRIPT_CONFIG=[{scriptString:'say',scriptType:0,scriptFunction(){}}];

@@ -1,0 +1,742 @@
+diff --git a/packages/origine2/src/components/terreToggle/TerreToggle.tsx b/packages/origine2/src/components/terreToggle/TerreToggle.tsx
+index 221e2ebf9d686b84e6c5aabf429228876ae31360..11df4474f258b59cba7b4bb97ef7b87ec2a637bc 100644
+--- a/packages/origine2/src/components/terreToggle/TerreToggle.tsx
++++ b/packages/origine2/src/components/terreToggle/TerreToggle.tsx
+@@ -5,10 +5,14 @@ interface ITerreToggle{
+   onChange:(newValue:boolean)=>void,
+   onText:string,
+   offText:string,
+-  isChecked:boolean
++  isChecked:boolean,
++  expression?:string
+ }
+ 
+ export default function TerreToggle(props:ITerreToggle){
++  if (props.expression) return <span style={{overflowWrap:"anywhere"}}>
++    <code>{props.expression}</code> · 在源码中修改
++  </span>;
+   const text = props.isChecked ? props.onText : props.offText;
+   return (
+     <Tooltip content={text} relationship="label" positioning="below">
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
+index c33318e4a73b3719e41b0e4012b841c88cbed674..0342dd8d20543ee33b1fe44ed30af1cd353b83e8 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import { commandType } from "webgal-parser/src/interface/sceneInterface";
+ import { ISentenceEditorProps } from "./index";
+@@ -199,7 +200,7 @@ function SetComplexAnimationCommand(props: ISentenceEditorProps) {
+   const animationName = useValue(props.sentence.content);
+   const target = useValue(getArgByKey(props.sentence, "target")?.toString() ?? "");
+   const duration = useValue(getArgByKey(props.sentence, "duration")?.toString() ?? "");
+-  const isGoNext = useValue(getArgByKey(props.sentence, "next") === true);
++  const isGoNext = useCommandFlag(props.sentence, "next");
+   const targets = usePresetTargetOptions();
+   const isUsePreset = useValue(Array.from(targets.keys()).includes(target.value));
+ 
+@@ -211,7 +212,7 @@ function SetComplexAnimationCommand(props: ISentenceEditorProps) {
+       [
+         { key: "target", value: target.value },
+         { key: "duration", value: duration.value },
+-        { key: "next", value: isGoNext.value },
++        { key: "next", value: isGoNext.argument },
+       ],
+       props.sentence.inlineComment,
+     ));
+@@ -268,7 +269,7 @@ function SetComplexAnimationCommand(props: ISentenceEditorProps) {
+           }}
+           onText={t`本句执行后执行下一句`}
+           offText={t`本句执行后等待`}
+-          isChecked={isGoNext.value}
++          isChecked={isGoNext.value} expression={isGoNext.expression}
+         />
+       </CommonOptions>
+       {props.extraOptions}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index 81dc70e4cad04bb7576ead7fb7c275e1c52aa60b..fa554520f4ca3cf11816381f736151395a1f3fd6 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+@@ -16,7 +17,7 @@ import { IgnoreDefaultOption } from "../components/IgnoreDefaultOption";
+ 
+ export default function ChangeBg(props: ISentenceEditorProps) {
+   const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+-  const isGoNext = useValue(props.backgroundTransition?.editable ? props.backgroundTransition.next : !!getArgByKey(props.sentence, "next"));
++  const isGoNext = useCommandFlag(props.sentence, "next", props.backgroundTransition?.editable ? props.backgroundTransition.next : undefined);
+   const bgFile = useValue(props.sentence.content);
+   const unlockName = useValue(getArgByKey(props.sentence, "unlockname").toString() ?? "");
+   const unlockSeries = useValue(getArgByKey(props.sentence, "series").toString() ?? "");
+@@ -28,7 +29,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+   const enterAnimation = useValue(getArgByKey(props.sentence, 'enter').toString() ?? "");
+   const exitAnimation = useValue(getArgByKey(props.sentence, 'exit').toString() ?? "");
+   const ease = useValue(getArgByKey(props.sentence, 'ease').toString() ?? '');
+-  const ignoreDefault = useValue(getArgByKey(props.sentence, 'ignoreDefault') === true);
++  const ignoreDefault = useCommandFlag(props.sentence, "ignoreDefault");
+   const submit = () => {
+     // The local transaction validates the entire raw buffer before serialization.
+     // Reuse the same values below so asset edits cannot restore stale timings.
+@@ -59,8 +60,8 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+         {key: "exitDuration", value: exitDuration.value},
+         {key: "enter", value: enterAnimation.value},
+         {key: "exit", value: exitAnimation.value},
+-        {key: "ignoreDefault", value: ignoreDefault.value},
+-        {key: "next", value: isGoNext.value},
++        {key: "ignoreDefault", value: ignoreDefault.argument},
++        {key: "next", value: isGoNext.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -169,7 +170,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+       {!props.disableEffectEditor && <CommonOptions key="23" title={t`显示效果`}>
+         <Button onClick={showEffectEditor}>{t`打开效果编辑器`}</Button>
+       </CommonOptions>}
+-      <IgnoreDefaultOption value={ignoreDefault.value} onChange={(value) => {
++      <IgnoreDefaultOption value={ignoreDefault.value} expression={ignoreDefault.expression} onChange={(value) => {
+         ignoreDefault.set(value);
+         submit();
+       }} />
+@@ -178,7 +179,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+           isGoNext.set(newValue);
+           submit();
+         }} onText={t`本句执行后执行下一句`}
+-        offText={t`本句执行后等待`} isChecked={isGoNext.value}/>
++        offText={t`本句执行后等待`} isChecked={isGoNext.value} expression={isGoNext.expression}/>
+       </CommonOptions>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index e25c382e5fc408dc376b42424b9660a9d9e2aca9..25fe51fff4ffae650e6c3b27df91226ca8e68c51 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+@@ -34,12 +35,12 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+   const gameDir = useEditorStore.use.subPage();
+   const panelType = useValue<PanelType>("effect");
+   const updateExpand = useEditorStore.use.updateExpand();
+-  const isGoNext = useValue(props.figureTransition?.editable ? props.figureTransition.next : !!getArgByKey(props.sentence, "next"));
++  const isGoNext = useCommandFlag(props.sentence, "next", props.figureTransition?.editable ? props.figureTransition.next : undefined);
+   const figureFile = useValue(props.sentence.content);
+   const isHaveSpineArg = figureFile.value.includes('?type=spine');
+   const figurePosition = useValue<FigurePosition>(props.figureTransition?.editable ? props.figureTransition.position : "");
+   const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+-  const clear = useValue(getArgByKey(props.sentence, "clear") === true);
++  const clear = useCommandFlag(props.sentence, "clear");
+   const id = useValue(getArgByKey(props.sentence, "id").toString() ?? "");
+   const json = useValue<string>(getArgByKey(props.sentence, 'transform') as string);
+   const duration = useValue<number | string>(props.figureTransition?.editable ? props.figureTransition.duration : getArgByKey(props.sentence, 'duration') as number);
+@@ -53,7 +54,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+   const blink = useValue<string>(getArgByKey(props.sentence, "blink").toString() ?? "");
+   const focus = useValue<string>(getArgByKey(props.sentence, "focus").toString() ?? "");
+   const blendMode = useValue<string>(getArgByKey(props.sentence, "blendMode").toString() ?? "");
+-  const ignoreDefault = useValue(getArgByKey(props.sentence, "ignoreDefault") === true);
++  const ignoreDefault = useCommandFlag(props.sentence, "ignoreDefault");
+   const [isAccordionOpen, setIsAccordionOpen] = useState(false);
+   const [l2dMotionsList, setL2dMotionsList] = useState<string[]>([]);
+   const [l2dExpressionsList, setL2dExpressionsList] = useState<string[]>([]);
+@@ -260,7 +261,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+           .filter((position) => position !== "")
+           .map((position) => ({key: position, value: figurePosition.value === position})),
+         ...(props.figureTransition?.editable ? [{key: "center", value: figurePosition.value === "" && getArgByKey(props.sentence, "center") === true}] : []),
+-        {key: "clear", value: clear.value},
++        {key: "clear", value: clear.argument},
+         {key: "id", value: id.value},
+         {key: "transform", value: json.value},
+         {key: "duration", value: duration.value},
+@@ -278,8 +279,8 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+         {key: "ease", value: ease.value},
+         {key: "zIndex", value: zIndex.value},
+         {key: "blendMode", value: blendMode.value},
+-        {key: "ignoreDefault", value: ignoreDefault.value},
+-        {key: "next", value: isGoNext.value},
++        {key: "ignoreDefault", value: ignoreDefault.argument},
++        {key: "next", value: isGoNext.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -472,7 +473,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+         <TerreToggle title="" onChange={(newValue) => {
+           clear.set(newValue);
+           submit();
+-        }} onText={t`使用 clear 参数清除`} offText={t`不使用 clear 参数`} isChecked={clear.value} />
++        }} onText={t`使用 clear 参数清除`} offText={t`不使用 clear 参数`} isChecked={clear.value} expression={clear.expression} />
+       </CommonOptions>
+       <CommonOptions title={t`z-index`} key="z-index">
+         <input value={zIndex.value}
+@@ -570,7 +571,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+       {!props.disableEffectEditor && <CommonOptions key="23" title={t`显示效果`}>
+         <Button onClick={showEffectEditor}>{t`打开效果编辑器`}</Button>
+       </CommonOptions>}
+-      <IgnoreDefaultOption value={ignoreDefault.value} onChange={(value) => {
++      <IgnoreDefaultOption value={ignoreDefault.value} expression={ignoreDefault.expression} onChange={(value) => {
+         ignoreDefault.set(value);
+         submit();
+       }} />
+@@ -597,7 +598,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+             submit();
+           }}
+           onText={t`本句执行后执行下一句`}
+-          offText={t`本句执行后等待`} isChecked={isGoNext.value}
++          offText={t`本句执行后等待`} isChecked={isGoNext.value} expression={isGoNext.expression}
+         />
+       </CommonOptions>
+       {props.extraOptions}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+index fb50a1fe31fed8f9a0213ce99346019bc2997075..3506ef352db8569ecc0731bdb922ccadb9da404b 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+@@ -23,7 +24,7 @@ type FigurePosition = "" | "left" | "left14" | "left13" | "right13" | "right14"
+  * 口型眨眼图与表情配套，随本句整体替换；Live2D、Spine 不适用，只提供图片文件。
+  */
+ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+-  const isGoNext = useValue(!!getArgByKey(props.sentence, "next"));
++  const isGoNext = useCommandFlag(props.sentence, "next");
+   const figureFile = useValue(props.sentence.content);
+   const figurePosition = useValue<FigurePosition>("");
+   const isNoFile = props.sentence.content === "" || props.sentence.content === "none";
+@@ -62,7 +63,7 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+           .map((position) => ({ key: position, value: figurePosition.value === position })),
+         { key: "id", value: id.value },
+         ...associatedAnimation.submitArgs(),
+-        { key: "next", value: isGoNext.value },
++        { key: "next", value: isGoNext.argument },
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -107,7 +108,7 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+             }}
+             onText={t`本句执行后执行下一句`}
+             offText={t`本句执行后等待`}
+-            isChecked={isGoNext.value}
++            isChecked={isGoNext.value} expression={isGoNext.expression}
+           />
+         </CommonOptions>
+         {!isNoFile && <FigureAssociatedAnimationOptions state={associatedAnimation} onSubmit={submit} />}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx
+index 95d018c0ea040130ca76ee33400883b28fb1d738..5e49449e295cc21d5b6692b15bb23d58344d168c 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+@@ -10,7 +11,8 @@ import { useState } from "react";
+ import React from 'react';
+ import { logger } from "@/utils/logger";
+ import { TerrePanel } from "../components/TerrePanel";
+-import { Button, Switch } from "@fluentui/react-components";
++import TerreToggle from "@/components/terreToggle/TerreToggle";
++import { Button } from "@fluentui/react-components";
+ import useEditorStore from "@/store/useEditorStore";
+ import { t } from "@lingui/macro";
+ import WheelDropdown from "@/pages/editor/GraphicalEditor/components/WheelDropdown";
+@@ -37,9 +39,8 @@ type DelayTime = 1500 | 2000 | 2500 | 3000 | 3500 | 4000 | 4500 | 5000;
+ 
+ export default function Intro(props: ISentenceEditorProps) {
+   const introTextList = useValue(props.sentence.content.split("|"));
+-  const isHoldFromSentence = getArgByKey(props.sentence, 'hold');
+-  const isHold = useValue(!!isHoldFromSentence);
+-  const isUserForward = useValue(!!getArgByKey(props.sentence, 'userForward'));
++  const isHold = useCommandFlag(props.sentence, "hold");
++  const isUserForward = useCommandFlag(props.sentence, "userForward");
+   const initialBackgroundColor: IColor = {
+     r: 0,
+     g: 0,
+@@ -204,8 +205,8 @@ export default function Intro(props: ISentenceEditorProps) {
+         {key: "fontColor", value: fontRgbaColor},
+         {key: "animation", value: animation.value},
+         {key: "delayTime", value: delayTime.value},
+-        {key: "hold", value: isHold.value},
+-        {key: "userForward", value: isUserForward.value},
++        {key: "hold", value: isHold.argument},
++        {key: "userForward", value: isUserForward.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -323,21 +324,15 @@ export default function Intro(props: ISentenceEditorProps) {
+             />
+           </CommonOptions>
+           <CommonOptions title={t`结束后保持`}>
+-            <Switch
+-              checked={isHold.value}
+-              onChange={(ev, data) => {
+-                isHold.set(data.checked ?? false);
+-                submit();
+-              }}
++            <TerreToggle title="" onText="启用结束后保持" offText="关闭结束后保持"
++              isChecked={isHold.value} expression={isHold.expression}
++              onChange={value => { isHold.set(value); submit(); }}
+             />
+           </CommonOptions>
+           <CommonOptions title={t`手动触发下一句`}>
+-            <Switch
+-              checked={isUserForward.value}
+-              onChange={(ev, data) => {
+-                isUserForward.set(data.checked ?? false);
+-                submit();
+-              }}
++            <TerreToggle title="" onText="启用手动触发下一句" offText="关闭手动触发下一句"
++              isChecked={isUserForward.value} expression={isUserForward.expression}
++              onChange={value => { isUserForward.set(value); submit(); }}
+             />
+           </CommonOptions>
+         </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayVideo.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayVideo.tsx
+index b940fab15ff8f44bc2f0bfd47b84787d95e00c53..18b4567595c62b768a3d4cd3d512af1966502a1f 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayVideo.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayVideo.tsx
+@@ -1,24 +1,24 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import ChooseFile from "../../ChooseFile/ChooseFile";
+ import { useValue } from "../../../../hooks/useValue";
+ import TerreToggle from "../../../../components/terreToggle/TerreToggle";
+-import { getArgByKey } from "../utils/getArgByKey";
+ import { t } from "@lingui/macro";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+ import { extNameMap } from "../../ChooseFile/chooseFileConfig";
+ 
+ export default function PlayVideo(props: ISentenceEditorProps) {
+   const fileName = useValue(props.sentence.content);
+-  const isSkipOff = useValue(!!getArgByKey(props.sentence, "skipOff"));
++  const isSkipOff = useCommandFlag(props.sentence, "skipOff");
+   const submit = () => {
+     const submitString = combineSubmitString(
+       props.sentence.commandRaw,
+       fileName.value,
+       props.sentence.args,
+       [
+-        {key: "skipOff", value: isSkipOff.value},
++        {key: "skipOff", value: isSkipOff.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -41,7 +41,7 @@ export default function PlayVideo(props: ISentenceEditorProps) {
+         <TerreToggle title="" onChange={(newValue) => {
+           isSkipOff.set(newValue);
+           submit();
+-        }} onText={t`禁止跳过视频`} offText={t`启用视频跳过`} isChecked={isSkipOff.value} />
++        }} onText={t`禁止跳过视频`} offText={t`启用视频跳过`} isChecked={isSkipOff.value} expression={isSkipOff.expression} />
+       </CommonOptions>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+index 5e0f56536b74a6356b7efb4ea98a3c1086ca17ca..198b2f63d46dbf3cc3a65eaa97b0f2f946f4cbc0 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { ISentenceEditorProps } from "./index";
+ import { useValue } from "../../../../hooks/useValue";
+ import { getArgByKey } from "../utils/getArgByKey";
+@@ -21,9 +22,9 @@ export default function Say(props: ISentenceEditorProps) {
+   const currentSpeaker = useValue(getArgByKey(props.sentence, "speaker").toString());
+   const vocal = useValue(getArgByKey(props.sentence, "vocal").toString() ?? "");
+   const volume = useValue(getArgByKey(props.sentence, "volume").toString() ?? "");
+-  const isNoSpeaker = useValue(props.sentence.commandRaw === "" || (!!getArgByKey(props.sentence, "clear") && !getArgByKey(props.sentence, "speaker")));
++  const isNoSpeaker = useValue(props.sentence.commandRaw === "" || (getArgByKey(props.sentence, "clear") === true && !getArgByKey(props.sentence, "speaker")));
+   const figureId = useValue(getArgByKey(props.sentence, "figureId").toString() ?? "");
+-  const isClearSpeaker = useValue(!!getArgByKey(props.sentence, "clear"));
++  const isClearSpeaker = useCommandFlag(props.sentence, "clear");
+   const figurePosition = useValue<FigurePosition>("");
+   const figurePositions = new Map<FigurePosition, string>([
+     [ "", t`未指定` ],
+@@ -36,8 +37,8 @@ export default function Say(props: ISentenceEditorProps) {
+     [ "right", t`右侧立绘` ],
+     [ "id",  t`使用立绘ID` ],
+   ]);
+-  const isConcat = useValue(!!getArgByKey(props.sentence, 'concat')); // 是否是继承语句
+-  const isNotend = useValue(!!getArgByKey(props.sentence, 'notend')); // 是否有 notend 参数
++  const isConcat = useCommandFlag(props.sentence, "concat"); // 是否是继承语句
++  const isNotend = useCommandFlag(props.sentence, "notend"); // 是否有 notend 参数
+   const isComposing = useRef(false);
+   const pendingInput = useRef(false);
+   const mounted = useRef(true);
+@@ -95,9 +96,9 @@ export default function Say(props: ISentenceEditorProps) {
+           {key: "sayPlaceHolder", value: false},
+         ]),
+ 
+-        {key: "concat", value: isConcat.value},
+-        {key: "notend", value: isNotend.value},
+-        {key: "clear", value: isNoSpeaker.value || isClearSpeaker.value},
++        {key: "concat", value: isConcat.argument},
++        {key: "notend", value: isNotend.argument},
++        {key: "clear", value: isClearSpeaker.expression ?? (isNoSpeaker.value || isClearSpeaker.argument)},
+         {key: "fontSize", value: (fontSize.value !== "default" ? fontSize.value : "")},
+         ...Array.from(figurePositions.keys())
+           .filter((position) => position !== "")
+@@ -232,7 +233,7 @@ export default function Say(props: ISentenceEditorProps) {
+                 }}
+                 onText={t`旁白模式，不显示角色名`}
+                 offText={t`普通对话，显示角色名`}
+-                isChecked={isNoSpeaker.value}
++                isChecked={isNoSpeaker.value} expression={isClearSpeaker.expression}
+               />
+             </CommonOptions>
+             <CommonOptions key="clearSpeaker" title={t`执行后清除角色名`}>
+@@ -244,7 +245,7 @@ export default function Say(props: ISentenceEditorProps) {
+                 }}
+                 onText={t`清除角色名，留空角色名的语句不再显示角色名`}
+                 offText={t`保留角色名，留空角色名的语句沿用上句的角色名`}
+-                isChecked={isClearSpeaker.value}
++                isChecked={isClearSpeaker.value} expression={isClearSpeaker.expression}
+               />
+             </CommonOptions>
+             <CommonOptions key="isConcat" title={t`拼接模式`}>
+@@ -256,7 +257,7 @@ export default function Say(props: ISentenceEditorProps) {
+                 }}
+                 onText={t`拼接先前文本框内的语句`}
+                 offText={t`不拼接先前文本框内的语句`}
+-                isChecked={isConcat.value}
++                isChecked={isConcat.value} expression={isConcat.expression}
+               />
+             </CommonOptions>
+             <CommonOptions key="isNotend" title={t`文本展示后连续执行`}>
+@@ -268,7 +269,7 @@ export default function Say(props: ISentenceEditorProps) {
+                 }}
+                 onText={t`文字展示完执行下一句`}
+                 offText={t`文字展示完等待`}
+-                isChecked={isNotend.value}
++                isChecked={isNotend.value} expression={isNotend.expression}
+               />
+             </CommonOptions>
+             <CommonOptions key="Vocal" title={t`语音`}>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx
+index d642b7cdeceaaed2d67fa4b1590da155c3381a2f..b84118c80448290db8b8cf329d3a71b01258d2da 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import { useEffect, useRef } from "react";
+@@ -25,10 +26,10 @@ export default function SetAnimation(props: ISentenceEditorProps) {
+     ['fig-left', 'fig-center', 'fig-right', 'bg-main'].includes(key))) : allPresetTargets;
+   const isPresetTarget = Array.from(presetTargets.keys()).includes(target.value);
+   const isUsePreset = useValue(isPresetTarget);
+-  const isGoNext = useValue(local?.next ?? !!getArgByKey(props.sentence, "next"));
++  const isGoNext = useCommandFlag(props.sentence, "next", local?.next);
+   const isFromDefault = useValue(isTransformFromDefault(props.sentence));
+-  const keep = useValue(getArgByKey(props.sentence, 'keep') === true);
+-  const parallel = useValue(getArgByKey(props.sentence, 'parallel') === true);
++  const keep = useCommandFlag(props.sentence, "keep");
++  const parallel = useCommandFlag(props.sentence, "parallel");
+   const rawDraft = useRef<DirectorAnimationInput>({ animation: fileName.value, target: target.value, next: isGoNext.value });
+   const mounted = useRef(true);
+   const composing = useRef(false);
+@@ -50,9 +51,9 @@ export default function SetAnimation(props: ISentenceEditorProps) {
+       [
+         {key: "target", value: target.value},
+         ...getTransformFromArgs(isFromDefault.value),
+-        {key: "keep", value: keep.value},
+-        {key: "parallel", value: parallel.value},
+-        {key: "next", value: isGoNext.value},
++        {key: "keep", value: keep.argument},
++        {key: "parallel", value: parallel.argument},
++        {key: "next", value: isGoNext.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -126,13 +127,13 @@ export default function SetAnimation(props: ISentenceEditorProps) {
+         <TerreToggle title="" onChange={(newValue) => {
+           keep.set(newValue);
+           submit();
+-        }} onText={t`开启`} offText={t`关闭`} isChecked={keep.value} />
++        }} onText={t`开启`} offText={t`关闭`} isChecked={keep.value} expression={keep.expression} />
+       </CommonOptions>
+       <CommonOptions key="7" title={t`并行动画`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           parallel.set(newValue);
+           submit();
+-        }} onText={t`与同目标动画并行`} offText={t`替换同目标动画`} isChecked={parallel.value} />
++        }} onText={t`与同目标动画并行`} offText={t`替换同目标动画`} isChecked={parallel.value} expression={parallel.expression} />
+       </CommonOptions>
+       </>}
+       <CommonOptions key="20" title={local ? t`立即继续` : t`连续执行`}>
+@@ -140,7 +141,7 @@ export default function SetAnimation(props: ISentenceEditorProps) {
+           isGoNext.set(newValue);
+           rawDraft.current = { ...rawDraft.current, next: newValue };
+           submit();
+-        }} onText={local ? t`立即进入后续语句，动画同时进行` : t`本句执行后执行下一句`} offText={local ? t`演出结束后仍需点击继续` : t`本句执行后等待`} isChecked={isGoNext.value} />
++        }} onText={local ? t`立即进入后续语句，动画同时进行` : t`本句执行后执行下一句`} offText={local ? t`演出结束后仍需点击继续` : t`本句执行后等待`} isChecked={isGoNext.value} expression={isGoNext.expression} />
+       </CommonOptions>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
+index a902da8e4ebac93c5679beb3a577533a4f0f9f3e..6429312deaa58068f5ada270f3ecfaff3f0053f5 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -31,11 +32,11 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+   const presetTargets = usePresetTargetOptions();
+   const isPresetTarget = Array.from(presetTargets.keys()).includes(target.value);
+   const isUsePreset = useValue(isPresetTarget);
+-  const isGoNext = useValue(!!getArgByKey(props.sentence, "next"));
++  const isGoNext = useCommandFlag(props.sentence, "next");
+   const isFromDefault = useValue(isTransformFromDefault(props.sentence));
+-  const keep = useValue(getArgByKey(props.sentence, 'keep') === true);
+-  const parallel = useValue(getArgByKey(props.sentence, 'parallel') === true);
+-  const relative = useValue(getArgByKey(props.sentence, 'relative') === true);
++  const keep = useCommandFlag(props.sentence, "keep");
++  const parallel = useCommandFlag(props.sentence, "parallel");
++  const relative = useCommandFlag(props.sentence, "relative");
+   const easeTypeOptions = useEaseTypeOptions();
+ 
+   const submit = () => {
+@@ -45,11 +46,11 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+       props.sentence.args,
+       [
+         {key: "target", value: target.value},
+-        {key: "relative", value: relative.value},
++        {key: "relative", value: relative.argument},
+         ...getTransformFromArgs(isFromDefault.value),
+-        {key: "keep", value: keep.value},
+-        {key: "parallel", value: parallel.value},
+-        {key: "next", value: isGoNext.value},
++        {key: "keep", value: keep.argument},
++        {key: "parallel", value: parallel.argument},
++        {key: "next", value: isGoNext.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -270,7 +271,7 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+         />
+       </CommonOptions>}
+       <CommonOptions title="相对当前位置">
+-        <TerreToggle title="" isChecked={relative.value} onText="位置帧作为相对偏移" offText="位置帧作为绝对偏移"
++        <TerreToggle title="" isChecked={relative.value} expression={relative.expression} onText="位置帧作为相对偏移" offText="位置帧作为绝对偏移"
+           onChange={value => { relative.set(value); if (value) isFromDefault.set(false); submit(); }} />
+       </CommonOptions>
+       {relative.value ? <Text>相对动作始终基于当前位置，只修改位置偏移，保留缩放与旋转。</Text> : <TransformFromOption value={isFromDefault.value} onChange={(value) => {
+@@ -281,19 +282,19 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+         <TerreToggle title="" onChange={(newValue) => {
+           keep.set(newValue);
+           submit();
+-        }} onText={t`开启`} offText={t`关闭`} isChecked={keep.value} />
++        }} onText={t`开启`} offText={t`关闭`} isChecked={keep.value} expression={keep.expression} />
+       </CommonOptions>
+       <CommonOptions key="parallel" title={t`并行动画`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           parallel.set(newValue);
+           submit();
+-        }} onText={t`与同目标动画并行`} offText={t`替换同目标动画`} isChecked={parallel.value} />
++        }} onText={t`与同目标动画并行`} offText={t`替换同目标动画`} isChecked={parallel.value} expression={parallel.expression} />
+       </CommonOptions>
+       <CommonOptions key="isGoNext" title={t`连续执行`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           isGoNext.set(newValue);
+           submit();
+-        }} onText={t`本句执行后执行下一句`} offText={t`本句执行后等待`} isChecked={isGoNext.value} />
++        }} onText={t`本句执行后执行下一句`} offText={t`本句执行后等待`} isChecked={isGoNext.value} expression={isGoNext.expression} />
+       </CommonOptions>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx
+index 1737da824f195e13980e3cdb3a501a91ce1be72f..bba9d31a5129131b043b3453ba9ff78aa9b9c4d8 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+@@ -22,7 +23,7 @@ export default function SetTransform(props: ISentenceEditorProps) {
+   const durationFromArgs = getArgByKey(sentence, 'duration');
+   const transform = useValue((json ?? '') as string);
+   const duration = useValue((durationFromArgs ?? 0) as number);
+-  const isGoNext = useValue(!!getArgByKey(props.sentence, "next"));
++  const isGoNext = useCommandFlag(props.sentence, "next");
+   const target = useValue(getArgByKey(props.sentence, "target")?.toString() ?? "");
+   const presetTargets = usePresetTargetOptions();
+   const isPresetTarget = Array.from(presetTargets.keys()).includes(target.value);
+@@ -30,8 +31,8 @@ export default function SetTransform(props: ISentenceEditorProps) {
+   const ease = useValue(getArgByKey(props.sentence, 'ease').toString() ?? '');
+   const easeTypeOptions = useEaseTypeOptions();
+   const isFromDefault = useValue(isTransformFromDefault(props.sentence));
+-  const keep = useValue(getArgByKey(props.sentence, 'keep') === true);
+-  const parallel = useValue(getArgByKey(props.sentence, 'parallel') === true);
++  const keep = useCommandFlag(props.sentence, "keep");
++  const parallel = useCommandFlag(props.sentence, "parallel");
+ 
+   const submit = () => {
+     const submitString = combineSubmitString(
+@@ -43,9 +44,9 @@ export default function SetTransform(props: ISentenceEditorProps) {
+         { key: "duration", value: duration.value },
+         { key: "ease", value: ease.value },
+         ...getTransformFromArgs(isFromDefault.value),
+-        { key: "keep", value: keep.value },
+-        { key: "parallel", value: parallel.value },
+-        { key: "next", value: isGoNext.value },
++        { key: "keep", value: keep.argument },
++        { key: "parallel", value: parallel.argument },
++        { key: "next", value: isGoNext.argument },
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -145,19 +146,19 @@ export default function SetTransform(props: ISentenceEditorProps) {
+         <TerreToggle title="" onChange={(newValue) => {
+           keep.set(newValue);
+           submit();
+-        }} onText={t`开启`} offText={t`关闭`} isChecked={keep.value} />
++        }} onText={t`开启`} offText={t`关闭`} isChecked={keep.value} expression={keep.expression} />
+       </CommonOptions>
+       <CommonOptions key="8" title={t`并行动画`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           parallel.set(newValue);
+           submit();
+-        }} onText={t`与同目标动画并行`} offText={t`替换同目标动画`} isChecked={parallel.value} />
++        }} onText={t`与同目标动画并行`} offText={t`替换同目标动画`} isChecked={parallel.value} expression={parallel.expression} />
+       </CommonOptions>
+       <CommonOptions key="20" title={t`连续执行`}>
+         <TerreToggle title="" onChange={(newValue) => {
+           isGoNext.set(newValue);
+           submit();
+-        }} onText={t`本句执行后执行下一句`} offText={t`本句执行后等待`} isChecked={isGoNext.value} />
++        }} onText={t`本句执行后执行下一句`} offText={t`本句执行后等待`} isChecked={isGoNext.value} expression={isGoNext.expression} />
+       </CommonOptions>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx
+index 782266940f7c1d55572be54fb8436e7cc8c4c210..9683a15cf831f049bbe80add15c0d406ab73e73d 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx
+@@ -1,3 +1,4 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -18,7 +19,7 @@ export default function SetTransition(props: ISentenceEditorProps) {
+   const enterFileName = useValue(getArgByKey(props.sentence, 'enter'));
+   const exitFileName = useValue(getArgByKey(props.sentence, 'exit'));
+   const target = useValue(getArgByKey(props.sentence, "target")?.toString() ?? "");
+-  const ignoreDefault = useValue(getArgByKey(props.sentence, "ignoreDefault") === true);
++  const ignoreDefault = useCommandFlag(props.sentence, "ignoreDefault");
+   const presetTargets = usePresetTargetOptions(false);
+   const isPresetTarget = Array.from(presetTargets.keys()).includes(target.value);
+   const isUsePreset = useValue(isPresetTarget);
+@@ -31,7 +32,7 @@ export default function SetTransition(props: ISentenceEditorProps) {
+         {key: "enter", value: enterFileName.value},
+         {key: "exit", value: exitFileName.value},
+         {key: "target", value: target.value},
+-        {key: "ignoreDefault", value: ignoreDefault.value},
++        {key: "ignoreDefault", value: ignoreDefault.argument},
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -87,7 +88,7 @@ export default function SetTransition(props: ISentenceEditorProps) {
+           style={{ width: "100%" }}
+         />
+       </CommonOptions>}
+-      <IgnoreDefaultOption value={ignoreDefault.value} onChange={(value) => {
++      <IgnoreDefaultOption value={ignoreDefault.value} expression={ignoreDefault.expression} onChange={(value) => {
+         ignoreDefault.set(value);
+         submit();
+       }} />
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx
+index d1ea8e1c693dacd6493f52e119c36e3a134d4cf4..d271001d3e46a0b38331ca835c955091576f1c38 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx
+@@ -1,16 +1,16 @@
++import { useCommandFlag } from "../useCommandFlag";
+ import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import { useValue } from "@/hooks/useValue";
+-import { getArgByKey } from "../utils/getArgByKey";
+ import TerreToggle from "@/components/terreToggle/TerreToggle";
+ import { t } from "@lingui/macro";
+ import { combineSubmitString } from "@/utils/combineSubmitString";
+ 
+ export default function Wait(props: ISentenceEditorProps) {
+   const duration = useValue(props.sentence.content);
+-  const nobreak = useValue(getArgByKey(props.sentence, "nobreak") === true);
++  const nobreak = useCommandFlag(props.sentence, "nobreak");
+ 
+   const submit = () => {
+     if (props.onWaitSubmit) {
+@@ -22,7 +22,7 @@ export default function Wait(props: ISentenceEditorProps) {
+       duration.value,
+       props.sentence.args,
+       [
+-        { key: "nobreak", value: nobreak.value },
++        { key: "nobreak", value: nobreak.argument },
+       ],
+       props.sentence.inlineComment,
+     );
+@@ -51,7 +51,7 @@ export default function Wait(props: ISentenceEditorProps) {
+           }}
+           onText={t`禁止跳过`}
+           offText={t`允许跳过`}
+-          isChecked={nobreak.value}
++          isChecked={nobreak.value} expression={nobreak.expression}
+         />
+       </CommonOptions>
+       {props.extraOptions}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/IgnoreDefaultOption.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/IgnoreDefaultOption.tsx
+index c683fb2adf03a9a469370f5c36d765bd6467f32b..022f8d01057c9e644fd48dce631b532239a837e3 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/IgnoreDefaultOption.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/IgnoreDefaultOption.tsx
+@@ -2,8 +2,8 @@ import { t } from "@lingui/macro";
+ import TerreToggle from "@/components/terreToggle/TerreToggle";
+ import CommonOptions from "./CommonOption";
+ 
+-export function IgnoreDefaultOption({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
++export function IgnoreDefaultOption({ value, expression, onChange }: { value: boolean; expression?: string; onChange: (value: boolean) => void }) {
+   return <CommonOptions title={t`默认变换和效果`}>
+-    <TerreToggle title="" onChange={onChange} onText={t`忽略`} offText={t`补充`} isChecked={value} />
++    <TerreToggle title="" onChange={onChange} onText={t`忽略`} offText={t`补充`} isChecked={value} expression={expression} />
+   </CommonOptions>;
+ }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/useCommandFlag.ts b/packages/origine2/src/pages/editor/GraphicalEditor/useCommandFlag.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c7d73cd9341bb388d6383f2e50eb9df185e6cc8
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/useCommandFlag.ts
+@@ -0,0 +1,25 @@
++import type { ISentence } from "webgal-parser/src/interface/sceneInterface";
++import { useValue } from "../../../hooks/useValue";
++import { getArgByKey } from "./utils/getArgByKey";
++
++// A switch can represent a constant. Interpolated flags are resolved later
++// by the player, so editing a different field must preserve their source.
++export function useCommandFlag(sentence: ISentence, key: string, initial?: boolean) {
++  const original = getArgByKey(sentence, key);
++  // Match the player's toSafeBoolean for native numeric and legacy text flags.
++  const text = typeof original === "string" ? original.trim().toLowerCase() : "";
++  const expression = typeof original === "string" && text && text !== "true" && text !== "false" ? original : undefined;
++  const enabled = typeof original === "number" ? original !== 0 : original === true || text === "true";
++  const state = useValue(initial ?? enabled);
++  return {
++    expression,
++    get value() { return state.value; },
++    set(value: boolean) { if (!expression) state.set(value); },
++    get argument() {
++      if (expression) return expression;
++      // Keep an explicit false token, including its original spelling and spacing.
++      if (typeof original === "number" && state.value === enabled) return original;
++      return !state.value && (original === false || text === "false") ? String(original) : state.value;
++    },
++  };
++}

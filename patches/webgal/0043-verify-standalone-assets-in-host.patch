@@ -1,0 +1,54 @@
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index 95e48ad465af97e54f4b53c314849c0334761417..a37d2100396abe2b87e9dde0c9a9ac42f39c400f 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -202,6 +202,31 @@ async function readManifest() {
+     JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await readBytes('game/makenovel-manifest.json'))),
+   );
+ }
++// Standalone games may check small and medium files inside their own ASAR.
++// Require the exact inventory checked on this call, never a cached success.
++// Older shells, a busy host and non-file origins keep the full read path.
++const HOST_FILE_LIMIT = 16 * 1024 * 1024;
++async function verifyInHost(manifest: Manifest) {
++  // A custom index may resolve game/ against a different <base>.
++  if (new URL(rootURL).protocol !== 'file:' || !globalThis.location?.href ||
++      rootURL !== new URL('./', globalThis.location.href).href) return false;
++  const verify = (globalThis as { __makenovelCheckAssetsV1?: () => Promise<unknown> }).__makenovelCheckAssetsV1;
++  if (typeof verify !== 'function') return false;
++  let proof: unknown;
++  try { proof = await verify(); } catch { return false; }
++  if (proof == null) return false;
++  const checked = manifest.files.filter(file => file.size <= HOST_FILE_LIMIT);
++  const tuples = checked.map(file => [file.path, file.size, file.sha256]);
++  if (!object(proof) || !Number.isSafeInteger(proof.failed) ||
++      proof.failed < -1 || proof.failed >= checked.length ||
++      proof.digest !== await sha256(new TextEncoder().encode(JSON.stringify(tuples)))) {
++    throw new Error('作品文件清单与当前游戏不一致，请重新打开原版本。');
++  }
++  if (proof.failed !== -1) {
++    throw new Error(`作品内容已变化，暂不能存读档。请作者重新登记版本后重开游戏：${checked[proof.failed].path}`);
++  }
++  return true;
++}
+ async function verifyFiles(manifest: Manifest): Promise<{
+   scenes: Map<string, Uint8Array>;
+   config: Uint8Array;
+@@ -213,6 +238,7 @@ async function verifyFiles(manifest: Manifest): Promise<{
+   // It checks that handle again on each request, including both manifest reads.
+   // Avoid copying an entire soundtrack or movie into the renderer on every save.
+   const packed = new URL(rootURL).protocol === 'mnplay:';
++  const hostChecked = await verifyInHost(manifest);
+   let config: Uint8Array | undefined;
+   let index = 0;
+   await Promise.all(
+@@ -221,7 +247,8 @@ async function verifyFiles(manifest: Manifest): Promise<{
+         const file = manifest.files[index++];
+         const isScene = file.path.startsWith('game/scene/');
+         const isBootstrap = /^game\/(?:animation\/.+\.json|template\/.+\.(?:json|scss))$/u.test(file.path);
+-        if (packed && file.path !== 'game/config.txt' && !isScene && !isBootstrap) continue;
++        const verified = packed || (hostChecked && file.size <= HOST_FILE_LIMIT);
++        if (verified && file.path !== 'game/config.txt' && !isScene && !isBootstrap) continue;
+         const bytes = await readBytes(file.path);
+         if (bytes.length !== file.size || (await sha256(bytes)) !== file.sha256)
+           throw new Error(`作品内容已变化，暂不能存读档。请作者重新登记版本后重开游戏：${file.path}`);

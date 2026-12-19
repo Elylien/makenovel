@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { collectDependencies, hash, inside, listFiles, smokePackagedBackend, verifyPackage } from './package-desktop.mjs';
+import { collectDependencies, hash, inside, listFiles, smokePackagedBackend, sourceLabel, verifyPackage } from './package-desktop.mjs';
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'makenovel-package-test-'));
@@ -26,6 +26,17 @@ test('boundary rejects sibling prefixes and parent escapes', () => {
   const root = path.resolve('output');
   assert.equal(inside(root, path.join(root, 'new-package')), true);
   for (const target of [root, `${root}-other`, path.resolve(root, '..', 'escape')]) assert.equal(inside(root, target), false);
+});
+
+test('the published receipt identifies build inputs without recording personal installation paths', () => {
+  const root = path.resolve('work', 'repo');
+  const installed = path.resolve('home', 'builder', 'versions', 'node.exe');
+  const source = filename => sourceLabel(root, installed, filename);
+  assert.equal(source(installed), '@node/node.exe');
+  assert.equal(source(path.join(path.dirname(installed), 'LICENSE')), '@node/LICENSE');
+  assert.equal(source(path.join(root, 'desktop', 'main.cjs')), 'desktop/main.cjs');
+  assert.throws(() => source(path.join(root, '..', 'other', 'node.exe')), /external input/);
+  assert.throws(() => source(path.join(root, '@node', 'node.exe')), /reserved/);
 });
 
 test('installed dependency closure retains nested versions and fs-extra runtime support', async t => {

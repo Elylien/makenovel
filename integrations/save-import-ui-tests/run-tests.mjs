@@ -13,8 +13,12 @@ const mocks = {
   react: 'export const useState=(...a)=>globalThis.__importUi.useState(...a);export const useRef=(...a)=>globalThis.__importUi.useRef(...a);export const useEffect=(...a)=>globalThis.__importUi.useEffect(...a);',
   'react/jsx-runtime': 'export const Fragment="fragment";export const jsx=(type,props)=>({type,props});export const jsxs=jsx;',
   localforage: 'export default {getItem:(...a)=>globalThis.__importUi.read(...a)};',
-  '@/Core/controller/storage/makenovelCompatibility': 'export const getSaveStatus=()=>globalThis.__importUi.status;',
-  '@/Core/controller/storage/saveBackup': 'export const verifySaveBackup=(...a)=>globalThis.__importUi.verify(...a);',
+  '@/Core/controller/storage/makenovelCompatibility': 'export const getSaveStatus=()=>globalThis.__importUi.status; export const localCopyVersion=()=>"hash"; export const isSaveStorageEnabled=()=>!globalThis.__importUi.readOnly;',
+  '@/Core/controller/storage/saveBackup': `
+    export const verifySaveBackup=(...a)=>globalThis.__importUi.verify(...a);
+    export const listLocalSaveCopies=(...a)=>globalThis.__importUi.list(...a);
+    export const readLocalSaveCopy=(...a)=>globalThis.__importUi.copy(...a);
+  `,
   '@/Core/controller/storage/saveImport': 'export const prepareSaveImport=(...a)=>globalThis.__importUi.prepare(...a);export const commitSaveImport=(...a)=>globalThis.__importUi.commit(...a);export const isSaveImportRestartRequired=()=>globalThis.__importUi.restart;export const getCompletedSaveImport=()=>globalThis.__importUi.completed;',
   './downloadBackup': 'export const downloadBackup=(...a)=>globalThis.__importUi.downloads.push(a);',
 };

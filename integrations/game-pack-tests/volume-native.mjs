@@ -10,8 +10,9 @@ import { MANIFEST_PATH, REPO_ROOT, sealGame } from '../game-manifest/manifest.mj
 import { writePack } from '../game-manifest/pack-writer.mjs';
 
 const [size, player, ...extra] = process.argv.slice(2);
-if (!['small', 'large'].includes(size) || !player || extra.length || process.platform !== 'win32') {
-  throw new Error('Expected small|large <Player folder> on Windows');
+const rapid = extra.length === 1 && extra[0] === '--rapid';
+if (!['small', 'large'].includes(size) || !player || (extra.length && !rapid) || process.platform !== 'win32') {
+  throw new Error('Expected small|large <Player folder> [--rapid] on Windows');
 }
 const { _electron } = createRequire(import.meta.url)(process.env.MAKENOVEL_PLAYWRIGHT_CORE || 'playwright-core');
 const root = path.join(REPO_ROOT, '.scratch/game-volume');
@@ -26,9 +27,10 @@ const env = { ...process.env, APPDATA: file('roaming'), LOCALAPPDATA: file('loca
 for (const key of ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'MAKENOVEL_REPO_ROOT', 'MAKENOVEL_NODE_PATH']) delete env[key];
 for (const dir of [env.APPDATA, env.LOCALAPPDATA]) await fs.mkdir(dir);
 const samples = 3;
-const line = n => 'VOLUME_' + n;
+const stride = rapid ? 8 : 1;
+const line = n => 'VOLUME_' + (rapid ? String(n).padStart(3, '0') : n);
 const result = {
-  run, size, samples, started: new Date().toISOString(), player: entry,
+  run, size, samples, stride, started: new Date().toISOString(), player: entry,
   machine: { os: os.version(), release: os.release(), arch: os.arch(), cpu: os.cpus()[0].model,
     ram: os.totalmem(), node: process.version },
   sessions: [], errors: [], external: [],
@@ -64,7 +66,7 @@ async function prepare() {
     'Game_name:素材容量测试;', 'Game_key:volume-test;', 'Title_img:title.png;',
     'Default_Language:zh_CN;', 'Enable_Continue:true;', 'Enable_flowchart:false;', '',
   ].join('\n'));
-  const scene = Array.from({ length: samples + 1 }, (_, i) => 'A:' + line(i) + ';');
+  const scene = Array.from({ length: samples * stride + 1 }, (_, i) => 'A:' + line(i) + ';');
   await fs.writeFile(item('scene/start.txt'), [...scene, 'end;', ''].join('\n'));
   if (size === 'large') {
     const wav = silence();
@@ -126,10 +128,28 @@ async function observeRequests(page, lengths) {
   };
 }
 
+// Record actual reads of the disposable ASAR by the main process. The hook
+// forwards each call unchanged. It runs only in this test's standalone app.
+async function observeHostReads(app) {
+  await app.evaluate(({ app }) => {
+    const load = typeof require === 'function' ? require : process.mainModule.require.bind(process.mainModule);
+    const fs = load('node:fs/promises');
+    const path = load('node:path');
+    const root = path.join(app.getAppPath(), 'public', 'game') + path.sep;
+    const paths = globalThis.volumeHostReads = [];
+    const readFile = fs.readFile;
+    fs.readFile = function (file, ...args) {
+      if (typeof file === 'string' && file.startsWith(root)) paths.push('game/' + file.slice(root.length).split(path.sep).join('/'));
+      return readFile.call(this, file, ...args);
+    };
+  });
+  return () => app.evaluate(() => globalThis.volumeHostReads.splice(0));
+}
+
 // Capture time in the renderer from the real quick-save click until the
 // original IndexedDB transaction commits. Observe file requests without
 // altering responses or bypassing the host's integrity checks.
-async function quickSave(page, lengths, packed, settle) {
+async function quickSave(page, lengths, hostReads, settle) {
   const button = page.getByText(/^(快速保存|快速存档|Quick Save)$/i).first();
   await button.hover();
   const hover = await settle();
@@ -153,15 +173,19 @@ async function quickSave(page, lengths, packed, settle) {
       return request;
     };
   });
+  await hostReads?.();
   await button.click();
   await page.waitForFunction(() => Number.isFinite(window.volumeSample.elapsed), null, { timeout: 60000 });
   const { requests, elapsed } = await page.evaluate(() => window.volumeSample);
-  const expected = Object.keys(lengths).filter(name => !packed || !/^game\/(?:bgm|background)\//.test(name));
+  const native = await hostReads?.() ?? [];
+  const expected = Object.keys(lengths).filter(name => !/^game\/(?:bgm|background)\//.test(name));
   // Both hosts read the manifest again after checking the version.
   assert.deepEqual(requests.slice().sort(), [...expected, MANIFEST_PATH].sort());
+  if (hostReads) assert.deepEqual(native.slice().sort(), Object.keys(lengths).sort(), 'Incomplete standalone file verification');
   const after = await settle();
   assert.equal(after.reads, 0, 'Click feedback triggered another game file verification');
   return { ms: ms(elapsed), reads: requests.length, bytes: requests.reduce((sum,name) => sum + lengths[name], 0),
+    nativeReads: native.length, nativeBytes: native.reduce((sum, name) => sum + lengths[name], 0),
     hoverReads: hover.reads, afterReads: after.reads };
 }
 
@@ -175,10 +199,59 @@ async function verifySlot(page, suffix, marker) {
     try {
       const store = () => db.transaction('keyvaluepairs').objectStore('keyvaluepairs');
       const key = (await read(store().getAllKeys())).find(name => String(name).endsWith(suffix));
-      return Boolean(key && (await read(store().get(key)))?.nowStageState?.showText?.includes(marker));
+      const value = key && await read(store().get(key));
+      if (!value?.nowStageState?.showText?.includes(marker)) return null;
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
+      return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
     } finally { db.close(); }
   }, { suffix, marker });
   assert(found, suffix + ' did not restore ' + marker);
+  return found;
+}
+
+// Outside the timing samples, alter one returned audio byte in this disposable
+// process. Do not touch the ASAR, the on-disk story or a real player's data.
+async function checkChangedAsset(app, page, lengths, hostReads, settle, previous, current) {
+  const asset = 'game/bgm/0.wav';
+  const before = await verifySlot(page, '-saves0', previous);
+  await hostReads();
+  await app.evaluate(({ app }, asset) => {
+    const load = typeof require === 'function' ? require : process.mainModule.require.bind(process.mainModule);
+    const fs = load('node:fs/promises');
+    const filename = load('node:path').join(app.getAppPath(), 'public', asset);
+    const original = fs.readFile;
+    globalThis.restoreVolumeRead = () => { fs.readFile = original; };
+    fs.readFile = async function (file, ...args) {
+      const originalBytes = await original.call(this, file, ...args);
+      if (file !== filename) return originalBytes;
+      const changed = Buffer.from(originalBytes);
+      changed[changed.length - 1] ^= 1;
+      return changed;
+    };
+  }, asset);
+  const alert = page.locator('.makenovel-save-notice[role=alert]');
+  try {
+    await page.getByText(/^(快速保存|快速存档|Quick Save)$/i).first().click();
+    await alert.waitFor({ timeout: 15000 });
+    const warning = await alert.innerText();
+    assert(warning.includes('作品内容已变化') && warning.includes(asset), warning);
+    assert.equal(await verifySlot(page, '-saves0', previous), before, 'Damaged asset replaced the quick slot');
+  } finally {
+    await app.evaluate(() => { globalThis.restoreVolumeRead(); delete globalThis.restoreVolumeRead; });
+  }
+  await alert.getByRole('button').click();
+  // The rejected operation read the initial manifest. Keep its traffic out
+  // of the independent hover and retry samples.
+  const rejected = await settle();
+  assert.equal(rejected.reads, 1);
+  assert.equal(rejected.bytes, lengths[MANIFEST_PATH]);
+  const failedReads = await hostReads();
+  assert(failedReads.includes(asset));
+  assert.equal(failedReads.filter(name => name === MANIFEST_PATH).length, 1);
+  const retry = await quickSave(page, lengths, hostReads, settle);
+  assert.notEqual(await verifySlot(page, '-saves0', current), before);
+  result.integrity = { asset, originalBytes: lengths[asset], changedBytes: 1,
+    preserved: previous, restored: current, retryReads: retry.nativeReads };
 }
 
 async function exercise(packed, index, lengths) {
@@ -211,15 +284,18 @@ async function exercise(packed, index, lengths) {
     const hash = await page.evaluate(async filename => (await (await fetch(filename)).json()).manifestHash, MANIFEST_PATH);
     assert.equal(hash, result.fixture.manifestHash);
     const settle = await observeRequests(page, lengths);
+    const hostReads = packed ? null : await observeHostReads(app);
+    assert.equal(await page.evaluate(() => typeof window.__makenovelCheckAssetsV1), packed ? 'undefined' : 'function');
     const marker = id => page.locator('#FullScreenClick').locator('..').getByText(line(id)).first();
     const enter = performance.now();
     await choice.click();
-    await marker(index).waitFor();
+    const current = index * stride;
+    await marker(current).waitFor();
     row.dialogueMs = ms(performance.now() - enter);
-    row.restored = line(index);
+    row.restored = line(current);
     if (index > 0) {
-      await verifySlot(page, '-saves0', line(index - 1));
-      await verifySlot(page, '-saves-fast', line(index));
+      await verifySlot(page, '-saves0', line(current - stride));
+      await verifySlot(page, '-saves-fast', line(current));
     }
     row.enterTraffic = await settle();
     row.window = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio }));
@@ -228,14 +304,42 @@ async function exercise(packed, index, lengths) {
       workingSetKiB: app.getAppMetrics().reduce((sum, p) => sum + p.memory.workingSetSize, 0),
     }));
     if (index < samples) {
-      row.quick = await quickSave(page, lengths, packed, settle);
-      await verifySlot(page, '-saves0', line(index));
-      for (let i = 0; i < 4; i++) {
-        await page.locator('#FullScreenClick').click({ position: { x: 300, y: 270 } });
-        if (await marker(index + 1).waitFor({ timeout: 750 }).then(() => true, () => false)) break;
+      row.quick = await quickSave(page, lengths, hostReads, settle);
+      await verifySlot(page, '-saves0', line(current));
+      row.advances = [];
+      for (let next = current + 1; next <= current + stride; next++) {
+        const advancing = performance.now();
+        const target = marker(next);
+        // A click can finish the current typewriter animation. Require the
+        // next line on screen before counting the advance or issuing another.
+        let clicks = 0;
+        while (clicks < 4 && !await target.isVisible()) {
+          await page.locator('#FullScreenClick').click({ position: { x: 300, y: 270 } });
+          clicks++;
+          await target.waitFor({ timeout: rapid ? 240 : 750 }).catch(error => {
+            if (error.name !== 'TimeoutError') throw error;
+          });
+        }
+        await target.waitFor({ timeout: 4000 });
+        assert(clicks > 0, 'A line advanced without a player click');
+        row.advances.push({ line: line(next), clicks, ms: ms(performance.now() - advancing) });
       }
-      await marker(index + 1).waitFor();
-      row.advanceTraffic = await settle();
+      // Last rapid session races an actual native close against the latest
+      // autosave. The next launch must restore this line and the earlier quick slot.
+      row.closeImmediately = rapid && index === samples - 1;
+      if (!row.closeImmediately) {
+        row.advanceTraffic = await settle();
+        if (hostReads) {
+          const native = await hostReads();
+          row.advanceTraffic.nativeReads = native.length;
+          row.advanceTraffic.nativeBytes = native.reduce((sum, name) => sum + lengths[name], 0);
+          row.advanceTraffic.nativeChecks = native.filter(name => name === MANIFEST_PATH).length;
+        }
+        if (rapid) await verifySlot(page, '-saves-fast', line(current + stride));
+      }
+    }
+    if (!packed && index === samples && size === 'large' && !rapid) {
+      await checkChangedAsset(app, page, lengths, hostReads, settle, line(current - stride), line(current));
     }
     const gone = page.waitForEvent('close', { timeout: 60000 });
     const finished = packed ? null : app.waitForEvent('close', { timeout: 70000 });

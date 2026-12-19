@@ -168,6 +168,24 @@ test('stage detection needs existing assets and two distinct live positions, not
   }
 });
 
+test('the tutorial follows moved assets exactly once and treats aliases as one image', native, async t => {
+  const f = await practice(t);
+  const game = path.join(f.destination, 'game');
+  for (const [kind, file] of [['figure', '角色A.png'], ['background', '背景.png']]) {
+    const folder = path.join(game, kind, '目录 1#%20');
+    await fs.mkdir(folder);
+    await fs.rename(path.join(game, kind, file), path.join(folder, file));
+  }
+  const prefix = '目录%201%23%2520/';
+  const moved = stage.replace('背景.png', prefix + '背景.png').replace('角色A.png', prefix + '角色A.png');
+  assert.equal((await f.update(moved + opening)).stage, true);
+  for (const invalid of ['目录%201%23%20/', '%2e%2e/', '%252e%252e/', '%2f/', '%5c/', 'bad%/', '%7Bname%7D/', 'https://a/']) {
+    assert.equal((await f.update(moved.replace(prefix, invalid) + opening)).stage, false, invalid);
+  }
+  const same = moved.replace('角色B.png', prefix + '角色%41.png');
+  assert.equal((await f.update(same + opening)).stage, false);
+});
+
 test('two distinct reachable targets are needed within one choice, including multiline branches and existing scene files', native, async t => {
   const f = await practice(t);
   for (const content of ['去:a|留:a', '去:a|留:missing', '去:a|留:missing.txt', '去:a|[false]->留:b', '去:a|(0)->留:b',

@@ -14,9 +14,10 @@
   const fields = { status: '登记状态', author: '作者', source: '来源', license: '许可', credit: '署名文字' };
   const defaultEntry = { status: 'pending', author: '', source: '', license: '', credit: '' };
   const field = key => el(key === 'status' ? 'entry-status' : key);
-  const selection = new Set();
+  // A batch applies to the bytes selected, never a replacement at the same path.
+  const selection = new Map();
   const pageSize = 30;
-  let model, active, previewRevision;
+  let model, active, previewRevision, scope, queuedTarget;
   let byPath = new Map(), filtered = [];
   let page = 0, reviewPage = 0, busy = false, needsRefresh = false;
 
@@ -65,12 +66,23 @@
       el('workspace').removeAttribute('aria-busy');
       if (nextFocus) nextFocus.focus();
       else if (document.activeElement === document.body && origin?.isConnected) origin.focus();
+      if (queuedTarget) {
+        const target = queuedTarget;
+        queuedTarget = undefined;
+        openTarget(target);
+      }
     }
   }
 
   function canEdit(path) {
     const item = byPath.get(path);
     return item && item.state !== 'missing';
+  }
+  function stillSelectedVersion(path) {
+    return canEdit(path) && selection.get(path) === byPath.get(path).revision;
+  }
+  function dropReplaced() {
+    for (const path of selection.keys()) if (!stillSelectedVersion(path)) selection.delete(path);
   }
   function updateSelection() {
     const eligible = filtered.filter(item => item.state !== 'missing');
@@ -82,6 +94,7 @@
     el('selection-count').textContent = '筛选结果 ' + filtered.length + ' 项 · 共选中 ' + selection.size + ' 项';
     el('edit').disabled = !!active || !selection.size || needsRefresh;
     el('clear').disabled = !!active || !selection.size;
+    el('show-all').disabled = !!active;
   }
   function pager(prefix, index, count) {
     const inReview = prefix === 'review';
@@ -125,19 +138,23 @@
   function filter() {
     const term = el('search').value.trim().toLowerCase();
     const category = el('category').value, state = el('filter-state').value;
-    filtered = (model?.items || []).filter(item =>
+    filtered = (model?.items || []).filter(item => (!scope || scope.files.has(item.path)) &&
       (!category || item.category === category) && (!state || item.state === state)
       && (!term || item.path.toLowerCase().includes(term) || item.entry?.author?.toLowerCase().includes(term)));
     page = 0;
     renderRows();
   }
+  function setScope(target) {
+    scope = target ? { ...target, files: new Set(target.paths) } : undefined;
+    el('release-scope').hidden = !scope;
+    el('scope-label').textContent = scope ? '发布检查 · ' + scope.title : '';
+    el('search').value = el('category').value = el('filter-state').value = '';
+  }
   function updateModel(next) {
     if (model && model.gameName !== next.gameName) throw new Error('当前作品已切换，请复制草稿后从目标作品重新打开此窗口。');
     model = next;
     byPath = new Map(next.items.map(item => [item.path, item]));
-    if (!active) {
-      for (const path of selection) if (!canEdit(path)) selection.delete(path);
-    }
+    if (!active) dropReplaced();
     el('game-name').textContent = next.gameName;
     for (const key of ['total', 'ready', 'issues', 'missing']) el(key).textContent = next.summary[key];
     const { total, issues } = next.summary;
@@ -159,9 +176,9 @@
   }
   function editorState() {
     if (!active) return;
-    const unavailable = active.paths.filter(path => !canEdit(path)).length;
+    const unavailable = active.paths.filter(path => !stillSelectedVersion(path)).length;
     const warning = needsRefresh ? '清单需要刷新。当前输入已保留，可先复制草稿，再刷新并重新预览。'
-      : unavailable ? '所选素材中有 ' + unavailable + ' 项已缺失。请复制草稿后重新选择仍存在的文件。'
+      : unavailable ? unavailable + ' 项素材已更换或移走。请复制草稿，退出编辑后重新选择。'
         : active.base !== model.revision ? '作品清单已有更新。输入已保留，请重新预览各素材当前的登记，再确认替换。' : '';
     el('conflict').textContent = warning;
     el('conflict').hidden = !warning;
@@ -169,14 +186,32 @@
     const ready = field('status').value === 'ready';
     for (const key of ['author', 'source', 'license']) field(key).required = ready;
   }
-  function refresh() {
+  function openTarget(target) {
+    if (busy) { queuedTarget = target; return; }
+    if (active || selection.size) {
+      message(active ? '请先结束当前编辑，再从发布窗口定位。' : '请先清空选择，再从发布窗口定位。');
+      el('status').scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    void refresh(target);
+  }
+  function refresh(target = scope) {
     return perform('正在读取当前作品的素材与登记…', async () => {
       invalidateReview();
       needsRefresh = true;
       try {
-        updateModel(await api.list());
+        const next = await api.list();
+        const stale = target && target.revision !== next.revision;
+        if (target && (stale || target !== scope)) setScope(stale ? null : target);
+        const count = selection.size;
+        updateModel(next);
         needsRefresh = false;
-        message(active ? '已保留当前输入。' : '');
+        const removed = count - selection.size;
+        message(active ? '已保留当前输入。' : (removed ? removed + ' 项素材已更换或移走，已取消勾选。' : '') +
+          (stale ? '素材或登记已变更。请在发布窗口重新检查。' : ''));
+        if (active) return el('edit-heading');
+        if (removed || stale) el('status').scrollIntoView({ block: 'nearest' });
+        if (scope) return el('show-all');
       } finally {
         if (needsRefresh) {
           el('credits').disabled = true;
@@ -191,7 +226,7 @@
 
   function beginEditing() {
     if (active || !selection.size || busy) return;
-    const paths = [...selection];
+    const paths = [...selection.keys()];
     const entries = paths.map(path => byPath.get(path).entry || defaultEntry);
     const initial = {};
     for (const key of Object.keys(fields)) {
@@ -199,7 +234,7 @@
       initial[key] = entries.every(entry => (entry[key] || defaultEntry[key]) === first) ? first : defaultEntry[key];
       field(key).value = initial[key];
     }
-    active = { paths, initial, base: model.revision };
+    active = { paths, initial, base: model.revision, fromRelease: !!scope };
     el('edit-heading').textContent = paths.length === 1 ? '编辑素材登记' : '批量编辑 ' + paths.length + ' 项登记';
     el('edit-note').textContent = paths.length === 1 ? paths[0]
       : '所有所选素材将使用同一份登记。相同字段已带入，不同的文字字段留空，状态不同时预选“待核实”。';
@@ -214,7 +249,7 @@
     el('editor').hidden = true;
     el('manual-copy').hidden = true;
     el('draft-text').value = '';
-    for (const path of selection) if (!canEdit(path)) selection.delete(path);
+    dropReplaced();
     renderRows();
   }
   function describe(entry, fallback) {
@@ -262,11 +297,16 @@
     el('review-heading').focus();
   }
   function save() {
-    if (!active || needsRefresh || previewRevision !== model.revision || el('review').hidden) return;
+    if (!active || needsRefresh || previewRevision !== model.revision || el('review').hidden ||
+        !active.paths.every(stillSelectedVersion)) return;
     return perform('正在保存素材登记…', async () => {
       const count = active.paths.length;
       try {
         const next = await api.save({ revision: previewRevision, paths: active.paths, entry: draft() });
+        if (active.fromRelease) {
+          setScope(null);
+          selection.clear();
+        }
         updateModel(next);
       } catch (error) {
         needsRefresh = true;
@@ -276,7 +316,7 @@
       }
       endEditing();
       message('已保存 ' + count + ' 项素材登记。', 'success');
-      return el('edit');
+      return el('edit').disabled ? el('refresh') : el('edit');
     });
   }
   async function copyDraft() {
@@ -304,14 +344,20 @@
   }
 
   for (const [value, label] of Object.entries(states)) el('filter-state').append(option(value, label));
-  el('refresh').addEventListener('click', refresh);
+  el('refresh').addEventListener('click', () => refresh());
+  el('show-all').addEventListener('click', () => {
+    if (active || busy) return;
+    setScope(null);
+    filter();
+    el('search').focus();
+  });
   el('search').addEventListener('input', filter);
   el('category').addEventListener('change', filter);
   el('filter-state').addEventListener('change', filter);
   el('items').addEventListener('change', event => {
     const input = event.target;
     if (busy || active || input.type !== 'checkbox' || !canEdit(input.value)) return;
-    if (input.checked) selection.add(input.value);
+    if (input.checked) selection.set(input.value, byPath.get(input.value).revision);
     else selection.delete(input.value);
     updateSelection();
   });
@@ -319,7 +365,7 @@
     if (busy || active) return;
     for (const item of filtered) {
       if (item.state === 'missing') continue;
-      if (event.target.checked) selection.add(item.path);
+      if (event.target.checked) selection.set(item.path, item.revision);
       else selection.delete(item.path);
     }
     renderRows();
@@ -351,5 +397,5 @@
   });
   el('credits').addEventListener('click', () => exportFile('credits'));
   el('report').addEventListener('click', () => exportFile('report'));
-  refresh();
+  api.onOpen(openTarget);
 })();

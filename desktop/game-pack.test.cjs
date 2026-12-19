@@ -5,7 +5,22 @@ const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { prepareGamePack } = require('./game-pack.cjs');
+const { prepareGamePack, confirmOfflineReview } = require('./game-pack.cjs');
+
+test('the release window can ask for offline confirmation on an already sealed game', async () => {
+  const review = { total: 1, uncertain: 0, locations: ['start.txt 第 6 行 · 固定可选 2'], omitted: 0, sealAction: null };
+  for (const reply of [0, 1]) {
+    const allowed = await confirmOfflineReview('分支', review, async prompt => {
+      assert.equal(prompt.title, '核对作品包的离线选项');
+      assert.equal(prompt.defaultId, 0);
+      assert.equal(prompt.cancelId, 0);
+      assert.deepEqual(prompt.buttons, ['取消', '制作离线包']);
+      assert.match(prompt.detail, /start\.txt 第 6 行/);
+      return reply;
+    });
+    assert.equal(allowed, reply === 1);
+  }
+});
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'mn-studio-pack-'));
@@ -20,11 +35,28 @@ async function fixture(t) {
   await fs.mkdir(path.dirname(scene), { recursive: true });
   await fs.writeFile(path.join(project, 'game/config.txt'), 'Game_key:test-studio;\nGame_name:归途;\n');
   await fs.writeFile(scene, '林:我回来了。;');
-  const choose = (confirmSeal, destination = parent, confirmOffline) => prepareGamePack({ gamesRoot, gameName, parent: destination, node: process.execPath, confirmSeal, confirmOffline,
+  const choose = (confirmSeal, destination = parent, confirmOffline, checkSaved) => prepareGamePack({ gamesRoot, gameName, parent: destination, node: process.execPath, confirmSeal, confirmOffline, checkSaved,
     progress() {}, manifestCli: path.resolve(__dirname, '../integrations/game-manifest/cli.mjs'), backupRoot: path.join(root, 'backup') });
   const offline = confirm => choose(() => assert.fail('a second seal confirmation is unnecessary'), parent, confirm);
   return { choose, offline, parent, project, seal, scene };
 }
+
+test('the quick action rejects private drafts before prompting or sealing', async t => {
+  const f = await fixture(t);
+  await fs.writeFile(path.join(f.project, 'game', '内部-素材审核.json'), '{}');
+  await assert.rejects(f.choose(() => assert.fail('no confirmation for blocked material')), /私有材料/);
+  await assert.rejects(fs.stat(f.seal), { code: 'ENOENT' });
+  assert.deepEqual(await fs.readdir(f.parent), []);
+});
+
+test('the quick action rechecks editor drafts after the native confirmation', async t => {
+  const f = await fixture(t);
+  let dirty = false;
+  await assert.rejects(f.choose(() => { dirty = true; return true; }, f.parent, null,
+    async () => { if (dirty) throw new Error('unsaved draft'); }), /unsaved draft/);
+  await assert.rejects(fs.stat(f.seal), { code: 'ENOENT' });
+  assert.deepEqual(await fs.readdir(f.parent), []);
+});
 
 test('author explicitly seals once, can cancel a changed revision, and makes independent packages without any EXE', async t => {
   const f = await fixture(t);

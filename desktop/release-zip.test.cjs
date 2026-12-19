@@ -62,7 +62,7 @@ async function fixture(t) {
   const context = { gameName: '作品 #90%', require: backend, manifest, logRoot, zip: { ...zip },
     exporter: { inspectDesktopFiles, assertDesktopHashes: sameHashes } };
   const seal = { manifestHash: 'a'.repeat(64), projectId: 'test-project' };
-  const build = () => publishZipOnly(context, windows, parent, async () => seal);
+  const build = credits => publishZipOnly(context, windows, parent, async () => seal, credits);
   return { build, locations, parent, logRoot, context, expected, dir, put, sha };
 }
 
@@ -111,6 +111,41 @@ test('single ZIP uses the actual ASAR reader, includes native modules, custom ic
     assert.equal(asar.statFile(archive, path.normalize('public/game/background/big.png')).integrity.blocks.length, 2);
     assert(!asar.listPackage(archive).join().includes('private.txt'));
   } finally { asar.uncache(archive); }
+});
+
+test('public credits travel inside a single ZIP and missing text invalidates the extracted game', async t => {
+  const f = await fixture(t);
+  const text = '素材署名\r\n插画 · 海风\r\n';
+  const result = await f.build({ text, verify: async () => {} });
+  const entries = await readEntries(result.location, yauzl);
+  assert.equal(entries.get('素材署名.txt')?.toString(), text);
+  assert.deepEqual(await fs.readdir(f.parent), [path.basename(result.location)]);
+  assert.equal(result.fileHashes['素材署名.txt'], f.sha(text));
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const page = await writeReleaseCheck({ ...result, kind: 'zip', manifestHash: 'a'.repeat(64) }, p => p);
+  const html = await fs.readFile(page, 'utf8');
+  const { folder } = JSON.parse(html.match(/<script id="catalog" type="application\/json">(.+?)<\/script>/)[1]);
+  assert.equal(folder.kind, 'zip');
+  assert.equal(folder.entries.length, entries.size);
+  for (const item of folder.entries) assert.equal(item.sha256, f.sha(entries.get(item.name)), item.name);
+  const extracted = f.dir('解压目录');
+  for (const [name, bytes] of entries) await f.put(extracted, name, bytes);
+  const single = { ...result, kind: 'zip' };
+  await verifyExtraction(single, extracted);
+  await fs.unlink(path.join(extracted, '素材署名.txt'));
+  await assert.rejects(verifyExtraction(single, extracted), /文件集合/);
+});
+
+test('an obsolete credits review blocks the final ZIP even after compression', async t => {
+  const f = await fixture(t);
+  let complete = false;
+  f.context.zip.createZip = async options => { await zip.createZip(options); complete = true; };
+  await assert.rejects(f.build({ text: 'old', verify: async () => {
+    if (complete) throw new Error('署名已变更');
+  } }), /署名已变更/);
+  assert.equal(complete, true);
+  assert(!(await fs.readdir(f.parent)).some(file => file.endsWith('.zip')));
+  assert.deepEqual(await fs.readdir(f.logRoot), []);
 });
 
 for (const when of ['before', 'during', 'after', 'corrupt']) {

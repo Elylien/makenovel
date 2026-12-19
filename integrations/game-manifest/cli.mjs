@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { sealGame, verifyGame, RUNTIME_COMPATIBILITY_ID } from './manifest.mjs';
+import { assertMovesSettled, assertPublicFiles, reviewRecords } from './delivery-guard.mjs';
 
 function usage() {
-  return 'Usage: node integrations/game-manifest/cli.mjs <seal|verify> --game <project-root> [--init|--update] [--backup-root <outside-project-directory>]';
+  return 'Usage: node integrations/game-manifest/cli.mjs <seal|verify> --game <project-root> [--init|--update] [--backup-root <outside-project-directory>] [--delivery (verify only)]';
 }
 
 export function parseArguments(args) {
@@ -12,10 +13,10 @@ export function parseArguments(args) {
   const options = {};
   for (let index = 0; index < rest.length; index++) {
     const flag = rest[index];
-    const names = { '--game': 'game', '--backup-root': 'backupRoot', '--runtime-id': 'runtimeId', '--init': 'init', '--update': 'update' };
+    const names = { '--game': 'game', '--backup-root': 'backupRoot', '--runtime-id': 'runtimeId', '--init': 'init', '--update': 'update', '--delivery': 'delivery' };
     const name = names[flag];
     if (!name || Object.hasOwn(options, name)) throw new Error(`Unknown or repeated argument: ${flag}\n${usage()}`);
-    if (name === 'init' || name === 'update') options[name] = true;
+    if (name === 'init' || name === 'update' || name === 'delivery') options[name] = true;
     else {
       const value = rest[++index];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
@@ -23,6 +24,7 @@ export function parseArguments(args) {
     }
   }
   if (!options.game) throw new Error(usage());
+  if (action !== 'verify' && options.delivery) throw new Error('--delivery is only available with verify.');
   if (options.runtimeId && options.runtimeId !== RUNTIME_COMPATIBILITY_ID) throw new Error('Unsupported --runtime-id; this tool seals only its reviewed runtime compatibility protocol.');
   if (action === 'verify' && (options.init || options.update || options.backupRoot)) throw new Error('verify is read-only and does not accept seal options.');
   return { action, ...options };
@@ -31,9 +33,14 @@ export function parseArguments(args) {
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   const root = path.resolve(options.game);
+  if (options.delivery) await assertMovesSettled(root);
   const result = options.action === 'verify'
     ? { manifest: await verifyGame(root), verified: true }
     : await sealGame(root, options);
+  if (options.delivery) {
+    assertPublicFiles(result.manifest.files, await reviewRecords(root, result.manifest.files));
+    await assertMovesSettled(root);
+  }
   console.log(JSON.stringify({
     action: options.action, gameRoot: root, projectId: result.manifest.projectId,
     gameKey: result.manifest.gameKey, manifestHash: result.manifest.manifestHash,

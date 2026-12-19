@@ -140,6 +140,50 @@
     {
       "file": "0035-isolate-ui-sounds-from-stage-checkpoints.patch",
       "sha256": "ad5031ff2069c91aaee681708d79abbb1f97709753df5f5a4e7c9c4adc7f98ce"
+    },
+    {
+      "file": "0036-confirm-suggested-branches.patch",
+      "sha256": "f593775481fd69a14dfa0abed1490c81bff400f5c9485cc95129f34a4b2e90c5"
+    },
+    {
+      "file": "0037-verified-local-save-copies.patch",
+      "sha256": "6e8767f43f1a9c7471aa4dd4927ea74b338e1397f4e85b0d1247175737678e44"
+    },
+    {
+      "file": "0038-static-shaders-in-isolated-preview.patch",
+      "sha256": "2cdd8accd0f7d6283c225933e045dc64e7ffca488ec1fab5dc1cd3e01e13f76c"
+    },
+    {
+      "file": "0039-distinguish-recovery-points-and-temporary-play.patch",
+      "sha256": "7de3c7feb39acfcfa88732ede54278189d6cfbc191ad2f1fabb7729aed144db4"
+    },
+    {
+      "file": "0040-bounded-dialogue-topics.patch",
+      "sha256": "e83a4381c951fec230aa85b1790542ce6b8acd6fea21bddeab9ae6eeb057d43f"
+    },
+    {
+      "file": "0041-manage-full-collections.patch",
+      "sha256": "ce9c2c99b5321b655c63a19eb580bb36c0c14ef34d02efee465504196e8e0a39"
+    },
+    {
+      "file": "0042-history-and-favorite-lifecycle.patch",
+      "sha256": "3537a8e903e9877374fb2092f5b46ab384a53bfb24116b1bd7931cf1e6523e0c"
+    },
+    {
+      "file": "0043-verify-standalone-assets-in-host.patch",
+      "sha256": "83306cd3da93221cea626ad39fe1d9409de79c245db8d0a8717540097ce4236d"
+    },
+    {
+      "file": "0044-isolate-published-sites-and-skip-empty-media.patch",
+      "sha256": "bb46cb89aa9b8a1eefbe47f28bafe9fa323002470955b57b57ef1058595bb6c7"
+    },
+    {
+      "file": "0045-protect-pending-progress-and-export-this-version.patch",
+      "sha256": "ac7d9e3882d052c3ca5d2f5da4755a81010d533cf6257810eaeb076dd1fa394a"
+    },
+    {
+      "file": "0046-scope-favorite-audition-errors.patch",
+      "sha256": "a52635899cafc0fa32b5849b6b5f5ca1a1a77b66a38c178f1949b736a649e3b0"
     }
   ]
 }

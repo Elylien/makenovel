@@ -1,0 +1,1028 @@
+diff --git a/packages/origine2/src/components/Assets/Assets.module.scss b/packages/origine2/src/components/Assets/Assets.module.scss
+index c1ccee9dc1d5ffef34ad4fdc78e4c71f671af260..0aa1297a7539801b18aaa331d5b9a2748e029645 100644
+--- a/packages/origine2/src/components/Assets/Assets.module.scss
++++ b/packages/origine2/src/components/Assets/Assets.module.scss
+@@ -1,3 +1,14 @@
++.pickerState {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 8px;
++  height: 100%;
++  min-height: 48px;
++  color: var(--text-sub);
++  font-size: 13px;
++}
++
+ .controll {
+   display: flex;
+   flex-wrap: wrap;
+@@ -34,4 +45,4 @@
+ 
+ .inputDanger::after {
+   border-bottom: var(--border-danger-lg) !important;
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index 8c49648f9949f3ed8b68a1a2e04de6ce5e8ed8aa..8cb670f13902d940a7b6a749c993e170db580a22 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -4,7 +4,8 @@ import { getAssetEditorBridge } from '@/utils/desktopBridge';
+ import { api } from '@/api';
+ import { useValue } from '@/hooks/useValue';
+ import { followAssetFolder } from './assetNavigation';
+-import { ChangeEvent, CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
++import { assetNameKey, checkAssetSelection } from './assetImport';
++import { ChangeEvent, CSSProperties, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+ import styles from './Assets.module.scss';
+ import {
+   Badge,
+@@ -121,6 +122,7 @@ export default function Assets({
+   fileConfig,
+   fileFunction,
+   allowedExtNames,
++  validateImportPath,
+ }: {
+   rootPath: string[];
+   basePath?: string[]; // 相对于rootPath的路径
+@@ -130,6 +132,7 @@ export default function Assets({
+   fileConfig?: IFileConfig;
+   fileFunction?: IFileFunction;
+   allowedExtNames?: string[];
++  validateImportPath?: (path: string) => boolean;
+ }) {
+   const { mutate } = useSWRConfig();
+ 
+@@ -147,6 +150,15 @@ export default function Assets({
+   const directoryKey = currentFullPath.join('/');
+   const gameName = rootPath[0] === 'games' && rootPath[2] === 'game' ? rootPath[1] : '';
+   const isMediaDirectory = Boolean(gameName) && mediaCategories.includes(currentFullPath[3]);
++  const pickerImport = isProtected && isMediaDirectory && !!allowedExtNames?.length && !!validateImportPath;
++  const inputRef = useRef<HTMLInputElement>(null);
++  const upload = useRef<symbol | null>(null);
++  const [importing, setImporting] = useState(false);
++  useLayoutEffect(() => {
++    setImporting(false);
++    // An import may finish after the picker has closed or switched folders.
++    return () => { upload.current = null; };
++  }, [directoryKey]);
+   const [notice, setNotice] = useState<{ directory: string; message: string; assetPath?: string } | null>(null);
+   const lastPath = useValue<string[]>([...basePath, ...selectedFilePath]);
+   const isBasePath = currentPath.value.join('/') === basePath.join('/');
+@@ -196,7 +208,7 @@ export default function Assets({
+     } else return [];
+   };
+ 
+-  const { data: files, error: filesError } = useSWR(directoryKey, assetsFetcher);
++  const { data: files, error: filesError, mutate: reloadFiles } = useSWR(directoryKey, assetsFetcher);
+ 
+   useEffect(() => {
+     if (!gameName) return;
+@@ -326,27 +338,67 @@ export default function Assets({
+   };
+ 
+   const uploadFiles = async (selected: File[]) => {
+-    if (!selected.length) return;
++    if (!selected.length || upload.current || (isProtected && !pickerImport)) return;
++    if (pickerImport) {
++      const result = checkAssetSelection(selected, allowedExtNames ?? []);
++      if (result !== 'valid') {
++        const messages = {
++          empty: t`文件为空，请重新选择。`,
++          format: t`格式不支持，请选择列表中的格式。`,
++          name: t`文件名无效，请改名后导入。`,
++          duplicate: t`所选文件重名，请改名后导入。`,
++        };
++        setNotice({ directory: directoryKey, message: messages[result] });
++        return;
++      }
++      if (!selected.every(file => validateImportPath?.([...currentPath.value, file.name].join('/')))) return;
++    }
++    const ticket = Symbol();
++    upload.current = ticket;
++    setImporting(true);
++    setNotice(null);
+     const form = new FormData();
+     form.append('targetDirectory', directoryKey);
+     selected.forEach(file => form.append('files', file));
+     try {
+       const response = await axios.post('/api/assets/upload', form);
+-      if (!response.data) throw new Error(t`上传失败，请检查文件与目标目录。`);
+-      setNotice(null);
++      if (!response.data) throw new Error();
++      if (pickerImport) {
++        const listing = await reloadFiles().catch(() => undefined);
++        if (upload.current !== ticket) return;
++        filterText.set('');
++        const item = listing?.find(entry => !entry.isDir && entry.name === selected[0].name);
++        if (!item) {
++          setNotice({ directory: directoryKey, message: t`已导入，请刷新目录后选择。` });
++        } else if (selected.length === 1) {
++          // Use the relative path reported by the editor, never the local picker path.
++          void fileFunction?.open?.(item, 'asset');
++        } else {
++          lastPath.set([...currentPath.value, item.name]);
++          setNotice({ directory: directoryKey, message: t`已导入 ${selected.length} 个文件，请选择。` });
++        }
++      }
+     } catch (error) {
+-      if (isMediaDirectory && axios.isAxiosError(error) && error.response?.status === 409) {
+-        const conflicting = selected.filter(file => files?.some(existing => !existing.isDir && existing.name === file.name));
+-        const filename = selected.length === 1 ? selected[0].name : conflicting.length === 1 ? conflicting[0].name : undefined;
++      if (upload.current !== ticket) return;
++      const data = axios.isAxiosError(error) ? error.response?.data : undefined;
++      if (isMediaDirectory && data?.code === 'ASSET_PLAN_REQUIRED') {
++        const names = new Set(selected.map(file => assetNameKey(file.name)));
++        const conflicting = files?.filter(existing => !existing.isDir && names.has(assetNameKey(existing.name)));
++        const filename = conflicting?.length === 1 ? conflicting[0].name : undefined;
+         setNotice({ directory: directoryKey,
+-          message: t`同名素材已存在。请在「管理素材」中替换。`,
++          message: t`同名素材已存在。可选择已有文件或改名后导入。`,
+           assetPath: filename ? [...currentFullPath.slice(2), filename].join('/') : undefined });
+       } else {
+-        const detail = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+-        setNotice({ directory: directoryKey, message: typeof detail === 'string' ? detail : t`上传失败，请检查文件与目标目录。` });
++        const detail = data?.message;
++        setNotice({ directory: directoryKey, message: typeof detail === 'string' ? detail : t`导入失败，请检查文件与目录。` });
+       }
++      if (pickerImport) void reloadFiles().catch(() => {});
+     } finally {
+-      handleRefresh();
++      if (!pickerImport) handleRefresh();
++      if (upload.current === ticket) {
++        upload.current = null;
++        setImporting(false);
++      }
+     }
+   };
+   const handleBack = () => {
+@@ -481,8 +533,18 @@ export default function Assets({
+             padding: '0 4px 4px 4px',
+           }}
+         >
+-          {!isBasePath && <Button icon={<ArrowLeftIcon />} size="small" onClick={handleBack} />}
+-          <Input value={currentPath.value.join('/')} size="small" style={{ flexGrow: 1, minWidth: 0 }} />
++          {!isBasePath && <Button icon={<ArrowLeftIcon />} aria-label={t`上一级`} size="small" onClick={handleBack} />}
++          <Input readOnly aria-label={t`当前目录`} value={currentPath.value.join('/')} size="small" style={{ flexGrow: 1, minWidth: 0 }} />
++          {pickerImport && <>
++            <input ref={inputRef} type="file" hidden accept={allowedExtNames?.join(',')} onChange={event => {
++              const selection = Array.from(event.target.files ?? []);
++              event.target.value = '';
++              void uploadFiles(selection);
++            }} />
++            <Button size="small" icon={<ArrowExportUpIcon />} disabled={importing} onClick={() => inputRef.current?.click()}>
++              {importing ? t`导入中…` : t`导入文件…`}
++            </Button>
++          </>}
+ 
+           {!isProtected && (
+             <>
+@@ -715,6 +777,14 @@ export default function Assets({
+         </div>
+       )}
+       <div style={{ overflow: 'auto', padding: '4px', width: '100%', height: '100%' }}>
++        {!sortedFiles.length && isProtected && (
++          <div role="status" className={styles.pickerState}>
++            {filesError ? <>{t`无法读取目录`}<Button size="small" onClick={handleRefresh}>{t`重试`}</Button></>
++              : !files ? t`正在读取…`
++                : filterText.value ? <>{t`未找到匹配文件`}<Button size="small" onClick={() => filterText.set('')}>{t`清除筛选`}</Button></>
++                  : pickerImport ? t`将文件拖到此处导入` : t`没有可选文件`}
++          </div>
++        )}
+         {sortedFiles.length > 0 && (
+           <AutoSizer>
+             {({ height, width }: { height: number; width: number }) => {
+diff --git a/packages/origine2/src/components/Assets/assetImport.ts b/packages/origine2/src/components/Assets/assetImport.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..629d47d009bd3920b45deb9d6d8ef43ef3506d36
+--- /dev/null
++++ b/packages/origine2/src/components/Assets/assetImport.ts
+@@ -0,0 +1,14 @@
++export const assetNameKey = (name: string) => name.normalize('NFC').toLowerCase();
++
++export function checkAssetSelection(files: readonly Pick<File, 'name' | 'size'>[], allowed: readonly string[]) {
++  const names = new Set<string>();
++  for (const { name, size } of files) {
++    const key = assetNameKey(name);
++    if (names.has(key)) return 'duplicate';
++    if (!size) return 'empty';
++    if (!name.trim() || name !== name.trim() || /[\\/\u0000-\u001f]/u.test(name)) return 'name';
++    if (allowed.length && !allowed.some(ext => key.endsWith(ext.toLowerCase()) && key.length > ext.length)) return 'format';
++    names.add(key);
++  }
++  return 'valid';
++}
+diff --git a/packages/origine2/src/components/Studio/GettingStarted.tsx b/packages/origine2/src/components/Studio/GettingStarted.tsx
+index 35d490c0c0392ce231338493e9d10952d45e3d36..56ee56f0d5dafff9c075036f5e800f26a8e5b6f1 100644
+--- a/packages/origine2/src/components/Studio/GettingStarted.tsx
++++ b/packages/origine2/src/components/Studio/GettingStarted.tsx
+@@ -201,12 +201,12 @@ export function EditorStart() {
+ 
+ const steps = [
+   ['创建项目', '打开入口脚本 scene/start.txt。', 'getting-started'],
+-  ['添加对白', '点「添加对白」写两句台词，分别填写不同的角色名，再保存脚本。', 'writing'],
+-  ['布置舞台', '在第一句对白旁打开「舞台与声音」。添加背景和两张不同站位的立绘，应用后保存。', 'stage'],
++  ['添加对白', '点「添加对白」写两句对白，填写不同的角色名，再保存脚本。', 'writing'],
++  ['布置舞台', '在第一句旁打开「舞台与声音」。选一张背景和两张立绘，设置不同站位，应用后保存。', 'stage'],
+   ['创建分支', '点「创建选择分支」，选在结束命令前插入。填写两个选项和各自的对白，再保存。', 'branches'],
+   ['预览分支', '按 F6 试玩，按 F8 重载并验证另一条路线。按 F7 返回。', 'preview'],
+-  ['检查并制包', '检查作品和署名，在「创作工具」中制作轻量作品包。', 'delivery'],
+-  ['验证成品', '用 MakeNovel Player 打开 .mnpkg 并走完一条路线。', 'delivery'],
++  ['检查并制包', '检查作品和署名，在「发布作品」中制作轻量作品包。', 'delivery'],
++  ['验证成品', '用 MakeNovel Player 打开 .mnpkg，分别走完两条路线。', 'delivery'],
+ ];
+ 
+ export function EditorLesson() {
+@@ -256,6 +256,7 @@ export function EditorLesson() {
+   }
+   const [title, task, topic] = steps[lesson.step - 1];
+   const complete = lesson.checks?.[lesson.step - 1];
++  const needsScript = lesson.step < 5 && !opening.active && !complete;
+   return <aside className={styles.step} aria-label="项目练习">
+     <div className={styles.heading}>
+       <b aria-live="polite">练习 {lesson.step} / 7　{title}</b>
+@@ -265,15 +266,16 @@ export function EditorLesson() {
+       <button disabled={busy} onClick={() => void move('dismiss')}>关闭引导</button>
+     </div>
+     {!collapsed && <div className={styles.body}>
+-      <p>{task}</p>
++      <p>{needsScript ? '打开入口脚本 start.txt，' + (lesson.step === 1 ? '查看结束命令。' : task) : task}</p>
+       <div className={styles.actions}>
+-        {lesson.step < 5 && !opening.active && <button onClick={opening.open}>打开脚本</button>}
++        {lesson.step < 5 && !opening.active && <button className={needsScript ? styles.primary : undefined} onClick={opening.open}>打开脚本</button>}
+         {lesson.step === 5 && <button onClick={() => void studio('play').catch(error => setError(describe(error)))}>试玩 F6</button>}
+         {lesson.step === 6 && <button onClick={() => void studio('workbench').catch(error => setError(describe(error)))}>检查作品</button>}
++        {lesson.step === 6 && <button onClick={() => void studio('publish').catch(error => setError(describe(error)))}>发布作品</button>}
+         {complete && <span>✓ 已核对</span>}
+         <button disabled={busy || lesson.step === 1} onClick={() => void move('back')}>上一步</button>
+         <button disabled={busy} onClick={() => void move('skip')}>跳过</button>
+-        <button disabled={busy} className={styles.primary} onClick={() => void move(lesson.step === 7 ? 'finish' : 'next')}>
++        <button disabled={busy} className={needsScript ? undefined : styles.primary} onClick={() => void move(lesson.step === 7 ? 'finish' : 'next')}>
+           {lesson.step === 7 ? '已验证成品' : lesson.step === 5 ? '已验证两条路线' : complete ? '下一步' : '核对并继续'}
+         </button>
+       </div>
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index 1fbab450e8b3c16c6aef25312f856a6d8e25dabb..ce9b7dba1a1112a1b07fa9b1edb7feeb033dd0ee 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -15,6 +15,7 @@ const WarningIcon = bundleIcon(WarningFilled, WarningRegular);
+ 
+ export interface IChooseFile {
+   title?: string;
++  inline?: boolean;
+   rootPath?: string[];
+   basePath?: string[]; // 相对于rootPath的路径
+   button?: ReactNode;
+@@ -132,11 +133,11 @@ export default function ChooseFile(props: IChooseFile) {
+       return;
+     }
+ 
+-    toggleIsCalloutVisible();
++    if (!props.inline) toggleIsCalloutVisible();
+     props.onChange({
+       ...file,
+       // Media URLs must survive both scene syntax and URL decoding.
+-      name: props.assetUrl ? fileName.replace(/[%#;]/g, encodeURIComponent) : fileName.replace(';', '\\;'),
++      name: props.assetUrl ? fileName.replace(/[%#;]/g, encodeURIComponent) : fileName.replace(/;/g, '\\;'),
+     });
+   }
+ 
+@@ -150,6 +151,49 @@ export default function ChooseFile(props: IChooseFile) {
+       : []
+   );
+ 
++  const content = (
++    <div className={props.inline ? styles.inlinePicker : styles.chooseFileContentWarpper}>
++      {!props.inline && <div className={styles.chooseFileTitle}>{props.title ?? t`选择文件`}</div>}
++      <Assets
++        rootPath={rootPath}
++        basePath={basePath}
++        selectedFilePath={props.selectedFilePath == null ? undefined
++          : props.assetUrl ? assetUrlPathParts(props.selectedFilePath) : props.selectedFilePath.split('/')}
++        isProtected
++        validateImportPath={checkFilePathValidity}
++        fileFunction={fileFunction}
++        fileConfig={fileConfig}
++        allowedExtNames={props.extNames}
++      />
++      {invalidRanges.value.length > 0 &&
++        <div className={styles.chooseFileFooterWarning}>
++          <div className={styles.chooseFileFooterWarningIcon}>
++            <WarningIcon />
++          </div>
++          <div className={styles.chooseFileFooterWarningText}>
++            {t`文件路径含有非法字符`}
++            {invalidPathElement()}
++          </div>
++          <div>
++            <Button
++              appearance="subtle"
++              icon={<DismissIcon />}
++              size="small"
++              title={t`清除提示`}
++              onClick={
++                () => {
++                  invalidPath.value = '';
++                  invalidRanges.value = [];
++                }
++              }
++            />
++          </div>
++
++        </div>
++      }
++    </div>
++  );
++  if (props.inline) return content;
+   return (
+     <Popover
+       withArrow
+@@ -162,47 +206,7 @@ export default function ChooseFile(props: IChooseFile) {
+           <Button style={{ minWidth: 0 }}>{isShowChooseFileCallout.value ? t`取消` : t`选择`}</Button>}
+       </PopoverTrigger>
+       <PopoverSurface style={{ padding: 0 }}>
+-        <div className={styles.chooseFileContentWarpper}>
+-          <div className={styles.chooseFileTitle}>
+-            {props.title ?? t`选择文件`}
+-          </div>
+-          <Assets
+-            rootPath={rootPath}
+-            basePath={basePath}
+-            selectedFilePath={props.selectedFilePath == null ? undefined
+-              : props.assetUrl ? assetUrlPathParts(props.selectedFilePath) : props.selectedFilePath.split('/')}
+-            isProtected
+-            fileFunction={fileFunction}
+-            fileConfig={fileConfig}
+-            allowedExtNames={props.extNames}
+-          />
+-          {invalidRanges.value.length > 0 &&
+-            <div className={styles.chooseFileFooterWarning}>
+-              <div className={styles.chooseFileFooterWarningIcon}>
+-                <WarningIcon />
+-              </div>
+-              <div className={styles.chooseFileFooterWarningText}>
+-                {t`文件路径含有非法字符`}
+-                {invalidPathElement()}
+-              </div>
+-              <div>
+-                <Button
+-                  appearance="subtle"
+-                  icon={<DismissIcon />}
+-                  size="small"
+-                  title={t`清除提示`}
+-                  onClick={
+-                    () => {
+-                      invalidPath.value = '';
+-                      invalidRanges.value = [];
+-                    }
+-                  }
+-                />
+-              </div>
+-
+-            </div>
+-          }
+-        </div>
++        {content}
+       </PopoverSurface>
+     </Popover>
+   );
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/chooseFile.module.scss b/packages/origine2/src/pages/editor/ChooseFile/chooseFile.module.scss
+index 37482beec97e41dc1b2cf577d462c5a92ae152f4..fe703d6512ab59c04cbd130e3a0787b3d07ccdb4 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/chooseFile.module.scss
++++ b/packages/origine2/src/pages/editor/ChooseFile/chooseFile.module.scss
+@@ -1,3 +1,11 @@
++.inlinePicker {
++  display: flex;
++  flex-direction: column;
++  flex: 1;
++  min-height: 0;
++  overflow: hidden;
++}
++
+ .chooseFileTitle {
+   font-weight: bold;
+   padding: 8px 0 0px 8px;
+@@ -50,4 +58,4 @@
+   color: var(--text);
+   border-radius: var(--radius-sm);
+   background-color: var(--warning-75pct);
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 0cf7c9bf2446914073d848b75d8624bf7ad3d7e5..eb636335d4e8123465006bfd1903c7db7167bc1c 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -146,6 +146,8 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   const [draggingId, setDraggingId] = useState<string | null>(null);
+   const [addSentenceDialog, setAddSentenceDialog] = useState<{
+     titleText: string;
++    fileStatement?: string;
++    historyVersion: number;
+     insertLine: number | null;
+     source: string;
+     generation: number;
+@@ -400,9 +402,23 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     addOneSentence(sentence, null);
+   }, [addOneSentence]);
+ 
+-  const handleAdd = useCallback(({ sentence } : { sentence: string }) => {
+-    addNewSentenceAttach(sentence);
+-  }, [addNewSentenceAttach]);
++  const openAddSentenceDialog = useCallback((titleText: string, insertLine: number | null, fileStatement?: string) => {
++    const button = rootRef.current?.ownerDocument?.activeElement;
++    const current = document.getSnapshot();
++    if (current.isComposing || !current.revision || ['loading', 'saving', 'conflict'].includes(current.status)) {
++      document.reportMessage('请先完成输入或处理场景状态，再添加语句。');
++      return;
++    }
++    commandOrigin.current = button && button instanceof HTMLElement ? { button, generation: editorGeneration } : null;
++    setAddSentenceDialog({ titleText, insertLine, fileStatement, source: current.text,
++      historyVersion: current.historyVersion, generation: editorGeneration });
++  }, [document, editorGeneration]);
++
++  const handleAdd = useCallback(({ sentence, selectFile } : { sentence: string; selectFile?: string }) => {
++    if (localFormOpen) return;
++    if (selectFile) openAddSentenceDialog(selectFile, null, sentence);
++    else addNewSentenceAttach(sentence);
++  }, [localFormOpen, openAddSentenceDialog, addNewSentenceAttach]);
+ 
+   useEffect(() => {
+     eventBus.on('editor:topbar-add-sentence', handleAdd);
+@@ -411,14 +427,6 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     };
+   }, [handleAdd]);
+ 
+-  const openAddSentenceDialog = useCallback((titleText: string, insertLine: number | null) => {
+-    const root = rootRef.current;
+-    const button = root?.ownerDocument?.activeElement;
+-    commandOrigin.current = button && root?.contains(button) && button instanceof HTMLElement
+-      ? { button, generation: editorGeneration } : null;
+-    setAddSentenceDialog({ titleText, insertLine, source: document.getSnapshot().text, generation: editorGeneration });
+-  }, [document, editorGeneration]);
+-
+   useEffect(() => {
+     if (addSentenceDialog || !commandOrigin.current) return;
+     const { button, generation } = commandOrigin.current;
+@@ -428,7 +436,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       const live = liveEditor.current;
+       // Fluent keeps the closing surface mounted while its exit animation runs.
+       const active = owner.activeElement;
+-      if (live.mounted && live.generation === generation && button.isConnected && rootRef.current?.contains(button)
++      if (live.mounted && live.generation === generation && button.isConnected
+         && (active === owner.body || active?.closest('[data-command-dialog]'))) button.focus({ preventScroll: true });
+     });
+     return () => cancelAnimationFrame(frame);
+@@ -438,7 +446,9 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     if (!addSentenceDialog) {
+       return;
+     }
+-    if (addSentenceDialog.generation !== editorGeneration || addSentenceDialog.source !== document.getSnapshot().text) {
++    const current = document.getSnapshot();
++    if (addSentenceDialog.generation !== editorGeneration || addSentenceDialog.source !== current.text ||
++      addSentenceDialog.historyVersion !== current.historyVersion) {
+       document.reportMessage('场景已变化，请重新选择插入位置。');
+     } else {
+       commandOrigin.current = null;
+@@ -717,6 +727,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     </DragDropContext>
+     <AddSentenceDialog
+       open={!!addSentenceDialog}
++      fileStatement={addSentenceDialog?.fileStatement}
+       titleText={addSentenceDialog?.titleText ?? ""}
+       onChoose={handleChooseSentence}
+       onOpenChange={(open) => !open && setAddSentenceDialog(null)}
+@@ -780,8 +791,8 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+                 <DownOne aria-hidden="true" strokeWidth={3} theme="outline" size="18" fill="currentColor" /> :
+                 <RightOne aria-hidden="true" strokeWidth={3} theme="outline" size="18" fill="currentColor" />}
+             </button>}
++          {props.block?.kind === 'dialogue' && props.block.graphicalEditable && !props.sentence.args.some(arg => ['when', 'next', 'continue', 'concat', 'notend'].includes(arg.key)) && <button type="button" className={styles.optionButton} onClick={() => props.onOpenDirector(i)}>舞台与声音</button>}
+           <div className={styles.optionButtonContainer}>
+-            {props.block?.kind === 'dialogue' && props.block.graphicalEditable && !props.sentence.args.some(arg => ['when', 'next', 'continue', 'concat', 'notend'].includes(arg.key)) && <button type="button" onClick={() => props.onOpenDirector(i)}>舞台与声音</button>}
+             {props.node?.nodeId && props.block?.kind !== 'advanced' && <button type="button" onClick={() => props.onDuplicate(i)}>复制节点</button>}
+             <button type="button" disabled={!props.node?.nodeId || props.block?.kind === 'advanced'}
+               title={!props.node?.nodeId ? '请先登记节点身份' : undefined}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+index 1fa4c39ad683270537f315001861ac92302963bd..6173e0bb2b60dd587b7cb3a2214c7d54e7d84244 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+@@ -110,7 +110,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.changeBg,
+     title: () => t`切换背景`,
+-    initialText: () => t`changeBg: 选择背景图片;`,
++    initialText: () => 'changeBg:;',
+     component: ChangeBg,
+     icon: <NewPicture theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`切换背景图片`
+@@ -118,7 +118,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.changeFigure,
+     title: () => t`切换立绘`,
+-    initialText: () => t`changeFigure:选择立绘文件;`,
++    initialText: () => 'changeFigure:;',
+     component: ChangeFigure,
+     icon: <People theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`添加或切换指定位置的立绘`
+@@ -126,7 +126,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.changeFigureDiff,
+     title: () => t`切换立绘差分`,
+-    initialText: () => t`changeFigureDiff:选择立绘文件;`,
++    initialText: () => 'changeFigureDiff:;',
+     component: ChangeFigureDiff,
+     icon: <Exchange theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`平滑切换指定位置的立绘差分`
+@@ -134,7 +134,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.setAnimation,
+     title: () => t`调用动画`,
+-    initialText: () => t`setAnimation:选择动画文件;`,
++    initialText: () => 'setAnimation:;',
+     component: SetAnimation,
+     icon: <AutoWidth theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`为立绘或背景图片调用动画效果`
+@@ -150,7 +150,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.bgm,
+     title: () => t`背景音乐`,
+-    initialText: () => t`bgm:选择背景音乐;`,
++    initialText: () => 'bgm:;',
+     component: Bgm,
+     icon: <Music theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`启动、切换或停止背景音乐的播放`
+@@ -158,7 +158,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.video,
+     title: () => t`播放视频`,
+-    initialText: () => t`playVideo:选择视频文件;`,
++    initialText: () => 'playVideo:;',
+     component: PlayVideo,
+     icon: <VideoTwo theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`播放一小段视频`
+@@ -190,7 +190,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.callScene,
+     title: () => t`调用场景`,
+-    initialText: () => t`callScene:选择场景文件;`,
++    initialText: () => 'callScene:;',
+     component: ChangeCallScene,
+     icon: <CornerRightUp theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`调用一段场景文件，在结束后返回父场景`
+@@ -206,7 +206,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.changeScene,
+     title: () => t`切换场景`,
+-    initialText: () => t`changeScene:选择场景文件;`,
++    initialText: () => 'changeScene:;',
+     component: ChangeCallScene,
+     icon: <SwitchThemes theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`切换到另一个场景文件，并清除当前场景`
+@@ -214,7 +214,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.choose,
+     title: () => t`分支选择`,
+-    initialText: () => t`choose:选项:选择场景文件;`,
++    initialText: () => 'choose:;',
+     component: Choose,
+     icon: <ListCheckbox theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`通过选项进入不同的场景`
+@@ -246,7 +246,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.miniAvatar,
+     title: () => t`角落头像`,
+-    initialText: () => t`miniAvatar:选择小头像;`,
++    initialText: () => 'miniAvatar:;',
+     component: MiniAvatar,
+     icon: <Avatar theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`在对话框的左下角显示一个小头像`
+@@ -254,7 +254,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   {
+     type: commandType.playEffect,
+     title: () => t`效果声音`,
+-    initialText: () => t`playEffect:选择效果音文件;`,
++    initialText: () => 'playEffect:;',
+     component: PlayEffect,
+     icon: <Acoustic theme="multi-color" className={styles.iconSvg} size="24"/>,
+     descText: () => t`播放一段效果音`
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddNewSentenceLarge.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddNewSentenceLarge.tsx
+deleted file mode 100644
+index 8b884214a70bf208b75e91b474772a7d0a7794db..0000000000000000000000000000000000000000
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddNewSentenceLarge.tsx
++++ /dev/null
+@@ -1,78 +0,0 @@
+-import {useValue} from "@/hooks/useValue";
+-import {sentenceEditorConfig} from "@/pages/editor/GraphicalEditor/SentenceEditor";
+-import {commandType} from "webgal-parser/src/interface/sceneInterface";
+-import stylesAs from "@/pages/editor/GraphicalEditor/components/addSentence.module.scss";
+-import React, {useEffect, useRef, WheelEvent, WheelEventHandler} from "react";
+-import {Down, Up} from "@icon-park/react";
+-
+-export default function AddNewSentenceLarge({onChoose}: { onChoose: (newSentence: string) => void }) {
+-  const isExpand = useValue(false);
+-  const addSentenceButtons = sentenceEditorConfig.filter(e => e.type !== commandType.comment).map(sentenceConfig => {
+-    return <div className={stylesAs.sentenceTypeButton} key={sentenceConfig.type} onClick={() => {
+-      onChoose(sentenceConfig.initialText());
+-    }}>
+-      <div style={{padding: '1px 0 0 0'}}>
+-        {sentenceConfig.icon}
+-      </div>
+-      <div className={stylesAs.buttonDesc}>
+-        <div className={stylesAs.title}>
+-          {sentenceConfig.title()}
+-        </div>
+-        <div className={stylesAs.text}>
+-          {sentenceConfig.descText()}
+-        </div>
+-      </div>
+-    </div>;
+-  });
+-
+-  const buttons = useRef<HTMLDivElement>(null);
+-
+-  const handleScroll = (event: any) => {
+-    event.stopPropagation();
+-    event.preventDefault();
+-    const deltaY = event.deltaY;
+-    const element = buttons.current;
+-    if (element) {
+-      const x = element.scrollLeft;
+-      const toX = x + deltaY;
+-      element.scrollTo(toX, 0);
+-    }
+-  };
+-
+-  function listenWhell() {
+-    buttons.current?.addEventListener?.('wheel', handleScroll, {passive: false});
+-  }
+-
+-  function stopListenWheel() {
+-    buttons.current?.removeEventListener?.('wheel', handleScroll);
+-  }
+-
+-  useEffect(() => {
+-    if (!isExpand.value) {
+-      listenWhell();
+-      return () => {
+-        stopListenWheel();
+-      };
+-    }
+-  }, [isExpand.value]);
+-
+-  const checkExpand = () => {
+-    isExpand.set(!isExpand.value);
+-  };
+-
+-  return <div className={stylesAs.addNewLargeWrapper}>
+-    <div className={stylesAs.titleAdd}>添加新语句</div>
+-    <div className={stylesAs.addNewLarge} ref={buttons}
+-      style={{flexWrap: isExpand.value ? 'wrap' : 'nowrap'}}>
+-      {addSentenceButtons}
+-    </div>
+-    <div className={stylesAs.expandAllButton} key={isExpand.value.toString()} onClick={checkExpand}>
+-      {!isExpand.value && <>
+-        <Down theme="outline" size="24" fill="#005CAF" strokeWidth={3}/> 展开全部
+-      </>}
+-      {isExpand.value && <>
+-        <Up theme="outline" size="24" fill="#005CAF" strokeWidth={3}/> 收起全部
+-      </>}
+-    </div>
+-  </div>;
+-}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+index 811ff3e8abf27fd6577f97e868560e63cb3f49dc..dc820403ad550c260b80566b951f7b06b4eec3b4 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+@@ -1,6 +1,8 @@
+ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+ import { isImeKeyEvent } from "@/utils/isImeKeyEvent";
+ import { sentenceEditorConfig } from "../SentenceEditor";
++import { getFileCommand } from "./fileCommands";
++import ChooseFile from "../../ChooseFile/ChooseFile";
+ import { useValue } from "../../../../hooks/useValue";
+ import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger } from "@fluentui/react-components";
+ import { Add } from "@icon-park/react";
+@@ -22,6 +24,7 @@ interface IAddSentenceButtonProps {
+ 
+ interface IAddSentenceDialogProps {
+   open: boolean;
++  fileStatement?: string;
+   titleText: string;
+   onChoose: (newSentence: string) => void;
+   onOpenChange: (open: boolean) => void;
+@@ -44,18 +47,21 @@ const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
+ 
+ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+   const [query, setQuery] = useState('');
++  const [selection, setSelection] = useState<{ title: string; statement: string }>();
++  const fileCommand = getFileCommand(props.fileStatement ?? selection?.statement ?? '');
+   const composing = useRef(false);
+   const search = useRef<HTMLInputElement>(null);
+   const first = useRef<HTMLButtonElement>(null);
+   useEffect(() => {
+     if (!props.open) {
+       composing.current = false;
++      setSelection(undefined);
+       setQuery('');
+       return;
+     }
+     const frame = requestAnimationFrame(() => search.current?.focus());
+     return () => cancelAnimationFrame(frame);
+-  }, [props.open]);
++  }, [props.open, selection]);
+ 
+   const needle = query.trim().toLowerCase();
+   const choices = props.open ? sentenceEditorConfig.filter(item => item.type !== commandType.comment)
+@@ -79,7 +85,12 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+   };
+   const choose = (item: typeof sentenceEditorConfig[number]) => {
+     if (composing.current || !props.open) return;
+-    props.onChoose(item.initialText());
++    const statement = item.initialText();
++    if (getFileCommand(statement)) {
++      setSelection({ title: item.title(), statement });
++      return;
++    }
++    props.onChoose(statement);
+     props.onOpenChange(false);
+   };
+   return <Dialog open={props.open} onOpenChange={(_, data) => {
+@@ -97,11 +108,19 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+     }}>
+       <DialogBody className={stylesAs.pickerBody}>
+         <div className={stylesAs.pickerHeader}>
+-          <DialogTitle>{props.titleText}</DialogTitle>
++          {selection && !props.fileStatement && <Button size="small" onClick={() => setSelection(undefined)}>返回语句</Button>}
++          <DialogTitle>{selection?.title ?? props.titleText}</DialogTitle>
+           <DialogTrigger action="close">
+             <Button appearance="subtle" aria-label="关闭" icon={<DismissIcon />} />
+           </DialogTrigger>
+         </div>
++        {fileCommand ? <ChooseFile inline key={fileCommand.command} basePath={[fileCommand.folder]}
++          assetUrl={fileCommand.assetUrl} extNames={fileCommand.extensions} hiddenFiles={fileCommand.hidden}
++          onChange={file => {
++            if (!props.open || !file?.name) return;
++            props.onChoose(fileCommand.statement(file.name));
++            props.onOpenChange(false);
++          }} /> : <>
+         <div className={stylesAs.filter}>
+           <input ref={search} type="search" aria-label="查找语句" placeholder="名称或命令" value={query}
+             onChange={event => setQuery(event.currentTarget.value)}
+@@ -137,6 +156,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+               </button>)}
+           </div>
+         </DialogContent>
++        </>}
+       </DialogBody>
+     </DialogSurface>
+   </Dialog>;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts b/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ad3a2ca74cc460e6da1cf10dbbdba4de426f875
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
+@@ -0,0 +1,38 @@
++import { extNameMap, stageImageExtensions } from '../../ChooseFile/chooseFileConfig';
++
++interface Source {
++  folder: string;
++  extensions?: string[];
++  assetUrl?: boolean;
++  hidden?: string[];
++}
++
++const sources = new Map<string, Source>([
++  ['changeBg', { folder: 'background', extensions: [...stageImageExtensions, ...extNameMap.get('video') ?? []], assetUrl: true }],
++  ['changeFigure', { folder: 'figure', extensions: [...stageImageExtensions, ...extNameMap.get('json') ?? []], assetUrl: true }],
++  ['changeFigureDiff', { folder: 'figure', extensions: stageImageExtensions, assetUrl: true }],
++  ['miniAvatar', { folder: 'figure', extensions: extNameMap.get('image')?.filter(ext => ext !== '.jpg') }],
++  ['bgm', { folder: 'bgm', extensions: extNameMap.get('audio') }],
++  ['playEffect', { folder: 'vocal', extensions: extNameMap.get('audio') }],
++  ['playVideo', { folder: 'video', extensions: extNameMap.get('video') }],
++  ['unlockBgm', { folder: 'bgm', extensions: extNameMap.get('audio') }],
++  ['unlockCg', { folder: 'background', extensions: extNameMap.get('image') }],
++  ['setAnimation', { folder: 'animation', extensions: extNameMap.get('json'), hidden: ['animationTable.json'] }],
++  ['callScene', { folder: 'scene', extensions: extNameMap.get('scene') }],
++  ['changeScene', { folder: 'scene', extensions: extNameMap.get('scene') }],
++  ['choose', { folder: 'scene', extensions: extNameMap.get('scene') }],
++]);
++
++export function getFileCommand(statement: string) {
++  const command = statement.split(/[:;]/, 1)[0].trim();
++  const source = sources.get(command);
++  if (!source) return;
++  return {
++    command, ...source,
++    // ChooseFile returns a relative, script-ready name. Never re-encode it.
++    statement(name: string) {
++      const value = command === 'setAnimation' ? name.replace(/\.json$/i, '') : name;
++      return command + ':' + (command === 'choose' ? '选项:' : '') + value + ';';
++    },
++  };
++}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx
+index 5290b6cd167d1ee7c502f11c3048d25ea526f29a..ba8fd2f55f161a972a2cd39e4e9efaa0ffe64dfb 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx
+@@ -4,11 +4,13 @@ import {IconWithTextItemSmall} from "@/pages/editor/Topbar/components/IconWithTe
+ import {ISentenceEditorConfig, sentenceEditorConfig} from "@/pages/editor/GraphicalEditor/SentenceEditor";
+ import {cloneElement} from "react";
+ import {eventBus} from "@/utils/eventBus";
++import {getFileCommand} from "../../../GraphicalEditor/components/fileCommands";
+ import {t} from "@lingui/macro";
+ import {commandType} from "webgal-parser/src/interface/sceneInterface";
+ 
+-function addSentenceText(text: string) {
+-  eventBus.emit('editor:topbar-add-sentence', { sentence: text });
++function addSentenceText(item: ISentenceEditorConfig) {
++  const sentence = item.initialText();
++  eventBus.emit('editor:topbar-add-sentence', { sentence, selectFile: getFileCommand(sentence) ? item.title() : undefined });
+ }
+ 
+ function pickSentenceType(types: Array<commandType>) {
+@@ -20,7 +22,7 @@ function pickSentenceType(types: Array<commandType>) {
+ 
+ function convertSentenceToNode(sentence: ISentenceEditorConfig) {
+   const iconSmall = cloneElement(sentence.icon, {size: "18px"});
+-  return <IconWithTextItemSmall key={`sentenceAddSmall${sentence.type}`} onClick={() => addSentenceText(sentence.initialText())}
++  return <IconWithTextItemSmall key={`sentenceAddSmall${sentence.type}`} onClick={() => addSentenceText(sentence)}
+     icon={iconSmall}
+     text={sentence.title()}/>;
+ }
+diff --git a/packages/origine2/src/utils/eventBus.ts b/packages/origine2/src/utils/eventBus.ts
+index 46aba66a76f405b71d055962b6bdf2e2d565b00d..0d191ad1f54ac245ac4e138b39e09851a51c71b0 100644
+--- a/packages/origine2/src/utils/eventBus.ts
++++ b/packages/origine2/src/utils/eventBus.ts
+@@ -46,7 +46,7 @@ type IframeEvents = {
+ // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+ type EditorEvents = {
+   'editor:update-scene': { scene: string };
+-  'editor:topbar-add-sentence': { sentence: string };
++  'editor:topbar-add-sentence': { sentence: string; selectFile?: string };
+   'editor:open-global-terre-panel': {
+     title: string;
+     children: ReactNode;
+diff --git a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+index 0fcfeac5e362797a689e3e577ee50e869196e445..ba0c24c0a0a40df0653545918cf797574d5cacd8 100644
+--- a/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/percent-project-api.spec.ts
+@@ -91,6 +91,42 @@ describe('percent signs in project and asset paths', () => {
+     expect(catalog.assets.map(item => item.name).sort()).toEqual(files.map(file => file.name).sort());
+   });
+ 
++  it.each(['/api/assets/upload', '/api/manageGame/uploadFiles'])('never replaces project data through %s', async route => {
++    const game = 'games/港口 回忆/game';
++    const directory = route === '/api/assets/upload' ? game : 'public/' + game;
++    const physical = join(profile, game);
++    const upload = (suffix: string, ...names: string[]) => names.reduce(
++      (req, name) => req.attach('files', Buffer.from('replacement'), name),
++      request(app.getHttpServer()).post(route).field('targetDirectory', directory + suffix),
++    );
++    const original = await fs.readFile(join(physical, 'config.txt'));
++    for (const name of ['config.txt', 'CONFIG.txt', 'userStyleSheet.css', 'makenovel-manifest.json']) {
++      await upload('', 'first.txt', name).expect(409);
++      await expect(fs.stat(join(physical, 'first.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
++    }
++    expect(await fs.readFile(join(physical, 'config.txt'))).toEqual(original);
++    await upload('/animation', 'effect.json', 'animationTable.json').expect(409);
++    await expect(fs.stat(join(physical, 'animation/effect.json'))).rejects.toMatchObject({ code: 'ENOENT' });
++    await upload('', 'letter.txt', 'LETTER.TXT').expect(409);
++    await expect(fs.stat(join(physical, 'letter.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
++    await fs.writeFile(join(physical, 'notes.txt'), 'keep me');
++    await upload('', 'new.txt', 'notes.txt').expect(409);
++    await expect(fs.stat(join(physical, 'new.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
++    expect(await fs.readFile(join(physical, 'notes.txt'), 'utf8')).toBe('keep me');
++    await upload('', 'new.txt').expect(201, 'true');
++    expect(await fs.readFile(join(physical, 'new.txt'), 'utf8')).toBe('replacement');
++  });
++
++  it('does not follow a substituted upload directory', async () => {
++    const game = 'games/港口 回忆/game';
++    const elsewhere = join(profile, 'other');
++    await fs.mkdir(elsewhere);
++    await fs.symlink(elsewhere, join(profile, game, 'nested'), 'junction');
++    await request(app.getHttpServer()).post('/api/assets/upload').field('targetDirectory', game + '/nested/child')
++      .attach('files', previewPng, 'cover.png').expect(400);
++    expect(await fs.readdir(elsewhere)).toEqual([]);
++  });
++
+   it('keeps multipart filenames literal and includes uploaded and existing files in the same catalog', async () => {
+     const gameName = '港口 回忆';
+     const project = join(profile, 'games', gameName);
+diff --git a/packages/terre2/src/Modules/webgal-fs/project-uploads.ts b/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6e2734b70d7f4ff3333d64e79093549bcfcbd5d3
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
+@@ -0,0 +1,90 @@
++import { BadRequestException, HttpException } from '@nestjs/common';
++import * as fs from 'fs/promises';
++import { isAbsolute, join, relative, sep } from 'path';
++import { safeAuthorSegment } from './author-config';
++import { managedAssetLocation } from './asset-management-path';
++
++type Upload = { fileName: string; file: Buffer };
++const fold = (name: string) => name.normalize('NFC').toLowerCase();
++const reserved = new Set(['game/config.txt', 'game/userstylesheet.css', 'game/animation/animationtable.json',
++  'game/makenovel-manifest.json', 'makenovel-asset-credits.json', 'makenovel-export.json']);
++
++function conflict(root: string, target: string, key: string): never {
++  if (key.startsWith('game/scene/')) {
++    throw new HttpException({ code: 'SCENE_REVISION_REQUIRED', message: '剧本已存在，请在编辑器中修改。' }, 428);
++  }
++  if (managedAssetLocation(root, target)) {
++    throw new HttpException({ code: 'ASSET_PLAN_REQUIRED', message: '同名素材已存在，请在素材管理中替换。' }, 409);
++  }
++  throw new HttpException({ code: 'UPLOAD_CONFLICT', message: '文件已存在或受保护，未覆盖原文件。' }, 409);
++}
++
++async function checkDirectory(root: string, parts: string[]) {
++  let current = root;
++  for (const name of ['', ...parts]) {
++    current = join(current, name);
++    const entry = await fs.lstat(current).catch(error => {
++      if (error.code !== 'ENOENT') throw error;
++      return null;
++    });
++    if (!entry) return false;
++    if (!entry.isDirectory() || entry.isSymbolicLink()) throw new BadRequestException('请选择作品内的普通目录。');
++  }
++  return true;
++}
++
++// Project uploads only add files. An explicit edit or replacement has its own
++// revision checks. Check the whole batch before creating any directory or file.
++export async function uploadProjectFiles(root: string, directory: string, files: Upload[]) {
++  const local = relative(root, directory);
++  const parts = local.split(sep);
++  if (parts[0] === '..' || isAbsolute(local)) return false;
++  if (!parts.every(safeAuthorSegment)) throw new BadRequestException('请选择作品内的目录。');
++  const existing = await checkDirectory(root, parts) ? await fs.readdir(directory) : [];
++  const occupied = new Set(existing.map(fold));
++  const pending = new Set<string>();
++  const plans = files.map(({ fileName, file }) => {
++    if (!safeAuthorSegment(fileName)) throw new BadRequestException('请选择有效的文件名。');
++    const name = fold(fileName), key = [...parts.slice(1), fileName].map(fold).join('/');
++    const target = join(directory, fileName);
++    if (reserved.has(key) || occupied.has(name)) conflict(root, target, key);
++    if (pending.has(name)) throw new HttpException({ code: 'UPLOAD_DUPLICATE', message: '所选文件重名，请分别改名后导入。' }, 409);
++    pending.add(name);
++    return { file, target, key };
++  });
++  if (!plans.length) throw new BadRequestException('请选择文件。');
++  await fs.mkdir(directory, { recursive: true });
++  const created: { target: string; dev: bigint; ino: bigint; file: Buffer }[] = [];
++  try {
++    for (const { file, target, key } of plans) {
++      if (!await checkDirectory(root, parts)) throw new BadRequestException('目录已变化，请刷新。');
++      const handle = await fs.open(target, 'wx').catch(error => {
++        if (error.code === 'EEXIST') conflict(root, target, key);
++        throw error;
++      });
++      try {
++        const { dev, ino } = await handle.stat({ bigint: true });
++        created.push({ target, dev, ino, file });
++        await handle.writeFile(file);
++      } finally { await handle.close(); }
++    }
++    return true;
++  } catch (error) {
++    // If another writer raced this batch, never remove its replacement.
++    let partial = false;
++    for (const item of created.reverse()) {
++      try {
++        if (!await checkDirectory(root, parts)) { partial = true; continue; }
++        const now = await fs.lstat(item.target, { bigint: true });
++        if (!now.isFile() || now.nlink !== BigInt(1) || !item.ino || now.dev !== item.dev || now.ino !== item.ino ||
++          now.size !== BigInt(item.file.length) || !(await fs.readFile(item.target)).equals(item.file)) {
++          partial = true;
++          continue;
++        }
++        await fs.unlink(item.target);
++      } catch { partial = true; }
++    }
++    if (partial) throw new HttpException({ code: 'UPLOAD_PARTIAL', message: '导入未完成，请刷新并核对已写入的文件。' }, 409);
++    throw error;
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index a0d58d8364956d6d472b9d449f397317afad9d6a..cc2d16b4b80a6c46fa45d4e4e1d64cbbb47263d2 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -14,6 +14,7 @@ import { createHash } from 'crypto';
+ import { AuthorCreation } from './author-creation';
+ import { AuthorAssets } from './author-assets';
+ import { managedAssetLocation } from './asset-management-path';
++import { uploadProjectFiles } from './project-uploads';
+ import { inspectAuthorConfig, patchAuthorConfig, safeAuthorGameName } from './author-config';
+ 
+ const pExecFile = promisify(execFile);
+@@ -656,6 +657,7 @@ export class WebgalFsService {
+         throw new Error('Path is out of allowed roots');
+       }
+       return await this.withLegacyPathWrite(targetPath, async () => {
++        if (await uploadProjectFiles(this.gamesRoot(), targetPath, fileList)) return true;
+         const uploads = [];
+         const protectedTargets = new Set<string>();
+         for (const file of fileList) {

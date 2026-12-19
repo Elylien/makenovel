@@ -89,9 +89,57 @@ test('default selection, insertion and deletion retain conditional prefixes on t
   const h=harness('(trust>=5)->月台:old|留下:fallback');
   all(h.tree,node=>node.type==='checkbox')[1].props.onChange(null,{checked:true});h.render();
   assert.equal(h.content,'(trust>=5)->月台:old|留下:fallback');
-  all(h.tree,node=>node.type==='button'&&node.props['aria-label']==='添加语句')[0].props.onClick();h.render();
-  assert.equal(h.field(3).props.value,'选项');assert.equal(h.content,'(trust>=5)->月台:old|留下:fallback|选项:选择场景文件');
-  all(h.tree,node=>node.type==='button'&&node.props['aria-label']==='删除本句')[1].props.onClick();h.render();
-  assert.equal(h.content,'(trust>=5)->月台:old|选项:选择场景文件');
+  const creator=all(h.tree,node=>node.props?.creating)[0];
+  const instance=new Hooks();
+  const render=()=>instance.render(creator.type,creator.props);
+  const edit=value=>all(render(),node=>node.props?.['aria-label']==='选项名称')[0].props.onChange(null,{value});
+  const select=()=>all(render(),node=>node.type==='button'&&node.props.children==='new')[0].props.onClick();
+  const writes=h.submitted.length;
+  select();edit('不可|分隔');select();
+  assert.equal(h.submitted.length,writes);
+  edit('下一步');select();h.render();
+  assert.equal(h.field(3).props.value,'下一步');assert.equal(h.content,'(trust>=5)->月台:old|留下:fallback|下一步:new');
+  all(h.tree,node=>node.type==='button'&&node.props['aria-label']==='删除选项 2')[0].props.onClick();h.render();
+  assert.equal(h.content,'(trust>=5)->月台:old|下一步:new');
   assert.equal(nativeRanges(h.submitted.at(-1))[0].args.some(arg=>arg.key==='defaultChoose'),false);
+});
+
+test('renaming a choice never changes a destination or leaks rejected text into another edit', () => {
+  for (const value of ['新名称:补充','分隔|更多','前->后','{var}','文 -next','x;y','   ','', 'a\\b', '下一\n行']) {
+    const h = harness('(flag==1)->原名:old|稍后:fallback');
+    h.name(1, value); h.blur(1); h.render();
+    assert.equal(h.submitted.length, 0, value);
+    assert.ok(h.field(1).props['aria-invalid'], value);
+    h.name(2, '返回'); h.blur(2);
+    assert.equal(h.content, '(flag==1)->原名:old|返回:fallback');
+    h.target(1,'new');
+    assert.equal(h.content, '(flag==1)->原名:new|返回:fallback');
+    h.name(1, '已修正'); h.blur(1);
+    assert.equal(h.content, '(flag==1)->已修正:new|返回:fallback');
+  }
+});
+
+test('dotted labels and unsafe scene paths are rejected, existing escaped choices are untouched on blur', () => {
+  const h = harness('名称:old');
+  const button = all(h.tree,node => node.props?.['aria-label']==='删除选项 1')[0];
+  assert.equal(button.props.disabled, true);
+  button.props.onClick();
+  const dialog = all(h.tree, node => typeof node.type === 'function' && typeof node.props.onSelect === 'function')[0];
+  const instance = new Hooks();
+  const render = () => instance.render(dialog.type, dialog.props);
+  const field = () => all(render(),node => node.props?.placeholder === '输入标签名')[0];
+  for (const value of ['a.b', 'a|b', 'a->b', '../a', 'x:y']) {
+    field().props.onChange(null,{value});
+    field().props.onKeyDown({ key: 'Enter' });
+    assert.equal(all(render(), el => el.props?.children === '使用此标签')[0].props.disabled, true);
+  }
+  for (const path of ['路径/未完;结.txt','a->b.txt','../a.txt']) h.target(1, path, true);
+  assert.deepEqual(h.submitted, []);
+  field().props.onChange(null,{value: '场景一'});
+  field().props.onKeyDown({key: 'Enter'});
+  assert.equal(h.content, '名称:场景一');
+  const escaped = harness('路\\|口\\:旁:old|另一项:fallback', [], true);
+  escaped.blur(1);
+  assert.equal(escaped.submitted.length, 0);
+  assert.ok(!escaped.field(1).props['aria-invalid']);
 });

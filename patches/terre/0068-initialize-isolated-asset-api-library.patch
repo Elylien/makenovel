@@ -1,0 +1,39 @@
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index 8f7d3806354c9605fd1fe4a4d1be026edb7a64d6..ae348d8a94d5bc0553bc8d5e8f51b84bae456218 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -19,20 +19,30 @@ import { TextFileTransactions } from './text-file-transaction';
+ const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () => {
+-  let root: string, games: string, game: string, workspaceId: string, app: INestApplication, selected: jest.SpyInstance;
++  const originalProfile = process.env.WEBGAL_USER_DATA_ROOT;
++  let root: string, games: string, game: string, workspaceId: string, app: INestApplication;
+   const gameName = '接口作品';
+   const original = '\uFEFF; 原注释不改\r\nGame_name:旧名; 尾注\r\nGame_key:identity-keep;\r\nTitle_img:;\r\nTitle_bgm:;\r\nMystery:future|opaque -flag=2;\r\n';
+   const post = (route: string, body: object) => request(app.getHttpServer()).post('/api/manageGame/' + route).send(body);
+   beforeEach(async () => {
+-    root = await fs.mkdtemp(join(tmpdir(), 'makenovel-author-media-')); games = join(root, 'games'); game = join(games, gameName);
++    root = await fs.mkdtemp(join(tmpdir(), 'makenovel-author-media-'));
++    process.env.WEBGAL_USER_DATA_ROOT = root;
++    await UserDataService.initialize();
++    games = UserDataService.getGameRoot();
++    game = UserDataService.getGameRoot(gameName);
++    expect(games).toBe(join(root, 'games'));
+     await fs.mkdir(join(game, 'game', 'scene'), { recursive: true });
+     await fs.writeFile(join(game, 'game', 'config.txt'), original);
+-    selected = jest.spyOn(UserDataService, 'getGameRoot').mockImplementation(name => name ? join(games, name) : games);
+     const module = await Test.createTestingModule({ controllers: [ManageGameController], providers: [ConsoleLogger, WebgalFsService, ManageGameService] }).compile();
+     app = module.createNestApplication(); app.use(json({ limit: '50mb' })); await app.init();
+     workspaceId = (await post('authorConfig', { gameName }).expect(200)).body.workspaceId;
+   });
+-  afterEach(async () => { await app?.close(); selected?.mockRestore(); await fs.rm(root, { recursive: true, force: true }); });
++  afterEach(async () => {
++    if (originalProfile === undefined) delete process.env.WEBGAL_USER_DATA_ROOT;
++    else process.env.WEBGAL_USER_DATA_ROOT = originalProfile;
++    await app?.close();
++    await fs.rm(root, { recursive: true, force: true });
++  });
+   const config = (extra = {}) => post('updateAuthorConfig', { gameName, expectedWorkspaceId: workspaceId,
+     expectedRevision: hash(original), changes: { Game_name: '海边新名' }, mode: 'preview', ...extra });
+   const asset = (extra = {}) => post('importAuthorAsset', { gameName, path: 'game/background/港口/清晨.png', contentBase64: png.toString('base64'),

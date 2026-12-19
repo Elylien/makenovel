@@ -191,16 +191,23 @@ const enabled = value => value === undefined || /^(true|1)$/.test(String(value).
 function localAssets(project) {
   const memo = new Map();
   return async (kind, target) => {
-    if (!target || /[{}#%]/.test(target) || !target.split('/').every(validAssetSegment)) return false;
-    if (kind === 'scene' ? !target.endsWith('.txt') : !/\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(target)) return false;
-    const filename = path.join(project, 'game', kind, target);
+    if (!target || /[{}#?]/.test(target)) return false;
+    // The editor URL-encodes each segment. A literal %20 is stored as %2520.
+    let segments;
+    try { segments = target.split('/').map(decodeURIComponent); }
+    catch { return false; }
+    if (!segments.every(name => validAssetSegment(name) && !/[{}]/.test(name))) return false;
+    const name = segments.at(-1);
+    if (kind === 'scene' ? !name.endsWith('.txt') : !/\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(name)) return false;
+    const filename = path.join(project, 'game', kind, ...segments);
     if (memo.has(filename)) return memo.get(filename);
     if (memo.size >= 256) return false;
     const entry = await optionalStat(filename);
     if (entry) await directory(path.dirname(filename));
-    const ok = !!(entry?.isFile() && !entry.isSymbolicLink() && entry.size);
-    memo.set(filename, ok);
-    return ok;
+    const identity = entry?.isFile() && !entry.isSymbolicLink() && entry.nlink === 1 && entry.size
+      ? (process.platform === 'win32' ? filename.toLowerCase() : filename) : false;
+    memo.set(filename, identity);
+    return identity;
   };
 }
 
@@ -214,7 +221,8 @@ async function twoRoutes(content, labels, exists) {
     if (!enabled(guard.match(/\((.*)\)/)?.[1]) || !enabled(guard.match(/\[(.*)\]/)?.[1])) continue;
     const [text, target] = fields.at(-1).split(/(?<!\\):/);
     if (!text?.trim() || !target) continue;
-    if (target.includes('.') ? await exists('scene', target) : labels.get(target) === 1) destinations.add(target);
+    const destination = target.includes('.') ? await exists('scene', target) : labels.get(target) === 1 && target;
+    if (destination) destinations.add(destination);
     if (destinations.size >= 2) return true;
   }
   return false;
@@ -248,12 +256,13 @@ async function progress(lines, commands, exists) {
       if (speaker && !/^(旁白|none|narrator)$/i.test(speaker) && !/[{}]/.test(speaker) && content.trim()) speakers.add(speaker);
       stage ||= staged();
     } else if (command === commands.changeBg) {
-      backdrop = await exists('background', content);
+      backdrop = !!await exists('background', content);
     } else if (command === commands.changeFigure) {
       const position = positions.find(name => arg(line, name) === true) || 'center';
       const key = String(arg(line, 'id') || `fig-${position}`);
-      if (arg(line, 'clear') || !await exists('figure', content)) actors.delete(key);
-      else actors.set(key, { image: content, position });
+      const image = !arg(line, 'clear') && await exists('figure', content);
+      if (!image) actors.delete(key);
+      else actors.set(key, { image, position });
     } else if (command === commands.choose) {
       stage ||= staged();
       choice ||= await twoRoutes(content, labels, exists);

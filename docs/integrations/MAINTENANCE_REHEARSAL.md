@@ -57,6 +57,19 @@ if ($LASTEXITCODE -ne 0) { throw '查看本次 attempt 目录的日志和 build.
 
 需要单独验证工具时运行 `node --test scripts/maintenance/*.test.mjs`。合成夹具在 `.scratch` 构造两个小仓库，覆盖二进制、中文路径、重叠修改、未跟踪补丁、忽略文件、来源异常、独立克隆、回退、目录联接边界、构建隔离和对照规则。
 
+## 0.0.35 的本机记录
+
+2026-12-19 在 Windows x64、Node.js 22.17.0 和 Yarn 1.22.22 下，分别在两个临时仓库逐条应用补丁，再逐条倒序回退。新克隆的树与补丁链末端一致，两个回退结果均回到锁定的起始树。实际工程的子模块指针和存档兼容标识未变。
+
+| 对象 | 份数 | 末端源码树 | 依赖副本文件数 | 受管产物逐字节一致 |
+| --- | ---: | --- | ---: | ---: |
+| WebGAL | 46 | `2a6e168e8e762ad1ea1e2fe964d1efdc887e6b58` | 47,251 | 26 / 26 |
+| WebGAL_Terre | 72 | `e8c1b83da8300ad3b5891b0e0cb5dc88b9458a78` | 154,032 | 315 / 318 |
+
+本次从本地 Git bundle 建立新克隆，核对依赖副本的字节和 7 处工作区联接。执行 `--require-match` 通过，模板里的 `game/` 保持不变，解析器构建另有 51 个文件。编辑器 480 个输入中，464 个相同，16 个只有换行差异。输出仅主脚本的构建时间、对应的 gzip 和 HTML 引用变化。解压并只归一化时间和派生文件名后，主脚本 SHA-256 同为 `71c65e83e639422e0a7f8e7eee58e1a2e750ca8f5863eaa53f19e6a69c4e9937`。
+
+本机报告为 `.scratch/fork-rehearsal-6RfJsP/rehearsal.json` 和 `.scratch/clone-build-KIzuQI/attempt-cPQABT/build.json`。原始日志见 `docs/evidence/local/delivery-0035/` 的 686–689。克隆中只构建引擎和编辑器。[Studio 和 Player 的交付验收](../evidence/STUDIO_PLAYER_0035.md)使用主工作树的构建。
+
 ## 2026-12-17 的本机记录
 
 0.0.34 使用 Windows x64、Node.js 22.17.0 和 Yarn 1.22.22。WebGAL 的 35 份补丁和 Terre 的 60 份补丁均已在独立仓库重放。两次倒序回退分别回到各自的起始树。本次没有改动远程仓库和子模块指针。

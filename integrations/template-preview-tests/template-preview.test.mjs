@@ -94,6 +94,22 @@ test('Chinese template URLs preserve both explicit mode and unique routing scope
   assert.equal(getTemplatePreviewSessionId(url.href), A);
 });
 
+test('a published site cannot enter an editor or template session through its URL', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  const dataset = { makenovelHost: 'static' };
+  Object.defineProperty(globalThis, 'document', { value: { documentElement: { dataset } }, configurable: true });
+  const url = new URL(templatePreviewUrl('样例 #甲', A), 'http://localhost:3011');
+  assert.equal(getTemplatePreviewSessionId(url.href), undefined);
+  assert.equal(load('host').isStudioPreviewSession(url.search), false);
+  dataset.makenovelHost = 'runtime';
+  assert.equal(getTemplatePreviewSessionId(url.href), A);
+  assert.equal(load('host').isStudioPreviewSession(url.search), true);
+});
+
 test('template mode cannot be enabled for an ordinary player, file export or malformed route', () => {
   const params = `?makenovelTemplatePreview=1&makenovelPreviewSession=${A}`;
   for (const href of [

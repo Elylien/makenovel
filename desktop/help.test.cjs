@@ -18,7 +18,10 @@ test('product prompts do not assume a particular demonstration story or its pale
     '../vendor/WebGAL/packages/webgal/src', '../integrations/author-tools',
     '../integrations/player-shell', '../integrations/game-manifest', '../integrations/story-runner',
   ];
-  const sample = /雾线以北|末班船|阿棠|林舟|守灯人|挂灯|去信塔|去窗边看看|港口|渡口|钥匙在|旧港|南港|灯塔|上船|汽笛|雨停以后|写下你的第一幕|雾线|码头|船票|站台|钟楼|等雨停|渡口的最后一盏灯|上游演示初稿|北岸|-speaker=林;|回港|点亮信灯|大雾|最后一班船/;
+  const samples = [
+    /雾线以北|末班船|阿棠|林舟|守灯人|挂灯|去信塔|去窗边看看|港口|渡口|钥匙在|旧港|南港|灯塔|上船|汽笛|雨停以后|写下你的第一幕|雾线|码头|船票|站台|钟楼|等雨停|渡口的最后一盏灯|上游演示初稿|北岸|-speaker=林;|回港|点亮信灯|大雾|最后一班船/,
+    /第八次日出|环轨观测站|轨道观测站交班|值班机器人八号|长花园小学|两秒钟的海|交班前还有三分钟|检查望远镜、镜片|刚拍摄的照片、图像|交接单签好了|The Eighth Sunrise|Orbital Station/i,
+  ];
   const sources = [];
   function collect(folder) {
     for (const entry of fs.readdirSync(path.join(__dirname, folder), { withFileTypes: true })) {
@@ -32,8 +35,10 @@ test('product prompts do not assume a particular demonstration story or its pale
   for (const folder of roots) collect(folder);
   for (const file of sources) {
     const text = readSource(file).replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    const match = sample.exec(text);
-    assert.equal(match?.[0], undefined, file + ' contains a sample-specific phrase: ' + match?.[0]);
+    for (const pattern of samples) {
+      const match = pattern.exec(text);
+      assert.equal(match?.[0], undefined, file + ' contains a sample-specific phrase: ' + match?.[0]);
+    }
   }
   t.diagnostic('Checked ' + sources.length + ' source and localization files.');
   const ai = readSource(editor + 'pages/editor/GraphicalEditor/components/AiBranchEditor.tsx');
@@ -49,7 +54,7 @@ test('product prompts do not assume a particular demonstration story or its pale
   assert.match(config, /^Game_key:;$/m);
   for (const file of ['../player/shelf.css', 'help/help.css', 'studio-theme.css',
     editor + 'config/themes/theme.css', editor + 'components/Studio/StudioGuide.module.scss']) {
-    assert.doesNotMatch(readSource(file), /(?:horizon|lake)\.svg|#215850|#ffdf9c/i, file);
+    assert.doesNotMatch(readSource(file), /(?:horizon|lake|orbit|operator)\.svg|#215850|#ffdf9c|#6cded6|#d7fffa/i, file);
   }
   function readSource(file) { return fs.readFileSync(path.join(__dirname, file), 'utf8'); }
 });
@@ -134,6 +139,10 @@ test('offline search covers titles, actual menu labels, aliases, error codes, sh
     ['epErm', 'troubleshooting'], ['PARSER_UNAVAILABLE', 'troubleshooting'], ['F6', 'shortcuts'],
     ['Ｃｔｒｌ + Shift + Ｆ', 'shortcuts'], ['确认每种条件', 'delivery'],
     ['发布作品', 'delivery'], ['复制交付说明', 'delivery'], ['预览恢复', 'assets'],
+    ['生成核对页', 'delivery'], ['核对文件', 'delivery'], ['SHA-256', 'delivery'],
+    ['d3dcompiler_47.dll', 'delivery'], ['选择解压目录', 'delivery'],
+    ['创建短对话', 'dialogue'], ['编辑短对话', 'dialogue'], ['停止循环 ID', 'stage'],
+    ['版本与恢复…', 'recovery'], ['比较版本', 'recovery'], ['网页目录', 'delivery'], ['本机副本', 'saves'],
     ['批量整理', 'assets'], ['移动目录', 'assets'], ['引用差异','assets'],
     ['校准锚点', 'stage'], ['重播本段', 'stage'], ['动作编排', 'stage'], ['时间轴', 'stage'],
     ['在作品中查找剧本', 'search-replace'], ['作品恢复仓', 'recovery'], ['练习项目', 'getting-started'],
@@ -144,6 +153,10 @@ test('offline search covers titles, actual menu labels, aliases, error codes, sh
 });
 
 test('players only see the commands and capabilities of the selected host', () => {
+  for (const host of ['player', 'standalone']) {
+    const search = buildHandbookSearch(createHandbook(host));
+    for (const query of ['整理收藏', '收藏已满', '试听语音', '批量移除']) assert.equal(search(query)[0]?.topic.id, 'play', host + query);
+  }
   const player = createHandbook('player');
   const standalone = createHandbook('standalone');
   const offline = JSON.stringify(resolveTopic(player, 'ai'));
@@ -157,6 +170,13 @@ test('players only see the commands and capabilities of the selected host', () =
   assert.equal(buildHandbookSearch(player)('F10')[0].topic.id, 'shortcuts');
   for (const book of [player, standalone]) {
     assert.equal(resolveTopic(book, 'delivery'), null);
+    assert.equal(resolveTopic(book, 'dialogue'), null);
+    assert.equal(buildHandbookSearch(book)('短对话')[0].topic.id, 'ai');
+    assert.equal(buildHandbookSearch(book)('本机副本')[0].topic.id, 'saves');
+    for (const label of ['仅导出当前版本', '校验备份文件', '重置本版数据']) {
+      assert.equal(buildHandbookSearch(book)(label)[0].topic.id, 'saves');
+    }
+    assert.match(JSON.stringify(resolveTopic(book, 'saves')), /不含其他版本或本机副本/);
     assert.equal(buildHandbookSearch(book)('创作工具').length, 0);
     assert.equal(buildHandbookSearch(book)('存档没了')[0].topic.id, 'saves');
     assert.match(JSON.stringify(resolveTopic(book, 'exit-save')), /继续等待/);

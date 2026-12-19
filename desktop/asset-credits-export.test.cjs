@@ -40,6 +40,15 @@ test('rechecks after destination selection, preserves existing output on conflic
   await assert.rejects(exportCreditsFile({ kind: 'report', revision: 'seen' },
     { ...options, choose: async () => path.join(gamesRoot, 'ledger.json') }), /作品库外/);
   assert.deepEqual(await fs.readdir(gamesRoot), []);
+  const other = path.join(root, '另一资料库/games/第二部');
+  await fs.mkdir(path.join(other, 'game'), { recursive: true });
+  await fs.writeFile(path.join(other, 'game/config.txt'), 'Game_key:keep;');
+  for (const name of ['导出.json', 'game/config.txt']) {
+    await assert.rejects(exportCreditsFile({ kind: 'report', revision: 'seen' },
+      { ...options, choose: async () => path.join(other, name) }), /作品库外/);
+  }
+  assert.deepEqual(await fs.readdir(other), ['game']);
+  assert.equal(await fs.readFile(path.join(other, 'game/config.txt'), 'utf8'), 'Game_key:keep;');
   assert.deepEqual(await exportCreditsFile({ kind: 'report', revision: 'seen' },
     { ...options, choose: async () => null, list: () => assert.fail('canceled dialog should not scan') }), { canceled: true });
 });

@@ -88,6 +88,51 @@ test('corrupt and unsupported durable records are not executed, removed or guess
   assert.deepEqual(create(local, new Store(), 'two').list(), []);
   assert.equal(local.getItem(key), '{broken');
 });
+test('comparison backups survive clearing, changing windows and reopening a scene without duplicating entries', () => {
+  const local = new Store(), session = new Store();
+  const vault = create(local, session);
+  const snapshot = { text: '\uFEFFsay:不丢这行;\r\nend;\n', revision };
+  vault.write(raw(snapshot.text));
+  vault.archive(snapshot, 'draft');
+  vault.archive(snapshot, 'draft');
+  vault.archive({ text: '', revision }, 'disk');
+  vault.clear();
+  assert.equal(local.length, 2);
+  const next = create(local, new Store(), 'new');
+  assert.equal(next.list().find(x => x.reason === 'draft').text, snapshot.text);
+  assert.equal(next.list().find(x => x.reason === 'disk').text, '');
+  assert.deepEqual(create(local, session, 'other', 'c'.repeat(64)).list(), []);
+});
+
+test('archive verifies exact bytes before reporting success and leaves the active session alone on quota loss', () => {
+  for (const failure of ['silent', 'quota', 'truncated']) {
+    const local = new Store(), vault = create(local);
+    vault.write(raw('original'));
+    local.setItem = (key, value) => {
+      if (failure === 'quota') throw new Error('quota');
+      if (failure === 'truncated') local.map.set(key, value.slice(0, -2));
+    };
+    assert.throws(() => vault.archive({ text: 'candidate', revision }, 'draft'));
+    assert.equal(vault.read(), raw('original'));
+    assert.equal(create(local, new Store(), 'reopen').list()[0].text, 'original');
+  }
+});
+
+test('only an unchanged, individually selected archive in the same scene can be removed', () => {
+  const local = new Store(), vault = create(local);
+  vault.archive({ text: 'one', revision }, 'disk');
+  const copy = vault.list()[0];
+  const other = create(local, new Store(), 'other');
+  other.write(raw('active'));
+  assert.throws(() => vault.removeArchive(vault.list().find(x => !x.reason)));
+  assert.throws(() => vault.removeArchive({ ...copy, text: 'changed' }));
+  assert.throws(() => create(local, new Store(), 'other', workspace, 'other.txt').removeArchive(copy));
+  assert.equal(local.length, 2);
+  vault.removeArchive(copy);
+  assert.throws(() => vault.removeArchive(copy));
+  assert.deepEqual(vault.list().map(x => x.text), ['active']);
+});
+
 test('recovery list is newest first, stable for equal times', () => {
   const local = new Store();
   create(local, new Store(), 'a', workspace, 'file', () => 100).write(raw('old'));

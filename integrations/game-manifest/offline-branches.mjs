@@ -106,8 +106,8 @@ async function readScene(root, file) {
 }
 
 /** Summarise locations, never the author's prompts, dialogue or input data. */
-export async function reviewOfflineBranches(root, { onLocation } = {}) {
-  const { files, ...revision } = await reviewSavedGame(root);
+export async function reviewOfflineBranches(root, { onLocation, snapshot } = {}) {
+  const { files, ...revision } = snapshot ?? await reviewSavedGame(root);
   const { parser, commands } = nativeGameParser();
   const paths = new Set(files.map(item => item.path));
   const firstSteps = new Map();

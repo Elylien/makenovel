@@ -1,0 +1,330 @@
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackup.ts b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+index 2724cbd489ebc05e791b3f19fd36127bc1dfe4b2..e8a63254c80036bf0c71b6b2a0944eb273d58657 100644
+--- a/packages/webgal/src/Core/controller/storage/saveBackup.ts
++++ b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+@@ -1,5 +1,6 @@
+ import { allowedPlayerKey, playerFieldLayout, type PlayerRecordLayout } from './playerVariableTables';
+ import { assertSaveBackupFileSize } from './saveBackupSize';
++import { belongsToImportNamespace } from './saveImportTransaction';
+ 
+ /**
+  * Lossless, scoped copies of the persisted player data. This module never removes
+@@ -446,6 +447,69 @@ export async function verifySaveBackup(
+   return input as unknown as SaveBackupArchive;
+ }
+ 
++export interface LocalSaveCopy {
++  key: string;
++  checksum: string;
++  createdAt: string;
++  records: number;
++  saves: number;
++}
++
++type LocalCopyReader = Pick<SaveBackupStorage, 'keys' | 'getItem'>;
++
++function copyScope(scope: SaveBackupScope, manifestHash: string) {
++  assertScope(scope);
++  if (!scope.projectId || !HASH.test(manifestHash)) throw new Error('请先打开已验证的作品版本。');
++  return { prefix: backupPrefix(scope), namespace: `makenovel-v1:${scope.projectId}:${manifestHash}` };
++}
++
++function summarizeCopy(key: string, archive: SaveBackupArchive, namespace: string): LocalSaveCopy | undefined {
++  const { reason, createdAt, records } = archive.payload;
++  // Older initialization snapshots can span versions. Never offer a partial rollback.
++  if (reason !== 'before-initialization' || !records.length ||
++      !records.every((row) => belongsToImportNamespace(row.key, namespace))) return;
++  return {
++    key, checksum: archive.checksum.value, createdAt: new Date(createdAt).toISOString(),
++    records: records.length, saves: records.filter((row) => row.key.startsWith(`${namespace}-saves`)).length,
++  };
++}
++
++/** Read on request, one archive at a time. Keep only metadata in the dialog. */
++export async function listLocalSaveCopies(
++  storage: LocalCopyReader, scope: SaveBackupScope, manifestHash: string, signal?: AbortSignal,
++) {
++  const { prefix, namespace } = copyScope(scope, manifestHash);
++  const items: LocalSaveCopy[] = [];
++  let unreadable = 0;
++  for (const key of await storage.keys()) {
++    if (!key.startsWith(prefix) || !UUID.test(key.slice(prefix.length))) continue;
++    signal?.throwIfAborted();
++    try {
++      const archive = await verifySaveBackup(await storage.getItem(key), scope, true);
++      const summary = summarizeCopy(key, archive, namespace);
++      if (summary) items.push(summary);
++    } catch {
++      unreadable++;
++    }
++  }
++  signal?.throwIfAborted();
++  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.key.localeCompare(b.key));
++  return { items, unreadable };
++}
++
++/** Re-read before either export or review. The original selection may have gone stale. */
++export async function readLocalSaveCopy(
++  storage: LocalCopyReader, scope: SaveBackupScope, manifestHash: string, selected: LocalSaveCopy,
++) {
++  const { prefix, namespace } = copyScope(scope, manifestHash);
++  const { key, checksum } = selected;
++  if (!key.startsWith(prefix) || !UUID.test(key.slice(prefix.length))) throw new Error('副本不属于当前作品。');
++  const archive = await verifySaveBackup(await storage.getItem(key), scope, true);
++  if (archive.checksum.value !== checksum || !summarizeCopy(key, archive, namespace))
++    throw new Error('副本已变化或版本不匹配，请重新查看。');
++  return archive;
++}
++
+ /**
+  * Two reads detect concurrent writes. This is not a cross-tab database transaction;
+  * startup must await this function before starting any local player-data writers.
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index 9a8a4dfda96677dd9a80cac1d8e84776bb7b9289..6c4dd185019a7c31ebe36cb8d79d008d2713ad3e 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -77,7 +77,7 @@ export function SaveDataTools() {
+       const backup = await captureSaveBackup(localforage, status.scope);
+       downloadBackup(backup);
+       setResult(
+-        `备份已生成：${backup.payload.records.length} 项当前数据、${backup.payload.preserved.length} 份保留副本。请保管下载文件。`,
++        `已请求下载 ${backup.payload.records.length} 项数据和 ${backup.payload.preserved.length} 份副本。请确认文件已保存。`,
+       );
+     } catch (error) {
+       setResult('备份未完成，原始数据仍保留。');
+@@ -93,7 +93,7 @@ export function SaveDataTools() {
+     try {
+       assertSaveBackupFileSize(file.size);
+       const archive = await verifySaveBackup(JSON.parse(await file.text()), status.scope);
+-      setResult(`备份校验通过：${archive.payload.records.length} 项数据。此操作只校验文件；跨版本恢复仍需专门迁移。`);
++      setResult(`备份校验通过，共 ${archive.payload.records.length} 项数据。未更改进度。`);
+     } catch (error) {
+       setResult('备份未通过校验，当前玩家数据未更改。');
+       reportSaveError(error);
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+index 5e41d5488189d04371af406c94550fbcc5898f8c..7913810eb17768efadc2689c709fc50c1c3b53c1 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+@@ -1,14 +1,16 @@
+ import { useEffect, useRef, useState } from 'react';
+ import localforage from 'localforage';
+-import { getSaveStatus } from '@/Core/controller/storage/makenovelCompatibility';
+-import { verifySaveBackup } from '@/Core/controller/storage/saveBackup';
++import { captureSaveCompatibility, getSaveStatus } from '@/Core/controller/storage/makenovelCompatibility';
++import { listLocalSaveCopies, readLocalSaveCopy, verifySaveBackup, type LocalSaveCopy } from '@/Core/controller/storage/saveBackup';
+ import { assertSaveBackupFileSize } from '@/Core/controller/storage/saveBackupSize';
+ import { commitSaveImport, getCompletedSaveImport, isSaveImportRestartRequired, prepareSaveImport } from '@/Core/controller/storage/saveImport';
+ import { downloadBackup } from './downloadBackup';
+ 
+ type Plan = Awaited<ReturnType<typeof prepareSaveImport>>;
+ type Receipt = Awaited<ReturnType<typeof commitSaveImport>>;
+-type Phase = 'idle' | 'preparing' | 'review' | 'committing' | 'done' | 'error';
++type Phase = 'idle' | 'copies' | 'preparing' | 'review' | 'committing' | 'done' | 'error';
++const PAGE_SIZE = 5;
++const copyTime = (copy: LocalSaveCopy) => new Date(copy.createdAt).toLocaleString();
+ 
+ export function SaveImportPanel({
+   status,
+@@ -29,13 +31,18 @@ export function SaveImportPanel({
+   const [fileName, setFileName] = useState('');
+   const [message, setMessage] = useState('');
+   const [downloading, setDownloading] = useState(false);
++  const [copies, setCopies] = useState<Awaited<ReturnType<typeof listLocalSaveCopies>>>();
++  const [copyPage, setCopyPage] = useState(0);
++  const [checkingCopy, setCheckingCopy] = useState(false);
++  const scan = useRef<AbortController>();
+   const busy = phase === 'preparing' || phase === 'committing';
+   const restartRequired = isSaveImportRestartRequired();
+-  const showDialog = phase === 'review' || phase === 'committing' || phase === 'done' || (phase === 'error' && restartRequired);
++  const unavailable = disabled || busy || restartRequired || status.preview || !status.ready;
++  const showDialog = phase === 'copies' || phase === 'review' || phase === 'committing' || phase === 'done' || (phase === 'error' && restartRequired);
+ 
+   useEffect(() => {
+     mounted.current = true;
+-    return () => { mounted.current = false; };
++    return () => { mounted.current = false; scan.current?.abort(); };
+   }, []);
+   useEffect(() => {
+     if (!status.restartRequired) return;
+@@ -71,10 +78,70 @@ export function SaveImportPanel({
+     if (mounted.current) onBusyChange(false);
+   }
+   function cancel() {
+-    if (running.current || restartRequired) return;
++    if (restartRequired) return;
++    if (scan.current) {
++      scan.current.abort();
++      scan.current = undefined;
++      finish();
++    }
++    if (running.current) return;
+     setPlan(undefined);
+-    setPhase('idle');
+-    setMessage('已取消恢复，玩家数据未更改。');
++    if (phase === 'review' && copies) setPhase('copies');
++    else {
++      setCopies(undefined);
++      setPhase('idle');
++    }
++    setMessage(phase === 'review' ? '已取消恢复，玩家数据未更改。' : '');
++  }
++  async function browseCopies() {
++    const current = captureSaveCompatibility();
++    if (!current || !status.scope || unavailable || !begin()) return;
++    const controller = new AbortController();
++    scan.current = controller;
++    setCopies(undefined);
++    setCopyPage(0);
++    setPhase('copies');
++    setMessage('正在核对本机副本…');
++    try {
++      const found = await listLocalSaveCopies(localforage, status.scope, current.manifestHash, controller.signal);
++      if (mounted.current && !controller.signal.aborted) {
++        setCopies(found);
++        setMessage(found.items.length ? '' : '当前版本没有可用的本机副本。');
++      }
++    } catch (error) {
++      if (mounted.current && !controller.signal.aborted) setMessage(error instanceof Error ? error.message : '无法读取本机副本。');
++    } finally {
++      if (scan.current === controller) {
++        scan.current = undefined;
++        finish();
++      }
++    }
++  }
++  async function useCopy(selected: LocalSaveCopy, action: 'review' | 'export') {
++    const current = captureSaveCompatibility();
++    if (!current || !status.scope || phase !== 'copies' || unavailable || !begin()) return;
++    setCheckingCopy(true);
++    setMessage('正在核对副本…');
++    try {
++      const archive = await readLocalSaveCopy(localforage, status.scope, current.manifestHash, selected);
++      if (!mounted.current) return;
++      if (action === 'export') {
++        downloadBackup(archive, 'makenovel-local-copy');
++        setMessage('已请求下载。请确认文件已保存。');
++        return;
++      }
++      const prepared = await prepareSaveImport(archive);
++      if (!mounted.current) return;
++      setFileName(`本机副本 · ${copyTime(selected)}`);
++      setPlan(prepared);
++      setPhase('review');
++      setMessage('');
++    } catch (error) {
++      if (mounted.current) setMessage(error instanceof Error ? error.message : '无法使用此副本，原数据未更改。');
++    } finally {
++      if (mounted.current) setCheckingCopy(false);
++      finish();
++    }
+   }
+   async function chooseFile(file: File | undefined) {
+     if (!file || !begin()) return;
+@@ -125,7 +192,7 @@ export function SaveImportPanel({
+     try {
+       const archive = await verifySaveBackup(await localforage.getItem(receipt.beforeBackupKey), status.scope);
+       downloadBackup(archive, 'makenovel-before-restore');
+-      if (mounted.current) setMessage('恢复前备份已生成下载文件。需要撤销本次恢复时，可重新导入这份备份。');
++      if (mounted.current) setMessage('已请求下载。重启后可从“本机副本”撤销本次恢复。');
+     } catch (error) {
+       if (mounted.current) setMessage(error instanceof Error ? error.message : '无法导出恢复前副本，请保留本机数据并重试。');
+     } finally {
+@@ -137,13 +204,14 @@ export function SaveImportPanel({
+     <div className="makenovel-save-import">
+       <button
+         type="button"
+-        disabled={disabled || busy || restartRequired || status.preview || !status.ready}
++        disabled={unavailable}
+         onClick={() => fileInput.current?.click()}
+       >
+         从备份恢复此版本
+       </button>
++      <button type="button" disabled={unavailable} onClick={() => void browseCopies()}>本机副本</button>
+       <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(event) => void chooseFile(event.target.files?.[0])} />
+-      <p className="makenovel-save-import-help">仅恢复当前作品的相同版本。恢复前数据会自动保留为本机备份。</p>
++      <p className="makenovel-save-import-help">仅恢复当前版本。恢复前自动保留本机副本。</p>
+       {!showDialog && message ? <p role={phase === 'error' ? 'alert' : 'status'}>{message}</p> : null}
+       <dialog
+         ref={dialog}
+@@ -156,7 +224,21 @@ export function SaveImportPanel({
+         onPointerDown={(event) => event.stopPropagation()}
+         onClick={(event) => event.stopPropagation()}
+       >
+-        <h3 id="makenovel-save-import-title">{phase === 'done' ? '备份恢复完成' : phase === 'error' ? '恢复已停止' : '确认恢复当前版本'}</h3>
++        <h3 id="makenovel-save-import-title">{phase === 'copies' ? '本机副本' : phase === 'done' ? '备份恢复完成' : phase === 'error' ? '恢复已停止' : '确认恢复当前版本'}</h3>
++        {phase === 'copies' && copies ? <>
++          {copies.items.length ? <ul className="makenovel-save-copies">
++            {copies.items.slice(copyPage * PAGE_SIZE, (copyPage + 1) * PAGE_SIZE).map((copy) => (
++              <li key={copy.key}>
++                <div><time dateTime={copy.createdAt}>{copyTime(copy)}</time>
++                  <span>{copy.records} 项记录 · {copy.saves} 个存档</span>
++                </div>
++                <button type="button" disabled={unavailable || checkingCopy} onClick={() => void useCopy(copy, 'export')}>导出</button>
++                <button type="button" disabled={unavailable || checkingCopy} onClick={() => void useCopy(copy, 'review')}>查看并恢复</button>
++              </li>
++            ))}
++          </ul> : null}
++          {copies.unreadable > 0 ? <p>有 {copies.unreadable} 份副本无法核对，已保留。</p> : null}
++        </> : null}
+         {plan && phase === 'review' ? (
+           <>
+             <p className="makenovel-save-import-file">{fileName}</p>
+@@ -166,12 +248,19 @@ export function SaveImportPanel({
+               {plan.removedRecordCount ? <div><dt>备份中未包含</dt><dd>{plan.removedRecordCount} 项当前记录将仅保留在恢复前副本中</dd></div> : null}
+               {plan.ignoredRecordCount ? <div><dt>其他版本记录</dt><dd>{plan.ignoredRecordCount} 项不导入，原备份文件保留</dd></div> : null}
+             </dl>
+-            <p>恢复包含存档和玩家设置。当前未保存的游玩进度不会带入；完成后需要重新启动游戏。</p>
+-            <p>本机其他作品与版本的数据保持不变，恢复前副本可导出并再次导入。</p>
++            <p>将替换存档和设置。未保存的进度会丢失，恢复后需重启游戏。</p>
+           </>
+         ) : null}
+         <p role={phase === 'error' ? 'alert' : 'status'} aria-live="polite">{message}</p>
+         <div className="makenovel-save-import-actions">
++          {phase === 'copies' ? <>
++            {copies && copies.items.length > PAGE_SIZE ? <>
++              <button type="button" disabled={checkingCopy || !copyPage} onClick={() => setCopyPage(copyPage - 1)}>上一页</button>
++              <span>{copyPage + 1} / {Math.ceil(copies.items.length / PAGE_SIZE)}</span>
++              <button type="button" disabled={checkingCopy || (copyPage + 1) * PAGE_SIZE >= copies.items.length} onClick={() => setCopyPage(copyPage + 1)}>下一页</button>
++            </> : null}
++            <button type="button" disabled={checkingCopy} onClick={cancel}>关闭</button>
++          </> : null}
+           {phase === 'review' ? <>
+             <button type="button" onClick={cancel}>取消</button>
+             <button type="button" className="makenovel-save-import-primary" onClick={() => void confirm()}>保留副本并恢复</button>
+diff --git a/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss b/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss
+index c84872eb62ffe6bbe1a753b0ca516527b272a823..1cec5f884ce32a5528d8af14d7b5c5a6d455bdbc 100644
+--- a/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss
++++ b/packages/webgal/src/UI/SaveDataTools/saveDataTools.scss
+@@ -42,6 +42,7 @@
+   padding-top: 10px;
+   border-top: 1px solid #6e7f9c44;
+   .makenovel-save-import-help { font-size: 20px; }
++  > button + button { margin-left: 12px; }
+ }
+ .makenovel-save-import-dialog {
+   box-sizing: border-box;
+@@ -65,7 +66,23 @@
+   dl > div { display: flex; gap: 20px; margin: 8px 0; }
+   dt { flex: 0 0 210px; font-weight: 600; }
+   dd { margin: 0; }
+-  .makenovel-save-import-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 24px; }
++  .makenovel-save-import-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 24px; }
++  .makenovel-save-copies {
++    list-style: none;
++    margin: 0;
++    padding: 0;
++    li {
++      display: flex;
++      align-items: center;
++      flex-wrap: wrap;
++      gap: 12px;
++      border-bottom: 1px solid #d5dbe5;
++      padding: 12px 0;
++    }
++    div { flex: 1 1 260px; }
++    time { display: block; font-variant-numeric: tabular-nums; }
++    span { font-size: 0.86em; color: #51617a; }
++  }
+   button { margin: 0; }
+   .makenovel-save-import-primary { background: #2459c9; color: #fff; }
+ }

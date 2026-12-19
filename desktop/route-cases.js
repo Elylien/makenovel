@@ -208,13 +208,17 @@ const RouteCases = (() => {
     for (const [index, point] of points.entries()) {
       const { actual, issue, line } = events.length ? matchPoint(point, report, events) : { issue: '没有可核对的检查点记录' };
       const messages = [];
+      let change;
       const label = '检查点 ' + (index + 1) + ' · ' + pointName(actual || point);
       if (issue) messages.push(label + '：预期「' + point.label + '」，实际' + issue + '。');
       if (actual) {
         if (previous >= actual.index) messages.push(label + '：预期在上一个检查点之后，实际先到达。');
         previous = actual.index;
         const compareField = (field, before, after) => {
-          if (before !== after) messages.push(label + ' · ' + difference(field, displayValue(before), displayValue(after)));
+          if (before === after) return;
+          const left = displayValue(before), right = displayValue(after);
+          if (!messages.length) change = { label: label + ' · ' + field, before: left, after: right };
+          messages.push(label + ' · ' + difference(field, left, right));
         };
         if (Object.hasOwn(point, 'text')) compareField('对白', point.text, actual.text);
         if (Object.hasOwn(point, 'speaker')) compareField('说话人', point.speaker, actual.speaker);
@@ -225,7 +229,7 @@ const RouteCases = (() => {
           compareField(scopes[scope] + ' ' + name, value, values && Object.hasOwn(values, name) ? values[name] : undefined);
         }
       }
-      checks.push({ point, actual, messages, location: line ? { path: point.path, line } : null });
+      checks.push({ point, actual, messages, change, location: line ? { path: point.path, line } : null });
     }
     return checks;
   }

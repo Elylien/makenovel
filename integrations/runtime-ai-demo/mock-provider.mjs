@@ -17,9 +17,11 @@ export const MOCK_CASES = Object.freeze({
   transport: '这次请求会断开',
   delayed: '等灯亮了我再回答',
   timeout: '让我一直等下去',
+  device: '想了解一下设备的状况',
+  photos: '给我看看刚拍的照片',
 });
 const namedCases = new Map(Object.entries(MOCK_CASES).map(([scenario, input]) => [input, scenario]));
-const fixtureRouteIds = new Set(['accept', 'decline', 'locked']);
+const fixtureRouteIds = new Set(['accept', 'decline', 'locked', 'topic_a', 'topic_b']);
 
 function send(response, status, payload) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -70,10 +72,14 @@ const routeReplies = {
   ambiguous: { decision: 'ambiguous' },
   delayed: { decision: 'match', id: 'accept' },
   timeout: { decision: 'match', id: 'accept' },
+  device: { decision: 'match', id: 'topic_a' },
+  photos: { decision: 'match', id: 'topic_b' },
+  topic_a: { decision: 'match', id: 'topic_a' },
+  topic_b: { decision: 'match', id: 'topic_b' },
 };
 
 /** A deterministic fixture. It binds loopback and records enum values, never request headers or prompt text. */
-export async function startMockProvider({ port = 0, delayMs = 1500, timeoutMs = 30_000 } = {}) {
+export async function startMockProvider({ port = 0, delayMs = 1500, timeoutMs = 30_000, topicResponses = [] } = {}) {
   const counts = { connection: 0, review: 0, route: 0 };
   const events = [];
   let sequence = 0;
@@ -109,9 +115,14 @@ export async function startMockProvider({ port = 0, delayMs = 1500, timeoutMs = 
         return;
       }
       const phase = data.task;
-      const scenario = namedCases.get(data.input) ?? 'unmatched';
+      const topic = ['topic_a', 'topic_b'].includes(data.selectedTopic) ? data.selectedTopic : undefined;
+      const scenario = (topic && phase === 'route' ? topicResponses.shift() : undefined) ?? topic ?? namedCases.get(data.input) ?? 'unmatched';
       counts[phase]++;
       const event = { sequence: ++sequence, phase, scenario: phase === 'connection' ? 'connection' : scenario, status: 'pending' };
+      if (Array.isArray(data.previousTopics)) {
+        event.previousTopics = data.previousTopics.map(item => item?.id).filter(id => fixtureRouteIds.has(id));
+        if (topic) event.selectedTopic = topic;
+      }
       if (phase === 'route') {
         event.candidateIds = data.candidates.map(candidate => candidate?.id).filter(id => fixtureRouteIds.has(id));
       }

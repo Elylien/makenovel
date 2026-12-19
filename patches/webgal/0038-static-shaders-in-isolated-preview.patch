@@ -1,0 +1,29 @@
+diff --git a/packages/webgal/src/main.tsx b/packages/webgal/src/main.tsx
+index 4487a4946e73227d7032bebe6cecbadab1cf5947..62b56d6c8dcdd09ebdba57548dd2fc26dcbde149 100644
+--- a/packages/webgal/src/main.tsx
++++ b/packages/webgal/src/main.tsx
+@@ -14,8 +14,9 @@ import { defaultLanguage, i18nTranslationResources, language } from './config/la
+ import { Provider } from 'react-redux';
+ import { webgalStore } from './store/store';
+ 
+-// The offline player forbids dynamically compiled JavaScript.
+-if (window.location.protocol === 'mnplay:') installStaticShaders({ ShaderSystem });
++// Hosts with a strict script policy cannot compile shaders via new Function.
++if (window.location.protocol === 'mnplay:' || window.__makenovelCapabilities?.staticShaders)
++  installStaticShaders({ ShaderSystem });
+ 
+ i18n
+   .use(initReactI18next) // passes i18n down to react-i18next
+diff --git a/packages/webgal/src/types/electron.d.ts b/packages/webgal/src/types/electron.d.ts
+index 3f5d84c2c4f148795a3fb321303dbc01151a25f2..2f921a966f7cced7b162283fa58f0dfd7f34fe1e 100644
+--- a/packages/webgal/src/types/electron.d.ts
++++ b/packages/webgal/src/types/electron.d.ts
+@@ -2,7 +2,7 @@ export {};
+ 
+ declare global {
+   interface Window {
+-    readonly __makenovelCapabilities?: { readonly runtimeAI: boolean };
++    readonly __makenovelCapabilities?: { readonly runtimeAI: boolean; readonly staticShaders?: boolean };
+     __makenovelFlushPlayerProgress?: typeof import('../Core/controller/storage/fastSaveLoad').flushPlayerProgressOnClose;
+     __makenovelCancelProgressClose?: (id: number) => void;
+     __WEBGAL_DEVICE_INFO__?: {

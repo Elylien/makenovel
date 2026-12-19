@@ -1,22 +1,21 @@
 import path from 'node:path';
 import { verifyPack } from './pack-reader.mjs';
-import { requireSharedEngine, writePack } from './pack-writer.mjs';
+import { reviewPack, writePack } from './pack-writer.mjs';
 import { sealGame } from './manifest.mjs';
-import { reviewOfflineBranches } from './offline-branches.mjs';
 
 async function run([action, input, ...args]) {
   const root = input && path.resolve(input);
   if (action === 'verify' && root && !args.length) return verifyPack(root);
   if (action === 'review' && root && !args.length) {
-    await requireSharedEngine(root);
-    return reviewOfflineBranches(root);
+    return reviewPack(root);
   }
   if (action === 'seal-reviewed' && root && args.length === 3) {
     const [backupRoot, mode, expectedRevision] = args;
     if (!backupRoot || !['init', 'update'].includes(mode) || !/^[a-f0-9]{64}$/.test(expectedRevision)) {
       throw new Error('预检版本无效，请重新确认。');
     }
-    await requireSharedEngine(root);
+    const review = await reviewPack(root);
+    if (review.revision !== expectedRevision) throw Object.assign(new Error('SOURCE_CHANGED'), { code: 'SOURCE_CHANGED' });
     const { manifest } = await sealGame(root, {
       backupRoot: path.resolve(backupRoot), [mode]: true, expectedRevision,
     });

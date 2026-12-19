@@ -204,6 +204,24 @@ test('an immediate close drains the last settings edit, including a rejected def
   assert.equal(ctx.db.get(A).optionData.speed, 81);
 });
 
+test('export waits for the latest preferences and rejects a failed update without blocking a later retry', async () => {
+  const { ctx, user } = await fixture();
+  ctx.state.userData.optionData.speed = 16;
+  user.setStorage();
+  await user.waitForBackupWrites();
+  assert.equal(ctx.db.get(A).optionData.speed, 16);
+  const write = ctx.write;
+  ctx.write = async () => { throw new Error('write failed'); };
+  ctx.state.userData.optionData.speed = 35;
+  user.setStorage();
+  await assert.rejects(user.waitForBackupWrites(), /未能写入/);
+  assert.equal(ctx.db.get(A).optionData.speed, 16);
+  ctx.write = write;
+  user.setStorage();
+  await user.waitForBackupWrites();
+  assert.equal(ctx.db.get(A).optionData.speed, 35);
+});
+
 test('legacy namespace remains protected even if a caller mistakenly enables storage', async () => {
   const { ctx, saves, user } = await fixture(); ctx.WebGAL.gameKey = 'legacy-game-key';
   await assert.rejects(user.getStorageAsync(), /没有继续读写/);

@@ -31,6 +31,83 @@ async function harness(options={}) {
 }
 const add=async h=>(await h.api.favoriteBacklog(h.item()))[0];
 
+for (const bound of ['count', 'length']) test('full collection reports the ' + bound + ' limit locally, keeps entries and allows removal', async () => {
+  const h = await harness();
+  const first = await add(h);
+  const current = h.values.get(h.key);
+  current.entries = Array.from({ length: bound === 'count' ? 2000 : 256 }, (_, index) =>
+    ({ ...first, id: hash(String(index)), text: 'x' }));
+  if (bound === 'length') {
+    const remaining = 8 * 1024 * 1024 - JSON.stringify(current).length - 8;
+    for (const [i, entry] of current.entries.entries()) {
+      entry.text += 'x'.repeat(Math.floor(remaining / 256) + (i < remaining % 256 ? 1 : 0));
+    }
+  }
+  const before = hash(JSON.stringify(current));
+  assert.equal((await h.api.loadFavorites()).length, current.entries.length);
+  await assert.rejects(() => add(h), cause => {
+    assert.match(cause.message, bound === 'count' ? /2000/ : /容量/);
+    assert.equal(cause.name, 'FavoriteLimitError');
+    return true;
+  });
+  assert.deepEqual(h.errors, []);
+  await h.api.settlePlayerStorageWrites();
+  assert.equal(h.api.getPlayerWriteFailures(), 0, 'a full collection is not a storage error on exit');
+  assert.equal(h.writes.length, 1);
+  assert.equal(hash(JSON.stringify(h.values.get(h.key))), before);
+  await h.api.removeFavorite(current.entries[0].id);
+  await h.api.favoriteBacklog(h.item());
+  assert.equal(h.values.get(h.key).entries.at(-1).id, first.id);
+});
+
+for (const action of ['add', 'remove', 'clear']) test('exit waits for a queued favorite ' + action + ' before the first disk write', async () => {
+  const h = await harness();
+  const current = action === 'add' ? null : await add(h);
+  const lock = deferred();
+  navigator.locks.request = async (name, run) => {
+    assert.equal(name, 'makenovel-favorites:' + h.key);
+    await lock.promise;
+    return run();
+  };
+  const update = current === null ? h.api.favoriteBacklog(h.item())
+    : action === 'remove' ? h.api.removeFavorites([current.id]) : h.api.clearFavorites();
+  let settled = false;
+  const drain = h.api.settlePlayerStorageWrites().then(() => { settled = true; });
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, false, 'close acknowledged the update while still waiting for its lock');
+  } finally {
+    lock.resolve();
+    await Promise.all([update, drain]);
+  }
+  assert.equal(h.values.get(h.key).entries.length, current ? 0 : 1);
+  assert.equal(h.api.getPlayerWriteFailures(), 0);
+});
+
+test('exit observes a failed favorite preflight but does not wait for a read-only list', async () => {
+  const h = await harness();
+  const validation = deferred();
+  h.validateSnapshot = () => validation.promise;
+  const added = h.api.favoriteBacklog(h.item());
+  const drain = h.api.settlePlayerStorageWrites();
+  await new Promise(resolve => setImmediate(resolve));
+  validation.reject(new Error('changed source'));
+  await assert.rejects(added, /changed source/);
+  await drain;
+  assert.equal(h.api.getPlayerWriteFailures(), 1);
+  assert.equal(h.writes.length, 0);
+  const read = deferred();
+  h.getItem = () => read.promise;
+  const loading = h.api.loadFavorites();
+  let finished = false;
+  const closing = h.api.settlePlayerStorageWrites().then(() => { finished = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  const beforeRead = finished;
+  read.resolve(null);
+  await Promise.all([loading, closing]);
+  assert.equal(beforeRead, true);
+});
+
 test('batch removal preserves later additions and writes the reviewed IDs once', async () => {
   const h = await harness();
   const first = await add(h);
@@ -242,6 +319,18 @@ test('voice verification supplies decoded canonical filename to the manifest rea
 test('changed/missing voice is reported without deleting a text favorite',async()=>{
   const h=await harness();const entry=await add(h);h.readVerifiedVocalAsset=async()=>{throw new Error('语音内容已经改变');};
   await assert.rejects(()=>h.api.verifyFavoriteVoice(entry),/已经改变/);assert.deepEqual(await h.api.loadFavorites(),[entry]);
+});
+test('audition errors reach the caller without adding to or clearing save warnings', async () => {
+  const h = await harness();
+  const entry = await add(h);
+  h.errors.push('未保存的进度');
+  const read = h.readVerifiedVocalAsset;
+  h.readVerifiedVocalAsset = async () => { throw new Error('找不到语音文件'); };
+  await assert.rejects(h.api.verifyFavoriteVoice(entry), /找不到语音文件/);
+  assert.deepEqual(h.errors, ['未保存的进度']);
+  h.readVerifiedVocalAsset = read;
+  URL.revokeObjectURL(await h.api.verifyFavoriteVoice(entry));
+  assert.deepEqual(h.errors, ['未保存的进度']);
 });
 test('voice verification refuses old revision, no voice, and preview',async()=>{
   const h=await harness();const entry=await add(h);

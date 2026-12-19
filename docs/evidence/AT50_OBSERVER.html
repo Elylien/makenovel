@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>试用记录 · MakeNovel</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f5f6f8;
+  --panel: #fff;
+  --text: #202530;
+  --muted: #596272;
+  --line: #dce0e6;
+  --edge: #86909f;
+  --accent: #2459c9;
+  --button: #2459c9;
+  --active: #eaf0ff;
+  --warning: #8a4c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #181a1f;
+    --panel: #22252b;
+    --text: #edf0f6;
+    --muted: #b0b9c9;
+    --line: #3a404b;
+    --edge: #7c889c;
+    --accent: #a2bfff;
+    --button: #3467d7;
+    --active: #2b3854;
+    --warning: #ffcd94;
+  }
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif }
+main { max-width: 1040px; margin: auto; padding: 22px }
+header, nav, .bar, .actions, .check { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+header { margin-bottom: 14px }
+h1 { font-size: 20px; margin: 0 8px 0 0 }
+.brand { color: var(--muted); border-right: 1px solid var(--edge); padding-right: 14px; margin-right: 6px; font-weight: 600 }
+p { margin: 6px 0; color: var(--muted) }
+a { color: var(--accent); margin-left: auto; text-underline-offset: 4px }
+button, input, select, textarea {
+  font: inherit; color: inherit; background: var(--panel); min-height: 34px;
+  border: 1px solid var(--edge); border-radius: 5px; padding: 5px 8px;
+}
+button { padding: 5px 13px; cursor: pointer }
+button:enabled:hover, button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); background: var(--active) }
+button[aria-pressed=true] { font-weight: 600 }
+button.primary:enabled { color: #fff; border-color: var(--button); background: var(--button) }
+button.primary:enabled:hover { text-decoration: underline; text-underline-offset: 3px }
+button:disabled { color: var(--muted); border-color: var(--line); background: var(--bg); cursor: default }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+form { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 18px }
+.bar { justify-content: space-between; margin-bottom: 12px }
+label { display: grid; gap: 4px; min-width: 0 }
+input, select, textarea { width: 100%; min-width: 0; max-width: 100% }
+input::placeholder { color: var(--muted); opacity: 1 }
+input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--button) }
+.check { display: inline-flex; cursor: pointer }
+.fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px }
+.wide { grid-column: span 2 }
+.actions { padding: 12px 0; border-block: 1px solid var(--line); margin-block: 16px }
+@media(min-height: 550px) {
+  .actions { position: sticky; inset-block-start: 0; background: var(--panel); z-index: 1 }
+  .mark, .notes, :is(input, button, textarea, select) { scroll-margin-block-start: 130px }
+}
+.clock { min-width: 78px; font-size: 23px; line-height: 1; font-variant-numeric: tabular-nums; font-weight: 600 }
+.state { color: var(--muted); margin-right: auto }
+.warn { color: var(--warning) }
+.mark { display: grid; grid-template-columns: 10em 6em 5em minmax(0,1fr); gap: 10px; align-items: center; padding: 5px 0 }
+.mark input[data-time] { font-variant-numeric: tabular-nums; text-align: center }
+.mark:not(.columns) + .mark { border-top: 1px solid var(--line) }
+.columns { color: var(--muted); font-size: 14px }
+.notes { margin: 10px 0 14px }
+textarea { resize: vertical }
+.bottom { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 12px; margin-top: 16px }
+.bottom span { color: var(--muted); font-size: 13px; margin-right: auto }
+footer { margin-top: 14px; font-size: 13px }
+@media(max-width: 760px) {
+  main { padding: 12px }
+  form { padding: 12px }
+  .fields { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .mark { grid-template-columns: minmax(0,1fr) 5em 5em; gap: 6px; padding-block: 10px }
+  .columns { display: none }
+  .mark input[data-note] { grid-column: 1/-1 }
+  .state { flex-basis: 100%; order: -1 }
+}
+@media(max-width: 390px) {
+  .brand { display: none }
+  .mark { font-size: 13px }
+  nav button { padding-inline: 9px }
+}
+</style>
+</head>
+<body>
+<main>
+  <header><span class="brand">MakeNovel</span><h1>试用记录</h1><a href="" target="_blank" rel="noopener">新建记录 ↗</a></header>
+  <div class="bar">
+    <nav aria-label="试用环节">
+      <button aria-pressed="true" aria-controls="author">作者</button>
+      <button aria-pressed="false" aria-controls="recipient">收件人</button>
+    </nav>
+    <p>两组独立计时。切换时计时继续。</p>
+  </div>
+  <div id="records"></div>
+  <footer>
+    <p>开始前说明记录用途、保留期限和退出方式。只记编号和操作，不记录姓名、原文、路径、账号或密钥。</p>
+    <p>记录仅在当前页面内存中。分别导出后再关闭。导出的文本请按约定保管。</p>
+  </footer>
+  <noscript>计时需要 JavaScript。也可以使用随附的纸面记录表。</noscript>
+</main>
+<template id="record">
+  <form autocomplete="off">
+    <div class="fields general">
+      <label>参与者编号<input name="code" placeholder="匿名编号" maxlength="32"></label>
+      <label>批次<select name="batch"><option>试用</option><option>正式</option></select></label>
+      <label>软件版本<input name="version" value="0.0.35" maxlength="50"></label>
+      <label>准备耗时（分钟）<input name="prep" type="number" min="0" step="any"></label>
+      <label class="wide">系统与设备<input name="system" placeholder="系统版本、设备类型" maxlength="96"></label>
+      <label>显示缩放<input name="scale" placeholder="如 125%" maxlength="30"></label>
+    </div>
+    <p class="instructions"></p>
+    <div class="actions">
+      <span class="clock" role="timer" aria-label="累计用时">00:00</span>
+      <span class="state">未开始</span>
+      <label class="check"><input type="checkbox" name="agreed">已取得同意</label>
+      <button type="button" class="toggle primary">开始计时</button>
+    </div>
+    <div class="mark columns" aria-hidden="true">
+      <span>操作</span><span>累计用时</span><span></span><span>卡点、误操作、求助与恢复</span>
+    </div>
+    <div class="marks"></div>
+    <p>到达对应步骤点「记录」。可手动修正分、秒，未到达的步骤留空。</p>
+    <div class="fields notes"></div>
+    <label>停止位置与复测建议<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+    <div class="bottom">
+      <span role="status">未记录</span>
+      <button type="button" class="download">导出文本</button>
+    </div>
+  </form>
+</template>
+<script>
+'use strict';
+const roles = {
+  author: {
+    title: '作者',
+    instructions: '从首次看到空作品库开始计时。30 分钟后继续记录。准备时间单列。',
+    setup: [['首次使用', ['是', '否']]],
+    steps: ['创建空白作品', '加入背景和两人', '写入对白', '分支与两种结局', '试玩并核对', '找到并交付成品'],
+    results: [
+      ['素材与许可', ['齐全', '有缺失', '不确定']],
+      ['教程使用', '关闭、继续或重看'],
+      ['查找的功能', '帮助搜索词'],
+      ['作者结果', ['独立完成', '求助后完成', '未完成', '中止']],
+    ],
+  },
+  recipient: {
+    title: '收件人',
+    instructions: '从收到交付物开始计时。核对设备是否断网、是否安装 Studio。',
+    setup: [['文件类型', ['轻量作品包', 'Windows 目录', 'Windows ZIP', '网页目录', '其他']]],
+    steps: ['首次启动', '游玩并关窗', '重开继续', '找到帮助', '体验另一结局'],
+    results: [
+      ['已断网', ['是', '否', '不确定']],
+      ['已安装 Studio', ['是', '否', '不确定']],
+      ['补发文件', '缺少的文件或说明'],
+      ['收件人结果', ['独立完成', '需补发', '未完成', '中止']],
+    ],
+  },
+};
+
+function duration(ms) {
+  const seconds = Math.floor(ms / 1000);
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+function addField(container, [name, values]) {
+  const label = document.createElement('label');
+  label.textContent = name;
+  const control = document.createElement(Array.isArray(values) ? 'select' : 'input');
+  if (Array.isArray(values)) {
+    control.add(new Option('未记录', ''));
+    for (const item of values) control.add(new Option(item));
+  } else {
+    control.placeholder = values;
+    control.maxLength = 160;
+  }
+  label.append(control);
+  container.append(label);
+}
+
+function createRecord(id, role) {
+  const form = document.querySelector('#record').content.querySelector('form').cloneNode(true);
+  form.id = id;
+  form.setAttribute('aria-label', role.title + '记录');
+  form.hidden = id !== 'author';
+  form.onsubmit = event => event.preventDefault();
+  document.querySelector('#records').append(form);
+  const find = selector => form.querySelector(selector);
+  const { agreed, code } = form.elements;
+  const status = find('[role=status]');
+  const toggle = find('.toggle');
+  const state = find('.state');
+  const download = find('.download');
+  find('.instructions').textContent = role.instructions;
+  download.textContent = '导出' + role.title + '记录';
+  for (const field of role.setup) addField(find('.general'), field);
+  for (const field of role.results) addField(find('.notes'), field);
+
+  let start = null, stop = null, dirty = false;
+  const running = () => start !== null && stop === null;
+  const elapsed = () => start === null ? 0 : (stop ?? performance.now()) - start;
+  const limit = () => id === 'author' && elapsed() > 30 * 60 * 1000;
+  function changed() {
+    dirty = true;
+    status.textContent = '有未导出的记录';
+  }
+
+  const rows = role.steps.map(name => {
+    const row = document.createElement('div');
+    row.className = 'mark';
+    row.innerHTML = '<span></span><input data-time placeholder="分:秒" pattern="[0-9]+:[0-5][0-9]" title="按分:秒填写，如 03:15">' +
+      '<button type="button">记录</button><input data-note placeholder="观察记录" maxlength="240">';
+    const time = row.querySelector('[data-time]');
+    const note = row.querySelector('[data-note]');
+    const button = row.querySelector('button');
+    row.querySelector('span').textContent = name;
+    time.setAttribute('aria-label', name + '累计用时');
+    note.setAttribute('aria-label', name + '观察记录');
+    button.setAttribute('aria-label', '记录' + name);
+    button.onclick = () => {
+      time.value = duration(elapsed());
+      changed();
+      update();
+      note.focus();
+    };
+    find('.marks').append(row);
+    return { name, time, note, button };
+  });
+
+  function update() {
+    const active = running();
+    tick();
+    for (const { time, button } of rows) button.disabled = !active || !!time.value;
+    toggle.textContent = active ? '结束计时' : start === null ? '开始计时' : '撤销结束';
+    toggle.title = stop === null ? '' : '恢复计时，包含从结束到现在的时间';
+    toggle.classList.toggle('primary', stop === null);
+    download.classList.toggle('primary', stop !== null);
+  }
+  function tick() {
+    find('.clock').textContent = duration(elapsed());
+    state.textContent = (start === null ? '未开始' : running() ? '计时中' : '已结束') + (limit() ? ' · 超过 30 分钟' : '');
+    state.classList.toggle('warn', limit());
+  }
+
+  function confirmed() {
+    if (agreed.checked) return true;
+    status.textContent = '请先确认参与者同意记录。';
+    agreed.focus();
+    return false;
+  }
+  toggle.onclick = () => {
+    if (running()) stop = performance.now();
+    else {
+      if (!confirmed()) return;
+      start ??= performance.now();
+      stop = null;
+    }
+    changed();
+    update();
+  };
+  form.oninput = () => {
+    if (!agreed.checked && running()) stop = performance.now();
+    changed();
+    update();
+  };
+  download.onclick = () => {
+    if (!confirmed() || !form.reportValidity()) return;
+    const current = elapsed();
+    for (const { time } of rows) {
+      if (!time.value || start === null) continue;
+      const [minutes, seconds] = time.value.split(':').map(Number);
+      if (minutes * 60 + seconds > Math.floor(current / 1000)) {
+        time.focus();
+        status.textContent = '步骤用时超过累计用时，请核对。';
+        return;
+      }
+    }
+    update();
+    const lines = ['MakeNovel · ' + role.title + '试用记录', '已确认参与者同意', ''];
+    const fields = group => {
+      for (const label of find(group).querySelectorAll('label')) {
+        lines.push(label.firstChild.textContent + '  ' + (label.lastElementChild.value.trim() || '未记录'));
+      }
+    };
+    fields('.general');
+    lines.push('', '累计用时  ' + (start === null ? '未计时' : duration(current) + '  ' + state.textContent));
+    for (const { name, time, note } of rows) {
+      lines.push([time.value || '--:--', name, note.value.trim()].join('  ').trimEnd());
+    }
+    lines.push('');
+    fields('.notes');
+    lines.push('', '停止位置与复测建议', form.elements.notes.value.trim() || '未记录');
+    const text = '\uFEFF' + lines.join('\n').replace(/\r?\n/g, '\r\n') + '\r\n';
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    const suffix = code.value.trim().replace(/[^a-z0-9_-]/gi, '');
+    link.download = 'MakeNovel-' + role.title + (suffix ? '-' + suffix : '') + '.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    dirty = running();
+    status.textContent = dirty ? '已请求下载快照，结束后请再次导出。' : '请确认下载已保存。';
+  };
+
+  update();
+  setInterval(() => { if (running()) tick(); }, 500);
+  return () => dirty;
+}
+
+const pending = Object.entries(roles).map(([id, role]) => createRecord(id, role));
+const switches = document.querySelectorAll('nav button');
+for (const button of switches) {
+  button.onclick = () => {
+    for (const item of switches) {
+      item.setAttribute('aria-pressed', String(item === button));
+      document.getElementById(item.getAttribute('aria-controls')).hidden = item !== button;
+    }
+  };
+}
+window.addEventListener('beforeunload', event => {
+  if (pending.some(unsaved => unsaved())) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+</script>
+</body>
+</html>

@@ -16,6 +16,8 @@ if (process.isMainFrame) {
   let pendingWelcome = false;
   if (gameName) ipcRenderer.on('makenovel-context-help', () => {
     const topic = document.querySelector('[data-makenovel-director-panel]') ? 'stage'
+      : document.querySelector('[data-scene-versions]') ? 'recovery'
+      : document.querySelector('[data-dialogue-editor]') ? 'dialogue'
       : document.querySelector('[data-makenovel-branch-wizard]') ? 'branches'
       : document.querySelector('[data-makenovel-ai-branch-editor]') ? 'ai'
       : 'writing';
@@ -26,7 +28,7 @@ if (process.isMainFrame) {
     if (action === 'visit' || action === 'catalog') pendingWelcome = false;
   });
   contextBridge.exposeInMainWorld('makenovelDesktop', {
-    version: '0.0.34', kind: gameName ? 'editor' : 'library', gameName,
+    version: '0.0.35', kind: gameName ? 'editor' : 'library', gameName,
     studio: (action, value) => ipcRenderer.invoke('makenovel-studio', action, value),
     onExperience: (listener, replayWelcome = false) => {
       let active = true;

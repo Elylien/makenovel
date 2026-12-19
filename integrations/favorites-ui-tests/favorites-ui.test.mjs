@@ -110,6 +110,100 @@ test('preview/session invalidation clears displayed entries and suppresses pendi
   s.preview=true;s.epoch++;s.load=async()=>{throw Error('作者预览隔离');};s.publish();await tick();d.resolve([entry('x')]);await adding;
   const result=render();assert.equal(result.available,false);assert.equal(result.entries.length,0);assert.match(result.error,/预览/);h.unmount();assert.equal(s.listeners.size,0);});
 
+for (const outcome of ['saved', 'at capacity', 'reopened during save']) {
+  test(`history does not stay locked after a write across close and reopen (${outcome})`, async () => {
+    const s = fixture([entry('old')]);
+    const pending = deferred();
+    const add = s.add;
+    s.add = async item => { await pending.promise; return add(item); };
+    const h = new Hooks();
+    const render = (open = true) => h.render(() => useFavorites(open));
+    render();
+    await tick();
+    const writing = render().toggle({ id: 'new' });
+    assert.equal(render().busy, true);
+    render(false);
+    if (outcome === 'reopened during save') {
+      render();
+      await tick();
+      assert.equal(render().busy, true);
+      assert.equal(await render().remove('old'), false);
+    }
+    if (outcome === 'at capacity') pending.reject(Object.assign(Error('收藏已满'), { name: 'FavoriteLimitError' }));
+    else pending.resolve();
+    await writing;
+    render();
+    await tick();
+    const current = render();
+    assert.equal(current.busy, false);
+    assert.equal(current.loading, false);
+    assert.equal(current.available, true);
+    assert.deepEqual(current.entries.map(e => e.id), outcome === 'at capacity' ? ['old'] : ['old', 'new']);
+    assert.equal(await current.remove('old'), true);
+    assert.deepEqual(render().entries.map(e => e.id), outcome === 'at capacity' ? [] : ['new']);
+    h.unmount();
+  });
+}
+
+function historyRows(s, count) {
+  const rows = Array.from({ length: count }, (_, id) => ({
+    id, currentStageState: { showText: 'line ' + id, showName: '', vocal: '' }, saveScene: { currentSentenceId: id },
+  }));
+  s.WebGAL.backlogManager.getBacklog = () => rows;
+}
+
+test('returning from favorites attaches the next page observer to the new history rows', async () => {
+  const s = fixture();
+  historyRows(s, 45);
+  const targets = new Map();
+  let generation = 1;
+  globalThis.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { targets.set(target.generation, this.callback); this.generation = target.generation; }
+    disconnect() { targets.delete(this.generation); }
+  };
+  globalThis.document = { querySelector: () => ({ generation }) };
+  const h = new Hooks(), render = () => h.render(Backlog);
+  const count = () => all(render(), row => /^backlog_item_\d+$/.test(row.props.id)).length;
+  render(); await tick();
+  assert.equal(count(), 20);
+  assert.ok(targets.has(1));
+  const stale = targets.get(1);
+  button(render(), '收藏列表').props.onClick();
+  render();
+  assert.equal(targets.size, 0);
+  generation = 2;
+  button(render(), '历史记录').props.onClick();
+  render();
+  stale([{ intersectionRatio: 1, isIntersecting: true }]);
+  assert.equal(count(), 20);
+  targets.get(2)([{ intersectionRatio: 0.25, isIntersecting: true }]);
+  assert.equal(count(), 40);
+  targets.get(2)([{ intersectionRatio: 1, isIntersecting: true }]);
+  assert.equal(count(), 45);
+  h.unmount();
+  assert.equal(targets.size, 0);
+});
+
+test('writing a favorite keeps the eventual capacity action reachable while still allowing close', async () => {
+  const s = fixture();
+  historyRows(s, 1);
+  const pending = deferred();
+  s.add = () => pending.promise;
+  globalThis.IntersectionObserver = class { observe() {} disconnect() {} };
+  globalThis.document = { querySelector: () => null };
+  const h = new Hooks(), render = () => h.render(Backlog);
+  render(); await tick();
+  button(render(), '收藏').props.onClick({ stopPropagation() {} });
+  assert.equal(button(render(), '收藏列表').props.disabled, true);
+  assert.equal(find(render(), item => item.props['aria-label'] === '关闭回想').props.disabled, false);
+  pending.reject(Object.assign(Error('收藏已满'), { name: 'FavoriteLimitError' }));
+  await tick();
+  assert.equal(button(render(), '收藏列表').props.disabled, false);
+  assert.ok(button(render(), '整理收藏'));
+  h.unmount();
+});
+
 function panelFixture(controller){const s=fixture();const handlers=new Map(),windowHandlers=new Map(),audios=[],released=[];const vocal=new Audio('current.wav');vocal.paused=false;
   globalThis.Audio=class extends Audio {constructor(url){super(url);audios.push(this);}};
   globalThis.URL.revokeObjectURL=url=>released.push(url);
@@ -117,6 +211,88 @@ function panelFixture(controller){const s=fixture();const handlers=new Map(),win
   globalThis.document={hidden:false,getElementById:()=>vocal,querySelectorAll:()=>[],addEventListener:(name,fn)=>handlers.set(name,fn),removeEventListener:name=>handlers.delete(name)};
   const h=new Hooks();const render=(active=true)=>h.render(()=>Favorites({controller,active}));return{s,h,render,handlers,windowHandlers,audios,released,vocal};}
 const controller=(entries=[])=>({entries,loading:false,busy:false,error:'',notice:'',available:true,refresh:async()=>{},remove:async()=>{}});
+test('a slow write cannot disable the stop button for a voice already playing', async () => {
+  const c = controller([entry('a', { voice: 'v.wav' }), entry('b', { voice: 'w.wav' })]);
+  const h = panelFixture(c);
+  button(h.render(), '试听语音').props.onClick();
+  await tick();
+  c.busy = true;
+  assert.equal(button(h.render(), '试听语音').props.disabled, true);
+  const stop = button(h.render(), '停止试听');
+  assert.equal(stop.props.disabled, false);
+  stop.props.onClick();
+  assert.equal(h.vocal.muted, false);
+  assert.equal(h.released.length, 1);
+  h.h.unmount();
+});
+
+for (const reason of ['reverse order', 'clear filter', 'storage unavailable']) {
+  for (const loading of [false, true]) {
+    test(`a voice leaving the rendered page is cancelled during ${loading ? 'load' : 'playback'} (${reason})`, async () => {
+      const rows = Array.from({ length: 41 }, (_, i) => entry(String(i), {
+        voice: (i === (reason === 'clear filter' ? 0 : 40)) ? 'probe.wav' : '',
+        createdAt: new Date(1700000000000 + i).toISOString(),
+      }));
+      const c = controller(rows);
+      const h = panelFixture(c);
+      const pending = deferred();
+      if (loading) h.s.verifyVoice = () => pending.promise;
+      if (reason === 'clear filter') {
+        find(h.render(), n => n.type === 'input' && n.props.type === 'checkbox').props.onChange({target:{checked:true}});
+      }
+      button(h.render(), '试听语音').props.onClick();
+      await tick();
+      assert.ok(button(h.render(), loading ? '取消载入' : '停止试听'));
+      if (reason === 'reverse order') find(h.render(), n => n.type === 'select').props.onChange({target:{value:'oldest'}});
+      else if (reason === 'clear filter') button(h.render(), '清除筛选').props.onClick();
+      else c.available = false;
+      h.render();
+      pending.resolve('blob:late');
+      await tick();
+      assert.equal(h.audios.length, loading ? 0 : 1);
+      assert.equal(h.released.length, 1);
+      assert.equal(h.vocal.muted, false);
+      assert.equal(button(h.render(), '停止试听'), undefined);
+      h.h.unmount();
+    });
+  }
+}
+test('a full collection can be managed directly from history without a reload prompt', async () => {
+  const s = fixture([entry('kept')]);
+  s.WebGAL.backlogManager.getBacklog = () => [{id:'new',currentStageState:{showText:'台词',showName:'林',vocal:''},saveScene:{currentSentenceId:2}}];
+  s.add = async () => { throw Object.assign(new Error('收藏已满（2000 条）。'), {name:'FavoriteLimitError'}); };
+  globalThis.IntersectionObserver = class {observe(){}disconnect(){}};
+  globalThis.document = {querySelector:()=>null};
+  const h = new Hooks();
+  const render = () => h.render(Backlog);
+  render(); await tick();
+  button(render(), '收藏').props.onClick({ stopPropagation() {} });
+  await tick();
+  const tree = render();
+  assert.match(text(tree), /2000/);
+  assert.equal(button(tree, '重新读取'), undefined);
+  button(tree, '整理收藏').props.onClick();
+  const panel = find(render(), n => n.props.controller?.entries);
+  assert.equal(panel.props.controller.entries[0].id, 'kept');
+  const ui = panelFixture(panel.props.controller);
+  assert.ok(button(ui.render(), '退出管理'));
+  assert.equal(s.jumps, 0);
+  ui.h.unmount(); h.unmount();
+});
+
+test('clearing filters restores all rows, counts remain visible after a notification', () => {
+  const c = { ...controller([entry('a'), entry('b', {speaker: '另一人', text: '不同内容'})]), notice:'已收藏。' };
+  const ui = panelFixture(c);
+  find(ui.render(), n => n.props.type === 'search').props.onChange({target: {value:'雨后'}});
+  let tree = ui.render();
+  assert.match(text(tree), /1 \/ 2 条/);
+  assert.equal(all(tree, n => n.type === 'article').length, 1);
+  button(tree, '清除筛选').props.onClick();
+  tree = ui.render();
+  assert.equal(all(tree, n => n.type === 'article').length, 2);
+  assert.match(text(tree), /共 2 条/);
+  ui.h.unmount();
+});
 test('batch management confirms all matching favorites including the next page', async () => {
   const matches = Array.from({length: 43}, (_, index) => entry('line-' + index));
   const c = controller([...matches, entry('other', {speaker: '岚', text: '其他台词'})]);
@@ -153,6 +329,39 @@ test('audition waits for verified bytes and revokes a cancelled verification res
   button(h.render(),'试听语音').props.onClick();assert.equal(h.audios.length,0);h.h.unmount();d.resolve('blob:late');await tick();assert.equal(h.audios.length,0);assert.deepEqual(h.released,['blob:late']);});
 test('resource validation failure leaves current voice unchanged and reports error',async()=>{const h=panelFixture(controller([entry('a',{voice:'a.wav'})]));h.s.verifyVoice=async()=>{throw Error('资源已变化');};
   button(h.render(),'试听语音').props.onClick();await tick();assert.equal(h.audios.length,0);assert.equal(h.vocal.muted,false);assert.match(text(h.render()),/资源已变化/);h.h.unmount();});
+for (const stage of ['verification', 'decode']) {
+  test(`a ${stage} error belongs only to its visible favorite and clears on retry`, async () => {
+    const h = panelFixture(controller([entry('a', { speaker: '甲', voice: 'a.wav' }), entry('b', { speaker: '乙', voice: 'b.wav' })]));
+    const verify = h.s.verifyVoice;
+    if (stage === 'verification') h.s.verifyVoice = async () => { throw Error('资源已变化'); };
+    const cards = () => all(h.render(), node => node.type === 'article');
+    const alerts = tree => all(tree, node => node.props?.role === 'alert');
+    const filter = value => find(h.render(), node => node.props?.type === 'search').props.onChange({ target: { value } });
+    const play = async () => {
+      await button(cards()[0], '试听语音').props.onClick();
+      await tick();
+    };
+    const fail = async () => {
+      await play();
+      if (stage === 'decode') h.audios.at(-1).onerror();
+      assert.equal(alerts(h.render()).length, 1);
+      assert.equal(alerts(cards()[0]).length, 1);
+      assert.equal(alerts(cards()[1]).length, 0);
+      assert.ok(button(cards()[0], '试听语音'));
+    };
+    await fail();
+    filter('乙');
+    assert.equal(alerts(h.render()).length, 0);
+    filter('');
+    assert.equal(alerts(h.render()).length, 0);
+    await fail();
+    h.s.verifyVoice = verify;
+    await play();
+    assert.ok(button(cards()[0], '停止试听'));
+    assert.equal(alerts(h.render()).length, 0);
+    h.h.unmount();
+  });
+}
 for(const boundary of ['session','scene','scene-lock','blur','hidden','inactive','new-native-voice'])test(`${boundary} boundary stops audition and restores only mute`,async()=>{
   const h=panelFixture(controller([entry('a',{voice:'a.wav'})]));button(h.render(),'试听语音').props.onClick();await tick();h.render();assert.equal(h.vocal.muted,true);
   if(boundary==='session'){h.s.WebGAL.sceneManager.session++;h.s.publishVisual();}

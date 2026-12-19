@@ -7,6 +7,117 @@ const os = require('node:os');
 const { fixture, sha, scene, cover } = require('./tests/release-fixture.cjs');
 const { playDelivery, deliveryInstructions } = require('./release-window.cjs');
 
+test('reader check page is opt-in, checks the published bytes and lists only public file names', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const result = await f.submit(await f.check(), { includeCredits: true });
+  const original = await fs.readFile(result.location), page = result.location + '-核对.html';
+  const validate = async parent => { assert.equal(parent, f.target); return parent; };
+  await assert.rejects(fs.stat(page), { code: 'ENOENT' });
+  assert.equal(await writeReleaseCheck(result, validate), page);
+  const html = await fs.readFile(page, 'utf8');
+  assert(!html.includes(f.target) && !html.includes(JSON.stringify(f.target).slice(1, -1)));
+  assert.doesNotMatch(html, /private record|internal agreement|fixture-key|public line/);
+  const catalog = JSON.parse(html.match(/<script id="catalog" type="application\/json">(.+?)<\/script>/)[1]);
+  assert.deepEqual(catalog.files.map(file => file.name), [path.basename(result.location), path.basename(result.creditsFile)]);
+  for (const entry of catalog.files) {
+    const data = await fs.readFile(path.join(f.target, entry.name));
+    assert.equal(entry.sha256, sha(data));
+    assert.equal(entry.size, data.length);
+    assert.deepEqual(entry.blocks, [sha(data)]);
+  }
+  assert.equal(await writeReleaseCheck(result, validate), page);
+  const instructions = deliveryInstructions({ ...result, checkFile: page });
+  assert(instructions.includes(path.basename(page)) && !instructions.includes(f.target));
+  await fs.writeFile(page, 'previous');
+  await assert.rejects(writeReleaseCheck(result, validate), /未覆盖/);
+  assert.equal(await fs.readFile(page, 'utf8'), 'previous');
+  assert.deepEqual(await fs.readFile(result.location), original);
+});
+
+test('reader check page refuses replaced files, altered credits and stale destinations without partial output', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const result = await f.submit(await f.check(), { includeCredits: true });
+  const names = await fs.readdir(f.target);
+  const original = await fs.readFile(result.location);
+  const check = parent => parent;
+  await assert.rejects(writeReleaseCheck(null, check), /作品包|ZIP/);
+  await assert.rejects(writeReleaseCheck({ ...result, kind: 'directory' }, check), /作品包|ZIP/);
+  await assert.rejects(writeReleaseCheck({ ...result, creditsFile: result.location }, check), /署名/);
+  await assert.rejects(writeReleaseCheck(result, () => path.dirname(f.target)), /位置/);
+  await fs.writeFile(result.location, Buffer.alloc(original.length));
+  await assert.rejects(writeReleaseCheck(result, check), /更改/);
+  await fs.writeFile(result.location, original);
+  await fs.writeFile(result.creditsFile, 'changed');
+  await assert.rejects(writeReleaseCheck(result, check), /更改/);
+  assert.deepEqual(await fs.readdir(f.target), names);
+});
+
+test('reader check page never publishes or deletes a different file placed at its temporary path', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const result = await f.submit(await f.check());
+  let replacement;
+  const replaceDuringReview = async parent => {
+    const staged = (await fs.readdir(parent)).find(name => /^\.makenovel-check-.*\.tmp$/.test(name));
+    if (staged && !replacement) {
+      replacement = path.join(parent, staged);
+      await fs.rename(replacement, replacement + '.old');
+      await fs.writeFile(replacement, 'other writer', { flag: 'wx' });
+    }
+    return parent;
+  };
+  await assert.rejects(writeReleaseCheck(result, replaceDuringReview), /核对页.*改变/);
+  assert.equal(await fs.readFile(replacement, 'utf8'), 'other writer');
+  await assert.rejects(fs.stat(result.location + '-核对.html'), { code: 'ENOENT' });
+});
+
+test('reader check page rechecks a same-size edit of the temporary HTML before linking it', async t => {
+  const { writeReleaseCheck } = require('./release-check.cjs');
+  const f = await fixture(t);
+  const result = await f.submit(await f.check());
+  await assert.rejects(writeReleaseCheck(result, async parent => {
+    const staged = (await fs.readdir(parent)).find(name => /^\.makenovel-check-.*\.tmp$/.test(name));
+    if (staged) {
+      const file = path.join(parent, staged);
+      const bytes = await fs.readFile(file);
+      bytes[0] ^= 1;
+      await fs.writeFile(file, bytes);
+    }
+    return parent;
+  }), /核对页.*改变/);
+  await assert.rejects(fs.stat(result.location + '-核对.html'), { code: 'ENOENT' });
+});
+
+test('a failed hard-link probe prevents resealing and leaves no large partial or unrelated cleanup', async t => {
+  const f = await fixture(t);
+  await f.submit(await f.check());
+  const before = await fs.readdir(f.target);
+  const manifest = f.file('game/makenovel-manifest.json');
+  const saved = await fs.readFile(manifest);
+  await f.put(scene, 'say:有改动;\nend;\n');
+  const report = await f.check();
+  let code, size;
+  t.mock.method(fs, 'link', async source => {
+    size = (await fs.stat(source)).size;
+    throw Object.assign(new Error('simulated filesystem failure'), { code });
+  });
+  for (code of ['EPERM', 'EACCES', 'ENOTSUP', 'EEXIST']) {
+    await assert.rejects(f.submit(report), /硬链接|目标.*已存在/);
+    assert.ok(size <= 32, 'probe before generating a package');
+    assert.deepEqual(await fs.readdir(f.target), before);
+    assert.deepEqual(await fs.readFile(manifest), saved);
+  }
+});
+
+test('web handoff describes hosting and browser data, without a desktop launch step', () => {
+  const text = deliveryInstructions({ kind: 'web', location: path.join(os.tmpdir(), '网站'), manifestHash: 'a'.repeat(64) });
+  assert.match(text, /HTTPS.*index.html/);
+  assert.match(text, /浏览器.*备份/);
+  assert.doesNotMatch(text, /WebGAL\.exe|MakeNovel Player/);
+});
+
 test('handoff names only public files and explains how to play each format and retain old progress', () => {
   for (const kind of ['pack', 'zip', 'directory']) {
     const parent = path.join(os.tmpdir(), '私有目录');
@@ -23,6 +134,9 @@ test('handoff names only public files and explains how to play each format and r
     } else {
       assert.match(text, /WebGAL\.exe.*Windows x64/);
       assert.equal(text.includes('完整解压'), kind === 'zip');
+      const bundled = deliveryInstructions({ ...input, bundledCredits: '素材署名.txt' });
+      assert.match(bundled, /WebGAL\.exe 同目录下的 素材署名\.txt/);
+      assert.doesNotMatch(bundled, /私有/);
     }
     const withCredits = deliveryInstructions({ ...input, creditsFile: location + '-署名.txt' });
     assert.match(withCredits, /素材署名见 短篇.*-署名\.txt。$/);
@@ -55,8 +169,57 @@ test('review is read-only and a checked delivery contains public credits only on
   let open;
   await playDelivery(second, { openPath: async name => { open = name; } });
   assert.equal(open, second.location);
+  let selected;
+  await playDelivery(second, { openPath: assert.fail }, assert.fail, file => { selected = file; return true; });
+  assert.equal(selected, second.location);
+  await assert.rejects(playDelivery(second, { openPath: assert.fail }, assert.fail, () => { throw new Error('broken suite'); }), /broken suite/);
   await fs.writeFile(second.location, Buffer.alloc(second.bytes, 0));
-  await assert.rejects(playDelivery(second, { openPath: assert.fail }), /已更改/);
+  await assert.rejects(playDelivery(second, { openPath: assert.fail }, assert.fail, assert.fail), /已更改/);
+});
+
+test('credits group exact template bytes and new media without waiving a single registration', async t => {
+  const f = await fixture(t);
+  const ledger = f.file('makenovel-asset-credits.json');
+  const before = await fs.readFile(ledger);
+  f.context.backend = path.join(f.temp, 'engine');
+  const folder = path.join(f.context.backend, 'assets/templates/WebGAL_Template/game/animation');
+  await fs.mkdir(folder, { recursive: true });
+  const animations = ['animationTable.json', 'enter.json', 'exit.json'];
+  for (const name of animations) {
+    await fs.writeFile(path.join(folder, name), '[1]');
+    await f.put('game/animation/' + name, name === 'exit.json' ? '[2]' : '[1]');
+  }
+  const pictures = ['game/background/a.png', 'game/background/b.png'];
+  for (const file of pictures) await f.put(file, 'image');
+  const catalog = f.context.tools.listAssetCatalog;
+  f.context.tools.listAssetCatalog = async () => {
+    const result = await catalog();
+    for (const file of [...animations.map(name => 'game/animation/' + name), ...pictures]) {
+      result.assets.push({ path: file, category: file.split('/')[1], revision: sha(await fs.readFile(f.file(file))) });
+    }
+    return result;
+  };
+  const report = await f.check();
+  const rows = report.issues.filter(item => item.tool === 'credits');
+  const matches = rows.find(item => item.message.includes('与内置模板一致'));
+  assert.equal(rows.length, 3);
+  assert.deepEqual(matches.creditTarget.paths, ['game/animation/animationTable.json', 'game/animation/enter.json']);
+  assert.deepEqual(rows.find(item => item.where.endsWith('exit.json')).creditTarget.paths, ['game/animation/exit.json']);
+  assert.deepEqual(rows.find(item => item.message.startsWith('背景')).creditTarget.paths, pictures);
+  assert.equal(report.credits.issues, 5);
+  assert.equal(report.creditText, '');
+  assert.doesNotMatch(JSON.stringify(rows), /private record|internal agreement/);
+  await assert.rejects(f.submit(report, { includeCredits: true }), /先完成素材审核/);
+  assert.deepEqual(await fs.readFile(ledger), before);
+
+  await f.put('game/animation/enter.json', '[9]');
+  await assert.rejects(f.submit(report), { code: 'REVIEW_CHANGED' });
+  const updated = (await f.check()).issues.find(item => item.message.includes('与内置模板一致'));
+  assert.deepEqual(updated.creditTarget.paths, ['game/animation/animationTable.json']);
+  assert.notEqual(updated.creditTarget.revision, matches.creditTarget.revision);
+  f.context.backend = path.join(f.temp, 'absent');
+  assert(!(await f.check()).issues.some(item => item.message.includes('内置模板')));
+  assert.deepEqual(await fs.readFile(ledger), before);
 });
 
 test('late edits to saved files and even private credit records cancel before first sealing', async t => {
@@ -108,7 +271,10 @@ test('script, title, asset and credit checks retain location and identify warnin
 test('an unreachable offline opening, custom engine and non-content attachment cannot be shipped as a player pack', async t => {
   const f = await fixture(t);
   await f.put('index.html', 'custom');
-  assert.match((await f.check()).issues[0].message, /自带引擎/);
+  const blocked = await f.check();
+  assert.match(blocked.issues[0].message, /自带引擎.*Windows 目录.*ZIP/);
+  assert.equal(blocked.issues[0].tool, 'zip');
+  assert.equal(blocked.customEngine, true);
   await fs.unlink(f.file('index.html'));
   await f.put('game/private.js', 'unshared extension');
   assert.match((await f.check()).issues[0].message, /不支持/);
@@ -130,9 +296,25 @@ test('an unreachable offline opening, custom engine and non-content attachment c
   assert.equal(next.revision, sha(await fs.readFile(f.file(scene))));
 });
 
+test('all release formats refuse program directories before a write probe or initial seal', async t => {
+  const f = await fixture(t);
+  const report = await f.check();
+  await fs.writeFile(path.join(f.target, 'makenovel-player.json'), '{}');
+  const destination = path.join(f.target, 'resources');
+  await fs.mkdir(destination);
+  for (const kind of ['zip', 'web', 'directory', 'pack']) {
+    f.context.kind = kind;
+    await assert.rejects(f.submit(report, { destination }), /程序目录外/);
+    assert.deepEqual(await fs.readdir(destination), []);
+    await assert.rejects(fs.stat(f.file('game/makenovel-manifest.json')), { code: 'ENOENT' });
+  }
+});
+
 test('foreign destinations, stale replay requests and mismatched workspaces never publish', async t => {
   const f = await fixture(t);
   const review = await f.check();
+  assert.equal(review.creditEntry, null);
+  await assert.rejects(f.submit(review, { includeCredits: 'false' }), /交付选项无效/);
   await assert.rejects(f.submit(review, { destination: f.context.root }), /作品库外/);
   await f.submit(review);
   await assert.rejects(f.submit(review), { code: 'REVIEW_CHANGED' });

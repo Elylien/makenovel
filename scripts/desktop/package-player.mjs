@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { adaptGameManifest, hash, inside, listFiles } from './package-desktop.mjs';
+import { adaptGameManifest, hash, inside, listFiles } from './package-files.mjs';
 import { loadEngine } from '../../player/protocol.mjs';
 import handbook from '../../desktop/help-window.cjs';
 
@@ -41,8 +41,10 @@ export async function verifyPlayer(output) {
   return { output, version: receipt.version, files: names.length, engine: Object.keys(engineFiles).length, verified: true };
 }
 
-export async function buildPlayer(runtime, output) {
-  if (!inside(path.join(root, '.local/player-packages'), output)) throw new Error('Choose a new directory under .local/player-packages.');
+// Both Studio and Player need the same byte-for-byte plan, including generated
+// files. Omitting output computes the hashes without creating a second package.
+export async function collectPlayerFiles(runtime, output) {
+  if (output !== undefined && !inside(path.join(root, '.local/player-packages'), output)) throw new Error('Choose a new directory under .local/player-packages.');
   const runtimeLock = await read(path.join(root, 'scripts/desktop/runtime.lock.json'));
   const electron = await read(path.join(runtime, 'makenovel-runtime.json'));
   if (electron.archiveSha256 !== runtimeLock.electron.sha256) throw new Error('Unsupported Electron cache.');
@@ -52,11 +54,13 @@ export async function buildPlayer(runtime, output) {
   const { version } = await read(path.join(root, 'package.json'));
   const files = {};
   const sources = new Map();
-  await fs.mkdir(output);
+  if (output) await fs.mkdir(output);
   async function write(name, bytes) {
-    const destination = path.join(output, name);
-    await fs.mkdir(path.dirname(destination), { recursive: true });
-    await fs.writeFile(destination, bytes, { flag: 'wx' });
+    if (output) {
+      const destination = path.join(output, name);
+      await fs.mkdir(path.dirname(destination), { recursive: true });
+      await fs.writeFile(destination, bytes, { flag: 'wx' });
+    }
     files[name] = hash(bytes);
   }
   async function copy(source, name, expected, transform) {
@@ -96,10 +100,16 @@ export async function buildPlayer(runtime, output) {
   for (const [source, digest] of sources) {
     if (hash(await fs.readFile(source)) !== digest) throw new Error(`Player input changed during build: ${source}`);
   }
-  await write(receiptName, pretty({
-    schemaVersion: 1, kind: 'makenovel-player-directory', version, electron: runtimeLock.electron,
-    builtAt: new Date().toISOString(), runtime: engineBuild.source, files,
-  }));
+  return { version, electron: runtimeLock.electron, runtime: engineBuild.source, sources, files };
+}
+
+export async function buildPlayer(runtime, output) {
+  if (!output) throw new Error('Choose a Player output directory.');
+  const { version, electron, runtime: source, files } = await collectPlayerFiles(runtime, output);
+  await fs.writeFile(path.join(output, receiptName), pretty({
+    schemaVersion: 1, kind: 'makenovel-player-directory', version, electron,
+    builtAt: new Date().toISOString(), runtime: source, files,
+  }), { flag: 'wx' });
   return verifyPlayer(output);
 }
 

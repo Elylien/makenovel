@@ -1,17 +1,23 @@
 'use strict';
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { createCreditsStore } = require('./asset-credits.cjs');
+const { createCreditsStore, readProjectCatalog } = require('./asset-credits.cjs');
 const { exportCreditsFile } = require('./asset-credits-export.cjs');
 
 const windows = new WeakMap();
 const writes = new Set();
 const hasCreditsWrite = () => writes.size > 0;
 
-function openCreditsWindow({ parent, gameName, authorToolsRoot, origin, verifiedAuthorDataRoot, hasPendingWrite }) {
+function openCreditsWindow({ parent, gameName, authorToolsRoot, origin, verifiedAuthorDataRoot, hasPendingWrite, manifestCli,
+  target, onSaved }) {
   const { app, BrowserWindow, ipcMain, dialog } = require('electron');
   const existing = windows.get(parent);
   if (existing && !existing.isDestroyed()) {
+    if (target) {
+      const send = () => existing.webContents.send('makenovel-asset-credits-target', target);
+      if (existing.webContents.isLoadingMainFrame()) existing.webContents.once('did-finish-load', send);
+      else send();
+    }
     if (existing.isMinimized()) existing.restore();
     existing.show(); existing.focus(); return existing;
   }
@@ -25,7 +31,10 @@ function openCreditsWindow({ parent, gameName, authorToolsRoot, origin, verified
   win.setMenu(null);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', event => event.preventDefault());
-  win.webContents.on('did-finish-load', () => win.webContents.send('makenovel-asset-credits-channel', channel));
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.send('makenovel-asset-credits-channel', channel, target);
+    target = undefined;
+  });
   win.webContents.on('page-title-updated', event => event.preventDefault());
   win.webContents.on('will-prevent-unload', event => {
     const response = dialog.showMessageBoxSync(win, { type: 'question', message: '放弃尚未保存的署名登记？',
@@ -54,13 +63,17 @@ function openCreditsWindow({ parent, gameName, authorToolsRoot, origin, verified
       const client = tools.createClient({ origin, timeoutMs: 60000 });
       const gamesRoot = path.join(root, 'games');
       const store = createCreditsStore({ projectDir: path.join(gamesRoot, gameName),
-        readCatalog: () => tools.listAssetCatalog(client, { gameName }) });
+        readCatalog: () => readProjectCatalog(tools, client, gameName) });
       if (action === 'list') return await store.list();
       if (hasPendingWrite()) throw new Error('请等待当前作品写入完成。');
       writes.add(win);
       try {
-        if (action === 'save') return await store.save(value);
-        if (action === 'export') return await exportCreditsFile(value, { choose, list: () => store.list(), gamesRoot });
+        if (action === 'save') {
+          const next = await store.save(value);
+          onSaved?.(parent);
+          return next;
+        }
+        if (action === 'export') return await exportCreditsFile(value, { choose, list: () => store.list(), gamesRoot, manifestCli });
         throw new Error('未知署名操作。');
       } finally { writes.delete(win); }
     } catch (error) { return { error: error.message }; }

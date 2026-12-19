@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { assertPublicFiles, isReviewRecord } = require('../game-manifest/public-files.cjs');
 const { preparePlayerShellAdapter, assertPlayerShellAdapterSourcesUnchanged } = require('../player-shell/prepare-shell.cjs');
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -25,9 +26,13 @@ async function listFiles(root, relative = '') {
   return files.sort();
 }
 
-async function fileHashes(root) {
+async function fileHashes(root, reviews) {
   const hashes = Object.create(null);
-  for (const name of await listFiles(root)) hashes[name] = sha256(await fs.readFile(path.join(root, name)));
+  for (const name of await listFiles(root)) {
+    const data = await fs.readFile(path.join(root, name));
+    hashes[name] = sha256(data);
+    if (reviews && /\.json$/i.test(name) && isReviewRecord(data)) reviews.add(hashes[name]);
+  }
   return hashes;
 }
 
@@ -45,11 +50,15 @@ function assertHashes(actual, expected, label) {
 }
 
 async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath, shellRoot, shellSourceRoot }) {
-  const sourceHashes = await fileHashes(sourceRoot);
+  // The isolated Terre profile does not contain the author's move journal.
+  const { assertMovesSettled } = await import('../game-manifest/delivery-guard.mjs');
+  await assertMovesSettled(sourceRoot);
+  const reviews = new Set();
+  const sourceHashes = await fileHashes(sourceRoot, reviews);
   if (!Object.hasOwn(sourceHashes, 'game/config.txt')) throw new Error('Missing game/config.txt');
   const selfContained = Object.hasOwn(sourceHashes, 'index.html');
   const engineRoot = selfContained ? sourceRoot : templateRoot;
-  const inputEngineHashes = Object.fromEntries(Object.entries(selfContained ? sourceHashes : await fileHashes(engineRoot)).filter(([name]) => !isGame(name)));
+  const inputEngineHashes = Object.fromEntries(Object.entries(selfContained ? sourceHashes : await fileHashes(engineRoot, reviews)).filter(([name]) => !isGame(name)));
   const engineHashes = Object.fromEntries(Object.entries(inputEngineHashes).filter(([name]) => !isAuthorRecord(name)));
   for (const name of ['index.html', 'manifest.json']) {
     if (!Object.hasOwn(engineHashes, name)) throw new Error(`Engine missing ${name}`);
@@ -67,11 +76,12 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
     }
     assertHashes(inputEngineHashes, receipt.engineFiles, 'Shared template versus runtime receipt');
   }
-  const shellPublicHashes = await fileHashes(path.join(shellSourceRoot, 'public'));
+  const shellPublicHashes = await fileHashes(path.join(shellSourceRoot, 'public'), reviews);
   // electron-builder omits the locked empty directory placeholder. Do not
   // broaden this exception to other hidden files or a nonempty .gitkeep.
   if (shellPublicHashes['.gitkeep'] === sha256(Buffer.alloc(0))) delete shellPublicHashes['.gitkeep'];
   assertHashes(await fileHashes(path.join(shellRoot, 'resources/app/public')), shellPublicHashes, 'Cached wrapper public assets');
+  publicInventory({ sourceHashes, engineHashes, shellPublicHashes }, reviews);
   const playerShellAdapter = await preparePlayerShellAdapter({ shellAppRoot: path.join(shellRoot, 'resources/app'), shellSourceRoot });
   const wrapperHashes = playerShellAdapter.expectedHashes;
   return {
@@ -84,6 +94,17 @@ async function prepareExportExpectations({ sourceRoot, templateRoot, receiptPath
   };
 }
 
+function publicInventory(expectation, reviews) {
+  const hashes = { ...expectation.shellPublicHashes, ...expectation.engineHashes };
+  // Native export replaces the entire game directory, including shell leftovers.
+  for (const name of Object.keys(hashes)) if (isGame(name) || isAuthorRecord(name)) delete hashes[name];
+  delete hashes['webgal-serviceworker.js'];
+  for (const [name, hash] of Object.entries(expectation.sourceHashes)) if (isGame(name)) hashes[name] = hash;
+  const names = Object.keys(hashes);
+  assertPublicFiles(names.map(path => ({ path })), new Set(names.filter(name => reviews?.has(hashes[name]))));
+  return hashes;
+}
+
 function expectedPublicHashes(expectation, config) {
   if (typeof config.Game_name !== 'string' || typeof config.Description !== 'string') throw new Error('Missing native export config');
   const manifest = JSON.parse(expectation.manifestText.replace(/^\uFEFF/, ''));
@@ -91,12 +112,8 @@ function expectedPublicHashes(expectation, config) {
   if (manifest.name === 'WebGAL') manifest.name = config.Game_name;
   if (manifest.short_name === 'WebGAL') manifest.short_name = config.Game_name;
   if (manifest.description === 'WebGAL DEMO') manifest.description = config.Description;
-  const hashes = { ...expectation.shellPublicHashes, ...expectation.engineHashes };
-  // Native export replaces the entire game directory, including shell leftovers.
-  for (const name of Object.keys(hashes)) if (isGame(name) || isAuthorRecord(name)) delete hashes[name];
-  delete hashes['webgal-serviceworker.js'];
+  const hashes = publicInventory(expectation);
   hashes['manifest.json'] = sha256(JSON.stringify(manifest, null, 2) + '\n');
-  for (const [name, hash] of Object.entries(expectation.sourceHashes)) if (isGame(name)) hashes[name] = hash;
   return hashes;
 }
 
@@ -111,7 +128,10 @@ function verifyFinalArchive({ asar, asarPath, expectation, config }) {
     if (stat.files) continue;
     const relative = name.slice('public/'.length);
     if (Object.hasOwn(actualPublic, relative)) throw new Error(`Duplicate archive entry: ${relative}`);
-    actualPublic[relative] = sha256(asar.extractFile(asarPath, nativeName));
+    const data = asar.extractFile(asarPath, nativeName);
+    if (/\.json$/i.test(relative) && isReviewRecord(data))
+      throw Object.assign(new Error('成品包含内部审核记录。' + relative), { code: 'INTERNAL_MATERIAL' });
+    actualPublic[relative] = sha256(data);
   }
   const expected = expectedPublicHashes(expectation, config);
   assertHashes(actualPublic, expected, 'Final ASAR public content');
@@ -134,6 +154,8 @@ function verifyFinalArchive({ asar, asarPath, expectation, config }) {
 }
 
 async function assertExportSourcesUnchanged(expectation) {
+  const { assertMovesSettled } = await import('../game-manifest/delivery-guard.mjs');
+  await assertMovesSettled(expectation.sourceRoot);
   await assertPlayerShellAdapterSourcesUnchanged(expectation.playerShellAdapter);
   assertHashes(await fileHashes(expectation.sourceRoot), expectation.sourceHashes, 'Original author project');
   if (expectation.kind === 'reviewed-shared') {

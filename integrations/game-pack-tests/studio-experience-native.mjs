@@ -1,4 +1,4 @@
-/** Windows smoke test of Studio's guided short story and Player. All data lives under a unique .scratch folder. */
+/** Windows smoke tests of Studio and Player. All data lives under a unique .scratch folder. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,6 +9,8 @@ import { createHash } from 'node:crypto';
 import { snapshot, sameHashes } from '../../desktop/deliver-export.cjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { MANIFEST_PATH, REPO_ROOT } from '../game-manifest/manifest.mjs';
+import { makeToneWav } from '../stage-demo/generate.mjs';
+import { stageContains, stageText } from './stage-text.mjs';
 
 const inputs = process.argv.slice(2);
 const checkCopyDenial = inputs.at(-1) === '--check-copy-denial';
@@ -16,15 +18,18 @@ if (checkCopyDenial) inputs.pop();
 const scaleOption = inputs.at(-1)?.startsWith('--scale=') ? inputs.pop() : undefined;
 const [studio, mode, previousStudio, ...rest] = inputs;
 const upgrade = mode === '--upgrade-from';
+const customEngine = mode === '--custom-engine';
 const production = mode === '--production';
-const validUpgrade = previousStudio && previousStudio !== '--development' && studio !== '--development';
-if (!studio || rest.length || (upgrade ? !validUpgrade : !production && previousStudio) ||
-    (checkCopyDenial && (upgrade || production || studio === '--development' || !mode)) ||
+const blank = mode === '--blank';
+const packagedPair = previousStudio && !previousStudio.startsWith('--') && studio !== '--development';
+if (!studio || rest.length || (customEngine ? studio === '--development' || previousStudio
+    : upgrade || blank ? !packagedPair : !production && (previousStudio || mode?.startsWith('--'))) ||
+    (checkCopyDenial && (customEngine || upgrade || production || blank || studio === '--development' || !mode)) ||
     (scaleOption !== undefined && (!production || !/^--scale=(?:1|1\.25|1\.5|1\.75|2)$/.test(scaleOption)))) {
-  throw new Error('Expected <Studio folder|--development> [Player folder] [--check-copy-denial] or <Studio> --production [Player folder] [--scale=1.5] or <Studio folder> --upgrade-from <older Studio folder>');
+  throw new Error('Expected <Studio folder|--development> [Player folder] [--check-copy-denial] or <Studio> --production [Player folder] [--scale=1.5] or <Studio> --blank <Player folder> or <Studio> --custom-engine or <Studio folder> --upgrade-from <older Studio folder>');
 }
 const scale = scaleOption ? Number(scaleOption.split('=')[1]) : null;
-const player = upgrade ? null : production ? previousStudio : mode;
+const player = upgrade || customEngine ? null : production || blank ? previousStudio : mode;
 const { _electron } = createRequire(import.meta.url)(process.env.MAKENOVEL_PLAYWRIGHT_CORE || 'playwright-core');
 const scratch = path.join(REPO_ROOT, '.scratch', 'studio-experience');
 await fs.mkdir(scratch, { recursive: true });
@@ -33,14 +38,16 @@ console.log(run);
 const folder = name => path.join(run, name);
 // Exercise real paths, including a literal percent pair that must never be URL-decoded twice.
 const author = folder(studio === '--development' || upgrade ? 'author' : '作品 #100% %20');
-const project = path.join(author, 'games/练习项目');
+const project = path.join(author, 'games', blank ? '新建项目' : '练习项目');
 const scene = path.join(project, 'game/scene/start.txt');
 const port = process.env.MAKENOVEL_TEST_PORT || '4897';
 const env = { ...process.env, APPDATA: folder('roaming'), LOCALAPPDATA: folder('local') };
 for (const name of ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'MAKENOVEL_REPO_ROOT', 'MAKENOVEL_NODE_PATH',
   'MAKENOVEL_AUTHOR_DATA', 'MAKENOVEL_DESKTOP_DATA', 'MAKENOVEL_DESKTOP_PORT']) delete env[name];
 for (const dir of [env.APPDATA, env.LOCALAPPDATA, author, folder('studio'), folder('delivery')]) await fs.mkdir(dir);
-const result = { run, steps: [], dialogs: [], errors: [], external: [] };
+const scenario = upgrade ? 'upgrade' : customEngine ? 'custom-engine' : checkCopyDenial ? 'copy-denial' : production ? 'production' : blank ? 'blank' : 'experience';
+const result = { run, scenario, steps: [], dialogs: [], errors: [], external: [] };
+const readerDeliveries = [];
 const step = note => { result.steps.push(note); console.log(note); };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const visible = (page, name) => page.getByText(name, { exact: true }).first().waitFor();
@@ -76,6 +83,8 @@ function watch(page, previous) {
   page.on('pageerror', e => result.errors.push(e.message));
   page.on('request', req => {
     if (/^https?:/.test(req.url()) && new URL(req.url()).origin !== 'http://127.0.0.1:' + port) {
+      // Handled in the ephemeral preview session; this origin has no server.
+      if (new URL(req.url()).origin === 'https://web-preview.invalid') return;
       // 0.0.32 checked upstream releases on startup. Its attempts go through
       // the blocked proxy. The current app must make no external requests.
       if (previous && req.method() === 'GET' && req.url() === 'https://api.github.com/repos/OpenWebGAL/WebGAL_Terre/releases/latest') {
@@ -167,8 +176,8 @@ async function startStudio({ previous = false } = {}) {
   }, previous);
   await library.waitForURL(url => url.origin === 'http://127.0.0.1:' + port, { timeout: 75000 });
 }
-async function focus(page) {
-  const win = await app.browserWindow(page);
+async function focus(page, owner = app) {
+  const win = await owner.browserWindow(page);
   await win.evaluate(win => { if (win.isMinimized()) win.restore(); win.focus(); });
   return win;
 }
@@ -193,8 +202,8 @@ async function resizeProduction(page, width, height) {
     'Requested ' + width + ' x ' + height + ', native content ' + JSON.stringify(actual));
   await page.waitForFunction(size => Math.abs(innerWidth - size.width) <= 2 && Math.abs(innerHeight - size.height) <= 2, actual);
 }
-async function key(page, keyCode, modifiers = []) {
-  const win = await focus(page);
+async function key(page, keyCode, modifiers = [], owner = app) {
+  const win = await focus(page, owner);
   await win.evaluate((win, options) => {
     for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, ...options });
   }, { keyCode, modifiers });
@@ -315,6 +324,7 @@ async function saveScene(content) {
   await until(async () => (await fs.readFile(scene, 'utf8')).replaceAll('\r\n', '\n').trim() === content.trim(), 'save ' + content.slice(0, 8));
 }
 async function next(n) {
+  if (blank) return;
   await lesson().getByRole('button', { name: /^(核对并继续|下一步|已验证两条路线)$/ }).click();
   await expectStep(n + 1);
 }
@@ -325,6 +335,7 @@ async function writeDialogues() {
     const row = editor.locator('[data-source-start-line="' + line + '"]');
     const field = row.locator('textarea[data-dialogue-text]');
     await row.locator('textarea[data-dialogue-text]:focus').waitFor();
+    assert.equal(await field.inputValue(), '', 'new dialogue must not carry placeholder text');
     assert.equal(await field.evaluate(el => el.selectionEnd - el.selectionStart), (await field.inputValue()).length);
     await field.fill(text);
     const name = row.locator('input[placeholder^="角色名"]');
@@ -425,7 +436,15 @@ async function arrangeStage() {
     const pending = panel.locator('[data-director-pending-addition]');
     await button(pending, '选择').click();
     await visible(editor, '选择' + kind);
-    await editor.getByText(filename, { exact: true }).last().click();
+    if (blank) {
+      const asset = path.join(REPO_ROOT, 'desktop/lesson-assets', filename);
+      const [picker] = await Promise.all([editor.waitForEvent('filechooser'), button(editor, '导入文件…').last().click()]);
+      await picker.setFiles(asset);
+      const saved = path.join(project, 'game', kind === '背景' ? 'background' : 'figure', filename);
+      await until(() => exists(saved), 'Imported ' + filename);
+      assert.deepEqual(await fs.readFile(saved), await fs.readFile(asset));
+    }
+    if (!blank || await pending.isVisible()) await editor.getByText(filename, { exact: true }).last().click();
     await pending.waitFor({ state: 'detached' });
     if (position) {
       const entry = panel.locator('details[data-director-node]').filter({ hasText: filename }).last();
@@ -503,17 +522,6 @@ async function writeStory() {
   step('Confirmed the graphical edits in the shared source editor.');
 }
 
-// The first node of each text segment carries the actual content. The other
-// layers repeat whole segments, including groups of digits and punctuation.
-function stageContains(expected) {
-  const root = document.querySelector('#textBoxMain');
-  if (!root || !root.getClientRects().length) return false;
-  const text = Array.from(root.querySelectorAll(':scope > div:last-child span[id] > span'), item => item.firstChild?.textContent || '').join('');
-  return text.includes(expected);
-}
-function stageText(page, text) {
-  return { waitFor: (options = {}) => page.waitForFunction(stageContains, text, options) };
-}
 async function advance(page, target) {
   for (let i = 0; i < 4; ++i) {
     await page.locator('#FullScreenClick').click({ position: { x: 220, y: 190 } });
@@ -523,6 +531,13 @@ async function advance(page, target) {
 }
 async function play(page, firstOption, name) {
   await page.locator('.html-body__title-enter').click({ timeout: 25000 });
+  if (name === 'web-preview') {
+    await page.getByText(/^(游戏选项|Options)$/i).first().locator('..').click();
+    await visible(page, '关闭窗口后清除试玩进度。');
+    assert.equal(await page.getByRole('button', { name: /本机副本|导出完整备份|校验备份文件/ }).count(), 0);
+    await snap(page, 'web-temporary');
+    await page.getByText('返回', { exact: true }).first().click();
+  }
   await page.getByText(/^(开始游戏|Start Game)$/i).first().locator('..').click();
   await stageText(page, '第一句对白').waitFor();
   await delay(1750);
@@ -546,7 +561,7 @@ async function tryPreview() {
   await Promise.all([preview.waitForEvent('load'), menu(preview, '游玩', '重新载入当前游玩窗口…')]);
   await play(preview, false, 'preview-b');
   await closeWindow(preview);
-  await until(async () => (await progress()).lesson.checks[4], 'preview observed');
+  if (!blank) await until(async () => (await progress()).lesson.checks[4], 'preview observed');
   await next(5);
   step('Studio playback reached both different endings via the play, return and reload menu actions.');
 }
@@ -765,6 +780,37 @@ async function tryRelease(legacyPack) {
     assert(await control('review').isVisible(), await control('waiting').textContent());
     assert(await control('publish').isEnabled(), await control('findings').textContent());
   };
+  async function createReaderCheck(output, kind) {
+    const filename = output + '-核对.html';
+    assert(!await exists(filename));
+    await control('verification').locator('summary').click();
+    assert(await control('create-check').isVisible());
+    await control('create-check').click();
+    await idle(60000);
+    assert((await control('check-info').textContent()).includes(path.basename(filename)), await control('feedback').textContent());
+    const html = await fs.readFile(filename, 'utf8');
+    assert(!html.includes(JSON.stringify(destination).slice(1, -1)));
+    const handoff = await control('instructions').textContent();
+    assert(handoff.includes(path.basename(filename)) && !handoff.includes(destination));
+    const catalog = JSON.parse(html.match(/<script id="catalog" type="application\/json">(.+?)<\/script>/)[1]);
+    const items = kind === 'directory' ? [] : [path.basename(output)];
+    if (kind === 'pack') items.push(path.basename(output) + '-署名.txt');
+    assert.deepEqual(catalog.files.map(file => file.name), items);
+    if (items.length) assert((await control('hash').textContent()).includes(catalog.files[0].sha256));
+    if (kind === 'pack') assert.equal(catalog.files[1].sha256, result.publicCreditsHash);
+    else {
+      assert.equal(catalog.folder.kind, kind);
+      const files = catalog.folder.entries;
+      assert.equal(files.some(entry => entry.name === '开始游戏.txt'), kind === 'zip');
+      assert.equal(files.find(entry => entry.name === '素材署名.txt').sha256, result.publicCreditsHash);
+      assert(files.some(entry => entry.name === 'd3dcompiler_47.dll'));
+    }
+    assert(await page.evaluate(() => document.querySelector('main').scrollWidth === document.querySelector('main').clientWidth));
+    (result.readerChecks ??= {})[kind] = filename;
+    readerDeliveries.push({ kind, html: filename, files: items.map(item => path.join(destination, item)) });
+    await snap(page, 'publish-check-' + kind);
+    await control('verification').locator('summary').click();
+  }
   const sealed = path.join(project, 'game/makenovel-manifest.json');
   const before = await fs.readFile(sealed);
   await ready();
@@ -807,7 +853,9 @@ async function tryRelease(legacyPack) {
   const output = await control('location').innerText();
   assert.equal(path.dirname(output), destination);
   assert.deepEqual(await fs.readFile(output), await fs.readFile(legacyPack));
-  assert.equal((await fs.readFile(output + '-署名.txt', 'utf8')).replaceAll('\r\n', '\n'), publicText.replaceAll('\r\n', '\n'));
+  const credits = await fs.readFile(output + '-署名.txt', 'utf8');
+  assert.equal(credits.replaceAll('\r\n', '\n'), publicText.replaceAll('\r\n', '\n'));
+  result.publicCreditsHash = createHash('sha256').update(credits).digest('hex');
   assert.deepEqual(await fs.readFile(sealed), before);
   await control('handoff').locator('summary').click();
   const instructions = await control('instructions').innerText();
@@ -824,6 +872,7 @@ async function tryRelease(legacyPack) {
   await page.evaluate(() => { delete navigator.clipboard; getSelection().removeAllRanges(); });
   await control('handoff').locator('summary').click();
   await snap(page, 'publish-done');
+  await createReaderCheck(output, 'pack');
   step('Reviewed delivery inventory and public credits at two window sizes. Cancel and a late edit preserved the seal. Generated an identical verified pack and a separate public credit file.');
   if (studio !== '--development') {
     for (const kind of ['directory', 'zip']) {
@@ -836,7 +885,22 @@ async function tryRelease(legacyPack) {
         assert(!await control('keep-directory').isChecked());
         if (!checkCopyDenial) await control('keep-directory').check();
       }
+      await button(page, '公开署名').click();
+      assert(!await control('include-credits').isChecked());
+      assert.match(await control('credit-label').innerText(), /成品内.*素材署名\.txt/);
+      assert.equal(await control('credit-text').textContent(), publicText);
+      const beforeCredits = await control('footprint').textContent();
+      await control('include-credits').check();
+      assert.notEqual(await control('footprint').textContent(), beforeCredits);
+      await control('include-credits').uncheck();
+      assert.equal(await control('footprint').textContent(), beforeCredits);
+      await control('include-credits').check();
+      if (kind === 'zip') await snap(page, 'publish-zip-credits');
       await button(page, '交付文件').click();
+      await control('filter').fill('素材署名.txt');
+      assert.equal(await page.locator('#rows tr').count(), 1);
+      assert.match(await control('rows').textContent(), /公开署名/);
+      if (kind === 'zip') await snap(page, 'publish-zip-list');
       await control('filter').fill('WebGAL.exe');
       assert.equal(await page.locator('#rows tr').count(), 1);
       await control('filter').fill('makenovel-asset-credits.json');
@@ -866,6 +930,9 @@ async function tryRelease(legacyPack) {
       assert.equal(path.dirname(output), destination);
       const instructions = await control('instructions').textContent();
       assert.match(instructions, /WebGAL\.exe/);
+      assert.match(instructions, /同目录下的 素材署名\.txt/);
+      assert.match(await control('extra-file').innerText(), /成品内含 素材署名\.txt/);
+      assert(!await exists(output + '-署名.txt'));
       assert(!instructions.includes(destination));
       assert.equal(instructions.includes('完整解压'), kind === 'zip');
       if (kind === 'zip') assert((await fs.stat(output)).size > 1000000);
@@ -878,14 +945,66 @@ async function tryRelease(legacyPack) {
         assert(await control('play').isVisible());
         assert(await exists(path.join(directory, 'WebGAL.exe')));
         assert(!await exists(path.join(directory, 'makenovel-export.json')));
+        assert.equal((await fs.readFile(path.join(directory, '素材署名.txt'), 'utf8')).replaceAll('\r\n', '\n'),
+          publicText.replaceAll('\r\n', '\n'));
       }
       assert.deepEqual(await fs.readFile(sealed), before);
       result[kind] = output;
       await snap(page, 'publish-' + kind);
+      await createReaderCheck(output, kind);
       step('Created and checked an independent Windows ' + kind + ' delivery from the same saved version.');
     }
   }
   await closeWindow(page);
+}
+
+async function tryWebRelease() {
+  await focus(editor);
+  await editor.getByRole('tab', { name: '导出', exact: true }).click();
+  for (const name of ['轻量作品包', 'Windows 目录', 'Windows ZIP', '网页目录']) await button(editor, name).waitFor();
+  assert.equal(await editor.getByText(/导出为安卓|安卓项目文件/).count(), 0);
+  await snap(editor, 'export-ribbon');
+  const page = await opened(() => button(editor, '网页目录').press('Enter'));
+  const ready = () => page.locator('main[aria-busy="false"]').waitFor({ timeout: 60000 });
+  await ready();
+  assert(await page.locator('input[name=format][value=web]').isChecked());
+  assert(await page.locator('#publish').isEnabled(), await page.locator('#waiting').textContent());
+  await button(page, '交付文件').click();
+  await page.locator('#filter').fill('index.html');
+  assert(await page.locator('#rows tr').count() > 0);
+  const plannedCount = parseInt(await page.locator('#footprint').innerText(), 10);
+  await page.locator('#filter').fill('game/makenovel-manifest.json');
+  const seal = page.locator('#rows tr');
+  assert.equal(await seal.count(), 1);
+  assert.match(await seal.innerText(), /版本清单/);
+  await snap(page, 'web-review');
+  await accept('确认发布');
+  await page.locator('#publish').click(); await ready();
+  assert(await page.locator('#completed').isVisible(), await page.locator('#waiting').textContent());
+  const dir = await page.locator('#location').innerText();
+  assert.equal(path.dirname(dir), folder('release'));
+  result.web = dir;
+  const files = await snapshot(dir);
+  assert(files['index.html'] && files['manifest.json'] && files['game/makenovel-manifest.json']);
+  assert.equal(Object.keys(files).length, plannedCount);
+  assert.equal(parseInt(await page.locator('#result-info').innerText(), 10), plannedCount);
+  assert(!Object.keys(files).some(name => /makenovel-asset-credits|\.partial|WebGAL\.exe|DELIVERY_INCOMPLETE/.test(name)));
+  assert.equal(files['game/scene/start.txt'], createHash('sha256').update(await fs.readFile(scene)).digest('hex'));
+  assert.match(await page.locator('#instructions').textContent(), /HTTPS.*index\.html/);
+  await snap(page, 'web-ready');
+  const preview = await opened(() => button(page, '本机试玩网页').click());
+  await preview.waitForURL('https://web-preview.invalid/index.html');
+  assert.deepEqual(await preview.evaluate(() => [typeof window.makenovelDesktop,
+    window.__makenovelCapabilities?.runtimeAI, window.__makenovelCapabilities?.temporaryPreview]), ['undefined', false, true]);
+  await play(preview, false, 'web-preview');
+  await preview.evaluate(() => window.addEventListener('beforeunload', event => {
+    event.preventDefault();
+    event.returnValue = '';
+  }));
+  await closeWindow(preview, () => key(preview, 'F7'));
+  sameHashes(await snapshot(dir), files, 'Web preview left delivery unchanged');
+  await closeWindow(page);
+  step('Selected Web from the ribbon, checked a static build against the saved source and played its second ending offline in the isolated web session.');
 }
 
 async function createPack() {
@@ -1000,15 +1119,54 @@ async function extractDelivery(file, target) {
   return extracted;
 }
 
+async function openGame(cwd, id) {
+  const profile = folder(id + '-profile');
+  const game = await launch({ cwd, executablePath: path.join(cwd, 'WebGAL.exe'),
+    args: ['--user-data-dir=' + profile, proxy], env });
+  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile);
+  await game.waitForURL(url => url.protocol === 'file:' || url.protocol === 'chrome-error:');
+  assert.equal(new URL(game.url()).protocol, 'file:', 'Standalone game entry failed to load');
+  const root = await app.evaluate(({ app }) => app.getAppPath());
+  assert.equal(fileURLToPath(game.url()), path.join(root, 'public', 'index.html'),
+    'Standalone game must use the exact extraction path');
+  return game;
+}
+async function savedClose(game) {
+  await delay(500);
+  const win = await app.browserWindow(game);
+  const closing = app.waitForEvent('close', { timeout: 25000 });
+  const log = await calls();
+  assert.equal(log.length, 0, 'Standalone playback should not require a dialog');
+  await win.evaluate(window => window.close());
+  await closing;
+  app = null;
+}
+
+async function resumeIn(cwd, profile, ending, screenshot) {
+  const restarted = await openGame(cwd, profile);
+  await restarted.locator('.html-body__title-enter').click({ timeout: 25000 });
+  const resume = restarted.getByRole('button', { name: /^(继续游戏|Continue)$/i });
+  await until(async () => (await resume.getAttribute('aria-disabled')) === 'false', screenshot);
+  await resume.click();
+  await stageText(restarted, ending).waitFor();
+  await snap(restarted, screenshot);
+  await savedClose(restarted);
+}
+
 async function playPublishedWindows(packPath) {
   // Only open the synthetic project exported by this run. No installed Player,
   // file associations, personal game data or existing user projects are used.
   assert.equal(path.dirname(result.zip), folder('release'));
   const extracted = await extractDelivery(result.zip, '解压试玩 #100% %20');
   const extractedFiles = await snapshot(extracted);
+  if (blank) assert(!Object.hasOwn(extractedFiles, '素材署名.txt'));
+  else {
+    assert.equal(extractedFiles['素材署名.txt'], result.publicCreditsHash);
+    assert.match(await fs.readFile(path.join(extracted, '素材署名.txt'), 'utf8'), /练习插画/);
+  }
   let first = result.directory;
-  if (checkCopyDenial) {
-    assert(result.directoryDenied && !first);
+  if (checkCopyDenial || blank) {
+    assert(!first && (blank || result.directoryDenied));
     first = await extractDelivery(result.zip, '另一位置');
     sameHashes(extractedFiles, await snapshot(first), '迁移解压位置');
     result.secondExtraction = first;
@@ -1020,30 +1178,7 @@ async function playPublishedWindows(packPath) {
   result.extracted = extracted;
   result.delivery = await verifySameWork(packPath, [first, extracted]);
   step('Compared the complete game manifest and game files in the portable pack and ' +
-    (checkCopyDenial ? 'two ZIP extractions.' : 'the directory and ZIP.'));
-
-  async function openGame(cwd, id) {
-    const profile = folder(id + '-profile');
-    const game = await launch({ cwd, executablePath: path.join(cwd, 'WebGAL.exe'),
-      args: ['--user-data-dir=' + profile, proxy], env });
-    assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile);
-    await game.waitForURL(url => url.protocol === 'file:' || url.protocol === 'chrome-error:');
-    assert.equal(new URL(game.url()).protocol, 'file:', 'Standalone game entry failed to load');
-    const root = await app.evaluate(({ app }) => app.getAppPath());
-    assert.equal(fileURLToPath(game.url()), path.join(root, 'public', 'index.html'),
-      'Standalone game must use the exact extraction path');
-    return game;
-  }
-  async function savedClose(game) {
-    await delay(500);
-    const win = await app.browserWindow(game);
-    const closing = app.waitForEvent('close', { timeout: 25000 });
-    const log = await calls();
-    assert.equal(log.length, 0, 'Standalone playback should not require a dialog');
-    await win.evaluate(window => window.close());
-    await closing;
-    app = null;
-  }
+    (checkCopyDenial || blank ? 'two ZIP extractions.' : 'the directory and ZIP.'));
 
   const direct = await openGame(first, 'directory');
   await play(direct, true, 'directory');
@@ -1051,16 +1186,6 @@ async function playPublishedWindows(packPath) {
   const zipped = await openGame(extracted, 'unpacked');
   await play(zipped, false, 'unpacked');
   await savedClose(zipped);
-  async function resumeIn(cwd, profile, ending, screenshot) {
-    const restarted = await openGame(cwd, profile);
-    await restarted.locator('.html-body__title-enter').click({ timeout: 25000 });
-    const resume = restarted.getByRole('button', { name: /^(继续游戏|Continue)$/i });
-    await until(async () => (await resume.getAttribute('aria-disabled')) === 'false', screenshot);
-    await resume.click();
-    await stageText(restarted, ending).waitFor();
-    await snap(restarted, screenshot);
-    await savedClose(restarted);
-  }
   await resumeIn(extracted, 'unpacked', '第二个结局', 'unpacked-resumed');
   step('Reached different endings, then continued the extracted game after restart.');
   await resumeIn(extracted, 'directory', '第一个结局', 'moved-to-zip');
@@ -1184,7 +1309,7 @@ async function playDelivered(file) {
   assert.equal(await shelf.locator('#guide').isVisible(), false);
   await closeWindow(game, () => key(game, 'F10'));
   await shelf.locator('#guide').waitFor();
-  await shelf.locator('#books strong').filter({ hasText: '练习项目' }).first().waitFor();
+  await shelf.locator('#books strong').filter({ hasText: path.basename(project) }).first().waitFor();
   await snap(shelf, 'player-intro');
   await shelf.locator('#theme').selectOption('dark');
   await shelf.locator('#guide-close').click();
@@ -1252,6 +1377,32 @@ async function checkOfflineReview() {
   assert.match(await workbench.locator('#source .selected').innerText(), /-aiBranch=/);
   await snap(workbench, 'publish-offline-line');
   await closeWindow(workbench);
+  const newFiles = await fs.readdir(folder('delivery'));
+  const quick = newFiles.find(name => !files.includes(name));
+  const currentSeal = await fs.readFile(manifestPath);
+  const publish = async response => {
+    await accept(...(response ? [preflight] : []));
+    await release.locator('#publish').click();
+    await release.locator('main[aria-busy="false"]').waitFor({ timeout: 60000 });
+    const prompt = (await calls()).at(-1);
+    assert.equal(prompt.title, preflight, await release.locator('#feedback').innerText());
+    assert.equal(prompt.response, response);
+    assert.match(prompt.detail, /start\.txt 第 6 行/);
+    assert.deepEqual(await fs.readFile(manifestPath), currentSeal);
+  };
+  await publish(0);
+  assert.match(await release.locator('#feedback').innerText(), /取消/);
+  assert.deepEqual(await fs.readdir(folder('delivery')), newFiles);
+  await publish(1);
+  assert(await release.locator('#completed').isVisible(), await release.locator('#feedback').innerText());
+  const delivered = await release.locator('#location').innerText();
+  assert.notEqual(delivered, path.join(folder('delivery'), quick));
+  assert.deepEqual(await fs.readFile(delivered), await fs.readFile(path.join(folder('delivery'), quick)));
+  await release.locator('#handoff > summary').click();
+  await release.locator('#instructions').waitFor({ state: 'visible' });
+  assert.match(await release.locator('#instructions').innerText(), /固定选项/);
+  await snap(release, 'published-offline');
+  step('Cancelled and confirmed offline review in Publish. Its pack matched the quick export byte for byte.');
   await closeWindow(release);
   step('Located the offline branch at line 6 and confirmed the earlier route run is stale.');
   step('Editing the finished story triggered offline review with the scene, line number and EXE alternative. Cancel kept the previous pack.');
@@ -1272,6 +1423,114 @@ async function checkFieldContrast(field) {
   });
   assert(ratios.text >= 4.5 && ratios.border >= 3 && ratios.hint >= 4.5 && ratios.opacity === 1,
     'Editor field contrast ' + JSON.stringify(ratios));
+}
+
+async function checkCommandFiles(book, startFile) {
+  const first = book.locator('[data-source-start-line="0"]');
+  const picker = book.locator('[data-command-dialog="true"]');
+  const insert = button(first, '本句前插入句子');
+  const initial = await fs.readFile(startFile);
+  await insert.press('Enter');
+  const search = book.getByRole('searchbox', { name: '查找语句' });
+  await search.fill('changeBg');
+  await search.press('Enter');
+  await button(picker, '导入文件…').waitFor();
+  await visible(picker, '将文件拖到此处导入');
+  await snap(book, 'empty-picker');
+  await button(picker, '返回语句').click();
+  assert.equal(await search.inputValue(), 'changeBg');
+  await search.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
+  assert.deepEqual(await fs.readFile(startFile), initial);
+  await insert.press('Enter');
+  await search.fill('bgm');
+  await button(picker, '背景音乐').click();
+  await button(picker, '停止音乐').press('Enter');
+  await picker.waitFor({ state: 'hidden' });
+  await visible(first, '已停止');
+  await button(first, '选择').waitFor();
+  await button(book, '撤销').click();
+  await button(first, '结束游戏').waitFor();
+  const ribbon = button(book, '切换背景');
+  if (!await ribbon.isVisible()) await book.getByRole('tab', { name: '添加语句', exact: true }).click();
+  await ribbon.press('Enter');
+  const dialog = button(picker, '导入文件…');
+  await dialog.waitFor();
+  const input = picker.locator('input[type=file]');
+  await input.setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('ignored') });
+  await picker.getByText(/格式不支持/).waitFor();
+  const background = path.resolve(path.dirname(startFile), '../background');
+  assert.deepEqual(await fs.readdir(background), []);
+  const name = '导入 50% #1;色块{night}.svg';
+  const data = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#356196"/></svg>');
+  const local = folder(name);
+  await fs.writeFile(local, data, { flag: 'wx' });
+  const [chooser] = await Promise.all([book.waitForEvent('filechooser'), dialog.click()]);
+  await chooser.setFiles(local);
+  await picker.waitFor({ state: 'hidden' });
+  await button(first, '切换背景').waitFor();
+  assert.deepEqual(await fs.readFile(path.join(background, name)), data);
+  assert.deepEqual(await fs.readFile(startFile), initial);
+  await snap(book, 'imported-background');
+  await button(book, '保存脚本').click();
+  await until(async () => (await fs.readFile(startFile, 'utf8')).includes('changeBg:导入 50%25 %231%3B色块%7Bnight%7D.svg'), 'import selected one URL');
+  await insert.press('Enter');
+  await button(picker, '切换背景').click();
+  await input.setInputFiles({ name, mimeType: 'image/svg+xml', buffer: Buffer.from('changed') });
+  await picker.getByText(/同名素材已存在/).waitFor();
+  await snap(book, 'import-conflict');
+  assert.deepEqual(await fs.readFile(path.join(background, name)), data);
+  await button(picker, '关闭').first().click();
+  await picker.waitFor({ state: 'hidden' });
+  await button(first, '关闭背景').click();
+  await visible(first, '已关闭');
+  await button(first, '选择').click();
+  await button(book, name).press('Enter');
+  await button(first, '关闭背景').waitFor();
+  await visible(first, name);
+  await button(book, '撤销').click();
+  await visible(first, '已关闭');
+  await button(book, '撤销').click();
+  await button(first, '关闭背景').waitFor();
+  await button(book, '撤销').click();
+  await button(first, '结束游戏').waitFor();
+  await button(book, '保存脚本').click();
+  await until(async () => initial.equals(await fs.readFile(startFile)), 'undo file command');
+  step('Stopped music in an empty project. A wrong format and a duplicate left files intact. Imported an escaped SVG, closed, reselected and undid the background.');
+  await insert.press('Enter');
+  await search.fill('playEffect');
+  await search.press('Enter');
+  const sound = makeToneWav([330], 0.2);
+  await input.setInputFiles({ name: '铃声.wav', mimeType: 'audio/wav', buffer: sound });
+  await picker.waitFor({ state: 'hidden' });
+  assert.deepEqual(await fs.readFile(path.resolve(path.dirname(startFile), '../vocal/铃声.wav')), sound);
+  const field = name => first.getByLabel(name, { exact: true });
+  await field('音效音量').fill('101');
+  await field('音效音量').blur();
+  assert.equal(await field('音效音量').getAttribute('aria-invalid'), 'true');
+  await field('音效音量').press('Escape');
+  await field('音效音量').fill('42');
+  await field('音效音量').blur();
+  await field('循环 ID').fill('track1');
+  await field('循环 ID').blur();
+  await button(book, '保存脚本').click();
+  await until(async () => (await fs.readFile(startFile, 'utf8')).includes('playEffect:铃声.wav -volume=42 -id=track1;'), 'play looping sound');
+  await button(first, '停止音效').click();
+  assert.equal(await field('停止循环 ID').inputValue(), 'track1');
+  assert.equal(await field('音效音量').count(), 0);
+  await snap(book, 'sound-stop');
+  await button(book, '保存脚本').click();
+  await until(async () => (await fs.readFile(startFile, 'utf8')).includes('playEffect:none -id=track1;'), 'stop that loop');
+  await field('停止循环 ID').fill('');
+  await field('停止循环 ID').blur();
+  await button(book, '保存脚本').click();
+  await until(async () => (await fs.readFile(startFile, 'utf8')).includes('playEffect:none;'), 'stop one-shot only');
+  await first.hover();
+  await button(first, '删除本句').click();
+  await button(first, '结束游戏').waitFor();
+  await button(book, '保存脚本').click();
+  await until(async () => initial.equals(await fs.readFile(startFile)), 'remove stopped sound');
+  step('Imported an effect into vocal, validated volume and checked the saved loop, targeted stop and one-shot stop commands.');
 }
 
 async function checkCommandKeys(book, startFile) {
@@ -1371,11 +1630,242 @@ async function checkCommandKeys(book, startFile) {
   step('Used keyboard to fold, preview, search, insert and remove. Cancel and deletion returned focus. IME confirmation kept the picker open.');
 }
 
+async function checkDraftConflict(book, startFile, open) {
+  const original = await fs.readFile(startFile);
+  const read = () => fs.readFile(startFile, 'utf8');
+  const other = '\uFEFF; 磁盘内容\r\nend;\n';
+  const newest = '\uFEFF; 另一窗口再次保存\r\nend;\n';
+  const note = '尚未保存的本地对白';
+  const tools = async () => {
+    await button(book, '版本与恢复…').click();
+    const dialog = book.getByRole('dialog', { name: '版本与恢复' });
+    await dialog.waitFor();
+    return dialog;
+  };
+  const compare = async () => {
+    await button(book, '比较版本…').click();
+    const dialog = book.getByRole('dialog', { name: '比较版本' });
+    await dialog.locator('.monaco-diff-editor').waitFor();
+    await until(() => button(dialog, '载入磁盘版本').isEnabled(), 'comparison ready');
+    return dialog;
+  };
+  const isDraft = async () => {
+    const field = book.locator('textarea[data-dialogue-text]').first();
+    await field.waitFor();
+    assert.equal(await field.inputValue(), note);
+  };
+  await button(book, '添加对白').click();
+  const field = book.locator('textarea[data-dialogue-text]:focus');
+  await field.fill(note);
+  await field.blur();
+  await fs.writeFile(startFile, other);
+  await button(book, '保存脚本').click();
+  await visible(book, '文件冲突');
+  await isDraft();
+  let versions = await tools();
+  await app.evaluate(({ session }) => {
+    globalThis.stoppedDraft = false;
+    session.defaultSession.once('will-download', (event, item) => {
+      globalThis.stoppedDraft = item.getFilename().startsWith('scene-draft-');
+      event.preventDefault();
+    });
+  });
+  await button(versions, '下载草稿').click();
+  await until(() => app.evaluate(() => globalThis.stoppedDraft), 'canceled a real draft download');
+  await button(versions, '关闭').click();
+  let diff = await compare();
+  await diff.getByText(/磁盘内容/).first().waitFor();
+  await diff.getByText(new RegExp(note)).first().waitFor();
+  await snap(book, 'draft-comparison');
+  await help(book, 'recovery', '比较版本');
+  await book.keyboard.press('Escape');
+  await diff.waitFor({ state: 'hidden' });
+  await isDraft();
+  await compare();
+  await fs.writeFile(startFile, newest);
+  await button(diff, '载入磁盘版本').click();
+  await diff.getByText(/磁盘版本再次变化/).waitFor();
+  await button(diff, '取消').click();
+  await isDraft();
+  await book.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    window.restoreArchiveWrites = () => { Storage.prototype.setItem = original; };
+    Storage.prototype.setItem = function (key, value) {
+      if (key.includes(':archive-')) throw new DOMException('quota', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+  });
+  await compare();
+  await button(diff, '载入磁盘版本').click();
+  await diff.getByText(/无法保存或核对本机副本/).waitFor();
+  await book.evaluate(() => window.restoreArchiveWrites());
+  await button(diff, '取消').click();
+  await isDraft();
+  assert.equal(await read(), newest);
+  await compare();
+  await button(diff, '载入磁盘版本').click();
+  await diff.waitFor({ state: 'hidden' });
+  await visible(book, '已保存');
+  assert.equal(await read(), newest);
+  await closeWindow(book);
+  book = await open();
+  versions = await tools();
+  const draft = versions.getByRole('listitem').filter({ hasText: '切换前的草稿' }).filter({ hasText: note });
+  await draft.waitFor();
+  await snap(book, 'draft-recovery');
+  await button(draft, '恢复到草稿').click();
+  await visible(book, '文件冲突');
+  await isDraft();
+  diff = await compare();
+  await button(diff, '保留草稿继续编辑').click();
+  await visible(book, '未保存草稿');
+  await isDraft();
+  assert.equal(await read(), newest);
+  await button(book, '保存脚本').click();
+  await until(async () => (await read()).includes(note), 'explicit conflict save');
+  await visible(book, '已保存');
+  await tools();
+  const saved = versions.getByRole('listitem').filter({ hasText: '切换前的磁盘版本' });
+  await saved.filter({ hasText: '另一窗口再次保存' }).waitFor();
+  await button(saved, '删除副本…').click();
+  await button(saved, '取消').click();
+  await saved.waitFor();
+  await button(draft, '删除副本…').click();
+  await button(draft, '确认永久删除此副本').click();
+  await draft.waitFor({ state: 'hidden' });
+  await saved.waitFor();
+  await fs.writeFile(startFile, original);
+  await button(versions, '检查磁盘版本').click();
+  await book.getByText(/^1\s*行脚本/).first().waitFor();
+  assert.deepEqual(await fs.readFile(startFile), original);
+  step('Cancelled draft download and comparison, rejected a stale revision and full storage, restored after reopening and saved only the explicit choice.');
+  return book;
+}
+
+async function checkFieldNavigation(book, startFile) {
+  const original = await fs.readFile(startFile);
+  const load = async bytes => {
+    await button(book, '版本与恢复…').click();
+    const versions = book.getByRole('dialog', { name: '版本与恢复' });
+    await versions.waitFor();
+    await fs.writeFile(startFile, bytes);
+    await button(versions, '检查磁盘版本').click();
+  };
+  const raw = 'wait:500 -nobreak={hold}; 保留注释 ; @makenovel-node pause\r\nwait:125 -nobreak=false;\r\nend;';
+  await load(raw);
+  const wait = book.getByLabel('等待时间（毫秒）', { exact: true });
+  await wait.nth(1).waitFor();
+  await book.locator('code').filter({ hasText: '{hold}' }).waitFor();
+  for (const i of [0, 1]) {
+    await wait.nth(i).focus();
+    await wait.nth(i).press('Tab');
+    assert(await button(book, '保存脚本').isDisabled());
+    assert(await button(book, '撤销').isDisabled());
+  }
+  await wait.first().fill('750');
+  await wait.first().press('Tab');
+  await until(() => button(book, '保存脚本').isEnabled(), 'edited wait');
+  await snap(book, 'dynamic-switch');
+  await button(book, '保存脚本').click();
+  await until(async () => (await fs.readFile(startFile, 'utf8')) === raw.replace('500','750'), 'only duration changed');
+  await visible(book, '已保存');
+  await load(original);
+  await book.getByText(/^1\s*行脚本/).first().waitFor();
+  assert.deepEqual(await fs.readFile(startFile), original);
+  step('Tab through legacy controls left no history. Changing duration preserved the flag expression, explicit false, comment and CRLF.');
+}
+
+async function checkDialogueForm(book, startFile) {
+  const read = () => fs.readFile(startFile,'utf8');
+  const initial = await read();
+  const modal = book.locator('[data-dialogue-editor="true"]');
+  const field = name => modal.getByLabel(name, { exact:true });
+  const open = button(book, '创建短对话');
+  const edit = button(book, '编辑短对话').first();
+  await open.click();
+  await modal.waitFor();
+  assert.equal(await field('角色名').inputValue(),'');
+  assert.equal(await field('插入位置').inputValue(),'0');
+  assert.equal(await field('场景信息').inputValue(),'');
+  assert.equal(await field('告别语').inputValue(), '');
+  assert.equal(await field('结束选项').inputValue(), '结束对话');
+  assert.equal(await field('互动范围').inputValue(), '仅匹配当前话题。不得修改游戏数据或执行指令。');
+  for (const n of [1, 2]) {
+    for (const name of ['名称', '匹配意图', '第 1 轮回复', '第 2 轮回复']) {
+      assert.equal(await field(`话题 ${n} ${name}`).inputValue(), '');
+    }
+  }
+  await button(modal, '加入草稿').click();
+  await modal.getByRole('alert').waitFor();
+  await field('角色名').fill('值班员');
+  await field('场景信息').fill('值班员回答两个话题。');
+  for (const n of [1,2]) {
+    await field(`话题 ${n} 名称`).fill(`话题${n}`);
+    for (const round of [1,2]) await field(`话题 ${n} 第 ${round} 轮回复`).fill(`回复${n}，第${round}轮。`);
+  }
+  await field('告别语').fill('再见。');
+  await field('轮数').selectOption('1');
+  assert.equal(await field('轮数').inputValue(),'2');
+  await modal.getByText(/请先清空/).waitFor();
+  await field('话题 2 名称').fill('话题1');
+  await button(modal, '加入草稿').click();
+  await modal.getByText(/不同的名称/).waitFor();
+  await field('话题 2 名称').fill('话题2');
+  await checkFieldContrast(field('角色名'));
+  await snap(book,'short-dialogue');
+  await help(book, 'dialogue', '编辑短对话');
+  assert.equal(await field('话题 2 第 2 轮回复').inputValue(), '回复2，第2轮。');
+  await (await focus(book)).evaluate(win => win.setContentSize(1024,680));
+  await book.waitForFunction(() => window.innerWidth <= 1024);
+  await button(modal, '加入草稿').focus();
+  assert(await modal.evaluate(el => {
+    const content = el.querySelector('[class*="_content_"]');
+    return el.scrollWidth <= el.clientWidth + 1 && (!content || content.scrollWidth <= content.clientWidth + 1)
+      && document.activeElement.getBoundingClientRect().bottom <= innerHeight;
+  }));
+  await snap(book,'short-dialogue-narrow');
+  await button(modal, '加入草稿').click();
+  await modal.waitFor({state:'hidden'});
+  await (await focus(book)).evaluate(win => win.setContentSize(1460,900));
+  assert.equal(await read(), initial);
+  await edit.waitFor();
+  await button(book,'保存脚本').click();
+  await until(async () => (await read()).includes('回复2，第2轮。'),'stored dialogue');
+  const saved = await read();
+  assert.equal(saved.match(/ -dialogue=v1:/g)?.length,2);
+  assert.equal(saved.match(/ -aiBranch=/g)?.length,2);
+  assert.match(saved,/告别|再见。/);
+  await snap(book,'short-dialogue-saved');
+  await edit.click();
+  assert.equal(await field('角色名').inputValue(),'值班员');
+  assert(await field('轮数').isDisabled());
+  const answer = field('话题 2 第 2 轮回复');
+  await answer.fill('取消修改。');
+  await answer.press('Escape');
+  await modal.waitFor({state:'hidden'});
+  await edit.click();
+  assert.equal(await answer.inputValue(),'回复2，第2轮。');
+  await answer.fill('替换回复。');
+  await answer.press('Control+s');
+  await modal.waitFor({state:'hidden'});
+  assert.equal(await read(),saved);
+  await button(book,'保存脚本').click();
+  await until(async () => (await read()).includes('替换回复。'),'updated dialogue');
+  assert.equal(await read(),saved.replace('回复2，第2轮。','替换回复。'));
+  await button(book,'撤销').click();
+  await button(book,'撤销').click();
+  await button(book.locator('[data-source-start-line="0"]'),'结束游戏').waitFor();
+  await button(book,'保存脚本').click();
+  await until(async () => (await read()) === initial,'undo dialogue as one edit');
+  step('Created and reopened a short dialogue. Refused data loss, cancelled changes, edited one reply without changing IDs, and undid both transactions.');
+}
+
 async function checkBlankBranches(title, startFile) {
   const search = library.getByLabel('查找作品');
   const open = async () => {
     await search.fill(title);
     const book = await opened(() => library.getByRole('link', { name: '编辑', exact: true }).click());
+    await book.emulateMedia({ colorScheme: null });
     await book.getByRole('tab', { name: '导出', exact: true }).waitFor({ timeout: 45000 });
     await (await focus(book)).evaluate(win => { win.unmaximize(); win.setContentSize(1460, 900); });
     if (!await button(book, '添加对白').isVisible()) {
@@ -1386,12 +1876,28 @@ async function checkBlankBranches(title, startFile) {
     await button(book, '添加对白').waitFor();
     return book;
   };
-  const book = await open();
+  let book = await open();
   await book.getByText(/^1\s*行脚本/).first().waitFor();
   await snap(book, 'blank-editor');
+  if (!upgrade) await checkDialogueForm(book, startFile);
+  if (!upgrade) book = await checkDraftConflict(book, startFile, open);
+  if (!upgrade) await checkFieldNavigation(book, startFile);
+  await checkCommandFiles(book, startFile);
   await checkCommandKeys(book, startFile);
-  await button(book, '创建选择分支').click();
   const position = book.getByLabel('分支插入位置');
+  const first = book.locator('[data-source-start-line="0"]');
+  const before = await fs.readFile(startFile);
+  if (!await button(book, '分支选择').isVisible()) await book.getByRole('tab', { name: '添加语句', exact: true }).click();
+  await button(book, '分支选择').press('Enter');
+  assert.equal(await position.inputValue(), '0');
+  await button(book.getByRole('dialog').filter({ has: position }), '取消').click();
+  await position.waitFor({ state: 'hidden' });
+  assert.deepEqual(await fs.readFile(startFile), before);
+  await button(first, '本句前插入句子').press('Enter');
+  const commandSearch = book.getByRole('searchbox', { name: '查找语句' });
+  await commandSearch.fill('choose');
+  await commandSearch.press('Enter');
+  assert.equal(await position.inputValue(), '0');
   const end = await position.locator('option').filter({ hasText: '结束游戏' }).getAttribute('value');
   assert.ok(end && end !== 'end');
   await position.selectOption(end);
@@ -1417,6 +1923,14 @@ async function checkBlankBranches(title, startFile) {
   assert.doesNotMatch(await book.locator('body').innerText(), /mn_branch_[a-f0-9]{32}/);
   await book.getByText(/^9\s*行脚本/).first().waitFor();
   await snap(book, 'blank-branch');
+  const optionName = book.getByLabel('选项 1 名称', { exact: true });
+  await optionName.fill('选项一:新目标');
+  await optionName.blur();
+  assert.equal(await optionName.getAttribute('aria-invalid'), 'true');
+  await optionName.press('Escape');
+  assert.equal(await optionName.inputValue(), '选项一');
+  assert.equal(await read(), saved);
+  step('Both branch entry points used the insertion row. Cancel and an invalid option label kept the original script and target.');
 
   const pick = book.getByRole('button', { name: '选择跳转目标', exact: true }).first();
   await pick.click();
@@ -1555,7 +2069,7 @@ async function createRegularBook(existingTitle) {
   await button(library, '新建作品').click();
   const field = label => library.getByRole('textbox', { name: label, exact: true });
   assert.equal(await field('作品名称').inputValue(), '');
-  await field('作品名称').fill(existingTitle);
+  if (existingTitle) await field('作品名称').fill(existingTitle);
   const submit = button(library, '创建');
   assert(await submit.isDisabled());
   await field('作品名称').fill(title);
@@ -1568,7 +2082,7 @@ async function createRegularBook(existingTitle) {
     assert.deepEqual(await fs.readdir(path.join(created, dir)), []);
   }
   assert.match(await fs.readFile(path.join(created, 'config.txt'), 'utf8'), /Game_key:makenovel-[a-f0-9-]{36};/);
-  if (studio !== '--development' && process.platform === 'win32') await checkCliCreation(title, created);
+  if (!blank && studio !== '--development' && process.platform === 'win32') await checkCliCreation(title, created);
   return { title, created };
 }
 
@@ -1640,13 +2154,132 @@ async function checkStudioUpgrade() {
   step('Verified all ' + Object.keys(before).length + ' original files. No author text, key or media crossed into the new project.');
 }
 
+// Exercise the actual paired Player and its single-instance forwarding path.
+// Redirect only user data and network for the second process. For separate
+// distributions, capture the OS association handoff without invoking it.
+async function checkPackHandoff(page, file, ready) {
+  const cwd = path.resolve(player);
+  const paired = path.basename(path.resolve(studio)) === 'Studio' &&
+    cwd === path.resolve(studio, '../Player');
+  const profile = folder('handoff-profile');
+  const args = ['--user-data-dir=' + profile, proxy];
+  const exe = path.join(cwd, 'MakeNovel Player.exe');
+  let reader;
+  try {
+    if (paired) {
+      reader = await _electron.launch({ executablePath: exe, cwd, env: packagedEnvironment(env), args, timeout: 60000 });
+      assert.equal(await reader.evaluate(({ app }) => app.getPath('userData')), profile);
+      reader.on('window', page => watch(page));
+      const shelf = await reader.firstWindow();
+      await shelf.locator('#guide').waitFor();
+    }
+    await app.evaluate(({ shell }, { exe, file, args, paired, cwd }) => {
+      const child = process.getBuiltinModule('node:child_process');
+      const { spawn } = child, { openPath } = shell;
+      globalThis.handoff = { associated: [], paired: [] };
+      globalThis.resetHandoff = () => { child.spawn = spawn; shell.openPath = openPath; };
+      shell.openPath = async target => { globalThis.handoff.associated.push(target); return ''; };
+      child.spawn = (target, argv, options) => {
+        if (!paired || target !== exe || argv.length !== 1 || argv[0] !== file || options.shell !== false || options.cwd !== cwd) {
+          throw new Error('Unexpected Player launch.');
+        }
+        globalThis.handoff.paired.push([target, ...argv]);
+        return spawn(target, [...args, ...argv], options);
+      };
+    }, { exe, file, args, paired, cwd });
+    await page.locator('#play').click();
+    await ready();
+    assert.equal(await page.locator('#feedback').innerText(), '');
+    const targets = await app.evaluate(() => globalThis.handoff);
+    assert.deepEqual(targets, paired ? { associated: [], paired: [[exe, file]] } : { associated: [file], paired: [] });
+    result.packHandoff = targets;
+    if (reader) {
+      const game = await until(() => reader.windows().find(w => w.url().startsWith('mnplay:')), 'forwarded pack');
+      await game.locator('.html-body__title-enter').waitFor({ timeout: 30000 });
+      // The shell records the book only after loadURL has completed.
+      const recentPath = path.join(profile, 'recent.json');
+      await until(() => exists(recentPath), 'Player shelf update');
+      const recent = JSON.parse(await fs.readFile(recentPath, 'utf8'));
+      assert.deepEqual(recent.entries.map(row => row.path), [file]);
+      await game.locator('.html-body__title-enter').click();
+      await game.getByRole('button', { name: /^(开始游戏|Start Game)$/i }).waitFor();
+      const shelf = reader.windows().find(w => w !== game);
+      await closeWindow(game, () => key(game, 'F10', [], reader));
+      await shelf.locator('#books strong').filter({ hasText: path.basename(project) }).first().waitFor();
+      await reader.close();
+      reader = null;
+      step('Studio launched the suite Player with no file association. The running isolated Player received the pack and returned to the shelf.');
+    } else step('Separate Studio requested the OS association for the exact verified pack. No system association was changed.');
+  } finally {
+    await app.evaluate(() => globalThis.resetHandoff?.());
+    if (reader) await reader.evaluate(({ app }) => app.exit(1)).catch(() => {});
+  }
+}
+
+async function checkBlankJourney() {
+  await startStudio();
+  const welcome = library.locator('section[aria-label="新手教程"]');
+  await welcome.waitFor();
+  await library.keyboard.press('Escape');
+  await welcome.waitFor({ state: 'detached' });
+  await library.locator('section[aria-label="空作品库"]').waitFor();
+  const { title, created } = await createRegularBook();
+  assert.equal(path.dirname(created), project);
+  assert(!await exists(path.join(author, 'games/练习项目')));
+  async function openBook() {
+    await library.getByLabel('查找作品').fill(title);
+    editor = await opened(() => library.getByRole('link', { name: '编辑', exact: true }).click());
+    await editor.getByRole('tab', { name: '导出', exact: true }).waitFor({ timeout: 45000 });
+    assert.equal(await lesson().count(), 0);
+  }
+  await openBook();
+  await (await focus(editor)).evaluate(win => { win.unmaximize(); win.setContentSize(1460, 900); });
+  if (!await button(editor, '添加对白').isVisible()) await button(editor, '打开 start.txt').click();
+  await button(editor, '添加对白').waitFor();
+  await snap(editor, 'regular');
+  step('Started in an empty library. Closed onboarding and opened a blank project without a lesson.');
+  await writeDialogues();
+  await arrangeStage();
+  await createBranch();
+  await tryPreview();
+  const saved = await fs.readFile(scene);
+  await closeWindow(editor);
+  await stop();
+  await startStudio();
+  await openBook();
+  assert.deepEqual(await fs.readFile(scene), saved);
+  const { publishBlank } = await import('./studio-blank.mjs');
+  const pack = await publishBlank({ app, editor, project, folder, result, button, accept, opened, menu, snap, step, closeWindow, focus,
+    handoff: checkPackHandoff });
+  assert.deepEqual(await fs.readFile(scene), saved);
+  await stop();
+  await playPublishedWindows(pack);
+  await playDelivered(pack);
+}
+
 async function checkStudioAndPlayer() {
   await createLesson();
   await writeStory();
   await tryPreview();
   const file = await createPack();
+  if (studio !== '--development') await tryWebRelease();
   await stop();
-  if (result.zip) await playPublishedWindows(file);
+  if (result.web) {
+    const { checkPublishedWeb } = await import('./web-published.mjs');
+    result.hostedWeb = await checkPublishedWeb({ directory: result.web, folder });
+    step('Served the released website on loopback. Checked a nested path, corrupt file, restart, continue, quick load and both endings without an editor connection.');
+  }
+  if (result.zip) {
+    await playPublishedWindows(file);
+    const { checkReaderDelivery } = await import('./reader-handoff.mjs');
+    assert.deepEqual(Object.keys(result.readerChecks), checkCopyDenial ? ['pack', 'zip'] : ['pack', 'directory', 'zip']);
+    result.readerVerified = await checkReaderDelivery(readerDeliveries.map(item => ({
+      ...item, directory: item.kind === 'zip' ? result.extracted : item.kind === 'directory' ? result.directory : undefined,
+    })), snap);
+    assert.equal(result.readerVerified.filter(item => item.sha256).length, 3);
+    assert.equal(result.readerVerified.filter(item => item.count).length, checkCopyDenial ? 1 : 2);
+    step('Checked the actual pack, credits, Windows ZIP and game folders on the offline reader pages after closing Studio.');
+  }
   if (player) {
     await playDelivered(file);
     await finishLesson();
@@ -1657,6 +2290,26 @@ async function checkStudioAndPlayer() {
 
 try {
   if (upgrade) await checkStudioUpgrade();
+  else if (customEngine) {
+    const { checkProjectEngine } = await import('./studio-project-engine.mjs');
+    await checkProjectEngine({
+      studio, project, folder, snap, step, button, opened, menu, accept, closeWindow, stop, result,
+      extractDelivery, openGame, play, savedClose, resumeIn,
+      async start() {
+        await startStudio();
+        await button(library, '新建作品').waitFor();
+        const welcome = library.locator('section[aria-label="新手教程"]');
+        if (await welcome.isVisible()) {
+          await library.keyboard.press('Escape');
+          await welcome.waitFor({ state: 'detached' });
+        }
+        editor = await opened(() => library.getByRole('link', { name: '编辑', exact: true }).click());
+        await editor.getByRole('tab', { name: '导出', exact: true }).waitFor({ timeout: 45000 });
+        return { app, editor };
+      },
+    });
+  }
+  else if (blank) await checkBlankJourney();
   else if (production) {
     const { checkProduction } = await import('./studio-production.mjs');
     await checkProduction({

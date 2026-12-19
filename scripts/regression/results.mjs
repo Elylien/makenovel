@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util';
 import path from 'node:path';
 import os from 'node:os';
@@ -44,6 +45,43 @@ function frameworkCounts(text, jest) {
   return counts;
 }
 
+// A later scenario can abort before the runner prints all folders. Keep
+// earlier results and the failing report available even on a non-zero exit.
+function windowResults(suite, text) {
+  const parent = path.join(root, '.scratch', suite.evidenceDir ?? 'game-pack-windows');
+  const runs = new Set(text.split('\n').map(line => line.trim()).filter(line =>
+    line.startsWith(parent + path.sep) && path.resolve(line).startsWith(parent + path.sep) &&
+    /^run-[a-z0-9]+$/i.test(path.basename(line))).map(line => path.resolve(line)));
+  const evidenceFiles = [...runs].map(run => path.join(run, 'result.json'))
+    .filter(file => existsSync(file)).map(file => path.relative(root, file));
+  const remaining = new Set(suite.scenarios);
+  const required = remaining.size || 1;
+  let checks = 0;
+  try {
+    for (const file of evidenceFiles) {
+      const report = readJson(path.join(root, file));
+      if (report.passed !== true || !Array.isArray(report.steps) || !report.steps.length ||
+          !Array.isArray(report.errors) || report.errors.length !== 0) {
+        throw new Error(`${suite.id} 窗口报告未通过 ${file}`);
+      }
+      if (suite.hosts && (!Array.isArray(report.hosts) || !suite.hosts.every(host => report.hosts.includes(host)) ||
+          !Array.isArray(report.requests) || report.requests.length !== 0)) {
+        throw new Error(`${suite.id} 缺少双播放器离线验证`);
+      }
+      remaining.delete(report.scenario);
+      checks += report.steps.length;
+    }
+    if (runs.size !== required || evidenceFiles.length !== required) {
+      throw new Error(`${suite.id} 需要 ${required} 份独立窗口报告，发现 ${runs.size} 个目录及 ${evidenceFiles.length} 份报告`);
+    }
+    if (remaining.size) throw new Error(`${suite.id} 缺少场景 ${[...remaining].join('、')}`);
+  } catch (error) {
+    error.evidenceFiles = evidenceFiles;
+    throw error;
+  }
+  return { checks, evidence: evidenceFiles[0], ...(required > 1 ? { evidenceFiles } : {}) };
+}
+
 // Build, packaging and replay checks have separate proof. Never add their
 // file counts, output lines or GUI steps to the number of test cases.
 export function analyze(suite, output, evidenceDir) {
@@ -72,17 +110,7 @@ export function analyze(suite, output, evidenceDir) {
   } else if (suite.type === 'installer') {
     if (/^All [1-9]\d* payload hashes verified/m.test(text) && /^SHA256: [a-f0-9]{64}$/im.test(text)) return {};
   } else if (suite.type === 'windows') {
-    const parent = path.join(root, '.scratch', suite.evidenceDir ?? 'game-pack-windows');
-    const run = text.split('\n').map(line => line.trim()).find(line =>
-      line.startsWith(parent + path.sep) && path.resolve(line).startsWith(parent + path.sep) &&
-      /^run-[a-z0-9]+$/i.test(path.basename(line)));
-    if (run) {
-      const file = path.join(run, 'result.json');
-      const report = readJson(file);
-      if (report.passed === true && report.steps?.length && report.errors?.length === 0) {
-        return { checks: report.steps.length, evidence: path.relative(root, file) };
-      }
-    }
+    return windowResults(suite, text);
   } else if (suite.type === 'standalone') {
     const run = text.match(/^Process smoke report: (.+)$/m)?.[1];
     if (run) {

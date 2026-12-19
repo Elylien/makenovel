@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>核对文件 · MakeNovel</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg:#f1f3f7; --surface:#fff; --ink:#192230; --sub:#516073; --line:#c9d2df;
+    --accent:#2254b4; --hover:#eff5ff; --ok:#116240; --error:#ac2923;
+  }
+  @media(prefers-color-scheme:dark) {
+    :root {
+      --bg:#141820; --surface:#212630; --ink:#e8ecf5; --sub:#b7c2d6; --line:#485569;
+      --accent:#9fbcff; --hover:#2c384d; --ok:#86deb6; --error:#ffb4aa;
+    }
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif }
+  main { max-width:760px; margin:auto; padding:clamp(16px,5vw,46px) clamp(14px,4vw,28px); overflow-wrap:anywhere }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:4px 20px; margin-bottom:18px }
+  h1 { margin:0 auto 0 0; font-size:23px; border-left:5px solid #4680de; padding-left:12px }
+  section { border:1px solid var(--line); border-radius:8px; background:var(--surface); padding:clamp(16px,4vw,26px) }
+  section.over { outline:2px solid var(--accent); background:var(--hover) }
+  p { margin:0 }
+  #product, #hint, footer, small { color:var(--sub); font-size:14px }
+  button { font:inherit; font-weight:600; padding:7px 18px; color:white; background:#285abd; border:1px solid transparent; border-radius:5px; cursor:pointer }
+  button:hover { background:#1b489e }
+  button:disabled { opacity:.6; cursor:default }
+  :focus-visible { outline:3px solid var(--accent); outline-offset:4px }
+  .row { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px }
+  #result { margin-top:20px; border-top:1px solid var(--line); padding-top:16px }
+  #file { font-size:14px; color:var(--sub) }
+  #state { font-size:17px; font-weight:600 }
+  #state[data-state="success"] { color:var(--ok) }
+  #state[data-state="error"] { color:var(--error) }
+  #issues { margin:8px 0 0; padding-left:22px }
+  #issues:empty { display:none }
+  #issues bdi { font:14px/1.6 Consolas,monospace }
+  #folder-list > div { padding:12px 0 0 16px }
+  progress { width:100%; accent-color:var(--accent); margin-top:8px }
+  h2 { margin:24px 0 8px; font-size:16px }
+  details { border-top:1px solid var(--line); padding:12px 0 }
+  summary { cursor:pointer; font-weight:600 }
+  small { display:block; font-weight:400 }
+  code { display:block; margin-top:8px; padding:10px; background:var(--surface); font:14px/1.6 Consolas,monospace; user-select:all }
+  footer { border-top:1px solid var(--line); padding-top:14px }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>核对文件</h1><span id="product">MakeNovel</span></header>
+  <section aria-label="选择文件">
+    <div class="row" id="controls" hidden>
+      <button id="choose" type="button" disabled>选择文件</button>
+      <input id="picker" type="file" hidden>
+      <button id="choose-folder" type="button" hidden>选择游戏目录</button>
+      <input id="folder-picker" type="file" webkitdirectory multiple hidden>
+      <p id="hint">也可拖入一个文件。仅在本机读取。</p>
+    </div>
+    <noscript>自动核对需要 JavaScript。请展开下方文件名，手动核对完整摘要。</noscript>
+    <div id="result" hidden>
+      <p id="file" dir="auto"></p>
+      <p id="state" role="status" aria-live="polite"></p>
+      <ul id="issues"></ul>
+      <progress aria-label="核对进度" hidden></progress>
+    </div>
+  </section>
+  <h2>交付文件</h2>
+  <div id="list"></div>
+  <footer>按大小和分块 SHA-256 核对，无法验证发布者身份。展开文件名查看完整摘要。</footer>
+</main>
+<script id="catalog" type="application/json">null</script>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const choose = get('choose'), picker = get('picker'), progress = document.querySelector('progress');
+const chooseFolder = get('choose-folder'), folderPicker = get('folder-picker');
+const panel = document.querySelector('section'), issues = get('issues');
+let revision = 0, folderLabel = '';
+const nameKey = name => name.normalize('NFC').toLowerCase();
+
+function status(kind, message, directory = false) {
+  get('result').hidden = false;
+  get('state').dataset.state = kind;
+  get('state').textContent = message;
+  const busy = kind === 'busy';
+  progress.hidden = !busy;
+  choose.disabled = busy && directory;
+  chooseFolder.disabled = busy && !directory;
+  choose.textContent = busy && !directory ? '取消核对' : '选择文件';
+  chooseFolder.textContent = busy && directory ? '取消核对' : folderLabel;
+}
+
+function displayCatalog({ version, product, blockSize, files, folder }) {
+  if (!Number.isSafeInteger(blockSize) || blockSize < 1 || blockSize > 8 * 1024 * 1024 ||
+      !Array.isArray(files) || (!files.length && !folder)) throw Error();
+  function validate(items, selector) {
+    const rows = document.querySelectorAll(selector);
+    if (!Array.isArray(items) || items.length !== rows.length ||
+        new Set(items.map(f => nameKey(f.name))).size !== items.length) throw Error();
+    for (const [i, { name, size, sha256, blocks }] of items.entries()) {
+      if (!name || !Number.isSafeInteger(size) || size < 0 || !Array.isArray(blocks)
+          || blocks.length !== Math.ceil(size / blockSize) ||
+          ![sha256, ...blocks].every(h => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h))) throw Error();
+      if (rows[i].querySelector('bdi').textContent !== name || rows[i].querySelector('code').textContent !== sha256 ||
+          (blocks.length === 1 && blocks[0] !== sha256)) throw Error();
+    }
+  }
+  validate(files, '#list details');
+  if (folder) {
+    if (!['zip', 'directory'].includes(folder.kind) || !folder.entries.length) throw Error();
+    validate(folder.entries, '#folder-list details');
+    folderLabel = folder.kind === 'zip' ? '选择解压目录' : '选择游戏目录';
+    chooseFolder.textContent = folderLabel;
+  }
+  get('product').textContent = product + ' · ' + version;
+}
+
+// Each file is streamed in slices no larger than 8 MiB. Stop outdated reads
+// when cancelled, or when the user drops a different file.
+async function match(request, file, entries, blockSize) {
+  let candidates = entries.filter(item => item.size === file.size);
+  if (!candidates.length) return [];
+  for (let start = 0, i = 0; start < file.size; start += blockSize, i++) {
+    const data = await file.slice(start, start + blockSize).arrayBuffer();
+    if (request !== revision) return [];
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    if (request !== revision) return [];
+    const digest = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    candidates = candidates.filter(item => item.blocks[i] === digest);
+    if (!candidates.length) return [];
+    progress.value += data.byteLength;
+  }
+  return candidates;
+}
+
+async function check(selection, { files, blockSize }) {
+  const request = ++revision;
+  issues.replaceChildren();
+  const file = selection.length === 1 ? selection[0] : null;
+  get('file').textContent = file?.name || '';
+  if (!file) return status('error', '请每次选择一个文件。');
+  if (!files.some(item => item.size === file.size)) return status('error', '大小不符。请选择清单中的原始文件。');
+  progress.max = file.size;
+  progress.value = 0;
+  status('busy', '正在核对…');
+  try {
+    const candidates = await match(request, file, files, blockSize);
+    if (request !== revision) return;
+    if (!candidates.length) return status('error', '内容不符。请核对版本或重新获取文件。');
+    const expected = files.find(item => nameKey(item.name) === nameKey(file.name));
+    if (expected && !candidates.includes(expected)) {
+      return status('error', '文件名与内容不符。内容对应 ' + candidates[0].name + '。');
+    }
+    status('success', expected ? '文件一致' : '内容与 ' + candidates[0].name + ' 一致，文件名不同。');
+  } catch {
+    if (request === revision) status('error', '无法读取或计算摘要。请重新选择文件。');
+  }
+}
+
+async function checkDirectory(selection, { folder, blockSize }) {
+  const request = ++revision;
+  issues.replaceChildren();
+  get('file').textContent = '';
+  const root = selection[0]?.webkitRelativePath.split('/')[0];
+  const files = new Map();
+  const wrong = () => status('error', '请选择直接包含 WebGAL.exe 的游戏目录。');
+  if (!root) return wrong();
+  for (const file of selection) {
+    const name = file.webkitRelativePath.slice(root.length + 1);
+    if (!name || !file.webkitRelativePath.startsWith(root + '/') || files.has(name)) return wrong();
+    files.set(name, file);
+  }
+  if (!folder.entries.some(entry => files.has(entry.name))) return wrong();
+  get('file').textContent = root;
+  const problems = { '缺少': [], '内容不符': [], '无法读取': [], '多出': [] };
+  status('busy', '正在核对目录…', true);
+  progress.max = folder.entries.reduce((size, entry) => size + entry.size, 0) || 1;
+  progress.value = 0;
+  let checked = 0;
+  for (const entry of folder.entries) {
+    const file = files.get(entry.name);
+    if (!file) problems['缺少'].push(entry.name);
+    else {
+      files.delete(entry.name);
+      try {
+        const matches = await match(request, file, [entry], blockSize);
+        if (!matches.length) problems['内容不符'].push(entry.name);
+      } catch {
+        problems['无法读取'].push(entry.name);
+      }
+    }
+    if (request !== revision) return;
+    checked += entry.size;
+    progress.value = checked;
+  }
+  problems['多出'] = Array.from(files.keys());
+  const counts = [];
+  for (const [reason, names] of Object.entries(problems)) {
+    if (!names.length) continue;
+    counts.push(reason + ' ' + names.length);
+    for (const name of names.slice(0, 10)) {
+      const row = document.createElement('li'), label = document.createElement('bdi');
+      label.textContent = name;
+      row.append(reason + '　', label);
+      issues.append(row);
+    }
+    if (names.length > 10) {
+      const row = document.createElement('li');
+      row.textContent = '另有 ' + (names.length - 10) + ' 个文件' + reason + '。';
+      issues.append(row);
+    }
+  }
+  if (counts.length) return status('error', counts.join(' · '));
+  status('success', folder.entries.length + ' 个文件一致');
+}
+
+function connect(button, input, run) {
+  button.onclick = () => {
+    if (progress.hidden) return input.click();
+    revision++;
+    status('cancelled', '已取消核对');
+  };
+  input.onchange = () => {
+    const files = Array.from(input.files);
+    input.value = '';
+    if (files.length) run(files);
+  };
+}
+
+// Prevent a dropped file from replacing this page, including outside the panel.
+for (const type of ['dragover', 'drop']) document.addEventListener(type, event => event.preventDefault());
+try {
+  const catalog = JSON.parse(get('catalog').textContent);
+  displayCatalog(catalog);
+  const hasFile = catalog.files.length > 0;
+  const hasFolder = catalog.folder && 'webkitdirectory' in folderPicker;
+  if (!globalThis.crypto?.subtle || (!hasFile && !hasFolder)) {
+    status('error', '浏览器不支持自动核对。请展开下方文件名，手动核对完整摘要。');
+    choose.disabled = chooseFolder.disabled = true;
+  } else {
+    get('controls').hidden = false;
+    choose.hidden = !hasFile;
+    choose.disabled = false;
+    chooseFolder.hidden = !hasFolder;
+    if (catalog.folder) get('hint').textContent = hasFolder
+      ? '请选择含 WebGAL.exe 的目录。仅在本机读取。' : '浏览器不支持选择目录。可展开目录清单手动核对。';
+    if (hasFolder) connect(chooseFolder, folderPicker, files => checkDirectory(files, catalog));
+    if (hasFile) {
+      connect(choose, picker, files => check(files, catalog));
+      document.addEventListener('dragover', () => panel.classList.add('over'));
+      document.addEventListener('dragleave', e => { if (!e.relatedTarget) panel.classList.remove('over'); });
+      document.addEventListener('drop', e => {
+        panel.classList.remove('over');
+        check(e.dataTransfer.files, catalog);
+      });
+    }
+  }
+} catch {
+  get('list').replaceChildren();
+  get('folder-list')?.remove();
+  status('error', '清单无效。请重新获取核对页。');
+}
+</script>
+</body>
+</html>

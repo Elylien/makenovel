@@ -1,0 +1,63 @@
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+index 1613f0cad3a5023f515dd4755c4369bcbe4bb6af..5e0f56536b74a6356b7efb4ea98a3c1086ca17ca 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Say.tsx
+@@ -148,6 +148,13 @@ export default function Say(props: ISentenceEditorProps) {
+     }
+   };
+ 
++  const flushInput = () => {
++    submitDebounced.cancel();
++    // Moving focus alone must keep the original syntax, including a newly
++    // inserted empty line. Serializing it adds a placeholder and an undo step.
++    if (pendingInput.current) submit();
++  };
++
+   return (
+     <div className={styles.sentenceEditorContent}>
+       <div className={styles.editItem} style={{ marginBottom: '4px' }}>
+@@ -158,10 +165,7 @@ export default function Say(props: ISentenceEditorProps) {
+             currentSpeaker.set(newValue ?? "");
+             triggerSubmit();
+           }}
+-          onBlur={() => {
+-            submitDebounced.cancel();
+-            submit();
+-          }}
++          onBlur={flushInput}
+           onCompositionStart={handleCompositionStart}
+           onCompositionEnd={handleCompositionEnd}
+           className={styles.sayInput}
+@@ -183,10 +187,7 @@ export default function Say(props: ISentenceEditorProps) {
+               currentValue.set(newList);
+               triggerSubmit();
+             }}
+-            onBlur={() => {
+-              submitDebounced.cancel();
+-              submit();
+-            }}
++            onBlur={flushInput}
+             onCompositionStart={handleCompositionStart}
+             onCompositionEnd={handleCompositionEnd}
+             className={styles.sayArea}
+@@ -294,7 +295,7 @@ export default function Say(props: ISentenceEditorProps) {
+                   volume.set(newValue ?? "");
+                   triggerSubmit();
+                 }}
+-                onBlur={submit}
++                onBlur={flushInput}
+                 className={styles.sayInput}
+                 placeholder={t`百分比。 0-100 有效`}
+                 style={{ width: "100%" }}
+@@ -319,10 +320,7 @@ export default function Say(props: ISentenceEditorProps) {
+                     figureId.set(newValue ?? "");
+                     triggerSubmit();
+                   }}
+-                  onBlur={() => {
+-                    submitDebounced.cancel();
+-                    submit();
+-                  }}
++                  onBlur={flushInput}
+                   onCompositionStart={handleCompositionStart}
+                   onCompositionEnd={handleCompositionEnd}
+                   className={styles.sayInput}

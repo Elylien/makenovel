@@ -108,8 +108,9 @@ test('background picker encodes literal percent signs and semicolons and reopens
     node => node.props?.fileFunction?.open);
   await scenePicker.props.fileFunction.open({ path: 'scene/100%.txt' }, 'scene');
 });
+globalThis.HTMLInputElement = class HTMLInputElement {};
 const event = (flags = {}, value = '中文名称') => ({
-  key: 'Enter', target: { value }, nativeEvent: {}, defaultPrevented: false,
+  key: 'Enter', target: Object.assign(new HTMLInputElement(), { value }), nativeEvent: {}, defaultPrevented: false,
   preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...flags,
 });
 const variants = [
@@ -236,20 +237,29 @@ for (const [variant, flags] of variants) {
     test(`asset ${placeholder}: ${variant} does not request creation or clear the draft`, async () => {
       globalThis.__authorInputApi = [];
       const hooks = new Hooks();
-      const render = () => hooks.render(Assets, { rootPath: ['games', 'test', 'game'], basePath: ['scene'] });
+      const fileConfig = new Map([['scene', { extNameTypes: ['scene'] }]]);
+      const render = () => hooks.render(Assets, { rootPath: ['games', 'test', 'game'], basePath: ['scene'], fileConfig });
       const popover = tree => first(tree, node => node.type === 'Popover' && nodes(node, candidate => candidate.type === 'Input' && candidate.props.placeholder === placeholder).length > 0);
       let tree = render();
       popover(tree).props.onOpenChange();
       tree = render();
       input(tree, placeholder).props.onChange({}, { value: '中文章节' });
-      first(popover(tree), type('PopoverSurface')).props.onKeyDown(event(flags));
+      tree = render();
+      const candidate = event(flags);
+      const surface = first(popover(tree), type('PopoverSurface')).props;
+      surface.onKeyDown(candidate);
+      assert.equal(candidate.defaultPrevented, false);
+      surface.onKeyDown(event({ target: {} }));
       assert.deepEqual(globalThis.__authorInputApi, []);
       tree = render();
       assert.equal(popover(tree).props.open, true);
       assert.equal(input(tree, placeholder).props.value, '中文章节');
-      first(popover(tree), type('PopoverSurface')).props.onKeyDown(event());
+      const submit = event();
+      first(popover(tree), type('PopoverSurface')).props.onKeyDown(submit);
+      assert.equal(submit.defaultPrevented, true);
       await Promise.resolve();
-      assert.deepEqual(globalThis.__authorInputApi, [{ name: method, args: [{ source: 'games/test/game/scene', name: '中文章节' }] }]);
+      const name = placeholder === '新文件名' ? '中文章节.txt' : '中文章节';
+      assert.deepEqual(globalThis.__authorInputApi, [{ name: method, args: [{ source: 'games/test/game/scene', name }] }]);
       assert.equal(popover(render()).props.open, false);
     });
   }
@@ -263,7 +273,11 @@ for (const [variant, flags] of variants) {
     let tree = render();
     first(tree, type('Input')).props.onChange({}, { value: '新章节.txt' });
     const renameSurface = node => node.type === 'PopoverSurface' && nodes(node, type('Input')).length > 0;
-    first(tree, renameSurface).props.onKeyDown(event(flags));
+    tree = render();
+    const candidate = event(flags);
+    first(tree, renameSurface).props.onKeyDown(candidate);
+    assert.equal(candidate.defaultPrevented, false);
+    first(tree, renameSurface).props.onKeyDown(event({ target: {} }));
     assert.deepEqual(renamed, []);
     tree = render();
     assert.equal(first(tree, type('Input')).props.value, '新章节.txt');

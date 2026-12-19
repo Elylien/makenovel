@@ -5,6 +5,7 @@ import path from 'node:path';
 import credits from './asset-credits.cjs';
 import routeCases from './route-cases.js';
 import creditsExport from './asset-credits-export.cjs';
+import delivery from './deliver-export.cjs';
 
 export const sha = data => createHash('sha256').update(data).digest('hex');
 export const changed = () => Object.assign(new Error('作品、署名或运行环境已有变化，请重新检查。'), { code: 'REVIEW_CHANGED' });
@@ -13,11 +14,53 @@ const creditState = {
   unregistered: '未登记来源和许可', pending: '待确认许可', changed: '文件已更换，需复核许可',
   placeholder: '标记为占位素材', missing: '登记的原文件已移走',
 };
+const categoryNames = {
+  background: '背景', figure: '立绘', bgm: '背景音乐', vocal: '语音', video: '视频', animation: '动画', se: '音效',
+};
+
+// Matching the packaged template helps the author triage a blank project.
+// Neither a match nor a filename grants permission or changes the ledger.
+async function templateAnimations(backend, items) {
+  const matches = new Set();
+  if (!backend || !items.size) return matches;
+  const folder = path.join(backend, 'assets/templates/WebGAL_Template/game/animation');
+  const files = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
+  for (const file of files) {
+    const name = 'game/animation/' + file.name;
+    if (!file.isFile() || !file.name.endsWith('.json') || !items.has(name)) continue;
+    const filename = path.join(folder, file.name);
+    const stat = await fs.lstat(filename).catch(() => null);
+    if (!stat?.isFile() || stat.size > 1024 * 1024) continue;
+    const bytes = await fs.readFile(filename).catch(() => null);
+    if (bytes && sha(bytes) === items.get(name)) matches.add(name);
+  }
+  return matches;
+}
+
+async function reviewCredits(backend, registered, issue) {
+  const pending = registered.items.filter(item => item.state !== 'ready');
+  const defaults = await templateAnimations(backend, new Map(pending
+    .filter(item => item.state === 'unregistered' && item.category === 'animation')
+    .map(item => [item.path, item.revision])));
+  const groups = new Map();
+  for (const item of pending) {
+    const preset = defaults.has(item.path);
+    const label = preset ? '动画（与内置模板一致）' : categoryNames[item.category];
+    // Keep replaced, missing, pending and custom animation files individually addressable.
+    const key = item.state === 'unregistered' && (preset || item.category !== 'animation') ? label : item.path;
+    if (!groups.has(key)) groups.set(key, { label, state: item.state, paths: [] });
+    groups.get(key).paths.push(item.path);
+  }
+  for (const { label, state, paths } of groups.values()) {
+    const title = label + (paths.length > 1 ? ' · ' + paths.length + ' 项' : '');
+    issue(state === 'missing' ? 'info' : 'warning', title + ' · ' + creditState[state],
+      paths.length === 1 ? paths[0] : '', 0, 'credits', { title, paths, revision: registered.revision });
+  }
+}
 const refState = {
   dynamic: '动态素材路径', external: '外部资源，离线时可能无法加载',
   unresolved: '无法确认素材路径', missing: '缺少素材',
 };
-const internal = /(?:^|\/)(?:\.git|\.env(?:\..+)?|\.ssh|\.makenovel-[^/]+|docs\/private|makenovel-asset-credits\.json|makenovel-figure-layouts|makenovel-export\.json|MAKENOVEL_DELIVERY_INCOMPLETE\.txt|[^/]+-素材审核\.json|[^/]+\.(?:key|pfx|p12|pem|partial|bak|orig|log))(?=\/|$)/i;
 const extraDependency = /\.(?:moc3?|skel|atlas|model3?\.json|wasm|ttf|otf|woff2?)$/i;
 const core = 'game/makenovel-manifest.json';
 const fingerprint = record => Object.keys(record).sort().map(name => [name, record[name]]);
@@ -26,6 +69,21 @@ export function desktopRevision(inputs) {
   // the player runtime, custom icon and public template, must stay identical.
   const publicFiles = fingerprint(inputs.publicHashes).filter(([file]) => file !== core);
   return sha(JSON.stringify([publicFiles, fingerprint(inputs.shell), inputs.source['icons/electron/icon.ico'] ?? null]));
+}
+
+export function webRevision(inputs) {
+  return sha(JSON.stringify(fingerprint(inputs.publicHashes).filter(([file]) => file !== core)));
+}
+
+async function webFiles(context, source, info) {
+  const { gameName, root, backend, exporter } = context;
+  const locations = { sourceRoot: root, gameName, sharedTemplateRoot: path.join(backend, 'assets/templates/WebGAL_Template'),
+    config: { Game_name: info.title, Description: info.description } };
+  const inputs = await exporter.inspectWebFiles(locations);
+  if (source.files.some(file => inputs.publicHashes[file.path] !== file.sha256)) throw changed();
+  const rows = Object.keys(inputs.publicHashes).sort().filter(name => !name.startsWith('game/'))
+    .map(name => ({ path: name, size: inputs.entries.get(name).size, scope: 'engine' }));
+  return { locations, rows, revision: webRevision(inputs), custom: inputs.engineRoot === root };
 }
 
 async function windowsFiles(context, source, info) {
@@ -94,7 +152,7 @@ function checkConfig(parser, text, known, used, issue) {
 
 export async function reviewRelease(context) {
   const { gameName, root, kind, tools, client, manifest, offline, reader, writer } = context;
-  if (!['pack', 'directory', 'zip'].includes(kind)) throw new Error('请选择交付方式。');
+  if (!['pack', 'directory', 'zip', 'web'].includes(kind)) throw new Error('请选择交付方式。');
   const pack = kind === 'pack';
   const source = await manifest.reviewSavedGame(root, { includePrevious: true });
   const known = new Map(source.files.map(item => [item.path, item.sha256]));
@@ -103,9 +161,9 @@ export async function reviewRelease(context) {
   const info = manifest.readGameInfo(config);
   const files = compareFiles(source);
   const issues = [];
-  const issue = (level, message, where = '', line = 0, tool = '') => {
+  const issue = (level, message, where = '', line = 0, tool = '', creditTarget) => {
     if (issues.length >= 20000) throw new Error('检查项过多，请先在工作台分批处理。');
-    issues.push({ level, message: message.slice(0, 500), where, line, tool,
+    issues.push({ level, message: message.slice(0, 500), where, line, tool, ...(creditTarget ? { creditTarget } : {}),
       ...(tool === 'workbench' && where.startsWith('game/scene/') && Number.isSafeInteger(line)
         && line > 0 && known.has(where) ? { revision: known.get(where) } : {}) });
   };
@@ -113,7 +171,7 @@ export async function reviewRelease(context) {
   checkConfig(manifest.nativeGameParser().parser, config.toString('utf8'), known, used, issue);
 
   const [catalog, story, refs] = await Promise.all([
-    tools.listAssetCatalog(client, { gameName }), tools.inspectStory(client, { gameName }), tools.listAssetReferences(client, { gameName }),
+    credits.readProjectCatalog(tools, client, gameName), tools.inspectStory(client, { gameName }), tools.listAssetReferences(client, { gameName }),
   ]);
   const ledger = credits.createCreditsStore({ projectDir: root, readCatalog: async () => catalog });
   const registered = await ledger.list();
@@ -135,14 +193,11 @@ export async function reviewRelease(context) {
     issue(row.status === 'missing' ? 'error' : 'warning',
       refState[row.status] + ' · ' + row.expression, row.scenePath, row.line, 'workbench');
   }
-  const pending = registered.items.filter(item => item.state !== 'ready');
-  for (const item of pending) {
-    issue(item.state === 'missing' ? 'info' : 'warning', creditState[item.state], item.path, 0, 'credits');
-  }
+  await reviewCredits(context.backend, registered, issue);
   const creditText = registered.summary.total && !registered.summary.issues ? creditsExport.formatCreditsFile('credits', registered) : '';
   if (Buffer.byteLength(creditText) > 2 * 1024 * 1024) throw new Error('署名文本超过 2 MiB，请先整理。');
 
-  let review, windows;
+  let review, platform, projectEngine = false;
   if (pack) {
     try {
       await writer.requireSharedEngine(root);
@@ -151,7 +206,10 @@ export async function reviewRelease(context) {
       const probe = { schemaVersion: manifest.SCHEMA_VERSION, projectId: source.previous?.projectId || '00000000-0000-4000-8000-000000000000',
         gameKey: info.gameKey, runtimeCompatibilityId: manifest.RUNTIME_COMPATIBILITY_ID, files: source.files };
       reader.packHeader({ ...probe, manifestHash: manifest.computeManifestHash(probe) });
-    } catch (error) { issue('error', error.message); }
+    } catch (error) {
+      projectEngine = error.code === 'PROJECT_ENGINE';
+      issue('error', error.message, projectEngine ? 'index.html' : '', 0, projectEngine ? 'zip' : '');
+    }
     try {
       review = await offline.reviewOfflineBranches(root, {
         onLocation({ scene, line, note, empty }) {
@@ -169,19 +227,24 @@ export async function reviewRelease(context) {
     }
   } else {
     try {
-      windows = await windowsFiles(context, source, info);
-      files.push(...windows.rows);
-      if (windows.custom) issue('warning', '使用作品自带引擎，请检查外部依赖和定制脚本。', 'index.html');
+      platform = await (kind === 'web' ? webFiles : windowsFiles)(context, source, info);
+      // Web and Windows include the seal as a file. Light packs encode the
+      // same identity in their header and count payload entries only.
+      files.push({ path: core, size: source.manifestBytes, scope: 'game', change: 'manifest' }, ...platform.rows);
+      if (platform.custom) issue('warning', '使用作品自带引擎，请检查外部依赖和定制脚本。', 'index.html');
       if (kind === 'zip') files.push({ path: '开始游戏.txt', scope: 'runtime', size: context.zip.INSTRUCTIONS.length });
     } catch (error) {
       if (error.code === 'REVIEW_CHANGED') throw error;
-      issue('error', error.code === 'ENOENT' ? '缺少 Windows 播放器模板，请使用完整的 Studio 目录包。' : error.message);
+      issue('error', error.code === 'ENOENT' ? (kind === 'web' ? '缺少网页模板文件，请检查 Studio 安装目录。'
+        : '缺少 Windows 播放器模板，请使用完整的 Studio 目录包。') : error.message);
     }
   }
 
+  const privateRecords = await writer.reviewRecords(root, source.files);
   for (const file of files) {
     if (file.change === 'removed' || file.scope === 'runtime') continue;
-    if (internal.test(file.path)) issue('error', '可能包含私有材料或内部记录，请移出交付范围。', file.path);
+    if (writer.isInternalMaterial(file.path) || privateRecords.has(file.path))
+      issue('error', '可能包含私有材料或内部记录，请移出交付范围。', file.path);
     if (file.scope !== 'game') continue;
     if (extraDependency.test(file.path)) issue('warning', '请确认字体或模型许可、依赖与实际显示。', file.path);
     if (pack && /\.(?:moc3?|model3?\.json)$/i.test(file.path)) issue('warning', '离线播放器不附带 Live2D SDK，请核对替代演出。', file.path);
@@ -191,14 +254,16 @@ export async function reviewRelease(context) {
   issues.sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
   const counts = Object.fromEntries(levels.map(level => [level, issues.filter(item => item.level === level).length]));
   const token = sha(JSON.stringify([1, kind, gameName, source.revision, catalog.workspaceId, registered.revision,
-    windows?.revision, issues, files, review?.locations, review?.omitted]));
+    platform?.revision, issues, files, review?.locations, review?.omitted]));
   if ((await manifest.reviewSavedGame(root)).revision !== source.revision) throw changed();
+  const creditEntry = creditText && (kind === 'directory' || kind === 'zip')
+    ? { path: delivery.CREDITS, scope: 'credits', size: Buffer.byteLength(creditText) } : null;
   const report = {
     token, gameName, kind, title: info.title, sealAction: source.sealAction, previousHash: source.previous?.manifestHash ?? null,
     workspaceId: catalog.workspaceId, sceneRevision: story.scenes.length ? sha(routeCases.sourceKey(story)) : null,
-    files, counts, issues, creditText, sceneCount: story.summary.sceneCount, routeCount: story.summary.routeCount,
-    credits: registered.summary, offlineChoices: review?.total ?? 0, customEngine: windows?.custom ?? false,
+    files, counts, issues, creditText, creditEntry, sceneCount: story.summary.sceneCount, routeCount: story.summary.routeCount,
+    credits: registered.summary, offlineChoices: review?.total ?? 0, customEngine: platform?.custom ?? projectEngine,
   };
   if (Buffer.byteLength(JSON.stringify(report)) > 16 * 1024 * 1024) throw new Error('发布检查超过 16 MiB，请分批整理作品。');
-  return { report, windows, review, source, ledger, creditsRevision: registered.revision };
+  return { report, platform, review, source, ledger, creditsRevision: registered.revision };
 }

@@ -1,0 +1,991 @@
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
+index 334ab66e5a3e926ce56c907adc95cbd7877ebcad..c33318e4a73b3719e41b0e4012b841c88cbed674 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/BasicCommands.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import { commandType } from "webgal-parser/src/interface/sceneInterface";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -20,18 +21,19 @@ function TextInput(props: {
+   multiline?: boolean;
+   displayName?: string;
+ }) {
++  const fieldCommit = useFieldCommit(props.onBlur);
+   const field = props.multiline ? <textarea
+       value={props.value}
+-      onChange={(ev) => props.onChange(ev.target.value ?? "")}
+-      onBlur={props.onBlur}
++      onChange={(ev) => { fieldCommit.mark(); props.onChange(ev.target.value ?? ""); }}
++      onBlur={fieldCommit.flush}
+       className={styles.sayArea}
+       placeholder={props.placeholder}
+       style={{ width: "100%" }}
+     /> : <input
+       aria-label={props.title}
+       value={props.value}
+-      onChange={(ev) => props.onChange(ev.target.value ?? "")}
+-      onBlur={props.onBlur}
++      onChange={(ev) => { fieldCommit.mark(); props.onChange(ev.target.value ?? ""); }}
++      onBlur={fieldCommit.flush}
+       className={styles.sayInput}
+       placeholder={props.placeholder}
+       style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx
+index 99e768f1301577fa3ac835b4a52bf7273aee3c9a..c32f69a837875d617c2026a8dd4d377c97f01591 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Bgm.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -35,6 +36,7 @@ export default function Bgm(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+@@ -42,10 +44,11 @@ export default function Bgm(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions title={t`BGM 音量`} key="2">
+         <input value={volume.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             volume.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`百分比。 0-100 有效`}
+           style={{ width: "100%" }}
+@@ -54,10 +57,11 @@ export default function Bgm(props: ISentenceEditorProps) {
+       <CommonOptions title={t`淡入淡出`} key="3">
+         <input value={enter.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             enter.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`单位毫秒。 0~ 有效`}
+           style={{ width: "100%" }}
+@@ -66,10 +70,11 @@ export default function Bgm(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions key="4" title={t`解锁名称`}>
+         <input value={unlockName.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             unlockName.set(newValue);
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{ width: "200px" }}
+           placeholder={t`解锁的 BGM 名称`}
+@@ -78,10 +83,11 @@ export default function Bgm(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions key="5" title={t`鉴赏系列`}>
+         <input value={unlockSeries.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             unlockSeries.set(newValue);
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{ width: "200px" }}
+           placeholder={t`默认 default`}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/CallSteam.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/CallSteam.tsx
+index a1943dbbbeb2bdcaf7057825af49dd4b05bd3546..3aac862afa27c29c7bdd021ac65ed2e22ca854da 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/CallSteam.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/CallSteam.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -37,6 +38,7 @@ export default function CallSteam(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   const onKeyChange = (newKey?: string | number) => {
+     const newKeyString = (newKey ?? "").toString();
+@@ -58,8 +60,8 @@ export default function CallSteam(props: ISentenceEditorProps) {
+       <CommonOptions title={t`参数值`}>
+         <input
+           value={paramValue.value}
+-          onChange={(ev) => paramValue.set(ev.target.value ?? "")}
+-          onBlur={submit}
++          onChange={(ev) => { fieldCommit.mark(); paramValue.set(ev.target.value ?? ""); }}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`填写参数值`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+index f53ad1198b84667b21c3d33a664c175b51c59fc6..81dc70e4cad04bb7576ead7fb7c275e1c52aa60b 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeBg.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import {ISentenceEditorProps} from "./index";
+@@ -65,6 +66,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   const openEffectEditor = useGlobalEffectEditor((event) => {
+     if (event.action === 'change') {
+@@ -112,10 +114,11 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions key="3" title={t`解锁名称`}>
+         <input value={unlockName.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             unlockName.set(newValue);
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "200px"}}
+           placeholder={t`解锁的 CG 名称`}
+@@ -124,10 +127,11 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+       {!isNoFile && <CommonOptions key="3.1" title={t`鉴赏系列`}>
+         <input value={unlockSeries.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             unlockSeries.set(newValue);
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "200px"}}
+           placeholder={t`默认 default`}
+@@ -137,8 +141,8 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+         <input
+           type="number"
+           value={unlockOrder.value}
+-          onChange={(ev) => unlockOrder.set(ev.target.value === "" ? "" : Number(ev.target.value))}
+-          onBlur={submit}
++          onChange={(ev) => { fieldCommit.mark(); unlockOrder.set(ev.target.value === "" ? "" : Number(ev.target.value)); }}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "200px"}}
+           placeholder={t`默认值0`}
+@@ -155,7 +159,7 @@ export default function ChangeBg(props: ISentenceEditorProps) {
+             ] as const).map(([title, label, value]) => <label key={label}>
+               <span>{title} <small>毫秒</small></span>
+               <input aria-label={label} inputMode="numeric" value={value.value}
+-                onChange={event => value.set(event.target.value)} onBlur={submit}
++                onChange={event => { fieldCommit.mark(); value.set(event.target.value); }} onBlur={fieldCommit.flush}
+                 className={styles.sayInput} placeholder="留空使用回退值" />
+             </label>)}
+           </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeCallScene.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeCallScene.tsx
+index 72712e868ba7bda2ee9042d0c8d84be26033d5e4..065af36f302f9bb86a8650b1ad7c3c8c950b552f 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeCallScene.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeCallScene.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import CommonTips from "../components/CommonTips";
+ import { ISentenceEditorProps } from "./index";
+@@ -61,6 +62,7 @@ export default function ChangeCallScene(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   const updateArg = (index: number, patch: Partial<ISceneArg>) => {
+     const newArgs = cloneDeep(sceneArgs.value);
+@@ -85,16 +87,16 @@ export default function ChangeCallScene(props: ISentenceEditorProps) {
+     />
+     <input
+       value={item.key}
+-      onChange={(ev) => updateArg(index, { key: ev.target.value })}
+-      onBlur={submit}
++      onChange={(ev) => { fieldCommit.mark(); updateArg(index, { key: ev.target.value }); }}
++      onBlur={fieldCommit.flush}
+       className={`${styles.sayInput} ${styles.sceneArgInput} ${isReservedArgKey(item.key) ? styles.sceneArgInputInvalid : ""}`}
+       placeholder={t`参数名`}
+     />
+     <span className={styles.sceneArgEqual} aria-hidden="true">=</span>
+     <input
+       value={item.value}
+-      onChange={(ev) => updateArg(index, { value: ev.target.value })}
+-      onBlur={submit}
++      onChange={(ev) => { fieldCommit.mark(); updateArg(index, { value: ev.target.value }); }}
++      onBlur={fieldCommit.flush}
+       className={`${styles.sayInput} ${styles.sceneArgInput}`}
+       placeholder={t`参数值，用花括号插值可取调用方的变量`}
+     />
+@@ -121,8 +123,8 @@ export default function ChangeCallScene(props: ISentenceEditorProps) {
+       {isCallScene.value && <CommonOptions key="3" title={t`返回值写入`}>
+         <input
+           value={writeReturnTo.value}
+-          onChange={(ev) => writeReturnTo.set(ev.target.value)}
+-          onBlur={submit}
++          onChange={(ev) => { fieldCommit.mark(); writeReturnTo.set(ev.target.value); }}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`被调用场景 return 的值写入哪个变量，留空则丢弃`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+index eba5581b2988fa2fa73a3983f196cc136cd8bfcd..e25c382e5fc408dc376b42424b9660a9d9e2aca9 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigure.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { PerformancePresetPicker } from "../components/PerformancePresetPicker";
+ import { ISentenceEditorProps } from "./index";
+@@ -284,6 +285,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   const openEffectEditor = useGlobalEffectEditor((event) => {
+     if (event.action === 'change') {
+@@ -351,10 +353,11 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+             <CommonOptions title={t`自定义 Live2D 绘制范围`} key="bounds">
+               <Input value={bounds.value}
+                 onChange={(ev) => {
++                  fieldCommit.mark();
+                   const newValue = ev.target.value;
+                   bounds.set(newValue ?? "");
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+                 placeholder={t`例如：-100,-100,100,100`}
+               />
+             </CommonOptions>
+@@ -365,9 +368,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值24小时`}
+                 value={blinkInterval.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   blinkInterval.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+             <CommonOptions key="blinkIntervalRandomOption" title={t`眨眼间隔随机变化(毫秒)`}>
+@@ -375,9 +379,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值1000`}
+                 value={blinkIntervalRandom.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   blinkIntervalRandom.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+             <CommonOptions key="openingDurationOption" title={t`睁眼(毫秒)`}>
+@@ -385,9 +390,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值150`}
+                 value={openingDuration.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   openingDuration.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+             <CommonOptions key="closingDurationOption" title={t`闭眼(毫秒)`}>
+@@ -395,9 +401,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值100`}
+                 value={closingDuration.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   closingDuration.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+             <CommonOptions key="closedDurationOption" title={t`保持闭眼(毫秒)`}>
+@@ -405,9 +412,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值50`}
+                 value={closedDuration.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   closedDuration.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+           </OptionCategory>
+@@ -417,9 +425,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值0`}
+                 value={focusX.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   focusX.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+             <CommonOptions key="focusYOption" title={t`注视点Y(-1~1)`}>
+@@ -427,9 +436,10 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+                 placeholder={t`默认值0`}
+                 value={focusY.value.toString()}
+                 onChange={(_, data) => {
++                  fieldCommit.mark();
+                   focusY.set(data.value);
+                 }}
+-                onBlur={submit}
++                onBlur={fieldCommit.flush}
+               />
+             </CommonOptions>
+             <CommonOptions key="focusInstantOption" title={t`立即注视`}>
+@@ -467,10 +477,11 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+       <CommonOptions title={t`z-index`} key="z-index">
+         <input value={zIndex.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             zIndex.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`1, 2, 3, ...`}
+           style={{ width: "100%" }}
+@@ -528,10 +539,11 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+       <CommonOptions title={t`立绘ID（可选）`} key="4">
+         <input value={id.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             id.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`立绘 ID`}
+           style={{ width: "100%" }}
+@@ -548,7 +560,7 @@ export default function ChangeFigure(props: ISentenceEditorProps) {
+             ] as const).map(([title, label, value]) => <label key={label}>
+               <span>{title} <small>毫秒</small></span>
+               <input aria-label={label} inputMode="numeric" value={value.value}
+-                onChange={event => value.set(event.target.value)} onBlur={submit}
++                onChange={event => { fieldCommit.mark(); value.set(event.target.value); }} onBlur={fieldCommit.flush}
+                 className={styles.sayInput} placeholder="留空使用回退值" />
+             </label>)}
+           </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+index c495ac10fd82ed6bd975641e661c56bfb72ba28e..fb50a1fe31fed8f9a0213ce99346019bc2997075 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -67,6 +68,7 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return (
+     <div className={styles.sentenceEditorContent}>
+@@ -86,10 +88,11 @@ export default function ChangeFigureDiff(props: ISentenceEditorProps) {
+           <input
+             value={id.value}
+             onChange={(ev) => {
++              fieldCommit.mark();
+               const newValue = ev.target.value;
+               id.set(newValue ?? "");
+             }}
+-            onBlur={submit}
++            onBlur={fieldCommit.flush}
+             className={styles.sayInput}
+             placeholder={t`立绘 ID`}
+             style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Comment.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Comment.tsx
+index 091e84a64772e752f3fc7d91b5d6d8cb17238f05..7b0edbb3c77447832f889f3e029ec50e4fe58327 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Comment.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Comment.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import { useValue } from "../../../../hooks/useValue";
+@@ -9,14 +10,16 @@ export default function Comment(props: ISentenceEditorProps) {
+   const submit = () => {
+     props.onSubmit(`;${textValue.value}`);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <input value={textValue.value}
+       onChange={(ev) => {
++        fieldCommit.mark();
+         const newValue = ev.target.value;
+         textValue.set(newValue ?? "");
+       }}
+-      onBlur={submit}
++      onBlur={fieldCommit.flush}
+       className={styles.sayInput}
+       placeholder={t`注释`}
+     />{t`注释仅在编辑时可见，游戏中不会执行`}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/GetUserInput.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/GetUserInput.tsx
+index 72b8cd9829d9ef4be04cb74207a12176dad761b7..44f276e4bb9ef5ba166368145da1baddd6ba01ff 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/GetUserInput.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/GetUserInput.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import {ISentenceEditorProps} from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -41,16 +42,18 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+       <CommonOptions title={t`写入变量`} key="1">
+         <input value={varKey.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             varKey.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "100%"}}
+         />
+@@ -58,10 +61,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`对话框标题`} key="2">
+         <input value={title.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             title.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "100%"}}
+         />
+@@ -69,10 +73,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`确认按钮文本`} key="3">
+         <input value={buttonText.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             buttonText.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "100%"}}
+         />
+@@ -80,10 +85,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`默认值`} key="4">
+         <input value={defaultValue.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             defaultValue.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{width: "100%"}}
+         />
+@@ -91,10 +97,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`输入校验正则`} key="5">
+         <input value={rule.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             rule.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`例如：^.${regexRange}$`}
+           style={{width: "100%"}}
+@@ -103,10 +110,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`正则标记`} key="6">
+         <input value={ruleFlag.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             ruleFlag.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`例如：i`}
+           style={{width: "100%"}}
+@@ -115,10 +123,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`校验失败提示`} key="7">
+         <input value={ruleText.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             ruleText.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`可用 $0 表示当前输入`}
+           style={{width: "100%"}}
+@@ -127,10 +136,11 @@ export default function GetUserInput(props: ISentenceEditorProps) {
+       <CommonOptions title={t`提示按钮文本`} key="8">
+         <input value={ruleButtonText.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             ruleButtonText.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder="OK"
+           style={{width: "100%"}}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx
+index 20b6689cb07480d9b119044367999a8dc721af69..95d018c0ea040130ca76ee33400883b28fb1d738 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Intro.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -210,6 +211,7 @@ export default function Intro(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   const introCompList = introTextList.value.map((text, index) => {
+     return <div key={index} className={styles.introTextItem}>
+@@ -227,12 +229,13 @@ export default function Intro(props: ISentenceEditorProps) {
+       />
+       <input value={text}
+         onChange={(ev) => {
++          fieldCommit.mark();
+           const newValue = ev.target.value;
+           const newList = cloneDeep(introTextList.value);
+           newList[index] = newValue;
+           introTextList.set(newList);
+         }}
+-        onBlur={submit}
++        onBlur={fieldCommit.flush}
+         className={`${styles.sayInput} ${styles.introTextInput}`}
+         placeholder={t`Intro 文本`}
+       />
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PixiPerform.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PixiPerform.tsx
+index 1eff5ddaa046df838a214bba03e6faf795df1b0c..0752b69df2a8eb375e1dfea14bdd991c6f2a6672 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PixiPerform.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PixiPerform.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -31,6 +32,7 @@ export default function PixiPerform(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+@@ -62,10 +64,11 @@ export default function PixiPerform(props: ISentenceEditorProps) {
+       {!isUsePreset.value && !isSetEffectsOff.value && < CommonOptions title={t`自定义特效名称`} key="3">
+         <input value={effectName.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             effectName.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`自定义特效名称`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
+index 7e0d2ec26591d1e89a751125d59e03d98fe86b26..a9d657a88ba98a7c30b6a732e3044e10a304bb5d 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -31,6 +32,7 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+@@ -43,15 +45,16 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+       {!stopped() && <CommonOptions title={t`音量（%）`} key="2">
+         <input value={volume.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             volume.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           aria-label={t`音效音量`}
+           aria-invalid={invalidVolume()}
+           onKeyDown={event => {
+-            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); volume.set(originalVolume); }
++            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); fieldCommit.cancel(); volume.set(originalVolume); }
+           }}
+           placeholder="0–100"
+           style={{ width: "100%" }}
+@@ -61,15 +64,16 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+       <CommonOptions title={stopped() ? t`停止循环 ID` : t`循环 ID`} key="3">
+         <input value={id.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             id.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           aria-label={stopped() ? t`停止循环 ID` : t`循环 ID`}
+           aria-invalid={invalidId()}
+           onKeyDown={event => {
+-            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); id.set(originalId); }
++            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); fieldCommit.cancel(); id.set(originalId); }
+           }}
+           placeholder={stopped() ? t`留空只停止单次音效` : t`留空播放一次`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx
+index 638ffd73a73e4060c60f502e55425972a3fecc5a..d642b7cdeceaaed2d67fa4b1590da155c3381a2f 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetAnimation.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import { useEffect, useRef } from "react";
+ import type { DirectorAnimationInput } from "../../SceneDocument/directorSession";
+@@ -57,6 +58,7 @@ export default function SetAnimation(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+   if (local && !local.editable) return <CommonTips text={local.reason ?? '此动画保持原文，请在源码中设置。'} />;
+   return <div className={styles.sentenceEditorContent}>
+     <CommonTips text={t`提示：先设置立绘/背景，再应用动画，否则找不到目标。`} />
+@@ -96,15 +98,17 @@ export default function SetAnimation(props: ISentenceEditorProps) {
+       {!isUsePreset.value && <CommonOptions key="4" title={t`输入目标 ID`}>
+         <input aria-label={t`动画目标 ID`} value={target.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             target.set(newValue ?? "");
+             rawDraft.current = { ...rawDraft.current, target: newValue ?? "" };
+           }}
+-          onBlur={submit}
++          onBlur={() => { if (!composing.current) fieldCommit.flush(); }}
+           onCompositionStart={() => { composing.current = true; }}
+           onCompositionEnd={event => {
+             // Read the committed DOM value before a same-turn Apply can blur.
+             const value = event.currentTarget.value;
++            if (value !== target.value) fieldCommit.mark();
+             target.set(value);
+             rawDraft.current = { ...rawDraft.current, target: value };
+             composing.current = false;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
+index 4b3a89a2fc11194961fcf47ee2d46bc63feac145..a902da8e4ebac93c5679beb3a577533a4f0f9f3e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTempAnimation.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import { useValue } from "../../../../hooks/useValue";
+@@ -54,6 +55,7 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   const joinFrameString = () => {
+     content.set(`[${animationFrameArray.value.map(frame => {
+@@ -191,6 +193,7 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+             className={styles.sayInput}
+             style={{ width: "100%" }}
+             onChange={(ev) => {
++              fieldCommit.mark();
+               let duration = Number(ev.target.value);
+               const newDuration = Number(ev.target.value);
+               if (isNaN(newDuration))
+@@ -199,7 +202,7 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+                 duration = newDuration;
+               updateFrame(index, { ...frame, duration: duration });
+             }}
+-            onBlur={submit}
++            onBlur={fieldCommit.flush}
+           />
+         </CommonOptions>
+         <CommonOptions key={`easeType-${index}`} title={t`缓动类型`}>
+@@ -256,10 +259,11 @@ export default function SetTempAnimation(props: ISentenceEditorProps) {
+       {!isUsePreset.value && <CommonOptions key="targetId" title={t`输入目标 ID`}>
+         <input value={target.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             target.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`立绘 ID`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx
+index c280e87885b26293ed2e8eeee3caadb6d36de583..1737da824f195e13980e3cdb3a501a91ce1be72f 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransform.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -50,6 +51,7 @@ export default function SetTransform(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+   const openEffectEditor = useGlobalEffectEditor((event) => {
+     if (event.action === 'change') {
+       transform.set(event.value);
+@@ -80,13 +82,14 @@ export default function SetTransform(props: ISentenceEditorProps) {
+             className={styles.sayInput}
+             style={{ width: "100%" }}
+             onChange={(ev) => {
++              fieldCommit.mark();
+               const newDuration = Number(ev.target.value);
+               if (isNaN(newDuration))
+                 duration.set(0);
+               else
+                 duration.set(newDuration);
+             }}
+-            onBlur={submit}
++            onBlur={fieldCommit.flush}
+           />
+         </div>
+       </CommonOptions>
+@@ -124,10 +127,11 @@ export default function SetTransform(props: ISentenceEditorProps) {
+       {!isUsePreset.value && <CommonOptions key="4" title={t`输入目标 ID`}>
+         <input value={target.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             target.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`立绘 ID`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx
+index e47ba59e336837b37ad3473dc763826d64a2731b..782266940f7c1d55572be54fb8436e7cc8c4c210 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/SetTransition.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import { useValue } from "../../../../hooks/useValue";
+@@ -36,6 +37,7 @@ export default function SetTransition(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+       <CommonOptions key="1" title={t`选择进入动画`}>
+@@ -75,10 +77,11 @@ export default function SetTransition(props: ISentenceEditorProps) {
+       {!isUsePreset.value && <CommonOptions key="4" title={t`输入目标 ID`}>
+         <input value={target.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             target.set(newValue ?? "");
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           placeholder={t`立绘 ID`}
+           style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx
+index 93a1f43f74dc64de35b46282ac98a20d3c29026c..ea17e8c0283458e833c7de65672183d5222a181c 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -37,6 +38,7 @@ export default function UnlockExtra(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <CommonTips text={t`提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。`}/>
+@@ -74,10 +76,11 @@ export default function UnlockExtra(props: ISentenceEditorProps) {
+       <CommonOptions title={t`解锁名称`}>
+         <input value={unlockName.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             unlockName.set(newValue);
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{ width: "200px" }}
+           placeholder={t`解锁的 CG 或 BGM 名称`}
+@@ -86,10 +89,11 @@ export default function UnlockExtra(props: ISentenceEditorProps) {
+       <CommonOptions title={t`鉴赏系列`}>
+         <input value={unlockSeries.value}
+           onChange={(ev) => {
++            fieldCommit.mark();
+             const newValue = ev.target.value;
+             unlockSeries.set(newValue);
+           }}
+-          onBlur={submit}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{ width: "200px" }}
+           placeholder={t`默认 default`}
+@@ -99,8 +103,8 @@ export default function UnlockExtra(props: ISentenceEditorProps) {
+         <input
+           type="number"
+           value={unlockOrder.value}
+-          onChange={(ev) => unlockOrder.set(ev.target.value === "" ? "" : Number(ev.target.value))}
+-          onBlur={submit}
++          onChange={(ev) => { fieldCommit.mark(); unlockOrder.set(ev.target.value === "" ? "" : Number(ev.target.value)); }}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{ width: "200px" }}
+           placeholder={t`默认值0`}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx
+index f20e7af68bc5015908cc5a2df105e9dcc85edcb9..d1ea8e1c693dacd6493f52e119c36e3a134d4cf4 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Wait.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import CommonOptions from "../components/CommonOption";
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+@@ -27,6 +28,7 @@ export default function Wait(props: ISentenceEditorProps) {
+     );
+     props.onSubmit(submitString);
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+@@ -34,8 +36,8 @@ export default function Wait(props: ISentenceEditorProps) {
+         <input
+           aria-label={t`等待时间（毫秒）`}
+           value={duration.value}
+-          onChange={(ev) => duration.set(ev.target.value ?? "")}
+-          onBlur={submit}
++          onChange={(ev) => { fieldCommit.mark(); duration.set(ev.target.value ?? ""); }}
++          onBlur={fieldCommit.flush}
+           className={styles.sayInput}
+           style={{ width: "100%" }}
+         />
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/SentenceArgOption.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/SentenceArgOption.tsx
+index e30ed9cfbef5d61aec7ca045b62756c89f90a823..7cdb137e96013ca5ddc6588d74d5d873d676bf05 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/SentenceArgOption.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/SentenceArgOption.tsx
+@@ -1,3 +1,4 @@
++import { useFieldCommit } from "../useFieldCommit";
+ import { commandType, ISentence } from "webgal-parser/src/interface/sceneInterface";
+ import { useValue } from "@/hooks/useValue";
+ import TerreToggle from "@/components/terreToggle/TerreToggle";
+@@ -97,6 +98,7 @@ export default function SentenceArgOption(props: ISentenceArgOptionProps) {
+       value: nextExpression,
+     }));
+   };
++  const fieldCommit = useFieldCommit(submit);
+ 
+   // 直接作为选项渲染在语句自己的选项行里，不额外套容器，避免被挤到单独一行
+   return <>
+@@ -119,8 +121,8 @@ export default function SentenceArgOption(props: ISentenceArgOptionProps) {
+     {isEnabled.value && <CommonOptions title={t`表达式`} key="expression">
+       <input
+         value={expression.value}
+-        onChange={(ev) => expression.set(ev.target.value ?? "")}
+-        onBlur={() => submit()}
++        onChange={(ev) => { fieldCommit.mark(); expression.set(ev.target.value ?? ""); }}
++        onBlur={fieldCommit.flush}
+         className={styles.sayInput}
+         placeholder={props.placeholder}
+         style={{ width: "100%" }}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/useFieldCommit.ts b/packages/origine2/src/pages/editor/GraphicalEditor/useFieldCommit.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ca0081893ba0aee2a273d9ee410bc70922094eb
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/useFieldCommit.ts
+@@ -0,0 +1,16 @@
++import { useRef } from "react";
++
++// Field handlers keep the text locally until focus leaves the control.
++// Visiting a field must never round-trip a command through its form defaults.
++export function useFieldCommit(submit: () => void) {
++  const pending = useRef(false);
++  return {
++    mark() { pending.current = true; },
++    cancel() { pending.current = false; },
++    flush() {
++      if (!pending.current) return;
++      pending.current = false;
++      submit();
++    },
++  };
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts b/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts
+index 591377d1c29982b4b6d70858c3da831c68adb747..8180c4928bc7d5232b2944e0759899437c210db6 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/graphicalSourceEdits.ts
+@@ -37,7 +37,9 @@ export function editGraphicalStatement(source: string, startLine: number, replac
+   if (!node?.nodeId) throw new Error('无法确定节点身份，请在源码中检查标记。');
+   let folded = sceneTextPreProcess(replacement).split('\n')[0];
+   if (block.kind === 'dialogue' && !block.raw.split(/(?<!\\);/)[0].includes(':')) folded = folded.replace(/^say:/, '');
+-  return patchNodeStatement(registered, ranges, { nodeId: node.nodeId, replacement: folded }, nativeRanges).source;
++  const patched = patchNodeStatement(registered, ranges, { nodeId: node.nodeId, replacement: folded }, nativeRanges).source;
++  // Assign an identity only when committing a change to the original statement.
++  return patched === registered ? source : patched;
+ }
+ 
+ /** Explicit user confirmation resolves the native parser's unknown-command/speaker ambiguity. */

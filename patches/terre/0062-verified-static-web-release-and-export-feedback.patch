@@ -1,0 +1,2050 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index e4eeb7bc84328c9c62dd4e0d1a62cf608f1b22cc..877accddd908052b56275c15c024eca0b2360221 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -47,33 +47,12 @@ msgstr "BGM playback status"
+ msgid "BGM 音量"
+ msgstr "BGM volume"
+ 
+-msgid "bgm:选择背景音乐;"
+-msgstr "bgm: Choose a BGM;"
+-
+-msgid "callScene:选择场景文件;"
+-msgstr "callScene: Choose a scene file;"
+-
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+ msgid "CG"
+ msgstr "CG"
+ 
+-msgid "changeBg: 选择背景图片;"
+-msgstr "changeBg: Choose a background;"
+-
+-msgid "changeFigure:选择立绘文件;"
+-msgstr "changeFigure: Choose a file of figure;"
+-
+-msgid "changeFigureDiff:选择立绘文件;"
+-msgstr "changeFigureDiff: Choose a file of figure;"
+-
+-msgid "changeScene:选择场景文件;"
+-msgstr "changeScene: Choose a file of scene;"
+-
+-msgid "choose:选项:选择场景文件;"
+-msgstr "choose: Choose a scene file;"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS Property Value"
+ 
+@@ -113,21 +92,12 @@ msgstr "Live2D Motion"
+ msgid "Live2D 表情"
+ msgstr "Live2D Expression"
+ 
+-msgid "miniAvatar:选择小头像;"
+-msgstr "miniAvatar: Choose a file of avatar;"
+-
+ msgid "pixiInit;"
+ msgstr "pixiInit;"
+ 
+ msgid "pixiPerform:snow;"
+ msgstr "pixiPerform:snow;"
+ 
+-msgid "playEffect:选择效果音文件;"
+-msgstr "playEffect: Choose a sound effect file;"
+-
+-msgid "playVideo:选择视频文件;"
+-msgstr "playVideo: Choose a video file;"
+-
+ msgid "Portable 模式"
+ msgstr "Portable mode"
+ 
+@@ -140,9 +110,6 @@ msgstr "RGB film"
+ msgid "say:对话;"
+ msgstr ""
+ 
+-msgid "setAnimation:选择动画文件;"
+-msgstr "setAnimation: Choose a file of animation;"
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -212,12 +179,12 @@ msgstr "Always Show Toolbar"
+ msgid "上一步"
+ msgstr "Previous"
+ 
++msgid "上一级"
++msgstr ""
++
+ msgid "上传"
+ msgstr "Upload"
+ 
+-msgid "上传失败，请检查文件与目标目录。"
+-msgstr "Upload failed. Check the file and destination folder."
+-
+ msgid "上传字体文件"
+ msgstr "Upload font file"
+ 
+@@ -641,9 +608,6 @@ msgstr "Argument name"
+ msgid "反射电影滤镜"
+ msgstr "Reflection film filter"
+ 
+-msgid "发布的游戏可以在 <0>https://www.openwebgal.com/games/</0> 展示，欢迎分享你的作品！"
+-msgstr "You can showcase your published game at <0>https://www.openwebgal.com/games/</0>. Share your work!"
+-
+ msgid "发现新版本"
+ msgstr "New version detected"
+ 
+@@ -701,8 +665,8 @@ msgstr "Right side figure"
+ msgid "右对齐"
+ msgstr "Right Align"
+ 
+-msgid "同名素材已存在。请在「管理素材」中替换。"
+-msgstr "This name is in use. Choose Manage asset to replace the file."
++msgid "同名素材已存在。可选择已有文件或改名后导入。"
++msgstr ""
+ 
+ msgid "向上添加"
+ msgstr "Add above"
+@@ -887,24 +851,21 @@ msgstr "Text in Textbox"
+ msgid "对话框标题"
+ msgstr "Dialog title"
+ 
++msgid "导入中…"
++msgstr ""
++
++msgid "导入失败，请检查文件与目录。"
++msgstr ""
++
++msgid "导入文件…"
++msgstr ""
++
+ msgid "导入模板"
+ msgstr "Import template"
+ 
+ msgid "导出"
+ msgstr "Export"
+ 
+-msgid "导出中..."
+-msgstr "Exporting..."
+-
+-msgid "导出为可执行文件"
+-msgstr "Export as executable file"
+-
+-msgid "导出为安卓项目文件"
+-msgstr "Export as Android project file"
+-
+-msgid "导出为网页"
+-msgstr "Export as webpage"
+-
+ msgid "导出失败！"
+ msgstr "Export Failed!"
+ 
+@@ -914,12 +875,12 @@ msgstr "Export Success!"
+ msgid "导出模板"
+ msgstr "Export template"
+ 
+-msgid "导出目录"
+-msgstr ""
+-
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "Apply the current template to selected games"
+ 
++msgid "将文件拖到此处导入"
++msgstr ""
++
+ msgid "将文本框文本设置为已读"
+ msgstr "Set text box text as read"
+ 
+@@ -1001,6 +962,12 @@ msgstr "Enabled. Delete actions move files to Trash."
+ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "File or folder already exists {0}, please enter another name"
+ 
++msgid "已导入 {0} 个文件，请选择。"
++msgstr ""
++
++msgid "已导入，请刷新目录后选择。"
++msgstr ""
++
+ msgid "已快进行数"
+ msgstr "Fast-forwarded lines"
+ 
+@@ -1088,6 +1055,9 @@ msgstr "Current status"
+ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "The current environment does not support the system folder picker. Enter the path manually."
+ 
++msgid "当前目录"
++msgstr ""
++
+ msgid "当前预览变量"
+ msgstr "Current preview variables"
+ 
+@@ -1124,6 +1094,9 @@ msgstr "Restore default directory"
+ msgid "我确定要删除游戏"
+ msgstr "I'm sure to delete the game"
+ 
++msgid "所选文件重名，请改名后导入。"
++msgstr ""
++
+ msgid "手动触发下一句"
+ msgstr "Manually trigger next intro sentence"
+ 
+@@ -1193,9 +1166,6 @@ msgstr "Ends the current called scene early and goes back to the call site. The
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "End the called scene early and go back to the call site, optionally carrying a return value"
+ 
+-msgid "提示"
+-msgstr "Tip"
+-
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "Tip: Set the figure/background first, then apply the animation, otherwise the target cannot be found."
+ 
+@@ -1274,12 +1244,18 @@ msgstr "Sound effect playback status"
+ msgid "效果音文件"
+ msgstr "Sound effect file"
+ 
++msgid "文件为空，请重新选择。"
++msgstr ""
++
+ msgid "文件名"
+ msgstr "File name"
+ 
+ msgid "文件名不可包含特殊符号"
+ msgstr "File name cannot contain special characters"
+ 
++msgid "文件名无效，请改名后导入。"
++msgstr ""
++
+ msgid "文件大小"
+ msgstr "File size"
+ 
+@@ -1388,6 +1364,9 @@ msgstr "None"
+ msgid "无匹配选项"
+ msgstr "No matching options"
+ 
++msgid "无法读取目录"
++msgstr ""
++
+ msgid "日语"
+ msgstr "Japanese"
+ 
+@@ -1460,6 +1439,9 @@ msgstr "Replace UI style tags"
+ msgid "替换同目标动画"
+ msgstr "Replace animation on same target"
+ 
++msgid "未找到匹配文件"
++msgstr ""
++
+ msgid "未指定"
+ msgstr "Unspecified"
+ 
+@@ -1493,9 +1475,6 @@ msgstr "Conditional execution"
+ msgid "来自实时预览快照"
+ msgstr "From live preview snapshot"
+ 
+-msgid "查看展示到 WebGAL 主页的指引"
+-msgstr "See how to feature your game on the WebGAL homepage"
+-
+ msgid "查看迁移文档"
+ msgstr "View migration guide"
+ 
+@@ -1550,6 +1529,9 @@ msgstr "Root Font Size (rem)"
+ msgid "根节点"
+ msgstr "Root node"
+ 
++msgid "格式不支持，请选择列表中的格式。"
++msgstr ""
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "Detected content to migrate: {0}."
+ 
+@@ -1592,6 +1574,9 @@ msgstr "Uploading"
+ msgid "正在加载模板配置"
+ msgstr "Loading template configuration"
+ 
++msgid "正在读取…"
++msgstr ""
++
+ msgid "正在读取用户数据设置"
+ msgstr "Reading user data settings"
+ 
+@@ -1616,6 +1601,9 @@ msgstr "Each flowchart can only have one root node"
+ msgid "永不换行"
+ msgstr "Never wrap"
+ 
++msgid "没有可选文件"
++msgstr ""
++
+ msgid "法语"
+ msgstr "French"
+ 
+@@ -1715,6 +1703,9 @@ msgstr "Clear effects"
+ msgid "清除立绘"
+ msgstr "Clear figure"
+ 
++msgid "清除筛选"
++msgstr ""
++
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "Clear the role name; lines that leave the role name blank no longer show one"
+ 
+@@ -2480,6 +2471,9 @@ msgstr "Rename template directory"
+ msgid "重命名游戏目录"
+ msgstr "Rename game directory"
+ 
++msgid "重试"
++msgstr ""
++
+ msgid "鉴赏"
+ msgstr "Appreciation"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 9ba672efc650c1ca1452f1eaf05141008daa78f5..2a1ba1b60a7bb267efd45aac5951452890a11203 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -47,33 +47,12 @@ msgstr "BGM再生状態"
+ msgid "BGM 音量"
+ msgstr "BGM 音量"
+ 
+-msgid "bgm:选择背景音乐;"
+-msgstr "bgm: BGMを選択;"
+-
+-msgid "callScene:选择场景文件;"
+-msgstr "callScene: シーンファイルを選択;"
+-
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+ msgid "CG"
+ msgstr "CG"
+ 
+-msgid "changeBg: 选择背景图片;"
+-msgstr "changeBg: 背景画像を選択;"
+-
+-msgid "changeFigure:选择立绘文件;"
+-msgstr "changeFigure: 立ち絵ファイルを選択;"
+-
+-msgid "changeFigureDiff:选择立绘文件;"
+-msgstr "changeFigureDiff: 立ち絵ファイルを選択;"
+-
+-msgid "changeScene:选择场景文件;"
+-msgstr "changeScene: シーンファイルを選択;"
+-
+-msgid "choose:选项:选择场景文件;"
+-msgstr "choose: 選択肢を設定: シーンファイルを選択;"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS プロパティ値"
+ 
+@@ -113,21 +92,12 @@ msgstr "Live2D モーション"
+ msgid "Live2D 表情"
+ msgstr "Live2D 表情"
+ 
+-msgid "miniAvatar:选择小头像;"
+-msgstr "miniAvatar: アバターファイルを選択;"
+-
+ msgid "pixiInit;"
+ msgstr "pixiInit;"
+ 
+ msgid "pixiPerform:snow;"
+ msgstr "pixiPerform:snow;"
+ 
+-msgid "playEffect:选择效果音文件;"
+-msgstr "playEffect: 効果音を選択;"
+-
+-msgid "playVideo:选择视频文件;"
+-msgstr "playVideo: 動画を選択;"
+-
+ msgid "Portable 模式"
+ msgstr "Portable モード"
+ 
+@@ -140,9 +110,6 @@ msgstr "RGB映画"
+ msgid "say:对话;"
+ msgstr ""
+ 
+-msgid "setAnimation:选择动画文件;"
+-msgstr "setAnimation: アニメーションを選択;"
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -212,12 +179,12 @@ msgstr "常にツールバーを表示"
+ msgid "上一步"
+ msgstr "先の"
+ 
++msgid "上一级"
++msgstr ""
++
+ msgid "上传"
+ msgstr "アップロード"
+ 
+-msgid "上传失败，请检查文件与目标目录。"
+-msgstr "アップロードできません。ファイルと保存先を確認してください。"
+-
+ msgid "上传字体文件"
+ msgstr "フォントファイルをアップロード"
+ 
+@@ -641,9 +608,6 @@ msgstr "引数名"
+ msgid "反射电影滤镜"
+ msgstr "反射映画"
+ 
+-msgid "发布的游戏可以在 <0>https://www.openwebgal.com/games/</0> 展示，欢迎分享你的作品！"
+-msgstr "公開したゲームは <0>https://www.openwebgal.com/games/</0> で展示できます。ぜひ作品を共有してください！"
+-
+ msgid "发现新版本"
+ msgstr "新しいバージョンが検出されました"
+ 
+@@ -701,8 +665,8 @@ msgstr "右の立ち絵"
+ msgid "右对齐"
+ msgstr "右揃え"
+ 
+-msgid "同名素材已存在。请在「管理素材」中替换。"
+-msgstr "同名の素材があります。「素材を管理」から置き換えてください。"
++msgid "同名素材已存在。可选择已有文件或改名后导入。"
++msgstr ""
+ 
+ msgid "向上添加"
+ msgstr "上に追加"
+@@ -887,24 +851,21 @@ msgstr "ダイアログテキスト"
+ msgid "对话框标题"
+ msgstr "ダイアログタイトル"
+ 
++msgid "导入中…"
++msgstr ""
++
++msgid "导入失败，请检查文件与目录。"
++msgstr ""
++
++msgid "导入文件…"
++msgstr ""
++
+ msgid "导入模板"
+ msgstr "テンプレートをインポート"
+ 
+ msgid "导出"
+ msgstr "エクスポート"
+ 
+-msgid "导出中..."
+-msgstr "導出中です…"
+-
+-msgid "导出为可执行文件"
+-msgstr "実行可能ファイルとしてエクスポート"
+-
+-msgid "导出为安卓项目文件"
+-msgstr "Andoroidアプリとしてエクスポート"
+-
+-msgid "导出为网页"
+-msgstr "ウェブとしてエクスポート"
+-
+ msgid "导出失败！"
+ msgstr "失敗を導き出します!"
+ 
+@@ -914,12 +875,12 @@ msgstr "導出成功です!"
+ msgid "导出模板"
+ msgstr "テンプレートをエクスポート"
+ 
+-msgid "导出目录"
+-msgstr ""
+-
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "選択したゲームに現在のテンプレートを適用する"
+ 
++msgid "将文件拖到此处导入"
++msgstr ""
++
+ msgid "将文本框文本设置为已读"
+ msgstr "テキストボックスのテキストを既読に設定"
+ 
+@@ -1001,6 +962,12 @@ msgstr "有効: 削除操作はファイルをゴミ箱に移動します"
+ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "ファイルまたはフォルダは既に存在します {0}"
+ 
++msgid "已导入 {0} 个文件，请选择。"
++msgstr ""
++
++msgid "已导入，请刷新目录后选择。"
++msgstr ""
++
+ msgid "已快进行数"
+ msgstr "早送り済み行数"
+ 
+@@ -1088,6 +1055,9 @@ msgstr "現在の状態"
+ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "現在の環境ではシステムのフォルダー選択を使用できません。パスを手動で入力してください。"
+ 
++msgid "当前目录"
++msgstr ""
++
+ msgid "当前预览变量"
+ msgstr "現在のプレビュー変数"
+ 
+@@ -1124,6 +1094,9 @@ msgstr "既定のディレクトリに戻す"
+ msgid "我确定要删除游戏"
+ msgstr "ゲームを削除することを確認しました"
+ 
++msgid "所选文件重名，请改名后导入。"
++msgstr ""
++
+ msgid "手动触发下一句"
+ msgstr "手動で次の行を表示"
+ 
+@@ -1193,9 +1166,6 @@ msgstr "呼び出されたシーンを途中で終了し、呼び出し元へ戻
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "呼び出されたシーンを途中で終了して呼び出し元へ戻る。戻り値を持ち帰ることもできる"
+ 
+-msgid "提示"
+-msgstr "ヒント"
+-
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "ヒント: 最初に立ち絵の描画/背景を設定してから、アニメーションを適用します。そうしないと、ターゲットが見つかりません。"
+ 
+@@ -1274,12 +1244,18 @@ msgstr "効果音再生状態"
+ msgid "效果音文件"
+ msgstr "効果音ファイル"
+ 
++msgid "文件为空，请重新选择。"
++msgstr ""
++
+ msgid "文件名"
+ msgstr "ファイル名"
+ 
+ msgid "文件名不可包含特殊符号"
+ msgstr "ファイル名に使用できない特殊文字"
+ 
++msgid "文件名无效，请改名后导入。"
++msgstr ""
++
+ msgid "文件大小"
+ msgstr "ファイルサイズ"
+ 
+@@ -1388,6 +1364,9 @@ msgstr "Null"
+ msgid "无匹配选项"
+ msgstr "一致するオプションがありません"
+ 
++msgid "无法读取目录"
++msgstr ""
++
+ msgid "日语"
+ msgstr "日本語"
+ 
+@@ -1460,6 +1439,9 @@ msgstr "UI スタイルタグを置換"
+ msgid "替换同目标动画"
+ msgstr "同じ対象のアニメーションを置換"
+ 
++msgid "未找到匹配文件"
++msgstr ""
++
+ msgid "未指定"
+ msgstr "指定なし"
+ 
+@@ -1493,9 +1475,6 @@ msgstr "条件実行"
+ msgid "来自实时预览快照"
+ msgstr "リアルタイムプレビューのスナップショットより"
+ 
+-msgid "查看展示到 WebGAL 主页的指引"
+-msgstr "WebGAL ホームページに作品を掲載する手順を見る"
+-
+ msgid "查看迁移文档"
+ msgstr "移行ガイドを見る"
+ 
+@@ -1550,6 +1529,9 @@ msgstr "ルートテキストの長さ (rem)"
+ msgid "根节点"
+ msgstr "ルートノード"
+ 
++msgid "格式不支持，请选择列表中的格式。"
++msgstr ""
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "移行が必要な内容を検出しました：{0}。"
+ 
+@@ -1592,6 +1574,9 @@ msgstr "アップロード中"
+ msgid "正在加载模板配置"
+ msgstr "テンプレート設定を読み込み中"
+ 
++msgid "正在读取…"
++msgstr ""
++
+ msgid "正在读取用户数据设置"
+ msgstr "ユーザーデータ設定を読み込み中"
+ 
+@@ -1616,6 +1601,9 @@ msgstr "各フローチャートに設定できるルートノードは 1 つだ
+ msgid "永不换行"
+ msgstr "折り返しなし"
+ 
++msgid "没有可选文件"
++msgstr ""
++
+ msgid "法语"
+ msgstr "フランス語"
+ 
+@@ -1715,6 +1703,9 @@ msgstr "特殊効果をクリア"
+ msgid "清除立绘"
+ msgstr "立ち絵をクリア"
+ 
++msgid "清除筛选"
++msgstr ""
++
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "キャラクター名を消去し、キャラクター名が空欄の文ではキャラクター名を表示しない"
+ 
+@@ -2480,6 +2471,9 @@ msgstr "テンプレート名変更"
+ msgid "重命名游戏目录"
+ msgstr "ゲームディレクトリ名変更"
+ 
++msgid "重试"
++msgstr ""
++
+ msgid "鉴赏"
+ msgstr "鑑賞"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index c3d373d781c54e3a7a6ab8b190cadea33fa25b4f..f41b3c456f64a267b49fdf5812769211acda349f 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -47,33 +47,12 @@ msgstr "BGM 재생 상태"
+ msgid "BGM 音量"
+ msgstr "BGM 음량"
+ 
+-msgid "bgm:选择背景音乐;"
+-msgstr "bgm:배경음악 선택;"
+-
+-msgid "callScene:选择场景文件;"
+-msgstr "callScene:장면 파일 선택;"
+-
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+ msgid "CG"
+ msgstr "CG"
+ 
+-msgid "changeBg: 选择背景图片;"
+-msgstr "changeBg:배경 이미지 선택;"
+-
+-msgid "changeFigure:选择立绘文件;"
+-msgstr "changeFigure:스탠딩 파일 선택;"
+-
+-msgid "changeFigureDiff:选择立绘文件;"
+-msgstr "changeFigureDiff:스탠딩 파일 선택;"
+-
+-msgid "changeScene:选择场景文件;"
+-msgstr "changeScene:장면 파일 선택;"
+-
+-msgid "choose:选项:选择场景文件;"
+-msgstr "choose:선택지:장면 파일 선택;"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS 속성값"
+ 
+@@ -113,21 +92,12 @@ msgstr "Live2D 모션"
+ msgid "Live2D 表情"
+ msgstr "Live2D 표정"
+ 
+-msgid "miniAvatar:选择小头像;"
+-msgstr "miniAvatar:미니 프로필 선택;"
+-
+ msgid "pixiInit;"
+ msgstr "pixiInit;"
+ 
+ msgid "pixiPerform:snow;"
+ msgstr "pixiPerform:snow;"
+ 
+-msgid "playEffect:选择效果音文件;"
+-msgstr "playEffect:효과음 파일 선택;"
+-
+-msgid "playVideo:选择视频文件;"
+-msgstr "playVideo:영상 파일 선택;"
+-
+ msgid "Portable 模式"
+ msgstr "Portable 모드"
+ 
+@@ -140,9 +110,6 @@ msgstr "RGB 영화 필터"
+ msgid "say:对话;"
+ msgstr ""
+ 
+-msgid "setAnimation:选择动画文件;"
+-msgstr "setAnimation:애니메이션 파일 선택;"
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -212,12 +179,12 @@ msgstr "리본 메뉴 항상 표시"
+ msgid "上一步"
+ msgstr "이전 단계"
+ 
++msgid "上一级"
++msgstr ""
++
+ msgid "上传"
+ msgstr "업로드"
+ 
+-msgid "上传失败，请检查文件与目标目录。"
+-msgstr "업로드하지 못했습니다. 파일과 대상 폴더를 확인하세요."
+-
+ msgid "上传字体文件"
+ msgstr "글씨체 파일 업로드"
+ 
+@@ -641,9 +608,6 @@ msgstr "인자 이름"
+ msgid "反射电影滤镜"
+ msgstr "반사 영화 필터"
+ 
+-msgid "发布的游戏可以在 <0>https://www.openwebgal.com/games/</0> 展示，欢迎分享你的作品！"
+-msgstr "배포된 게임은 <0>https://www.openwebgal.com/games/</0> 에 전시됩니다. 여러분의 작품을 공유해 주세요!"
+-
+ msgid "发现新版本"
+ msgstr "새 버전 발견"
+ 
+@@ -701,8 +665,8 @@ msgstr "우측 스탠딩"
+ msgid "右对齐"
+ msgstr "우측 정렬"
+ 
+-msgid "同名素材已存在。请在「管理素材」中替换。"
+-msgstr "같은 이름의 리소스가 있습니다. 리소스 관리에서 교체하세요."
++msgid "同名素材已存在。可选择已有文件或改名后导入。"
++msgstr ""
+ 
+ msgid "向上添加"
+ msgstr "위로 추가"
+@@ -887,24 +851,21 @@ msgstr "대화창 텍스트"
+ msgid "对话框标题"
+ msgstr "대화창 제목"
+ 
++msgid "导入中…"
++msgstr ""
++
++msgid "导入失败，请检查文件与目录。"
++msgstr ""
++
++msgid "导入文件…"
++msgstr ""
++
+ msgid "导入模板"
+ msgstr "템플릿 불러오기"
+ 
+ msgid "导出"
+ msgstr "내보내기"
+ 
+-msgid "导出中..."
+-msgstr "내보내는 중..."
+-
+-msgid "导出为可执行文件"
+-msgstr "실행 파일로 내보내기"
+-
+-msgid "导出为安卓项目文件"
+-msgstr "Android 프로젝트 파일로 내보내기"
+-
+-msgid "导出为网页"
+-msgstr "웹페이지로 내보내기"
+-
+ msgid "导出失败！"
+ msgstr "내보내기 실패!"
+ 
+@@ -914,12 +875,12 @@ msgstr "내보내기 성공!"
+ msgid "导出模板"
+ msgstr "템플릿 내보내기"
+ 
+-msgid "导出目录"
+-msgstr ""
+-
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "현재 템플릿을 선택한 게임에 적용"
+ 
++msgid "将文件拖到此处导入"
++msgstr ""
++
+ msgid "将文本框文本设置为已读"
+ msgstr "텍스트 창의 텍스트를 읽음으로 설정"
+ 
+@@ -1001,6 +962,12 @@ msgstr "활성화됨: 삭제 작업은 파일을 휴지통으로 이동합니다
+ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "{0} 파일 또는 폴더가 이미 존재합니다. 다른 이름을 입력해주세요"
+ 
++msgid "已导入 {0} 个文件，请选择。"
++msgstr ""
++
++msgid "已导入，请刷新目录后选择。"
++msgstr ""
++
+ msgid "已快进行数"
+ msgstr "빨리 감기한 줄 수"
+ 
+@@ -1088,6 +1055,9 @@ msgstr "현재 상태"
+ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "현재 환경은 시스템 파일 탐색기를 지원하지 않습니다. 경로를 수동으로 입력해 주세요."
+ 
++msgid "当前目录"
++msgstr ""
++
+ msgid "当前预览变量"
+ msgstr "현재 미리보기 변수"
+ 
+@@ -1124,6 +1094,9 @@ msgstr "기본 목록으로 복원"
+ msgid "我确定要删除游戏"
+ msgstr "게임 삭제를 확정하겠습니다."
+ 
++msgid "所选文件重名，请改名后导入。"
++msgstr ""
++
+ msgid "手动触发下一句"
+ msgstr "수동으로 다음 문장을 표시"
+ 
+@@ -1193,9 +1166,6 @@ msgstr "호출된 씬을 미리 끝내고 호출 지점으로 돌아갑니다. 
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "호출된 씬을 미리 끝내고 호출 지점으로 돌아가며, 반환값을 가져올 수 있습니다"
+ 
+-msgid "提示"
+-msgstr "힌트"
+-
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "힌트: 스탠딩/배경을 먼저 설정한 후 애니메이션을 적용하세요. 아니면 대상을 찾을 수 없습니다."
+ 
+@@ -1274,12 +1244,18 @@ msgstr "효과음 재생 상태"
+ msgid "效果音文件"
+ msgstr "효과음 파일"
+ 
++msgid "文件为空，请重新选择。"
++msgstr ""
++
+ msgid "文件名"
+ msgstr "파일 이름"
+ 
+ msgid "文件名不可包含特殊符号"
+ msgstr "파일 이름에 특수 기호를 포함할 수 없습니다"
+ 
++msgid "文件名无效，请改名后导入。"
++msgstr ""
++
+ msgid "文件大小"
+ msgstr "파일 크기"
+ 
+@@ -1388,6 +1364,9 @@ msgstr "없음"
+ msgid "无匹配选项"
+ msgstr "일치하는 옵션 없음"
+ 
++msgid "无法读取目录"
++msgstr ""
++
+ msgid "日语"
+ msgstr "일본어"
+ 
+@@ -1460,6 +1439,9 @@ msgstr "UI 스타일 태그 교체"
+ msgid "替换同目标动画"
+ msgstr "동일 대상 애니메이션 교체"
+ 
++msgid "未找到匹配文件"
++msgstr ""
++
+ msgid "未指定"
+ msgstr "지정되지 않음"
+ 
+@@ -1493,9 +1475,6 @@ msgstr "조건 실행"
+ msgid "来自实时预览快照"
+ msgstr "실시간 미리보기 스냅샷에서 가져옴"
+ 
+-msgid "查看展示到 WebGAL 主页的指引"
+-msgstr "WebGAL 홈페이지 가이드 보기"
+-
+ msgid "查看迁移文档"
+ msgstr "이동된 문서 보기"
+ 
+@@ -1550,6 +1529,9 @@ msgstr "루트 텍스트 길이 (rem)"
+ msgid "根节点"
+ msgstr "루트 노드"
+ 
++msgid "格式不支持，请选择列表中的格式。"
++msgstr ""
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "이동이 필요한 내용 감지됨: {0}."
+ 
+@@ -1592,6 +1574,9 @@ msgstr "업로드 중"
+ msgid "正在加载模板配置"
+ msgstr "템플릿 구성을 불러오는 중"
+ 
++msgid "正在读取…"
++msgstr ""
++
+ msgid "正在读取用户数据设置"
+ msgstr "사용자 데이터 설정을 읽는 중"
+ 
+@@ -1616,6 +1601,9 @@ msgstr "각 플로차트에는 루트 노드를 하나만 둘 수 있습니다"
+ msgid "永不换行"
+ msgstr "줄바꿈 안 함"
+ 
++msgid "没有可选文件"
++msgstr ""
++
+ msgid "法语"
+ msgstr "프랑스어"
+ 
+@@ -1715,6 +1703,9 @@ msgstr "특수 효과 초기화"
+ msgid "清除立绘"
+ msgstr "스탠딩 초기화"
+ 
++msgid "清除筛选"
++msgstr ""
++
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "캐릭터 이름을 초기화하며, 캐릭터 이름을 비워 둔 문장에는 캐릭터 이름이 표시되지 않음"
+ 
+@@ -2480,6 +2471,9 @@ msgstr "템플릿 목록의 이름 바꾸기"
+ msgid "重命名游戏目录"
+ msgstr "게임 목록의 이름 바꾸기"
+ 
++msgid "重试"
++msgstr ""
++
+ msgid "鉴赏"
+ msgstr "감상(갤러리)"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index ba033237238a5afd46ac5faef2f90c45f3898645..db395e64abc034483a445b09d678136747f428ec 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -47,33 +47,12 @@ msgstr "BGM 播放状态"
+ msgid "BGM 音量"
+ msgstr "BGM 音量"
+ 
+-msgid "bgm:选择背景音乐;"
+-msgstr "bgm:选择背景音乐;"
+-
+-msgid "callScene:选择场景文件;"
+-msgstr "callScene:选择场景文件;"
+-
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+ msgid "CG"
+ msgstr "CG"
+ 
+-msgid "changeBg: 选择背景图片;"
+-msgstr "changeBg: 选择背景图片;"
+-
+-msgid "changeFigure:选择立绘文件;"
+-msgstr "changeFigure:选择立绘文件;"
+-
+-msgid "changeFigureDiff:选择立绘文件;"
+-msgstr "changeFigureDiff:选择立绘文件;"
+-
+-msgid "changeScene:选择场景文件;"
+-msgstr "changeScene:选择场景文件;"
+-
+-msgid "choose:选项:选择场景文件;"
+-msgstr "choose:选项:选择场景文件;"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS 属性值"
+ 
+@@ -113,21 +92,12 @@ msgstr "Live2D 动作"
+ msgid "Live2D 表情"
+ msgstr "Live2D 表情"
+ 
+-msgid "miniAvatar:选择小头像;"
+-msgstr "miniAvatar:选择小头像;"
+-
+ msgid "pixiInit;"
+ msgstr "pixiInit;"
+ 
+ msgid "pixiPerform:snow;"
+ msgstr "pixiPerform:snow;"
+ 
+-msgid "playEffect:选择效果音文件;"
+-msgstr "playEffect:选择效果音文件;"
+-
+-msgid "playVideo:选择视频文件;"
+-msgstr "playVideo:选择视频文件;"
+-
+ msgid "Portable 模式"
+ msgstr "Portable 模式"
+ 
+@@ -140,9 +110,6 @@ msgstr "RGB电影滤镜"
+ msgid "say:对话;"
+ msgstr "say:对话;"
+ 
+-msgid "setAnimation:选择动画文件;"
+-msgstr "setAnimation:选择动画文件;"
+-
+ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+@@ -212,12 +179,12 @@ msgstr "一直显示功能区"
+ msgid "上一步"
+ msgstr "上一步"
+ 
++msgid "上一级"
++msgstr "上一级"
++
+ msgid "上传"
+ msgstr "上传"
+ 
+-msgid "上传失败，请检查文件与目标目录。"
+-msgstr "上传失败，请检查文件与目标目录。"
+-
+ msgid "上传字体文件"
+ msgstr "上传字体文件"
+ 
+@@ -641,9 +608,6 @@ msgstr "参数名"
+ msgid "反射电影滤镜"
+ msgstr "反射电影滤镜"
+ 
+-msgid "发布的游戏可以在 <0>https://www.openwebgal.com/games/</0> 展示，欢迎分享你的作品！"
+-msgstr "发布的游戏可以在 <0>https://www.openwebgal.com/games/</0> 展示，欢迎分享你的作品！"
+-
+ msgid "发现新版本"
+ msgstr "发现新版本"
+ 
+@@ -701,8 +665,8 @@ msgstr "右侧立绘"
+ msgid "右对齐"
+ msgstr "右对齐"
+ 
+-msgid "同名素材已存在。请在「管理素材」中替换。"
+-msgstr "同名素材已存在。请在「管理素材」中替换。"
++msgid "同名素材已存在。可选择已有文件或改名后导入。"
++msgstr "同名素材已存在。可选择已有文件或改名后导入。"
+ 
+ msgid "向上添加"
+ msgstr "向上添加"
+@@ -887,24 +851,21 @@ msgstr "对话框文字"
+ msgid "对话框标题"
+ msgstr "对话框标题"
+ 
++msgid "导入中…"
++msgstr "导入中…"
++
++msgid "导入失败，请检查文件与目录。"
++msgstr "导入失败，请检查文件与目录。"
++
++msgid "导入文件…"
++msgstr "导入文件…"
++
+ msgid "导入模板"
+ msgstr "导入模板"
+ 
+ msgid "导出"
+ msgstr "导出"
+ 
+-msgid "导出中..."
+-msgstr "导出中..."
+-
+-msgid "导出为可执行文件"
+-msgstr "导出为可执行文件"
+-
+-msgid "导出为安卓项目文件"
+-msgstr "导出为安卓项目文件"
+-
+-msgid "导出为网页"
+-msgstr "导出为网页"
+-
+ msgid "导出失败！"
+ msgstr "导出失败！"
+ 
+@@ -914,12 +875,12 @@ msgstr "导出成功！"
+ msgid "导出模板"
+ msgstr "导出模板"
+ 
+-msgid "导出目录"
+-msgstr "导出目录"
+-
+ msgid "将当前模板应用到选定的游戏"
+ msgstr "将当前模板应用到选定的游戏"
+ 
++msgid "将文件拖到此处导入"
++msgstr "将文件拖到此处导入"
++
+ msgid "将文本框文本设置为已读"
+ msgstr "将文本框文本设置为已读"
+ 
+@@ -1001,6 +962,12 @@ msgstr "已启用，删除操作会移动到回收站"
+ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "已存在文件或文件夹 {0}，请输入其他名称"
+ 
++msgid "已导入 {0} 个文件，请选择。"
++msgstr "已导入 {0} 个文件，请选择。"
++
++msgid "已导入，请刷新目录后选择。"
++msgstr "已导入，请刷新目录后选择。"
++
+ msgid "已快进行数"
+ msgstr "已快进行数"
+ 
+@@ -1088,6 +1055,9 @@ msgstr "当前状态"
+ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ 
++msgid "当前目录"
++msgstr "当前目录"
++
+ msgid "当前预览变量"
+ msgstr "当前预览变量"
+ 
+@@ -1124,6 +1094,9 @@ msgstr "恢复默认目录"
+ msgid "我确定要删除游戏"
+ msgstr "我确定要删除游戏"
+ 
++msgid "所选文件重名，请改名后导入。"
++msgstr "所选文件重名，请改名后导入。"
++
+ msgid "手动触发下一句"
+ msgstr "手动触发下一句"
+ 
+@@ -1193,9 +1166,6 @@ msgstr "提前结束当前被调用的场景并回到调用处。返回值会写
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ 
+-msgid "提示"
+-msgstr "提示"
+-
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ 
+@@ -1274,12 +1244,18 @@ msgstr "效果音播放状态"
+ msgid "效果音文件"
+ msgstr "效果音文件"
+ 
++msgid "文件为空，请重新选择。"
++msgstr "文件为空，请重新选择。"
++
+ msgid "文件名"
+ msgstr "文件名"
+ 
+ msgid "文件名不可包含特殊符号"
+ msgstr "文件名不可包含特殊符号"
+ 
++msgid "文件名无效，请改名后导入。"
++msgstr "文件名无效，请改名后导入。"
++
+ msgid "文件大小"
+ msgstr "文件大小"
+ 
+@@ -1388,6 +1364,9 @@ msgstr "无"
+ msgid "无匹配选项"
+ msgstr "无匹配选项"
+ 
++msgid "无法读取目录"
++msgstr "无法读取目录"
++
+ msgid "日语"
+ msgstr "日语"
+ 
+@@ -1460,6 +1439,9 @@ msgstr "替换 UI 样式标签"
+ msgid "替换同目标动画"
+ msgstr "替换同目标动画"
+ 
++msgid "未找到匹配文件"
++msgstr "未找到匹配文件"
++
+ msgid "未指定"
+ msgstr "未指定"
+ 
+@@ -1493,9 +1475,6 @@ msgstr "条件执行"
+ msgid "来自实时预览快照"
+ msgstr "来自实时预览快照"
+ 
+-msgid "查看展示到 WebGAL 主页的指引"
+-msgstr "查看展示到 WebGAL 主页的指引"
+-
+ msgid "查看迁移文档"
+ msgstr "查看迁移文档"
+ 
+@@ -1550,6 +1529,9 @@ msgstr "根文本长度 (rem)"
+ msgid "根节点"
+ msgstr "根节点"
+ 
++msgid "格式不支持，请选择列表中的格式。"
++msgstr "格式不支持，请选择列表中的格式。"
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "检测到需要迁移的内容：{0}。"
+ 
+@@ -1592,6 +1574,9 @@ msgstr "正在上传"
+ msgid "正在加载模板配置"
+ msgstr "正在加载模板配置"
+ 
++msgid "正在读取…"
++msgstr "正在读取…"
++
+ msgid "正在读取用户数据设置"
+ msgstr "正在读取用户数据设置"
+ 
+@@ -1616,6 +1601,9 @@ msgstr "每个流程图只能有一个根节点"
+ msgid "永不换行"
+ msgstr "永不换行"
+ 
++msgid "没有可选文件"
++msgstr "没有可选文件"
++
+ msgid "法语"
+ msgstr "法语"
+ 
+@@ -1715,6 +1703,9 @@ msgstr "清除特效"
+ msgid "清除立绘"
+ msgstr "清除立绘"
+ 
++msgid "清除筛选"
++msgstr "清除筛选"
++
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "清除角色名，留空角色名的语句不再显示角色名"
+ 
+@@ -2480,6 +2471,9 @@ msgstr "重命名模板目录"
+ msgid "重命名游戏目录"
+ msgstr "重命名游戏目录"
+ 
++msgid "重试"
++msgstr "重试"
++
+ msgid "鉴赏"
+ msgstr "鉴赏"
+ 
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItem.tsx b/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItem.tsx
+index 8c80bdbf8ce26652afe3ece47512e559151bb9bd..844edbab4140a0313830f602580907c11eecd713 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItem.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItem.tsx
+@@ -2,12 +2,12 @@ import {ReactNode} from "react";
+ import s from './iconWithTextItem.module.scss';
+ 
+ export function IconWithTextItem(props: { icon: ReactNode, text: ReactNode, onClick?: () => void }) {
+-  return <div onClick={()=>props?.onClick?.()} className={s.wrapper}>
++  return <button type="button" onClick={()=>props?.onClick?.()} className={s.wrapper}>
+     <div className={s.icon}>
+       {props.icon}
+     </div>
+     <div className={s.text}>
+       {props.text}
+     </div>
+-  </div>;
++  </button>;
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx b/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx
+index 4bdafd8552c4e27232e3bba90767cc9f5a9ef263..03f3f9520a0d444f212a9ce7beaec19c172e6a30 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx
+@@ -2,12 +2,12 @@ import {ReactNode} from "react";
+ import s from './iconWithTextItem.module.scss';
+ 
+ export function IconWithTextItemSmall(props: { icon: ReactNode, text: ReactNode, onClick?: () => void }) {
+-  return <div onClick={()=>props?.onClick?.()} className={s.wrapperS}>
++  return <button type="button" onClick={()=>props?.onClick?.()} className={s.wrapperS}>
+     <div className={s.iconS}>
+       {props.icon}
+     </div>
+     <div className={s.textS}>
+       {props.text}
+     </div>
+-  </div>;
++  </button>;
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss b/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss
+index b5bb2a1270bb2423ed028858c265fce1707154fa..93f1cda2c462dc2a70d0238637d99babe03ab9ec 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss
+@@ -1,3 +1,15 @@
++.wrapper, .wrapperS {
++  border: 0;
++  background: transparent;
++  color: inherit;
++  font: inherit;
++  text-align: left;
++  &:focus-visible {
++    outline: 2px solid var(--mn-focus);
++    outline-offset: -2px;
++  }
++}
++
+ .wrapper{
+   cursor: pointer;
+   padding: 10px 7px;
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index 749789e79e9765eb8bd1c2c35f5414f5f72a479a..85a824db82719bd2677a54d9fdd34d0ad9fbd345 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -4,136 +4,71 @@ import { IconWithTextItem } from '@/pages/editor/Topbar/components/IconWithTextI
+ import s from './export.module.scss';
+ import AndroidIcon from 'material-icon-theme/icons/android.svg';
+ import { api } from '@/api';
+-import { BoxArrowUp24Regular, Desktop24Filled, Desktop24Regular, Globe24Filled, Globe24Regular, bundleIcon } from '@fluentui/react-icons';
++import { BoxArrowUp24Regular, Desktop24Regular, FolderZip24Regular, Globe24Regular } from '@fluentui/react-icons';
+ import useEditorStore from '@/store/useEditorStore';
+-import { t, Trans } from '@lingui/macro';
+ import { getAssetEditorBridge } from '@/utils/desktopBridge';
+-import {
+-  Link,
+-  Spinner,
+-  Toast,
+-  ToastBody,
+-  Toaster,
+-  ToastIntent,
+-  ToastTitle,
+-  useId,
+-  useToastController,
+-} from '@fluentui/react-components';
+-import { useRef, type ReactNode } from 'react';
++import { Button, Toast, ToastBody, ToastTitle, Toaster, useId, useToastController } from '@fluentui/react-components';
++import { useRef } from 'react';
+ import useOsInfo from '@/hooks/useOsInfo';
+ 
++const targets = [
++  { format: 'pack', label: '轻量作品包', Icon: BoxArrowUp24Regular },
++  { format: 'directory', label: 'Windows 目录', Icon: Desktop24Regular },
++  { format: 'zip', label: 'Windows ZIP', Icon: FolderZip24Regular },
++  { format: 'web', label: '网页目录', Icon: Globe24Regular },
++];
++
+ export function ExportTab() {
+   const gameDir = useEditorStore.use.subPage();
+   const studio = getAssetEditorBridge(gameDir)?.studio;
+-  const GlobeIcon = bundleIcon(Globe24Filled, Globe24Regular);
+-  const DesktopIcon = bundleIcon(Desktop24Filled, Desktop24Regular);
+-  const toasterId = useId('toaster');
++  const toasterId = useId('export');
+   const { dispatchToast, dismissAllToasts } = useToastController(toasterId);
+-  const timeCurrent = useRef(0);
++  const busy = useRef(false);
+   const { data: osInfo } = useOsInfo();
+ 
+-  const exeShowcaseHint = (
+-    <div>
+-      <div>
+-        <Trans>
+-          发布的游戏可以在 <Link href="https://www.openwebgal.com/games/" target="_blank" rel="noreferrer">
+-          https://www.openwebgal.com/games/
+-          </Link> 展示，欢迎分享你的作品！
+-        </Trans>
+-      </div>
+-      <div>
+-        <Link href="https://docs.openwebgal.com/showcase-your-game" target="_blank" rel="noreferrer">
+-          {t`查看展示到 WebGAL 主页的指引`}
+-        </Link>
+-      </div>
+-    </div>
+-  );
+-
+-  const startExport = () => {
+-    timeCurrent.current = Date.now();
+-    dispatchToast(
+-      <Toast>
+-        <ToastBody>
+-          <Spinner size="small" label={t`导出中...`} />
+-        </ToastBody>
+-      </Toast>,
+-      {
+-        intent: 'info',
+-      },
+-    );
+-  };
+-
+-  const notify = (intent: ToastIntent = 'success', extra?: ReactNode) => {
++  async function run(format: string) {
++    if (busy.current) return;
++    busy.current = true;
+     dismissAllToasts();
+-    dispatchToast(
+-      <Toast>
+-        <ToastTitle action={<Link onClick={() => dismissAllToasts()}>{t`关闭`}</Link>}>{t`提示`}</ToastTitle>
+-        <ToastBody subtitle={`${t`耗时`}：${Date.now() - timeCurrent.current} ms`}>
+-          <div>{intent === 'success' ? t`导出成功！` : t`导出失败！`}</div>
+-          {extra}
+-        </ToastBody>
+-      </Toast>,
+-      { intent },
+-    );
+-  };
+-  return (
+-    <>
+-      <TopbarTab>
+-        <TabItem title={t`导出`}>
+-          {studio && <IconWithTextItem
+-            onClick={() => { void studio('publish').catch((error: Error) => notify('error', error.message)); }}
+-            icon={<BoxArrowUp24Regular aria-hidden className={s.iconColor} />}
+-            text="发布作品"
+-          />}
+-          <IconWithTextItem
+-            onClick={() => {
+-              startExport();
+-              api
+-                .manageGameControllerEjectGameAsWeb(encodeURIComponent(gameDir))
+-                .then(() => notify())
+-                .catch(() => notify('error'));
+-            }}
+-            icon={<GlobeIcon aria-label="Export Web" className={s.iconColor} />}
+-            text={t`导出为网页`}
+-          />
+-          {osInfo?.platform !== 'android' && (
+-            <IconWithTextItem
+-              onClick={() => {
+-                startExport();
+-                api
+-                .manageGameControllerEjectGameAsExe(encodeURIComponent(gameDir))
+-                  .then((response) => {
+-                    const result = response.data as unknown as { outputDirectory?: unknown; directoryOpenWarning?: unknown };
+-                    notify('success', <>
+-                      {typeof result?.outputDirectory === 'string' && <div>{t`导出目录`}：{result.outputDirectory}</div>}
+-                      {typeof result?.directoryOpenWarning === 'string' && <div role="status">{result.directoryOpenWarning}</div>}
+-                      {!studio && exeShowcaseHint}
+-                    </>);
+-                  })
+-                  .catch((error: unknown) => {
+-                    const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+-                    notify('error', typeof message === 'string' ? <div>{message}</div> : undefined);
+-                  });
+-              }}
+-              icon={<DesktopIcon aria-label="Export Exe" className={s.iconColor} />}
+-              text={t`导出为可执行文件`}
+-            />
+-          )}
+-          <IconWithTextItem
+-            onClick={() => {
+-              startExport();
+-              api
+-                .manageGameControllerEjectGameAsAndroid(encodeURIComponent(gameDir))
+-                .then(() => notify())
+-                .catch(() => notify('error'));
+-            }}
+-            icon={<img src={AndroidIcon} className={s.iconColor} alt="Export Android" />}
+-            text={t`导出为安卓项目文件`}
+-          />
+-        </TabItem>
+-      </TopbarTab>
++    try {
++      if (studio) {
++        await studio('publish', format);
++        return;
++      }
++      const name = encodeURIComponent(gameDir);
++      dispatchToast(<Toast><ToastTitle>正在导出…</ToastTitle></Toast>, { intent: 'info', timeout: -1 });
++      const response = await (format === 'web' ? api.manageGameControllerEjectGameAsWeb(name)
++        : format === 'android' ? api.manageGameControllerEjectGameAsAndroid(name) : api.manageGameControllerEjectGameAsExe(name));
++      const data = response.data as unknown as { status?: string; outputDirectory?: string; directoryOpenWarning?: string };
++      if (data?.status !== 'success') throw new Error('未收到有效的导出结果。');
++      dismissAllToasts();
++      dispatchToast(<Toast><ToastTitle>导出完成</ToastTitle>
++        <ToastBody>{data.outputDirectory}{data.directoryOpenWarning && <div>{data.directoryOpenWarning}</div>}</ToastBody>
++      </Toast>, { intent: data.directoryOpenWarning ? 'warning' : 'success' });
++    } catch (error) {
++      dismissAllToasts();
++      const detail = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
++      dispatchToast(<Toast>
++        <ToastTitle action={<Button size="small" appearance="subtle" onClick={() => dismissAllToasts()}>关闭</Button>}>
++          {studio ? '无法打开发布页' : '导出失败'}
++        </ToastTitle>
++        <ToastBody>{typeof detail === 'string' ? detail : error instanceof Error ? error.message : '请检查文件和目录权限。'}</ToastBody>
++      </Toast>, { intent: 'error', timeout: -1 });
++    } finally { busy.current = false; }
++  }
+ 
+-      <Toaster toasterId={toasterId} />
+-    </>
+-  );
++  return <>
++    <TopbarTab>
++      {studio ? <TabItem title="发布作品">
++        {targets.map(({ format, label, Icon }) => <IconWithTextItem key={format}
++          onClick={() => void run(format)} icon={<Icon aria-hidden className={s.iconColor} />} text={label} />)}
++      </TabItem> : <TabItem title="导出">
++        <IconWithTextItem onClick={() => void run('web')} icon={<Globe24Regular aria-hidden />} text="网页目录" />
++        {osInfo?.platform !== 'android' && <IconWithTextItem onClick={() => void run('directory')}
++          icon={<Desktop24Regular aria-hidden />} text="可执行文件" />}
++        <IconWithTextItem onClick={() => void run('android')} icon={<img src={AndroidIcon} className={s.iconColor} alt="" />} text="安卓项目" />
++      </TabItem>}
++    </TopbarTab>
++    <Toaster toasterId={toasterId} />
++  </>;
+ }
+diff --git a/packages/terre2/src/Modules/manage-game/android-export.ts b/packages/terre2/src/Modules/manage-game/android-export.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..12a4004aed5594ccf62bc0dfd6c20c73f4e8197b
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/android-export.ts
+@@ -0,0 +1,71 @@
++import * as fs from 'fs/promises';
++import * as path from 'path';
++import { assertDesktopHashes, desktopFileHashes, plainDirectory } from './desktop-export';
++import { checkPublicEntries, inspectWebFiles, writeWebEntries } from './web-export';
++
++// Optional upstream template for standalone Terre installations. Studio does
++// not ship a Gradle toolchain or claim that exporting a project builds an APK.
++export async function exportAndroidProject(options: Parameters<typeof inspectWebFiles>[0] & {
++  exportRoot: string; templateRoot: string; packageName: string;
++}) {
++  const { gameName, sourceRoot, templateRoot, packageName } = options;
++  if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName) || packageName.length > 200) {
++    throw new Error('请检查安卓应用包名。');
++  }
++  const main = 'app/src/main/';
++  const required = ['settings.gradle', 'app/build.gradle', main + 'res/values/strings.xml', main + 'java/MainActivity.kt'];
++  const template = await desktopFileHashes(templateRoot).catch(error => {
++    if (error.code === 'ENOENT') throw new Error('未安装安卓项目模板。');
++    throw error;
++  });
++  if (!required.every(name => template[name])) throw new Error('安卓项目模板不完整。');
++  const web = await inspectWebFiles(options);
++  checkPublicEntries(web);
++  web.entries.delete('webgal-serviceworker.js');
++  delete web.publicHashes['webgal-serviceworker.js'];
++  await plainDirectory(options.exportRoot);
++  const prefix = Array.from(gameName).slice(0, 48).join('') + '-android-';
++  const outputDirectory = await fs.mkdtemp(path.join(options.exportRoot, prefix));
++  const output = (name: string) => path.join(outputDirectory, name);
++  try {
++    const marker = output('MAKENOVEL_DELIVERY_INCOMPLETE.txt');
++    await fs.writeFile(marker, '导出未完成，请勿使用。', { flag: 'wx' });
++    const substitutions = new Map<string, [string, string]>([
++      ['settings.gradle', ['WebGAL', gameName.replace(/['$]/g, '_')]],
++      [main + 'res/values/strings.xml', ['WebGAL', options.config.Game_name.replace(/&/g, '&amp;')
++        .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/['"]/g, "\\$&")]],
++      ['app/build.gradle', ['com.openwebgal.demo', packageName]],
++      [main + 'java/MainActivity.kt', ['com.openwebgal.demo', packageName]],
++    ]);
++    for (const name of Object.keys(template)) {
++      if (name.startsWith(main + 'assets/webgal/')) continue;
++      const source = path.join(templateRoot, name);
++      const target = output(name === main + 'java/MainActivity.kt'
++        ? main + 'java/' + packageName.replace(/\./g, '/') + '/MainActivity.kt' : name);
++      await fs.mkdir(path.dirname(target), { recursive: true });
++      const rule = substitutions.get(name);
++      if (rule) {
++        const text = await fs.readFile(source, 'utf8');
++        if (!text.includes(rule[0])) throw new Error('安卓项目模板不兼容。' + name);
++        await fs.writeFile(target, text.split(rule[0]).join(rule[1]), { flag: 'wx' });
++      } else await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
++    }
++    const iconRoot = path.join(sourceRoot, 'icons/android');
++    const icons = await desktopFileHashes(iconRoot).catch(error => {
++      if (error.code === 'ENOENT') return {};
++      throw error;
++    });
++    for (const name of Object.keys(icons)) {
++      const target = output(main + (name === 'ic_launcher-playstore.png' ? '' : 'res/') + name);
++      await fs.mkdir(path.dirname(target), { recursive: true });
++      await fs.copyFile(path.join(iconRoot, name), target);
++    }
++    const assets = output(main + 'assets/webgal');
++    await writeWebEntries(web.entries, assets);
++    assertDesktopHashes(await desktopFileHashes(assets), web.publicHashes, '安卓项目资源');
++    await fs.unlink(marker);
++    return { status: 'success' as const, outputDirectory };
++  } catch (error) {
++    throw new Error('安卓项目导出未完成。' + outputDirectory + '。' + error.message);
++  }
++}
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index c521811b315872c140b96dbcc1dc27ea7bbcdcc4..84d78051e5fc7786786c91baf06a27361ed141fd 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -24,7 +24,7 @@ export function assertDesktopGameName(name: string) {
+     throw new Error('作品目录名称无效，无法导出。');
+ }
+ 
+-async function plainDirectory(directory: string) {
++export async function plainDirectory(directory: string) {
+   let current = path.resolve(directory);
+   while (true) {
+     const entry = await fs.lstat(current);
+@@ -69,7 +69,7 @@ export function assertDesktopHashes(actual: Hashes, expected: Hashes, label: str
+ export async function verifyDesktopSeal(sourceRoot: string, cli = process.env.WEBGAL_MANIFEST_CLI) {
+   if (!cli || !path.isAbsolute(cli)) throw new Error(`未配置桌面封存校验工具。${SEAL_GUIDANCE}`);
+   try {
+-    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'verify', '--game', sourceRoot], {
++    const { stdout } = await promisify(execFile)(process.execPath, [cli, 'verify', '--delivery', '--game', sourceRoot], {
+       windowsHide: true, timeout: 120000, maxBuffer: 1024 * 1024,
+     });
+     const result = JSON.parse(stdout);
+@@ -77,7 +77,10 @@ export async function verifyDesktopSeal(sourceRoot: string, cli = process.env.WE
+       throw new Error('封存工具未返回有效的校验结果。');
+     return { projectId: result.projectId as string, manifestHash: result.manifestHash as string };
+   } catch (error) {
+-    throw new Error(`当前作品尚未封存或封存已过期。${SEAL_GUIDANCE} ${String(error.stderr || error.message).trim()}`);
++    const reason = String(error.stderr || error.message).trim();
++    if (/^(INTERNAL_MATERIAL|MOVE_PENDING|MOVE_HISTORY_UNAVAILABLE):/.test(reason))
++      throw new Error(reason.replace(/^[A-Z_]+:\s*/, ''));
++    throw new Error(`当前作品尚未封存或封存已过期。${SEAL_GUIDANCE} ${reason}`);
+   }
+ }
+ 
+@@ -104,11 +107,9 @@ interface DesktopExportOptions {
+   assertPreview?: (files: Awaited<ReturnType<typeof inspectDesktopFiles>>) => void;
+ }
+ 
+-/** The release page and the exporter compute the very same public and shell inventory.
+- * This pass never seals, writes, or opens a project in the operating system. */
+-export async function inspectDesktopFiles(options: Pick<DesktopExportOptions,
+-  'sourceRoot' | 'sharedTemplateRoot' | 'shellRoot' | 'gameName' | 'config'>) {
+-  const { sourceRoot, sharedTemplateRoot, shellRoot, config } = options;
++export async function inspectEngineFiles(options: Pick<DesktopExportOptions,
++  'sourceRoot' | 'sharedTemplateRoot' | 'gameName' | 'config'>) {
++  const { sourceRoot, sharedTemplateRoot, config } = options;
+   assertDesktopGameName(options.gameName);
+   const source = await desktopFileHashes(sourceRoot);
+   if (!has(source, 'game/config.txt')) throw new Error('作品缺少配置文件。');
+@@ -121,6 +122,15 @@ export async function inspectDesktopFiles(options: Pick<DesktopExportOptions,
+   const manifestText = await fs.readFile(path.join(engineRoot, 'manifest.json'), 'utf8');
+   if (hash(manifestText) !== engine['manifest.json']) throw new Error('播放器模板在读取时发生变化。');
+   const exportManifest = buildPlayerManifest(manifestText, config);
++  return { source, engineRoot, engineSnapshot, engine, exportManifest };
++}
++
++/** The release page and the exporter compute the very same public and shell inventory.
++ * This pass never seals, writes, or opens a project in the operating system. */
++export async function inspectDesktopFiles(options: Pick<DesktopExportOptions,
++  'sourceRoot' | 'sharedTemplateRoot' | 'shellRoot' | 'gameName' | 'config'>) {
++  const { shellRoot } = options;
++  const { source, engineRoot, engineSnapshot, engine, exportManifest } = await inspectEngineFiles(options);
+   const shell = await desktopFileHashes(shellRoot);
+   const appPrefix = 'resources/app/';
+   for (const required of ['WebGAL.exe', `${appPrefix}main.js`, `${appPrefix}preload.js`, `${appPrefix}package.json`]) {
+diff --git a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+index 52dff8f95990f2ecf51f506d9357bac3f6a2f082..13b54c2c53ba0e461f47f652c17dc54b3f0d4dab 100644
+--- a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+@@ -1,6 +1,8 @@
+ import { ConsoleLogger } from '@nestjs/common';
+ import { _open } from '../../util/open';
+ import { exportDesktopGame } from './desktop-export';
++import { exportWebGame } from './web-export';
++import { tmpdir } from 'os';
+ import { ManageGameService } from './manage-game.service';
+ import { ManageGameController } from './manage-game.controller';
+ import { ManageTemplateService } from '../manage-template/manage-template.service';
+@@ -9,6 +11,7 @@ import { UserDataService } from '../user-data/user-data.service';
+ jest.mock('../../util/open', () => ({ _open: jest.fn() }));
+ jest.mock('./player-engine-files', () => ({ copyPlayerEngine: jest.fn(), writePlayerManifest: jest.fn() }));
+ jest.mock('./desktop-export', () => ({ assertDesktopGameName: jest.fn(), exportDesktopGame: jest.fn() }));
++jest.mock('./web-export', () => ({ exportWebGame: jest.fn() }));
+ 
+ describe('export completion is separate from opening its folder', () => {
+   const mode = process.env.WEBGAL_DESKTOP_MODE;
+@@ -57,12 +60,31 @@ describe('export completion is separate from opening its folder', () => {
+ 
+   it('keeps legacy web export successful when only its directory launch fails', async () => {
+     delete process.env.WEBGAL_DESKTOP_MODE;
++    webFs.getPathFromRoot = () => tmpdir();
++    (exportWebGame as jest.Mock).mockResolvedValue({ outputDirectory: 'verified-folder' });
+     (_open as jest.Mock).mockRejectedValue(new Error('opener unavailable'));
+-    expect(await service.exportGame('game', 'web')).toBe(true);
++    expect(await service.exportGame('game', 'web')).toMatchObject({
++      status: 'success', outputDirectory: 'verified-folder', directoryOpenWarning: expect.stringContaining('opener unavailable'),
++    });
+     expect(logger.warn).toHaveBeenCalledTimes(1);
+     expect(logger.error).not.toHaveBeenCalled();
+   });
+ 
++  it.each(['web', 'android'] as const)('does not run legacy %s writes or delete old exports in Studio', async platform => {
++    await expect(service.exportGame('game', platform)).rejects.toThrow(/发布作品|安卓项目模板/);
++    expect(webFs.deleteFileOrDirectory).not.toHaveBeenCalled();
++    expect(webFs.copy).not.toHaveBeenCalled();
++    expect(_open).not.toHaveBeenCalled();
++  });
++
++  it('rejects a failed standalone web request instead of returning HTTP success', async () => {
++    delete process.env.WEBGAL_DESKTOP_MODE;
++    webFs.getPathFromRoot = () => tmpdir();
++    (exportWebGame as jest.Mock).mockRejectedValue(new Error('web failure'));
++    await expect(service.exportGame('game', 'web')).rejects.toThrow('web failure');
++    expect(_open).not.toHaveBeenCalled();
++  });
++
+   it('keeps a completed template zip successful and handles its open rejection', async () => {
+     webFs.existsDir.mockResolvedValue(true);
+     webFs.compressedDirectory = jest.fn().mockResolvedValue(true);
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 55f72d4e664d3894499647139fd9d4971e22196e..ae2803a9838982cabe9881f58ea8d68d22f2c5b0 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -235,7 +235,9 @@ export class ManageGameController {
+   async ejectGameAsWeb(@Param('gameName') gameName: string) {
+     // Fetch gameName using @Param decorator
+     const result = await this.manageGame.exportGame(gameName, 'web');
+-    result && this.logger.log(`${gameName} exported as web app`);
++    if (!result) throw new BadRequestException('导出失败，请检查模板和目录权限。');
++    this.logger.log(`${gameName} exported as web app`);
++    return result === true ? { status: 'success' } : result;
+   }
+ 
+   @Get('ejectGameAsExe/:gameName')
+@@ -254,8 +256,9 @@ export class ManageGameController {
+       gameName,
+       'electron-windows',
+     );
+-    result && this.logger.log(`${gameName} export as exe`);
+-    if (process.env.WEBGAL_DESKTOP_MODE === '1') return result;
++    if (!result) throw new BadRequestException('导出失败，请检查模板和目录权限。');
++    this.logger.log(`${gameName} export as exe`);
++    return result === true ? { status: 'success' } : result;
+   }
+ 
+   @Get('ejectGameAsAndroid/:gameName')
+@@ -271,7 +274,9 @@ export class ManageGameController {
+   })
+   async ejectGameAsAndroid(@Param('gameName') gameName: string) {
+     const result = await this.manageGame.exportGame(gameName, 'android');
+-    result && this.logger.log(`${gameName} export as android`);
++    if (!result) throw new BadRequestException('导出失败，请检查模板和目录权限。');
++    this.logger.log(`${gameName} export as android`);
++    return result === true ? { status: 'success' } : result;
+   }
+ 
+   @Get('readGameAssets/:readDirPath(*)')
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index bc6eecf8f02e6ebb7dd7c6cbd4dc013c468d3c84..ed28b69c1a4882f1b7a2bcfdeed542012f9ecee9 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -14,6 +14,9 @@ import { TemplateConfigDto } from '../manage-template/manage-template.dto';
+ import { promisify } from 'util';
+ import { execFile } from 'child_process';
+ import { join } from 'path';
++import * as fs from 'fs/promises';
++import { exportWebGame } from './web-export';
++import { exportAndroidProject } from './android-export';
+ import { assertDesktopGameName, DesktopExportReceipt, exportDesktopGame } from './desktop-export';
+ import { UserDataService } from '../user-data/user-data.service';
+ import { copyPlayerEngine, writePlayerManifest } from './player-engine-files';
+@@ -338,7 +341,7 @@ export class ManageGameService {
+   async exportGame(
+     gameName: string,
+     ejectPlatform: 'web' | 'electron-windows' | 'android',
+-  ): Promise<boolean | (DesktopExportReceipt & { directoryOpenWarning?: string })> {
++  ): Promise<true | ((DesktopExportReceipt | { status: 'success'; outputDirectory: string }) & { directoryOpenWarning?: string })> {
+     if (process.env.WEBGAL_DESKTOP_MODE === '1' && ejectPlatform === 'electron-windows') {
+       if (process.platform !== 'win32') throw new BadRequestException('桌面导出目前仅支持 Windows。');
+       try {
+@@ -358,6 +361,24 @@ export class ManageGameService {
+       }
+     }
+     try {
++      assertDesktopGameName(gameName);
++      if (ejectPlatform !== 'electron-windows') {
++        if (process.env.WEBGAL_DESKTOP_MODE === '1') {
++          throw new Error(ejectPlatform === 'web' ? '请在「发布作品」中选择网页目录。' : 'Studio 未附带安卓项目模板。');
++        }
++        const config = await this.getGameConfig(gameName);
++        const options = {
++          gameName, config, sourceRoot: this.webgalFs.getPathFromRoot('/public/games/' + gameName),
++          sharedTemplateRoot: this.webgalFs.getPathFromRoot('/assets/templates/WebGAL_Template'),
++          exportRoot: this.webgalFs.getPathFromRoot('/Exported_Games'),
++        };
++        await fs.mkdir(options.exportRoot, { recursive: true });
++        const { outputDirectory } = ejectPlatform === 'web' ? await exportWebGame(options)
++          : await exportAndroidProject({ ...options, packageName: config.Package_name,
++            templateRoot: this.webgalFs.getPathFromRoot('/assets/templates/WebGAL_Android_Template') });
++        const directoryOpenWarning = await this.openExportDirectory(outputDirectory);
++        return { status: 'success', outputDirectory, directoryOpenWarning };
++      }
+       // 检查是否使用了衍生版本
+       const gameRootDir = `/public/games/${gameName}/`;
+       const checkIsEngineTemplateExist = async () => {
+@@ -549,127 +570,10 @@ export class ManageGameService {
+           await this.openExportDirectory(exportDir);
+         }
+       }
+-      // 导出 android
+-      if (ejectPlatform === 'android') {
+-        const androidExportDir = this.webgalFs.getPath(`${exportDir}/android`);
+-        await this.webgalFs.mkdir(androidExportDir, '');
+-        // 复制模板前尝试删除文件夹，防止包名更改后有多余文件
+-        await this.webgalFs.deleteFileOrDirectory(
+-          `${androidExportDir}/app/src/main/java/`,
+-        );
+-        await this.webgalFs.copy(
+-          this.webgalFs.getPathFromRoot(
+-            `/assets/templates/WebGAL_Android_Template/`,
+-          ),
+-          `${androidExportDir}/`,
+-        );
+-        await copyPlayerEngine(engineDir, `${androidExportDir}/app/src/main/assets/webgal/`);
+-        // 修改 manifest.json
+-        await writePlayerManifest(`${androidExportDir}/app/src/main/assets/webgal/manifest.json`, gameConfig);
+-        // 删掉 Service Worker
+-        await this.webgalFs.deleteFileOrDirectory(
+-          `${androidExportDir}/app/src/main/assets/webgal/webgal-serviceworker.js`,
+-        );
+-        // 复制游戏前尝试删除文件夹，防止游戏素材更改后有多余文件
+-        await this.webgalFs.deleteFileOrDirectory(
+-          `${androidExportDir}/app/src/main/assets/webgal/game/`,
+-        );
+-        await this.webgalFs.copy(
+-          gameDir,
+-          `${androidExportDir}/app/src/main/assets/webgal/game/`,
+-        );
+-        // 修改信息
+-        await this.webgalFs.replaceTextFile(
+-          `${androidExportDir}/settings.gradle`,
+-          'WebGAL',
+-          gameName,
+-        );
+-        await this.webgalFs.replaceTextFile(
+-          `${androidExportDir}/app/src/main/res/values/strings.xml`,
+-          'WebGAL',
+-          gameConfig.Game_name,
+-        );
+-        await this.webgalFs.replaceTextFile(
+-          `${androidExportDir}/app/build.gradle`,
+-          'com.openwebgal.demo',
+-          gameConfig.Package_name,
+-        );
+-        await this.webgalFs.replaceTextFile(
+-          `${androidExportDir}/app/src/main/java/MainActivity.kt`,
+-          'com.openwebgal.demo',
+-          gameConfig.Package_name,
+-        );
+-        await this.webgalFs.mkdir(
+-          // eslint-disable-next-line prettier/prettier
+-          `${androidExportDir}/app/src/main/java/${gameConfig.Package_name.replace(
+-            /\./g,
+-            '/',
+-          )}`,
+-          '',
+-        );
+-        await this.webgalFs.copy(
+-          `${androidExportDir}/app/src/main/java/MainActivity.kt`,
+-          // eslint-disable-next-line prettier/prettier
+-          `${androidExportDir}/app/src/main/java/${gameConfig.Package_name.replace(
+-            /\./g,
+-            '/',
+-          )}/MainActivity.kt`,
+-        );
+-        await this.webgalFs.deleteFileOrDirectory(
+-          `${androidExportDir}/app/src/main/java/MainActivity.kt`,
+-        );
+-        // 复制图标
+-        const icons = await this.getIcons(gameName);
+-        if (icons.platforms.includes('android')) {
+-          await this.webgalFs.copy(
+-            this.webgalFs.getPathFromRoot(
+-              `/public/games/${gameName}/icons/android`,
+-            ),
+-            `${androidExportDir}/app/src/main/res/`,
+-          );
+-          await this.webgalFs.copy(
+-            `${androidExportDir}/app/src/main/res/ic_launcher-playstore.png`,
+-            `${androidExportDir}/app/src/main/ic_launcher-playstore.png`,
+-          );
+-          this.webgalFs.deleteFileOrDirectory(
+-            `${androidExportDir}/app/src/main/res/ic_launcher-playstore.png`,
+-          );
+-        }
+-        await this.openExportDirectory(androidExportDir);
+-      }
+-      // 导出 Web
+-      if (ejectPlatform === 'web') {
+-        const webExportDir = this.webgalFs.getPath(`${exportDir}/web`);
+-        await this.webgalFs.mkdir(webExportDir, '');
+-        await copyPlayerEngine(engineDir, `${webExportDir}/`);
+-        // 修改 manifest.json
+-        await writePlayerManifest(`${webExportDir}/manifest.json`, gameConfig);
+-        // 复制图标
+-        const icons = await this.getIcons(gameName);
+-        if (icons.platforms.includes('web')) {
+-          await this.webgalFs.copy(
+-            this.webgalFs.getPathFromRoot(
+-              `/public/games/${gameName}/icons/web/`,
+-            ),
+-            `${webExportDir}/icons/`,
+-          );
+-        }
+-        // 复制游戏前尝试删除文件夹，防止游戏素材更改后有多余文件
+-        await this.webgalFs.deleteFileOrDirectory(`${webExportDir}/game/`);
+-        await this.webgalFs.copy(gameDir, `${webExportDir}/game/`);
+-        // 引擎构建产物不再自带 gz，导出 Web 时补齐，供静态服务器按预压缩文件分发
+-        await this.webgalFs.gzipFiles(`${webExportDir}/assets`, [
+-          '.js',
+-          '.css',
+-          '.ttf',
+-        ]);
+-        await this.openExportDirectory(webExportDir);
+-      }
+-
+       return true;
+     } catch (error) {
+       this.logger.error('Error exporting game:', error);
+-      return false;
++      throw new BadRequestException({ code: 'EXPORT_FAILED', message: error.message || '导出失败，请检查模板和目录权限。' });
+     }
+   }
+ 
+diff --git a/packages/terre2/src/Modules/manage-game/web-export.spec.ts b/packages/terre2/src/Modules/manage-game/web-export.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b10b67beb32b0bf140ef31818dda36d187bfeb4
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/web-export.spec.ts
+@@ -0,0 +1,74 @@
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join } from 'path';
++import { gunzipSync } from 'zlib';
++import { exportWebGame, inspectWebFiles } from './web-export';
++import { exportAndroidProject } from './android-export';
++
++describe('static and optional template exports', () => {
++  let home: string, options: Parameters<typeof exportAndroidProject>[0];
++  async function put(root: string, name: string, text = name) {
++    const file = join(root, name);
++    await fs.mkdir(join(file, '..'), { recursive: true });
++    await fs.writeFile(file, text);
++  }
++  beforeEach(async () => {
++    home = await fs.mkdtemp(join(tmpdir(), 'web-exports-'));
++    options = { gameName: '作品 100%', sourceRoot: join(home, 'project'), templateRoot: join(home, 'android-template'),
++      sharedTemplateRoot: join(home, 'engine'), exportRoot: join(home, 'delivery'), packageName: 'org.example.story',
++      config: { Game_name: '短篇 & 练习', Description: '中文说明' } };
++    await put(options.sourceRoot, 'game/config.txt');
++    await put(options.sourceRoot, 'game/scene/start.txt', 'end;');
++    await put(options.sourceRoot, 'makenovel-asset-credits.json');
++    await put(options.sourceRoot, 'icons/web/new.png');
++    await put(options.sharedTemplateRoot, 'index.html');
++    await put(options.sharedTemplateRoot, 'assets/player.js', 'script');
++    await put(options.sharedTemplateRoot, 'manifest.json', '{"name":"WebGAL","description":"WebGAL DEMO"}');
++    await put(options.sharedTemplateRoot, 'game/scene/sample.txt');
++    await put(options.exportRoot, 'web/game/scene/start.txt', 'old game');
++    await put(options.exportRoot, 'android/app/src/main/java/old.kt', 'old project');
++  });
++  afterEach(async () => { await fs.rm(home, { recursive: true, force: true }); });
++
++  it('makes new, verified sibling directories and never mixes sample files, root ledgers or previous builds', async () => {
++    const first = await exportWebGame(options), second = await exportWebGame(options);
++    expect(first.outputDirectory).not.toEqual(second.outputDirectory);
++    expect(first.fileHashes).toEqual(second.fileHashes);
++    expect(first.fileCount).toBe(Object.keys(first.fileHashes).length);
++    expect(first.fileHashes).not.toHaveProperty('makenovel-asset-credits.json');
++    expect(Object.keys(first.fileHashes)).not.toContain('game/scene/sample.txt');
++    expect(await fs.readFile(join(first.outputDirectory, 'icons/new.png'), 'utf8')).toBe('icons/web/new.png');
++    expect(JSON.parse(await fs.readFile(join(first.outputDirectory, 'manifest.json'), 'utf8')).name).toBe(options.config.Game_name);
++    expect(gunzipSync(await fs.readFile(join(first.outputDirectory, 'assets/player.js.gz'))).toString()).toBe('script');
++    expect(await fs.readFile(join(options.exportRoot, 'web/game/scene/start.txt'), 'utf8')).toBe('old game');
++  });
++
++  it('no output for a missing engine or private file, or after a refused review', async () => {
++    await expect(exportWebGame({ ...options, assertPreview() { throw new Error('changed'); } })).rejects.toThrow('changed');
++    await put(options.sourceRoot, 'game/docs/private/never.txt');
++    await expect(exportWebGame(options)).rejects.toThrow('私有');
++    await fs.unlink(join(options.sharedTemplateRoot, 'index.html'));
++    await expect(inspectWebFiles(options)).rejects.toThrow('入口');
++    expect((await fs.readdir(options.exportRoot)).sort()).toEqual(['android', 'web']);
++  });
++
++  it('marks an incomplete directory after a source edit instead of reporting success', async () => {
++    await expect(exportWebGame({ ...options, verifySeal: () => put(options.sourceRoot, 'game/new.txt') })).rejects.toThrow('未完成');
++    const folder = (await fs.readdir(options.exportRoot)).find(name => name.startsWith('作品'));
++    expect(await fs.readFile(join(options.exportRoot, folder, 'MAKENOVEL_DELIVERY_INCOMPLETE.txt'), 'utf8')).toContain('请勿发布');
++  });
++
++  it('checks the optional template and package before writing, and does not erase older Java sources', async () => {
++    await expect(exportAndroidProject(options)).rejects.toThrow('未安装');
++    await expect(exportAndroidProject({ ...options, packageName: '../foreign' })).rejects.toThrow('包名');
++    expect((await fs.readdir(options.exportRoot)).sort()).toEqual(['android', 'web']);
++    await put(options.templateRoot, 'settings.gradle', "rootProject.name = 'WebGAL'");
++    await put(options.templateRoot, 'app/src/main/res/values/strings.xml', '<string>WebGAL</string>');
++    await put(options.templateRoot, 'app/src/main/java/MainActivity.kt', 'package com.openwebgal.demo');
++    await put(options.templateRoot, 'app/build.gradle', 'id "com.openwebgal.demo"');
++    const { outputDirectory } = await exportAndroidProject(options);
++    expect(await fs.readFile(join(outputDirectory, 'app/src/main/java/org/example/story/MainActivity.kt'), 'utf8')).toBe('package org.example.story');
++    expect(await fs.readFile(join(outputDirectory, 'app/src/main/res/values/strings.xml'), 'utf8')).toContain('&amp;');
++    expect(await fs.readFile(join(options.exportRoot, 'android/app/src/main/java/old.kt'), 'utf8')).toBe('old project');
++  });
++});
+diff --git a/packages/terre2/src/Modules/manage-game/web-export.ts b/packages/terre2/src/Modules/manage-game/web-export.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2ec4c9ad006eb131e1b89878e33feb0a8686486
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/web-export.ts
+@@ -0,0 +1,103 @@
++import { createHash } from 'crypto';
++import * as fs from 'fs/promises';
++import { constants } from 'fs';
++import * as path from 'path';
++import { gzip } from 'zlib';
++import { promisify } from 'util';
++import { assertDesktopHashes, desktopFileHashes, inspectEngineFiles, plainDirectory } from './desktop-export';
++
++type WebInput = Parameters<typeof inspectEngineFiles>[0];
++const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
++const compress = promisify(gzip);
++const incomplete = 'MAKENOVEL_DELIVERY_INCOMPLETE.txt';
++
++// Produce one exact inventory for both the review page and the writer. A web
++// build has no Windows shell, ASAR, editor bridge or author-only project data.
++export async function inspectWebFiles(options: WebInput) {
++  const { source, engineRoot, engine, exportManifest } = await inspectEngineFiles(options);
++  const entries = new Map<string, { file?: string; data?: Buffer; hash: string; size: number }>();
++  const put = (name: string, data: Buffer) => entries.set(name, { data, hash: digest(data), size: data.length });
++  const include = async (name: string, file: string, hash: string) => {
++    const size = (await fs.stat(file)).size;
++    entries.set(name, { file, hash, size });
++  };
++  for (const [name, value] of Object.entries(engine)) {
++    if (name === 'manifest.json' || name.startsWith('icons/web/')) continue;
++    await include(name, path.join(engineRoot, name), value);
++  }
++  put('manifest.json', Buffer.from(exportManifest));
++  for (const [name, value] of Object.entries(source)) {
++    if (name.startsWith('game/') && !name.endsWith('/.gitkeep')) {
++      await include(name, path.join(options.sourceRoot, name), value);
++    } else if (name.startsWith('icons/web/')) {
++      await include('icons/' + name.slice('icons/web/'.length), path.join(options.sourceRoot, name), value);
++    }
++  }
++  // Keep the pre-compressed siblings expected by existing static hosts.
++  for (const [name, entry] of entries) {
++    if (!entry.file || !/^assets\/[^/]+\.(js|css|ttf)$/i.test(name)) continue;
++    const sourceBytes = await fs.readFile(entry.file);
++    if (digest(sourceBytes) !== entry.hash) throw new Error('网页模板在检查期间发生变化。');
++    put(name + '.gz', await compress(sourceBytes, { level: 9 }));
++  }
++  const folded = new Map<string, string>();
++  for (const name of entries.keys()) {
++    const parts = name.split('/');
++    for (let i = 1; i <= parts.length; i++) {
++      const prefix = parts.slice(0, i).join('/'), key = prefix.normalize('NFC').toLowerCase();
++      if (key === incomplete.toLowerCase() || (folded.has(key) && folded.get(key) !== prefix)
++        || (i < parts.length && entries.has(prefix))) throw new Error('网页输出路径冲突。' + name);
++      folded.set(key, prefix);
++    }
++  }
++  return { entries, engineRoot, publicHashes: Object.fromEntries(Array.from(entries, ([name, entry]) => [name, entry.hash])) };
++}
++
++export type WebFiles = Awaited<ReturnType<typeof inspectWebFiles>>;
++export async function writeWebEntries(entries: WebFiles['entries'], output: string) {
++  for (const [name, entry] of entries) {
++    const target = path.join(output, name);
++    await fs.mkdir(path.dirname(target), { recursive: true });
++    await plainDirectory(path.dirname(target));
++    if (entry.data) await fs.writeFile(target, entry.data, { flag: 'wx' });
++    else if (entry.file) await fs.copyFile(entry.file, target, constants.COPYFILE_EXCL);
++    else throw new Error('网页文件缺少来源。');
++  }
++}
++
++export function checkPublicEntries(files: WebFiles) {
++  const internal = /(?:^|\/)(?:\.git|\.env(?:\..+)?|\.ssh|\.makenovel-[^/]+|docs\/private|makenovel-asset-credits\.json|makenovel-figure-layouts|makenovel-export\.json|[^/]+-素材审核\.json|[^/]+\.(?:key|pfx|p12|pem|partial|bak|orig|log))(?=\/|$)/i;
++  for (const name of files.entries.keys()) {
++    if (internal.test(name)) throw new Error('请移出私有材料或内部记录。' + name);
++  }
++}
++
++export async function exportWebGame(options: WebInput & {
++  exportRoot: string; assertPreview?: (files: WebFiles) => void; verifySeal?: () => Promise<unknown>;
++}) {
++  const { entries, publicHashes, engineRoot } = await inspectWebFiles(options);
++  checkPublicEntries({ entries, publicHashes, engineRoot });
++  options.assertPreview?.({ entries, publicHashes, engineRoot });
++  await options.verifySeal?.();
++  await plainDirectory(options.exportRoot);
++  for (const input of [options.sourceRoot, engineRoot]) {
++    const local = path.relative(input, options.exportRoot);
++    if (!path.isAbsolute(local) && local !== '..' && !local.startsWith('..' + path.sep)) throw new Error('请在作品和模板目录外导出。');
++  }
++  const prefix = Array.from(options.gameName).slice(0, 48).join('') + '-web-';
++  const outputDirectory = await fs.mkdtemp(path.join(options.exportRoot, prefix));
++  try {
++    const marker = path.join(outputDirectory, incomplete);
++    const warning = Buffer.from('网页导出尚未通过校验。请勿发布此目录。\n');
++    await fs.writeFile(marker, warning, { flag: 'wx' });
++    await writeWebEntries(entries, outputDirectory);
++    assertDesktopHashes(await desktopFileHashes(outputDirectory), { ...publicHashes, [incomplete]: digest(warning) }, '网页目录');
++    const current = await inspectWebFiles(options);
++    assertDesktopHashes(current.publicHashes, publicHashes, '网页来源');
++    await options.verifySeal?.();
++    await fs.unlink(marker);
++    return { status: 'success' as const, outputDirectory, fileCount: entries.size, fileHashes: publicHashes };
++  } catch (error) {
++    throw new Error('网页导出未完成，请勿发布此目录。' + outputDirectory + '。' + error.message);
++  }
++}

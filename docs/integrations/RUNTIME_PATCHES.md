@@ -1,6 +1,6 @@
 # WebGAL 运行时补丁与模板同步
 
-MakeNovel `0.0.34` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
+MakeNovel `0.0.35` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc85`。第 14 至 17 份补丁依次接入游戏内自由表达、收藏批量管理、自定义键位和单独松开 Ctrl 触发绑定操作。第 18 份让玩家备份和存档在原生变量表中保留作者定义的 `prototype`，覆盖全局、舞台、当前场景和父调用帧。补丁及摘要见[运行时清单](../../patches/webgal/manifest.json)，Terre 使用独立的[补丁链](TERRE_PATCHES.md)。
 
 第 19 份更新同作品收藏的跨窗口通知、按场景路径保存的已读记录、标题配置中的本地素材地址，以及玩家备份文件的 UTF-8 字节上限。[补丁](../../patches/webgal/0019-player-history-title-and-backup.patch)
 
@@ -21,6 +21,16 @@ MakeNovel `0.0.34` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 第 34 份将[Studio 预览全屏和玩家显示偏好分开](../../patches/webgal/0034-isolate-preview-fullscreen-and-restore-player-mode.patch)。带 `makenovelPreviewSession` 的窗口独立切换全屏，既不自动套用已存偏好，也不把切换结果写入偏好。玩家从标题进入游戏时仍可恢复全屏，保留系统的退出键。显示设置按当前实际模式选中。拒绝请求时保留当前模式。详见[窗口缩放](../evidence/STUDIO_PLAYER_0034.md#窗口缩放)。
 
 第 35 份将[控件音效和舞台提交分开](../../patches/webgal/0035-isolate-ui-sounds-from-stage-checkpoints.patch)。播放或清空界面音效只通知当前可见画面的订阅者，不提前提交下一句的状态，也不为悬停或点击音效启动自动存档。正常剧情提交、手动快存和关窗保存仍核对版本。见[大素材对照](../PERFORMANCE.md#交付版素材规模对照)。
+
+第 36 至 46 份与 0.0.35 配套。第 36 份由玩家确认自由表达匹配，修改表达会撤销建议。第 37 和 39 份提供同版本本机副本的核验、导出和恢复，区分恢复前副本与临时试玩。第 38 份让隔离的本机网页试玩使用静态着色器。第 40 份实现有限轮数的短对话，保存已接受的话题，恢复无需重发旧请求。第 41 份区分收藏上限和读写故障，提供键盘整理入口，保留原收藏格式和上限。见[互动范围](../RUNTIME_AI_BRANCH.md)与[同版恢复](../SAVE_COMPATIBILITY.md#找回本机副本)。
+
+第 42 份处理回想关窗和重开期间的写入结果，恢复历史翻页，避免切走后继续播放已离开当前页的语音。第 43 份在独立游戏中接入[主进程文件核验](../../integrations/player-shell/README.md#存档时核对作品文件)。两端逐次比对清单，旧版播放器沿用原检查路径。
+
+第 44 份与 Terre 第 72 份配合。正式网页按导出时的标记识别，即使网址包含预览会话也不进入模板预览、不连接编辑器。未配齐可选 Live2D 库时跳过加载。空的音乐占位符不请求文件。
+
+[第 45 份](../../patches/webgal/0045-protect-pending-progress-and-export-this-version.patch)将排队的收藏、流程图读写和恢复确认后的版本核对纳入退出检查。导出前等待写入。新增「仅导出当前版本」，遇到损坏的历史副本时仍可单独保存本版数据。完整备份仍会检查所有副本，原有存档格式不变。[备份范围](../SAVE_COMPATIBILITY.md#选择备份范围)
+
+[第 46 份](../../patches/webgal/0046-scope-favorite-audition-errors.patch)将试听错误显示在对应的收藏条目内。语音缺失、内容变化或播放失败时，保留文本和当前存档提醒，重新试听或离开该条目时清除试听错误。
 
 ## 第三十一轮模板预览与演出预设
 

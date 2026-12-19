@@ -14,8 +14,8 @@ const tap = (passed, failed = 0, skipped = 0) => [
   '# cancelled 0', `# skipped ${skipped}`, '# todo 0', '# duration_ms 1234',
 ].join('\r\n');
 const suite = { id: 'test:fixture', type: 'tap', group: 'quick', needs: [] };
-const temp = t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mn-regression-'));
+const temp = (t, parent = os.tmpdir()) => {
+  const dir = fs.mkdtempSync(path.join(parent, 'mn-regression-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
@@ -45,6 +45,15 @@ test('full contains quick once, including both repair paths and the saved previe
   assert.ok(full.includes('test:release-formats'));
   assert.ok(!quick.includes('test:release-formats'));
   assert.ok(!full.some(id => id.includes('native')));
+  const [verify, ai] = select('windows', ['runtime-ai-native']);
+  assert.equal(verify.id, 'player:verify');
+  assert.equal(ai.id, 'test:runtime-ai-native');
+  assert.deepEqual(commands(ai, scripts, { player:'local player' }, 'test'),
+    [['node', 'integrations/runtime-ai-tests/native.mjs', '--fixture', 'local player']]);
+  assert.ok(sharedResources(ai).includes('Electron'));
+  for (const prereq of ['webgal-source', 'terre-source', 'export-service', 'pwsh']) {
+    assert.ok(ai.needs.includes(prereq), prereq);
+  }
   assert.deepEqual(select('full', ['documents', 'test:documents']).map(x => x.id), ['test:documents']);
   assert.equal(commands(select('quick', ['documents'])[0], scripts, {}, 'test').length, 2);
   assert.throws(() => select('quick', ['does-not-exist']), /未包含/);
@@ -87,9 +96,81 @@ test('installer verifies the player once and window automation follows the selec
   assert.deepEqual(commands(production.at(-1), scripts, { studio:'编辑器', player:'播放器' }, root)[0].slice(-3),
     ['编辑器','--production','播放器']);
   assert.ok(plan.find(s => s.id === 'test:studio-production-native').after.includes('installer'));
+  const blank = select('windows', ['studio-blank-native']);
+  assert.deepEqual(blank.map(s => s.id), ['desktop:verify', 'player:verify', 'test:studio-blank-native']);
+  assert.deepEqual(commands(blank.at(-1), scripts, { studio: 'S', player: 'P' }, root)[0].slice(-3), ['S', '--blank', 'P']);
+  assert.deepEqual(blank.at(-1).scenarios, ['blank']);
+  assert.ok(plan.find(s => s.id === 'test:studio-blank-native').after.includes('installer'));
+  const custom = select('windows', ['studio-custom-native']);
+  assert.deepEqual(custom.map(s => s.id), ['desktop:verify', 'test:studio-custom-native']);
+  assert.deepEqual(commands(custom.at(-1), scripts, { studio: 'S' }, root)[0].slice(-2), ['S', '--custom-engine']);
+  assert.deepEqual(custom.at(-1).scenarios, ['custom-engine']);
+  assert.ok(sharedResources(production.at(-1)).includes('localhost:' + (process.env.MAKENOVEL_TEST_PORT || '4897')));
   assert.ok(plan.find(s => s.id === 'test:player-progress-native').after.includes('installer'));
   assert.deepEqual(select('windows', ['player-progress-native']).map(s => s.id), ['player:verify', 'test:player-progress-native']);
+  const [verify, calls] = select('windows', ['player-calls-native']);
+  assert.equal(verify.id, 'player:verify');
+  assert.deepEqual(commands(calls, scripts, { player: 'P 版本' }, root),
+    [['node', 'integrations/game-pack-tests/progress-native.mjs', 'player', 'P 版本', '--export', '--calls']]);
+  assert.ok(plan.find(s => s.id === calls.id).after.includes('installer'));
+  assert.ok(sharedResources(calls).includes('Electron'));
+  assert.ok(calls.needs.includes('export-service'));
+  const favorites = select('windows', ['player-favorites-native']).at(-1);
+  assert.deepEqual(commands(favorites, scripts, { player: 'P' }, root)[0].slice(-3), ['P', '--export', '--favorites']);
+  assert.deepEqual(favorites.scenarios, ['favorites']);
+  assert.notDeepEqual(production.at(-1).scenarios, plan.find(s => s.id === 'test:studio-experience-native').scenarios);
   assert.deepEqual(select('windows', ['player:verify']).map(s => s.id), ['player:verify']);
+});
+
+test('Windows dialogue coverage requires four distinct passing reports, including offline playback', t => {
+  const scratch = path.join(root, '.scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  const parent = temp(t, scratch);
+  const suite = { ...select('windows', ['runtime-ai-native']).at(-1), evidenceDir: path.basename(parent) };
+  const cases = ['standalone-branch', 'standalone-dialogue', 'player-dialogue', 'player-story'];
+  const record = (run, scenario, passed = true) => fs.writeFileSync(path.join(run, 'result.json'),
+    JSON.stringify({ passed, scenario, errors: [], steps: ['started', 'finished'] }));
+  const runs = cases.map((scenario, i) => {
+    const run = path.join(parent, 'run-' + i);
+    fs.mkdirSync(run);
+    record(run, scenario);
+    return run;
+  });
+  const log = runs.join('\r\n');
+  const result = analyze(suite, log);
+  assert.equal(result.checks, 8);
+  assert.deepEqual(result.evidenceFiles, runs.map(run => path.relative(root, path.join(run, 'result.json'))));
+  assert.throws(() => analyze(suite, runs[0]), /4 份/);
+  assert.throws(() => analyze(suite, Array(4).fill(runs[0]).join('\n')), /4 份/);
+  record(runs[3], cases[0]);
+  assert.throws(() => analyze(suite, log), /player-story/);
+  record(runs[3], cases[3], false);
+  assert.throws(() => analyze(suite, log), /run-3/);
+  const partial = runs.slice(0, 3);
+  record(runs[2], cases[2], false);
+  const row = runSuite(suite, [['node']], parent, () => ({ exitCode: 1, output: partial.join('\n') }));
+  assert.equal(row.status, 'failed');
+  assert.match(row.reason, /run-2/);
+  assert.deepEqual(row.evidenceFiles, result.evidenceFiles.slice(0, 3));
+});
+
+test('save regression needs offline results from both the Player and an isolated standalone export', t => {
+  const scratch = path.join(root, '.scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  const parent = temp(t, scratch);
+  const suite = { ...select('windows', ['player-calls-native']).at(-1), evidenceDir: path.basename(parent) };
+  const run = path.join(parent, 'run-calls');
+  fs.mkdirSync(run);
+  const record = (hosts, requests, scenario = 'calls') => fs.writeFileSync(path.join(run, 'result.json'),
+    JSON.stringify({ passed: true, errors: [], steps: ['saved'], hosts, requests, scenario }));
+  record(['player'], []);
+  assert.throws(() => analyze(suite, run), /双播放器/);
+  record(['player', 'standalone'], ['https://example.invalid']);
+  assert.throws(() => analyze(suite, run), /双播放器/);
+  record(['player', 'standalone'], [], 'progress');
+  assert.throws(() => analyze(suite, run), /calls/);
+  record(['player', 'standalone'], []);
+  assert.equal(analyze(suite, run).checks, 1);
 });
 
 test('missing prerequisites and unmatchable globs are blockers even with a zero process exit', () => {

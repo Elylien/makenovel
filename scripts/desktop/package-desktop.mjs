@@ -1,44 +1,29 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { adaptGameManifest, hash, inside, listFiles } from './package-files.mjs';
+import { collectPlayerFiles } from './package-player.mjs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import playerShell from '../../integrations/player-shell/prepare-shell.cjs';
+import portable from '../../desktop/portable-player.cjs';
 import { buildStoryRuntime } from '../../integrations/story-runner/build-runtime.mjs';
 import { desktopGuides, renderGuide } from './package-guides.mjs';
 
-export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-export const inside = (root, filename) => {
-  const relative = path.relative(root, filename);
-  return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-};
+export { adaptGameManifest, hash, inside, listFiles };
 async function exists(filename) { try { await fs.access(filename); return true; } catch { return false; } }
 const json = filename => fs.readFile(filename, 'utf8').then(text => JSON.parse(text.replace(/^\uFEFF/, '')));
 const slash = value => value.replaceAll(path.sep, '/');
 
-export function adaptGameManifest(manifestBytes) {
-  const parserLine = "path.join(REPO_ROOT, 'vendor/WebGAL/packages/parser/build/cjs/index.cjs')";
-  const source = manifestBytes.toString('utf8');
-  if (!source.includes(parserLine)) throw new Error('Review the native manifest parser packaging adapter after its source changed.');
-  return source.replace(parserLine, "fileURLToPath(new URL('./native-parser/index.cjs', import.meta.url))");
-}
-
-export async function listFiles(root, filter = () => true) {
-  const result = [];
-  async function walk(directory) {
-    for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-      const filename = path.join(directory, entry.name);
-      const relative = slash(path.relative(root, filename));
-      if (!filter(relative, entry)) continue;
-      if (entry.isSymbolicLink()) throw new Error(`Linked file tree is not supported: ${filename}`);
-      if (entry.isDirectory()) await walk(filename);
-      else if (entry.isFile()) result.push(relative);
-      else throw new Error(`Unsupported filesystem entry: ${filename}`);
-    }
-  }
-  await walk(root);
-  return result.sort();
+// Keep absolute filenames in the in-memory verification map only. Installed
+// Node and its license are the two inputs outside the repository.
+export function sourceLabel(repoRoot, nodePath, filename) {
+  if (filename === nodePath) return '@node/node.exe';
+  if (filename === path.join(path.dirname(nodePath), 'LICENSE')) return '@node/LICENSE';
+  if (!inside(repoRoot, filename)) throw new Error('Unrecognized external input in desktop package.');
+  const label = slash(path.relative(repoRoot, filename));
+  if (/^@node(?:\/|$)/i.test(label)) throw new Error('The @node source label is reserved.');
+  return label;
 }
 
 export async function resolvePackage(name, fromDirectory) {
@@ -165,7 +150,9 @@ export async function adaptPackagedPlayerShell({ outputRoot, packagedBackend, pl
   for (const [filename, bytes] of Object.entries(plan.files)) {
     generated[slash(path.relative(outputRoot, path.join(appRoot, filename)))] = {
       sha256: hash(bytes), source: plan.receipt.help[filename] ? [plan.receipt.help[filename].source] :
-        ['integrations/player-shell/prepare-shell.cjs', plan.receipt.guard.source, plan.receipt.close.source],
+        plan.receipt.checks[filename] ? [plan.receipt.checks[filename].source] :
+        ['integrations/player-shell/prepare-shell.cjs', plan.receipt.guard.source, plan.receipt.close.source,
+          ...Object.values(plan.receipt.checks).map(item => item.source)],
     };
   }
 }
@@ -220,7 +207,11 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await copyTree(desktopRoot, path.join(outputRoot, 'resources/app'), relative =>
     !/(^|\/)(node_modules|\.git|test|tests)(\/|$)/.test(relative) && !/\.test\.[cm]?js$/.test(relative) &&
     (!relative.startsWith('lesson-assets/') || relative.endsWith('.png')) && relative !== 'package.json');
-  await writeGenerated('resources/app/package.json', JSON.stringify({ ...appManifest, version: rootManifest.version }, null, 2) + '\n', 'desktop/package.json + root version');
+  const player = await collectPlayerFiles(runtimeRoot);
+  if (player.version !== rootManifest.version) throw new Error('Studio and Player versions differ.');
+  await writeGenerated('resources/app/package.json', JSON.stringify({
+    ...appManifest, version: rootManifest.version, portablePlayerSha256: portable.playerFingerprint(player.files),
+  }, null, 2) + '\n', ['desktop/package.json', 'package.json', 'scripts/desktop/package-player.mjs']);
   await copyFile(nodePath, path.join(outputRoot, 'resources/node/node.exe'));
   await copyFile(path.join(path.dirname(nodePath), 'LICENSE'), path.join(outputRoot, 'resources/node/LICENSE'));
   const servicesRoot = path.join(outputRoot, 'resources/services');
@@ -252,9 +243,9 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   for (const filename of storyRuntime.sourcePaths) sources.set(filename, hash(await fs.readFile(filename)));
   for (const name of ['kernel.mjs', 'worker.mjs', 'run-route.mjs', 'contract.mjs', 'README.md'])
     await copyFile(path.join(repoRoot, 'integrations/story-runner', name), path.join(outputRoot, 'resources/story-runner', name));
-  await writeGenerated('resources/story-runner/runtime.mjs', storyRuntime.outputFiles[0].contents, storyRuntime.sourcePaths.map(filename => slash(path.relative(repoRoot, filename))));
+  await writeGenerated('resources/story-runner/runtime.mjs', storyRuntime.outputFiles[0].contents, storyRuntime.sourcePaths.map(filename => sourceLabel(repoRoot, nodePath, filename)));
   await writeGenerated('resources/story-runner/load-runtime.mjs', "export function loadRuntime() { return import('./runtime.mjs'); }\n", 'Precompiled native control-flow runtime; disposable worker; no runtime compiler, rendering or player storage.');
-  for (const name of ['cli.mjs', 'pack-cli.mjs', 'pack-reader.mjs', 'pack-writer.mjs', 'offline-branches.mjs'])
+  for (const name of ['cli.mjs', 'pack-cli.mjs', 'pack-reader.mjs', 'pack-writer.mjs', 'offline-branches.mjs', 'delivery-guard.mjs', 'public-files.cjs'])
     await copyFile(path.join(repoRoot, 'integrations/game-manifest', name), path.join(outputRoot, 'resources/game-manifest', name));
   const manifestSource = path.join(repoRoot, 'integrations/game-manifest/manifest.mjs');
   const manifestBytes = await fs.readFile(manifestSource);
@@ -274,16 +265,20 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   }
   const backendImportSmoke = smokePackagedBackend(outputRoot, path.join(outputRoot, 'resources/node/node.exe'));
   const storyRunnerSmoke = smokePackagedStoryRunner(outputRoot, path.join(outputRoot, 'resources/node/node.exe'));
+  for (const [filename, expected] of player.sources) {
+    if (sources.has(filename) && sources.get(filename) !== expected) throw new Error(`Shared Player input changed: ${filename}`);
+    sources.set(filename, expected);
+  }
   for (const { source, files, filter } of sourceTrees) if (JSON.stringify(await listFiles(source, filter)) !== JSON.stringify(files)) throw new Error(`Source file set changed during packaging: ${source}`);
   for (const [filename, expected] of sources) if (hash(await fs.readFile(filename)) !== expected) throw new Error(`Source changed during packaging: ${filename}`);
   const files = {};
   for (const filename of await listFiles(outputRoot)) files[filename] = hash(await fs.readFile(path.join(outputRoot, filename)));
   const receipt = {
     schemaVersion: 1, kind: 'makenovel-desktop-directory', createdAt: new Date().toISOString(), version: rootManifest.version,
-    electron: runtimeLock.electron, node: { version: nodeVersion, sha256: hash(await fs.readFile(nodePath)), source: nodePath },
+    electron: runtimeLock.electron, node: { version: nodeVersion, sha256: hash(await fs.readFile(nodePath)), source: sourceLabel(repoRoot, nodePath, nodePath) },
     gameExportShell: { electron: '29.3.3', source: slash(path.relative(repoRoot, shellRoot)), adapter: playerShellAdapter.receipt },
     upstream: await json(path.join(repoRoot, 'upstream.lock.json')),
-    sources: Object.fromEntries([...sources].map(([filename, value]) => [inside(repoRoot, filename) ? slash(path.relative(repoRoot, filename)) : filename, value])),
+    sources: Object.fromEntries([...sources].map(([filename, value]) => [sourceLabel(repoRoot, nodePath, filename), value])),
     generated, dependencies: dependencies.packages.map(({ name, version, license, destination }) => ({ name, version, license, destination })), omittedOptionalDependencies: dependencies.omitted,
     files, backendImportSmoke, storyRunnerSmoke, acceptance: { contents: true, backendImports: true, headlessRouteWorker: true, gui: 'not-run', cleanMachine: 'not-run', offline: 'not-run' },
   };

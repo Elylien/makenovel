@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const { captureSaveBackup, preserveBeforeInitialization, verifySaveBackup, ownsSaveBackupKey } =
+const { captureSaveBackup, captureVersionBackup, preserveBeforeInitialization, verifySaveBackup, ownsSaveBackupKey, listLocalSaveCopies, readLocalSaveCopy, newBeforeRestoreKey } =
   await import(pathToFileURL(path.join(process.env.SAVE_BACKUP_TEST_BUNDLE, 'saveBackup.mjs')));
 const scope = { projectId: 'e6bc04c4-3203-4b01-a217-5a71e9b5e7cd', legacyGameKey: 'makenovel-test', legacyGameName: '测试游戏' };
 const namespace = `makenovel-v1:${scope.projectId}:${'a'.repeat(64)}`;
@@ -17,6 +17,106 @@ class Storage {
   async getItem(key) { return structuredClone(this.data.has(key) ? this.data.get(key) : null); }
   async setItem(key, value) { this.writes.push(key); this.data.set(key, structuredClone(value)); return value; }
 }
+
+test('current-version export never reads damaged history, other editions, old keys or other works', async () => {
+  const keys = ['', '-saves0', '-saves1', '-saves-fast', '-favorites', '-flowchart', '-flowchart-main-a'].map(k => namespace + k);
+  const storage = new Storage([
+    ...keys.map(key => [key, { value: key }]),
+    [newBeforeRestoreKey(scope.projectId), { corrupt: true }],
+    [older, 'older'], [scope.legacyGameKey, 'legacy'], [foreign, 'other project'],
+  ]);
+  const before = structuredClone(storage.data);
+  await assert.rejects(captureSaveBackup(storage, scope), /副本身份无效/);
+  const read = storage.getItem.bind(storage), reads = [];
+  storage.getItem = key => { reads.push(key); return read(key); };
+  const archive = await captureVersionBackup(storage, scope, 'a'.repeat(64));
+  await verifySaveBackup(JSON.parse(JSON.stringify(archive)), scope);
+  assert.equal(archive.payload.schemaVersion, 1);
+  assert.equal(archive.payload.reason, 'manual-export');
+  assert.deepEqual(archive.payload.preserved, []);
+  assert.deepEqual(archive.payload.records.map(r => r.key), keys.sort());
+  assert.deepEqual(reads, [...keys, ...keys]);
+  assert.deepEqual(storage.data, before);
+  assert.deepEqual(storage.writes, []);
+});
+
+test('current-version export refuses missing root, unknown records and stale versions without dropping data', async () => {
+  const storage = new Storage([[older, {}], [namespace + '-saves1', null]]);
+  const capture = (hash = 'a'.repeat(64)) => captureVersionBackup(storage, scope, hash);
+  await assert.rejects(capture('invalid'), /已验证/);
+  await assert.rejects(capture(), /当前版本/);
+  await assert.rejects(capture('d'.repeat(64)), /当前版本/);
+  storage.data.set(namespace, {});
+  for (const key of ['-saves201', '-saves00', '-future']) {
+    storage.data.set(namespace + key, {});
+    await assert.rejects(capture(), /未知记录/);
+    storage.data.delete(namespace + key);
+  }
+  assert.equal(storage.writes.length, 0);
+});
+
+test('current-version export verifies both current records and the final key set', async () => {
+  for (const change of ['value', 'key', 'unrelated']) {
+    const storage = new Storage([[namespace, {}]]);
+    const read = storage.getItem.bind(storage);
+    storage.getItem = async key => {
+      const value = await read(key);
+      storage.data.set(change === 'key' ? namespace + '-saves1' : change === 'value' ? namespace : older, { updated: true });
+      return value;
+    };
+    const result = captureVersionBackup(storage, scope, 'a'.repeat(64));
+    if (change === 'unrelated') await verifySaveBackup(await result, scope);
+    else await assert.rejects(result, /正在变化/);
+    assert.deepEqual(storage.writes, []);
+  }
+});
+
+test('on-demand local copy list has only verified, nonempty current-version before-images and no payloads', async () => {
+  const hash = 'a'.repeat(64);
+  const local = (i) => `makenovel-backup-v1:${scope.projectId}:6fa2ced5-b69d-42c9-b9d5-52da59b0f60${i}`;
+  const snapshot = (entries) => captureSaveBackup(new Storage(entries), scope, 'before-initialization');
+  const first = await snapshot([[namespace, 1], [namespace + '-saves1', 'private A'], [namespace + '-saves-fast', 'fast']]);
+  const second = await snapshot([[namespace, 2]]);
+  first.payload.createdAt = '2026-01-01T00:00:00.000Z'; resign(first);
+  second.payload.createdAt = '2026-02-01T00:00:00.000Z'; resign(second);
+  const corrupt = structuredClone(first); corrupt.payload.createdAt = '2027-01-01T00:00:00.000Z';
+  const storage = new Storage([
+    [local(1), first], [local(2), second], [local(3), corrupt], [local(4), await snapshot([])],
+    [local(5), await snapshot([[older, 1]])], [local(6), await snapshot([[older, 1], [namespace, 2]])],
+    [local(7), await captureSaveBackup(new Storage([[namespace, 1]]), scope)],
+    [local(8).replace(scope.projectId, foreign.slice(13, 49)), first],
+    [local(9) + 'suffix', first], ['unrelated', first],
+  ]);
+  const { items, unreadable } = await listLocalSaveCopies(storage, scope, hash);
+  assert.equal(unreadable, 1);
+  assert.deepEqual(items.map(item => [item.key, item.records, item.saves]), [[local(2), 1, 0], [local(1), 3, 2]]);
+  assert.doesNotMatch(JSON.stringify(items), /private A/);
+  assert.deepEqual(await readLocalSaveCopy(storage, scope, hash, items[1]), first);
+  await assert.rejects(readLocalSaveCopy(storage, scope, 'b'.repeat(64), items[1]), /版本/);
+  await assert.rejects(readLocalSaveCopy(storage, scope, hash, { ...items[1], key:'unrelated' }), /不属于/);
+  storage.data.set(local(1), second);
+  await assert.rejects(readLocalSaveCopy(storage, scope, hash, items[1]), /变化/);
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(listLocalSaveCopies(storage, scope, hash, controller.signal), {name:'AbortError'});
+  assert.deepEqual(storage.writes, []);
+});
+
+test('a before-restore point stands out from automatic copies, skips cleared slots and remains a valid v1 archive', async () => {
+  const key = newBeforeRestoreKey(scope.projectId);
+  const store = new Storage([[namespace, 1], [namespace + '-saves1', null],
+    [namespace + '-saves-fast', { nowStageState: { showText: '续玩\n位置' }, unneeded: 'sensitive' }]]);
+  const snapshot = await captureSaveBackup(store, scope, 'before-initialization');
+  await store.setItem(key, snapshot);
+  store.data.set(namespace, 2);
+  await preserveBeforeInitialization(store, scope);
+  const { items } = await listLocalSaveCopies(store, scope, 'a'.repeat(64));
+  assert.deepEqual(items.map(({ beforeRestore, saves, progress }) => [beforeRestore, saves, progress]),
+    [[true, 1, '续玩 位置'], [false, 1, '续玩 位置']]);
+  assert.doesNotMatch(JSON.stringify(items), /sensitive/);
+  const backup = await verifySaveBackup(await captureSaveBackup(store, scope), scope);
+  assert.equal(backup.payload.preserved.length, 2);
+  assert.equal(backup.payload.schemaVersion, 1);
+});
 const canonical = (value) => Array.isArray(value) ? `[${value.map(canonical).join(',')}]` :
   value !== null && typeof value === 'object' ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}` : JSON.stringify(value);
 function resign(archive) {
@@ -35,7 +135,13 @@ test('download budget counts UTF-8 bytes of the whole JSON file, including the c
   const exact = await limited.captureSaveBackup(storage, scope);
   assert.equal(new Blob([JSON.stringify(exact)]).size, 4096);
   await verifySaveBackup(exact, scope);
+  storage.data.set(older, {});
+  await assert.rejects(limited.captureSaveBackup(storage, scope), /备份文件超过/);
+  const current = await limited.captureVersionBackup(storage, scope, 'a'.repeat(64));
+  assert.equal(new Blob([JSON.stringify(current)]).size, 4096);
+  storage.data.delete(older);
   data.globalGameVar.chapter += 'a';
+  await assert.rejects(limited.captureVersionBackup(storage, scope, 'a'.repeat(64)), /备份文件超过/);
   await assert.rejects(limited.captureSaveBackup(storage, scope), /备份文件超过/);
   await assert.rejects(limited.captureSaveBackup(storage, scope, 'before-initialization'), /备份文件超过/);
   assert.equal(storage.writes.length, 0);

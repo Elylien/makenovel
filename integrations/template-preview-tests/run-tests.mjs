@@ -13,6 +13,7 @@ await build({
   entryPoints: {
     session: path.join(root, 'vendor/WebGAL_Terre/packages/origine2/src/pages/templateEditor/templatePreviewSession.ts'),
     mode: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts'),
+    host: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/util/previewHost.ts'),
     compatibility: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts'),
   }, outdir: out, outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
 });

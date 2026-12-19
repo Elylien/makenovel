@@ -350,9 +350,18 @@ function createWorkbenchCases({ getContext, getReport, loadInput, runBatch, edit
     const checks = api.inspectPoints(item.expected, actual);
     const issue = checks.find(check => check.messages.length);
     const notes = api.compare(item.expected, actual, checks);
-    const outcome = { source, notes, location: issue?.location };
+    const outcome = { source, notes };
+    if (issue && notes[0] === issue.messages[0]) {
+      outcome.change = issue.change;
+      outcome.location = issue.location;
+    }
     if (!api.canSave(actual)) {
       Object.assign(outcome, { category: 'fail', title: '未到达可保存的结果', tone: 'error' });
+      const stop = actual.stop;
+      if (Number.isSafeInteger(stop?.line) && stop.line > 0 && source.sources.some(file => file.path === stop.path)) {
+        outcome.location = { path: stop.path, line: stop.line };
+        notes[0] += ' ' + relative(stop.path) + ' 第 ' + stop.line + ' 行';
+      }
     } else if (notes.length) {
       Object.assign(outcome, { category: 'diff', title: '发现差异', tone: 'warning' });
       if (issue) notes.push('请用「编辑检查点」逐项核对，重新绑定后再更新终点。');
@@ -399,7 +408,9 @@ function createWorkbenchCases({ getContext, getReport, loadInput, runBatch, edit
     if (!affected.length) return;
     const first = affected[0], outcome = results.get(first), panel = byId('case-first');
     panel.hidden = false;
-    panel.append(element('strong', '先看「' + first.name + '」'), element('p', outcome.notes[0]));
+    panel.append(element('strong', '首个偏差 · ' + first.name));
+    if (outcome.change) workbenchChanges.checkpoint(panel, outcome.change);
+    else panel.append(element('p', outcome.notes[0]));
     if (outcome.location) panel.append(action('定位首个偏差', 'locate', () => {
       if (!blocked && !active && inScope()) return locate(source, outcome.location);
     }));

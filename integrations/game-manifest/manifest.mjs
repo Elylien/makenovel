@@ -238,6 +238,14 @@ export async function verifyGame(gameRoot, options = {}) {
 // any pre-existing identity to that prompt, including a project's first seal.
 const reviewRevision = (files, previous) => sha256(JSON.stringify([previous?.manifestHash ?? null, files]));
 
+function makeSeal(projectId, gameKey, files) {
+  const manifest = { schemaVersion: SCHEMA_VERSION, projectId, gameKey,
+    runtimeCompatibilityId: RUNTIME_COMPATIBILITY_ID, files };
+  manifest.manifestHash = computeManifestHash(manifest);
+  validateManifest(manifest);
+  return { manifest, bytes: Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8') };
+}
+
 export async function reviewSavedGame(gameRoot, { includePrevious = false } = {}) {
   const root = await assertPlainDirectory(gameRoot);
   const files = await scanGame(root);
@@ -248,7 +256,11 @@ export async function reviewSavedGame(gameRoot, { includePrevious = false } = {}
   const unchanged = previous && computeManifestHash({ ...previous, files }) === previous.manifestHash;
   return {
     files, revision: reviewRevision(files, previous),
-    ...(includePrevious ? { previous: previous ?? null } : {}),
+    // UUIDs and SHA-256 digests have a fixed encoded length. Preview the
+    // exact byte count without creating an identity or touching the project.
+    // Keep the real length of older, valid manifests with different spacing.
+    ...(includePrevious ? { previous: previous ?? null, manifestBytes: unchanged ? bytes.length :
+      makeSeal(previous?.projectId ?? '00000000-0000-4000-8000-000000000000', key, files).bytes.length } : {}),
     sealAction: unchanged ? null : previous ? 'update' : 'init',
     manifestHash: unchanged ? previous.manifestHash : null,
   };
@@ -301,16 +313,7 @@ export async function sealGame(gameRoot, options = {}) {
     }
     const gameKey = await readGameKey(root, files, options.parseConfig);
     if (previous && previous.gameKey !== gameKey) throw error('IDENTITY_CHANGED', 'Game_key changed. Existing project identity was preserved; create a distinct project explicitly.');
-    const manifest = {
-      schemaVersion: SCHEMA_VERSION,
-      projectId: previous?.projectId ?? randomUUID(),
-      gameKey,
-      runtimeCompatibilityId: RUNTIME_COMPATIBILITY_ID,
-      files,
-    };
-    manifest.manifestHash = computeManifestHash(manifest);
-    validateManifest(manifest);
-    const nextBytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+    const { manifest, bytes: nextBytes } = makeSeal(previous?.projectId ?? randomUUID(), gameKey, files);
     // A second full scan catches ordinary concurrent editor writes. The local
     // lock serializes this CLI, not external writers; stop author editing while sealing.
     if (JSON.stringify(await scanGame(root)) !== JSON.stringify(files)) throw error('SOURCE_CHANGED', 'Game files changed during sealing.');

@@ -240,6 +240,54 @@
     {
       "file": "0060-deterministic-editor-commonjs.patch",
       "sha256": "088aa36dee7f9222973e16c9867676b6057e31602e9c12a98716af11370f415f"
+    },
+    {
+      "file": "0061-project-uploads-and-command-asset-picker.patch",
+      "sha256": "48b5d95fff8d8ba3bae64d037f0d35c5493a0bb85d7b3b1aee0392110acee9ca"
+    },
+    {
+      "file": "0062-verified-static-web-release-and-export-feedback.patch",
+      "sha256": "657c565518e852adab1ef960d95ebf83e7d22fff30075cf74779a320df95c29f"
+    },
+    {
+      "file": "0063-project-file-safety-and-explicit-choices.patch",
+      "sha256": "a2240d50a03d736d951430b7eccd9f3a7d380ad99b10fe946a6ada79b08c756b"
+    },
+    {
+      "file": "0064-compare-and-recover-scene-drafts.patch",
+      "sha256": "4c8a6ebe3e1bdbc90472cf07cbf37336d412bf0433fb7aa5775ff993d65750e8"
+    },
+    {
+      "file": "0065-concise-branch-and-audio-controls.patch",
+      "sha256": "81e8f562b0dcc5b5172064aa176950117a2ccd67456f4e9b9e562506afddaf8e"
+    },
+    {
+      "file": "0066-author-and-reopen-bounded-dialogues.patch",
+      "sha256": "7985661a58d8715bd479f12f3baff4da7c78cfd420cf435b7817fcf7c066f8a5"
+    },
+    {
+      "file": "0067-reject-nested-project-packages.patch",
+      "sha256": "b8d8f63555e6355fe0ca136aaec4d16a835ca5dea5b62aff4ed9afab57dcc79c"
+    },
+    {
+      "file": "0068-initialize-isolated-asset-api-library.patch",
+      "sha256": "d032847ebe1ca32a36778d7f3a80c5e552be78db4478b0182159606118a7e2f5"
+    },
+    {
+      "file": "0069-preserve-dialogue-on-focus-change.patch",
+      "sha256": "e8ade2268f681f5c5c8e723c0a585e9adb45703c19fe9a4c1b2136220c72da0e"
+    },
+    {
+      "file": "0070-avoid-serializing-unedited-command-fields.patch",
+      "sha256": "b80ed55de88f09c1df4aeabe65cbb278adc5e8ec0264ab55805e789d7b1b56aa"
+    },
+    {
+      "file": "0071-preserve-computed-command-flags.patch",
+      "sha256": "d2e01ebb9224787dfe803f78933934bd06821efd8bfac5cb6ecc4e3eebfb346c"
+    },
+    {
+      "file": "0072-mark-published-shared-runtime-pages.patch",
+      "sha256": "643e0952045ea975fd0bc771bdb639bb9ada8ef62d65d438a38a6a8c96b066f8"
     }
   ]
 }

@@ -174,6 +174,22 @@ pre{font-size:13px}
 .route-dialogues .point-link{font-size:12px;min-height:28px;margin:4px 0 4px 8px}
 #case-first{padding:10px 12px;border-left:3px solid var(--accent);background:var(--paper);overflow-wrap:anywhere;margin-block:12px}
 #case-first p{margin:6px 0;font-size:14px}
+#case-first .mismatch-label{font-size:12px;color:var(--muted)}
+.mismatch-row{display:grid;grid-template-columns:3em 1fr;align-items:baseline;line-height:1.7;font-size:14px;margin-block:6px}
+.mismatch-row strong{color:var(--muted);font-size:12px}
+.mismatch-row span{white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto}
+.change-left,.change-right{font-weight:700;color:var(--ink);background:color-mix(in srgb,var(--tone) 21%,transparent);border-bottom:2px solid var(--tone);border-radius:2px}
+.change-left{--tone:var(--error)}
+.change-right{--tone:var(--success)}
+.mismatch-row .change-left{--tone:var(--accent)}
+.mismatch-row .change-right{--tone:var(--warning)}
+mark[data-invisible]::after{content:attr(data-invisible);font:600 12px/1.6 system-ui,sans-serif;padding:0 4px;user-select:none}
+#review-summary{background:var(--surface);border-color:var(--line);padding:9px 12px;margin:8px 0}
+#review-summary li:only-child{list-style:none;margin-left:-19px}
+#review-summary small{margin:0;color:var(--muted)}
+#review-content .diff{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+#review-content .diff pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:940px){#review-content .diff{grid-template-columns:minmax(0,1fr)}}
 #case-sources{font-size:13px;margin:8px 0}
 .case-assertions{padding-left:20px;font-size:13px;overflow-wrap:anywhere}
 .case-assertions li{margin-block:5px}

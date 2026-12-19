@@ -85,5 +85,6 @@ $outputRoot = Join-Path $exportsRoot ($OutputName + ' ' + $runId)
 & node (Join-Path $repoRoot 'integrations/windows-export/export-with-terre.cjs') $repoRoot $sourceRoot $builtShell $workRoot $outputRoot 2>&1 | Tee-Object -FilePath (Join-Path $logsRoot ('export-' + $runId + '.log'))
 if ($LASTEXITCODE -ne 0) { throw 'Export did not pass the artifact checks. Partial files were retained for diagnosis.' }
 Write-Host "Exported to: $outputRoot"
-Write-Host 'The complete directory is the portable package. Run WebGAL.exe; exporting alone is not GUI or offline acceptance.'
+Write-Host 'Run WebGAL.exe for local verification. The development receipt makenovel-export.json contains local paths.'
+Write-Host 'For distribution, use Studio Publish or omit the receipt. Exporting alone is not GUI or offline acceptance.'
 Write-Host 'This development package retains the Electron executable metadata/icon and has no MakeNovel publisher signature.'

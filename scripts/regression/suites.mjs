@@ -14,6 +14,8 @@ const entries = (group, names, needs = []) => names.split(' ').map(name => ({
   id: name === 'test' ? name : `test:${name}`, group, needs, type: 'tap',
 }));
 const ps = filename => ['pwsh', '-NoLogo', '-NoProfile', '-File', filename];
+const fixtureNeeds = ['git', 'pwsh', 'webgal-source', 'terre-source', 'parser', 'terre', 'export-service',
+  'runtime-receipt', 'editor-receipt', 'player-runtime', 'playwright', 'player'];
 export const suites = [
   ...entries('quick', 'regression'),
   ...entries('quick', 'test manifest game-pack', ['parser']),
@@ -47,7 +49,7 @@ export const suites = [
     command: ['node', 'scripts/desktop/editor-build-receipt.mjs', 'check'] },
   ...entries('full', 'asset-volume release-formats', ['terre', 'editor-receipt']),
 
-  ...entries('windows', 'help-layout', ['local-browser']),
+  ...entries('windows', 'help-layout delivery-check', ['local-browser']),
   ...entries('windows', 'project-files-native', ['studio-runtime']),
   ...['studio', 'player'].map(mode => ({
     id: `test:save-import-native-${mode}`, group: 'windows', type: 'native-storage',
@@ -64,13 +66,25 @@ export const suites = [
   { id: 'test:game-pack-native', group: 'windows', type: 'windows', needs: ['player', 'studio', 'parser', 'playwright'],
     args: ['@player', '@studio'], after: ['desktop:verify', 'player:verify'] },
   { id: 'test:studio-experience-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
-    needs: ['studio', 'player', 'playwright'], port: '4897',
+    scenarios: ['experience'], needs: ['studio', 'player', 'playwright', 'local-browser'], port: '4897',
     args: ['@studio', '@player'], after: ['desktop:verify', 'player:verify'] },
   { id: 'test:studio-production-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
-    alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4898',
+    scenarios: ['production'], alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4897',
     args: ['@studio', '--production', '@player'], after: ['desktop:verify', 'player:verify'] },
-  { id: 'test:player-progress-native', group: 'windows', type: 'windows', evidenceDir: 'close-windows',
-    needs: ['player', 'parser', 'playwright'], args: ['@player'], after: ['player:verify'] },
+  { id: 'test:studio-blank-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
+    scenarios: ['blank'], alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4897',
+    args: ['@studio', '--blank', '@player'], after: ['desktop:verify', 'player:verify'] },
+  { id: 'test:studio-custom-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
+    scenarios: ['custom-engine'], alias: 'test:studio-experience-native', needs: ['studio', 'playwright', 'pwsh'], port: '4897',
+    args: ['@studio', '--custom-engine'], after: ['desktop:verify'] },
+  ...['progress', 'calls', 'favorites'].map(mode => ({
+    id: `test:player-${mode}-native`, alias: 'test:player-progress-native', group: 'windows', type: 'windows',
+    evidenceDir: 'close-windows', scenarios: [mode], hosts: ['player', 'standalone'], needs: fixtureNeeds, after: ['player:verify'],
+    args: ['@player', '--export', ...(mode === 'progress' ? [] : ['--' + mode])],
+  })),
+  { id: 'test:runtime-ai-native', group: 'windows', type: 'windows', evidenceDir: 'runtime-ai-native',
+    scenarios: ['standalone-branch', 'standalone-dialogue', 'player-dialogue', 'player-story'], needs: fixtureNeeds,
+    args: ['--fixture', '@player'], after: ['player:verify'] },
 ];
 
 // The runner is serial. Expose the resources that also conflict with separate builds and jobs.
@@ -191,6 +205,7 @@ const shellRoot = '.scratch/windows-export/upstream-shell';
 const prerequisites = {
   'webgal-source': ['vendor/WebGAL/.git'],
   'terre-source': ['vendor/WebGAL_Terre/.git'],
+  'export-service': ['vendor/WebGAL_Terre/packages/terre2/dist/src/Modules/manage-game/manage-game.service.js'],
   webgal: ['vendor/WebGAL/node_modules/esbuild/package.json'],
   terre: ['vendor/WebGAL_Terre/node_modules/esbuild/package.json'],
   parser: ['vendor/WebGAL/packages/parser/build/cjs/index.cjs', 'vendor/WebGAL/packages/parser/build/es/index.js'],

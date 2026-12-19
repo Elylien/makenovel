@@ -5,6 +5,7 @@ import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import config from './config.cjs';
+import delivery from './deliver-export.cjs';
 import { changed, desktopRevision, sha } from './release-review.mjs';
 
 const archive = 'resources/app.asar';
@@ -43,7 +44,7 @@ async function* checked(source, expected, manifest) {
 // @electron/asar 3.4's public packer writes a separate directory of native
 // modules. Use its own index, integrity blocks and Pickle encoding to stream
 // the same layout into archiver. The native entries stay beside app.asar.
-async function prepareEntries({ require, manifest }, locations, files) {
+async function prepareEntries({ require, manifest }, locations, files, credits) {
   const { Filesystem } = require('@electron/asar/lib/filesystem');
   const { Pickle } = require('@electron/asar/lib/pickle');
   const base = path.join(locations.shellRoot, files.appPrefix);
@@ -65,6 +66,8 @@ async function prepareEntries({ require, manifest }, locations, files) {
   }
   const icon = files.source['icons/electron/icon.ico'];
   if (icon) add('icon.ico', icon, () => checked(path.join(locations.sourceRoot, 'icons/electron/icon.ico'), icon, manifest));
+  const extra = delivery.creditEntry(hashes, credits);
+  if (extra) add(extra.name, extra.hash, () => checked(extra.bytes, extra.hash, manifest));
 
   const body = [];
   for (const name of Object.keys(files.expected).sort()) {
@@ -107,7 +110,7 @@ async function identity(file) {
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
 }
 
-export async function publishZipOnly(context, windows, parent, verifySeal) {
+export async function publishZipOnly(context, windows, parent, verifySeal, credits) {
   const { gameName, exporter, manifest, logRoot, require, zip } = context;
   const { locations, revision } = windows;
   const inspect = async () => {
@@ -117,7 +120,7 @@ export async function publishZipOnly(context, windows, parent, verifySeal) {
   };
   const sealed = await verifySeal();
   const files = await inspect();
-  const { hashes, readEntry } = await prepareEntries(context, locations, files);
+  const { hashes, readEntry } = await prepareEntries(context, locations, files, credits);
   const prefix = config.projectNamePrefix(gameName, 80) + '-' + sealed.manifestHash.slice(0, 8) + '-' + randomUUID().slice(0, 8);
   const location = path.join(parent, prefix + '.zip');
   const partial = location + '.' + randomUUID() + '.partial';
@@ -128,18 +131,21 @@ export async function publishZipOnly(context, windows, parent, verifySeal) {
   if (!hashes[archive]) throw changed();
   const expected = Object.fromEntries(Object.entries(hashes).map(([name, hash]) => [prefix + '/' + name, hash]));
   expected[prefix + '/' + instructions] = sha(zip.INSTRUCTIONS);
-  const fileCount = await zip.verifyZip(partial, expected, require('yauzl'));
+  const directoryFiles = [];
+  const fileCount = await zip.verifyZip(partial, expected, require('yauzl'), directoryFiles);
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(partial)) digest.update(chunk);
   const sha256 = digest.digest('hex');
   const latest = await inspect();
   exporter.assertDesktopHashes(latest.source, files.source, '作者作品');
   await verifySeal();
+  if (credits) await credits.verify();
   await manifest.assertPlainDirectory(parent);
   if (before !== await identity(partial)) throw changed();
   // Exclusive publication. Leave failed partials for diagnosis. No keys,
   // internal paths or build receipts are added to the portable archive.
-  await fs.link(partial, location);
+  try { await fs.link(partial, location); }
+  catch (error) { throw context.writer.publicationError(error); }
   await fs.unlink(partial);
   const bytes = (await fs.stat(location)).size;
   const report = { schemaVersion: 1, status: 'success', format: 'windows-portable-zip', checkedAt: new Date().toISOString(),
@@ -149,6 +155,6 @@ export async function publishZipOnly(context, windows, parent, verifySeal) {
   const reportPath = path.join(logRoot, 'delivery-zip-' + randomUUID() + '.json');
   await fs.writeFile(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   // Keep the trusted inventory in the main process, outside the renderer.
-  return { location, sha256, bytes, fileCount, directory: null,
+  return { location, sha256, bytes, fileCount, directory: null, directoryFiles,
     fileHashes: { ...hashes, [instructions]: sha(zip.INSTRUCTIONS) } };
 }

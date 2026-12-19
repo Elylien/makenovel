@@ -17,7 +17,8 @@ const mocks = {
     let nextId=0;
     export const useId=()=>{const id=h().ref(null); return id.current??(id.current='preset-'+(++nextId));};
     export const memo=(fn,compare)=>{fn.compare=compare; return fn;};`,
-  'react/jsx-runtime': `export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx; export const Fragment='fragment';`,
+  'react/jsx-runtime': `export const jsx=(type,props,key)=>type?.name==='MediaFileField'
+    ? type(props??{}) : ({type,props:props??{},key}); export const jsxs=jsx; export const Fragment='fragment';`,
   '@lingui/macro': `export const t=(text,...args)=>text.reduce((s,v,i)=>s+v+(args[i]??''),'');`,
   '@fluentui/react-components': `export const Button='button', Input='input', Dropdown='dropdown',Option='option',Dialog='dialog',DialogActions='dialog-actions',DialogBody='dialog-body',DialogContent='dialog-content',DialogSurface='dialog-surface',DialogTitle='dialog-title';`,
   '@icon-park/react': `export const DeleteFive='icon',Sort='icon',DownOne='icon',RightOne='icon',Play='icon',LinkOne='icon';`,
@@ -34,6 +35,8 @@ const mocks = {
   '@/utils/editorPreviewClient': `export const EditorPreviewClient={setEffect:()=>{throw new Error('Unexpected preview');}};`,
   '../components/OptionCategory': `export const OptionCategory='category';`,
   '../components/AssetPreview': `export const AssetPreview='asset-preview';`,
+  './AssetPreview': `export const AssetPreview='asset-preview';`,
+  './CommonOption': `export default 'option';`,
   '@/hooks/useGlobalEffectEditor': `export const useGlobalEffectEditor=()=>payload=>globalThis.__figureEffect?.(payload);`,
   '../components/IgnoreDefaultOption': `export const IgnoreDefaultOption='ignore-default';`,
   '../components/FigureAssociatedAnimationOptions': `export const useFigureAssociatedAnimation=()=>({animationFlag:{value:""},submitArgs:()=>[]}),FigureAssociatedAnimationOptions='associated-animation';`,
@@ -67,6 +70,7 @@ await build({ entryPoints: {
   wait: path.join(source,'GraphicalEditor/SentenceEditor/Wait.tsx'),
   directorTiming: path.join(source,'SceneDocument/directorTiming.ts'),
   bgm: path.join(source,'GraphicalEditor/SentenceEditor/Bgm.tsx'),
+  effect: path.join(source,'GraphicalEditor/SentenceEditor/PlayEffect.tsx'),
   figure: path.join(source,'GraphicalEditor/SentenceEditor/ChangeFigure.tsx'),
   figureDiff: path.join(source,'GraphicalEditor/SentenceEditor/ChangeFigureDiff.tsx'),
   bg: path.join(source,'GraphicalEditor/SentenceEditor/ChangeBg.tsx'),

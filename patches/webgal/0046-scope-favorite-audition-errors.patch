@@ -1,0 +1,176 @@
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+index 2dcc081447fa4c6504927233ece1465cbcca0e00..f02740d7ce26f33e1404df70c2442a66a26d28b7 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+@@ -317,19 +317,20 @@ export function clearFavorites(): Promise<FavoriteEntry[]> {
+   });
+ }
+ 
+-/** The caller owns this object URL and must revoke it on stop/error/cancel. */
+-export function verifyFavoriteVoice(entry: FavoriteEntry): Promise<string> {
+-  return observed(async () => {
+-    const context = captureContext();
+-    const snapshot = cloneDeep(entry);
+-    validateEnvelope({format:'makenovel-favorites',schemaVersion:1,namespace:context.namespace,entries:[snapshot]},context);
+-    if (!snapshot.voice) throw new Error(snapshot.voiceUnavailable ?? '这条收藏没有语音。');
+-    const path = decodeURIComponent(gamePath(snapshot.voice, 'vocal'));
+-    const bytes = await readVerifiedVocalAsset(path);
+-    assertContext(context);
+-    const type: Record<string,string> = {wav:'audio/wav',ogg:'audio/ogg',mp3:'audio/mpeg',m4a:'audio/mp4',
+-      aac:'audio/aac',flac:'audio/flac',opus:'audio/ogg',webm:'audio/webm'};
+-    const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+-    return URL.createObjectURL(new Blob([bytes as BlobPart],{type:type[extension] ?? 'application/octet-stream'}));
+-  });
++/** The caller owns both the audition error and the returned object URL.
++ * A playback failure must not replace a pending save warning. */
++export async function verifyFavoriteVoice(entry: FavoriteEntry): Promise<string> {
++  const context = captureContext();
++  const snapshot = cloneDeep(entry);
++  validateEnvelope({ format: 'makenovel-favorites', schemaVersion: 1, namespace: context.namespace, entries: [snapshot] }, context);
++  if (!snapshot.voice) throw new Error(snapshot.voiceUnavailable ?? '这条收藏没有语音。');
++  const path = decodeURIComponent(gamePath(snapshot.voice, 'vocal'));
++  const bytes = await readVerifiedVocalAsset(path);
++  assertContext(context);
++  const type: Record<string, string> = {
++    wav: 'audio/wav', ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4',
++    aac: 'audio/aac', flac: 'audio/flac', opus: 'audio/ogg', webm: 'audio/webm',
++  };
++  const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
++  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: type[extension] ?? 'application/octet-stream' }));
+ }
+diff --git a/packages/webgal/src/UI/Favorites/Favorites.tsx b/packages/webgal/src/UI/Favorites/Favorites.tsx
+index 49e9f135d7f863c15cc341103d8dc9b7ab3d4ee4..f525f8dbd7cbc69274ac3483b2fd3fd176a47f1b 100644
+--- a/packages/webgal/src/UI/Favorites/Favorites.tsx
++++ b/packages/webgal/src/UI/Favorites/Favorites.tsx
+@@ -30,7 +30,8 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+   const [confirming, setConfirming] = useState(false);
+   const [playing, setPlaying] = useState('');
+   const [checking, setChecking] = useState('');
+-  const [voiceError, setVoiceError] = useState('');
++  const [voiceError, setVoiceError] = useState<{ id: string; message: string } | null>(null);
++  const voiceAlert = useRef<HTMLDivElement>(null);
+   const player = useRef<FavoriteVoicePlayer>();
+   const auditionRequest = useRef(0);
+   const alive = useRef(false);
+@@ -85,7 +86,11 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+         return options.volumeMain * options.vocalVolume / 10000;
+       },
+       context: () => voiceContext.current(),
+-      onState: (id, error) => { if (mounted) { setPlaying(id); setVoiceError(error); } },
++      onState: (id, error) => {
++        if (!mounted) return;
++        setPlaying(error ? '' : id);
++        setVoiceError(error ? { id, message: error } : null);
++      },
+     });
+     player.current = voice;
+     let context = voiceContext.current();
+@@ -96,7 +101,7 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+       voice.dispose();
+       setPlaying('');
+       setChecking('');
+-      setVoiceError('');
++      setVoiceError(null);
+     };
+     const unsubscribe = subscribeSaveStatus(checkContext);
+     const unsubscribeReadiness = subscribeVisualReadiness(checkContext);
+@@ -128,6 +133,12 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+       ++auditionRequest.current; setChecking(''); player.current?.stop();
+     }
+   }, [visible, playing, checking]);
++  useEffect(() => {
++    if (voiceError && !visible.some(entry => entry.id === voiceError.id)) setVoiceError(null);
++  }, [visible, voiceError]);
++  useEffect(() => {
++    if (voiceError) voiceAlert.current?.scrollIntoView({ block: 'nearest' });
++  }, [voiceError]);
+   useEffect(() => {
+     setLimit(40);
+     if (list.current) list.current.scrollTop = 0;
+@@ -149,13 +160,16 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+     const context = voiceContext.current();
+     const current = () => alive.current && isActive.current && request === auditionRequest.current && context === voiceContext.current();
+     setChecking(entry.id);
+-    setVoiceError('');
++    setVoiceError(null);
+     try {
+       const url = await verifyFavoriteVoice(entry);
+       if (!current()) { URL.revokeObjectURL(url); return; }
+       await player.current?.play(entry.id, url);
+     } catch (cause) {
+-      if (current()) setVoiceError(cause instanceof Error ? cause.message : '语音核验失败，文本收藏仍保留。');
++      if (current()) setVoiceError({
++        id: entry.id,
++        message: cause instanceof Error ? cause.message : '语音核验失败，文本收藏仍保留。',
++      });
+     } finally { if (current()) setChecking(''); }
+   };
+ 
+@@ -206,7 +220,6 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+     {controller.error && <div role="alert" className={styles.error}>{controller.error}
+       <button type="button" onClick={() => void controller.refresh()} disabled={controller.loading || controller.busy}>重新读取</button>
+     </div>}
+-    {voiceError && <div role="alert" className={styles.error}>{voiceError}</div>}
+     <div ref={list} className={styles.list}>
+       {controller.available && !controller.loading && shown.length === 0 &&
+         <div className={styles.empty}>{filterActive ? '没有符合筛选条件的收藏。' : '还没有收藏。在历史记录中点击「收藏」。'}</div>}
+@@ -229,6 +242,8 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+             {!selection && <button type="button" disabled={controller.busy || controller.loading}
+               onClick={() => void controller.remove(entry.id)} aria-label={`取消收藏：${entry.speaker || '旁白'}`}>取消收藏</button>}
+         </footer>
++        {voiceError?.id === entry.id &&
++          <div ref={voiceAlert} role="alert" className={styles.error}>{voiceError.message}</div>}
+       </article>)}
+       {controller.available && shown.length > limit && <button className={styles.more} type="button"
+         onClick={() => setLimit((value) => value + 40)}>显示更多（剩余 {shown.length - limit} 条）</button>}
+diff --git a/packages/webgal/src/UI/Favorites/favoriteVoice.ts b/packages/webgal/src/UI/Favorites/favoriteVoice.ts
+index 2313303503ed27bc580b9432f1061c42d8792633..0e2d53bfddc6a59037a34db36e6be5c1840e2212 100644
+--- a/packages/webgal/src/UI/Favorites/favoriteVoice.ts
++++ b/packages/webgal/src/UI/Favorites/favoriteVoice.ts
+@@ -5,6 +5,7 @@ type VoiceEnvironment = {
+   stopHistory: () => void;
+   volume: () => number;
+   context: () => string;
++  // Both playback and failure identify their entry. An empty id means idle.
+   onState: (id: string, error: string) => void;
+ };
+ 
+@@ -33,7 +34,7 @@ export class FavoriteVoicePlayer {
+     try { audio = this.env.createAudio(url); }
+     catch {
+       this.stop();
+-      this.env.onState('', '语音无法载入。文本收藏仍保留。');
++      this.env.onState(id, '语音无法载入。文本收藏仍保留。');
+       return;
+     }
+     this.active = audio;
+@@ -43,7 +44,7 @@ export class FavoriteVoicePlayer {
+     audio.onerror = () => {
+       if (!current()) return;
+       this.stop();
+-      this.env.onState('', '这条收藏的语音无法播放，文件可能缺失或格式不支持。文本收藏仍保留。');
++      this.env.onState(id, '语音无法播放，请检查文件或格式。文本收藏仍保留。');
+     };
+     this.env.onState(id, '');
+     try {
+@@ -52,7 +53,7 @@ export class FavoriteVoicePlayer {
+     } catch {
+       if (!current()) return;
+       this.stop();
+-      this.env.onState('', '语音播放失败，请检查资源或再次点击试听。文本收藏仍保留。');
++      this.env.onState(id, '语音播放失败，请重试。文本收藏仍保留。');
+     }
+   }
+ 
+diff --git a/packages/webgal/src/UI/Favorites/favorites.module.scss b/packages/webgal/src/UI/Favorites/favorites.module.scss
+index 4c48b391a83de815302f66f216bc3ca88d229910..cb519bfc0d28120cc746b80118ba89c4f7f10f60 100644
+--- a/packages/webgal/src/UI/Favorites/favorites.module.scss
++++ b/packages/webgal/src/UI/Favorites/favorites.module.scss
+@@ -56,6 +56,7 @@
+   padding: .8em 1em;
+   margin-bottom: .5em;
+   overflow-wrap: anywhere;
++  .error { grid-column: 1 / -1; font-size: .88em; }
+   &[data-selected="true"] { background: #2b3854; border-color: #a2bfff; }
+   &[data-playing="true"] { box-shadow: inset .25em 0 #a2bfff; }
+   header {

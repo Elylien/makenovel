@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
   MANIFEST_PATH, REPO_ROOT, RUNTIME_COMPATIBILITY_ID, canonicalManifestPayload,
-  computeManifestHash, validateManifest, sealGame, verifyGame, scanGame, isSafeGamePath,
+  computeManifestHash, validateManifest, sealGame, verifyGame, scanGame, isSafeGamePath, reviewSavedGame,
 } from './manifest.mjs';
 import { parseArguments } from './cli.mjs';
 
@@ -30,6 +30,23 @@ async function fixture(t, config = 'Game_name:封存样片;\r\nGame_key:manifest
 }
 
 function rejectCode(code) { return (cause) => cause.code === code; }
+
+test('publishing inventory measures the actual initial, unchanged and updated manifest without writing it', async t => {
+  const f = await fixture(t, 'Game_key:中文测试;\r\n');
+  const check = () => reviewSavedGame(f.directory, { includePrevious: true });
+  const first = await check();
+  await assert.rejects(fs.stat(f.manifestFile), { code: 'ENOENT' });
+  assert.equal(first.sealAction, 'init');
+  const { manifest } = await f.init();
+  assert.equal((await fs.stat(f.manifestFile)).size, first.manifestBytes);
+  await fs.writeFile(f.manifestFile, JSON.stringify(manifest));
+  assert.equal((await check()).manifestBytes, (await fs.stat(f.manifestFile)).size);
+  await fs.writeFile(path.join(f.directory, 'game/scene/新场景.txt'), 'end;');
+  const update = await check();
+  assert.equal(update.sealAction, 'update');
+  await f.update();
+  assert.equal((await fs.stat(f.manifestFile)).size, update.manifestBytes);
+});
 
 test('reordered JSON keys in a valid seal do not incorrectly force resealing', async t => {
   const f = await fixture(t);
@@ -320,6 +337,7 @@ test('sealing a copy with an existing manifest preserves identity, not an implic
 
 test('CLI argument validation keeps verify read-only and refuses unknown or duplicate options', () => {
   assert.deepEqual(parseArguments(['verify', '--game', 'demo']), { action: 'verify', game: 'demo' });
+  assert.throws(() => parseArguments(['seal', '--game', 'demo', '--delivery']), /verify/);
   for (const args of [['verify', '--game', 'demo', '--init'], ['seal', '--game', 'a', '--game', 'b'], ['verify', '--game'], ['verify', '--game', 'demo', '--force'], ['seal', '--game', 'demo', '--runtime-id', 'unknown']]) assert.throws(() => parseArguments(args));
 });
 
@@ -333,8 +351,15 @@ test('CLI performs an actual seal/verify and reports changed content with nonzer
   const verified = run('verify', '--game', f.directory);
   assert.equal(verified.status, 0, verified.stderr);
   assert.equal(JSON.parse(verified.stdout).verified, true);
+  assert.equal(run('verify', '--game', f.directory, '--delivery').status, 0);
   await fs.appendFile(path.join(f.directory, 'game/scene/child.txt'), '\n;edited');
   const refused = run('verify', '--game', f.directory);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /UNSEALED_CHANGES/u);
+  await fs.writeFile(path.join(f.directory, 'game/scene/start.bak'), 'internal');
+  assert.equal(run('seal', '--game', f.directory, '--update', '--backup-root', f.backupRoot).status, 0);
+  assert.equal(run('verify', '--game', f.directory).status, 0);
+  const blocked = run('verify', '--game', f.directory, '--delivery');
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /INTERNAL_MATERIAL.*start\.bak/u);
 });

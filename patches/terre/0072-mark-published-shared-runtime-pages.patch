@@ -1,0 +1,23 @@
+diff --git a/packages/terre2/src/Modules/manage-game/web-export.ts b/packages/terre2/src/Modules/manage-game/web-export.ts
+index b8bbdd6470c1f1790d31146f8842de14621399a7..0485f0bc9344e967d27d697a7a258978f49d023f 100644
+--- a/packages/terre2/src/Modules/manage-game/web-export.ts
++++ b/packages/terre2/src/Modules/manage-game/web-export.ts
+@@ -23,6 +23,18 @@ export async function inspectWebFiles(options: WebInput) {
+   };
+   for (const [name, value] of Object.entries(engine)) {
+     if (name === 'manifest.json' || name.startsWith('icons/web/')) continue;
++    if (name === 'index.html' && engineRoot !== options.sourceRoot) {
++      // Only the shared runtime declares this switch. Leave custom engines
++      // untouched. The review and the writer hash the exact same output bytes.
++      const entry = await fs.readFile(path.join(engineRoot, name));
++      if (digest(entry) !== value) throw new Error('网页模板在检查期间发生变化。');
++      const sdk = engine['lib/live2d.min.js'] && engine['lib/live2dcubismcore.min.js'];
++      const target = 'data-makenovel-host="static"' + (sdk ? ' data-makenovel-live2d="on"' : '');
++      const html = entry.toString('utf8');
++      const released = html.replace(/(<html\b[^>]*?\s)data-makenovel-host="runtime"/i, '$1' + target);
++      put(name, released === html ? entry : Buffer.from(released));
++      continue;
++    }
+     await include(name, path.join(engineRoot, name), value);
+   }
+   put('manifest.json', Buffer.from(exportManifest));

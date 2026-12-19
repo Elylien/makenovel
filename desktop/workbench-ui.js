@@ -530,33 +530,33 @@ async function refreshProjects() {
   }, { epoch, replace: true });
 }
 function reviewSummary(review, intent = []) {
-  const container = byId('review-summary'); container.replaceChildren(element('h3', '这次会改什么'));
+  const container = byId('review-summary');
+  if (!intent.length) {
+    const labels = { registerIds: '登记节点身份', patchDialogue: '修改对白', insertBefore: '插入语句', insertPreset: '插入预设' };
+    const counts = new Map();
+    for (const { type } of review.changes || []) {
+      const label = labels[type] || '修改场景';
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    container.textContent = Array.from(counts, ([label, count]) => label + ' × ' + count).join(' · ') || '场景改动';
+    return;
+  }
   const list = element('ul');
-  if (intent.length) for (const item of intent) {
+  for (const item of intent) {
     const li = element('li', item.title);
     if (item.text !== undefined) li.append(element('div', `对白：${item.text}`));
     if (item.speaker) li.append(element('small', item.speaker));
     if (item.statement) li.append(element('div', `语句：${item.statement}`));
     list.append(li);
-  } else {
-    const labels = { registerIds: '登记节点身份', patchDialogue: '修改对白文字', insertBefore: '插入原生语句' };
-    const kinds = [...new Set((review.changes || []).map(item => labels[item.type] || '修改场景'))];
-    list.append(element('li', `${kinds.join('、') || '修改场景内容'}；差异从第 ${review.diff.firstLine} 行开始。`));
-    // Imported proposals expose a verified diff, not the original edit form. Do not guess execution-time speakers.
-    const dialogueLines = review.diff.added.filter(line => /^say:/.test(line.trim())).slice(0, 5);
-    for (const line of dialogueLines) list.append(element('li', '新增或修改的对白语句：' + line.trim()));
-    if (dialogueLines.length) list.append(element('li', '说话人以语句参数与前文状态为准，请核对下方原始差异。'));
   }
-  container.append(list, element('small', '摘要便于阅读；完整原始差异仍保留在下方。提交前请核对并校验。'));
+  container.replaceChildren(list);
 }
 function proposalIntent(operations) {
   return operations.map(operation => {
     const node = view.source.nodes.find(item => item.nodeId === (operation.nodeId || operation.beforeNodeId));
     const place = node ? `第 ${node.startLine + 1} 行` : '场景末尾';
     if (operation.type === 'patchDialogue') {
-      const raw = view.source.analysis.blocks.find(block => block.startLine === (node?.startLine ?? -1) + 1)?.raw || '';
-      const speaker = raw.match(/\s-speaker=([^\s;]+)/)?.[1];
-      return { title: `修改 ${relative(view.path)} ${place} 的对白文字`, text: operation.text, speaker: speaker ? `说话人参数：${speaker}（保留原参数）` : '说话人：保留原语句参数；实际显示还取决于前文。' };
+      return { title: `修改${place}对白`, text: operation.text, speaker: '保留原说话人设置' };
     }
     if (operation.type === 'insertBefore') {
       const title = `在 ${relative(view.path)} ${place}${node ? '之前' : ''}插入语句`;
@@ -564,18 +564,17 @@ function proposalIntent(operations) {
       if (say && !/\s-[A-Za-z]/.test(say[1])) return { title, text: say[1], speaker: say[2] ? `说话人参数：${say[2]}` : '未指定说话人参数；实际显示取决于前文。' };
       return { title, statement: operation.statement };
     }
-    return { title: '登记场景中缺失的节点身份，便于后续精确修改；请核对对白原文未变。' };
+    return { title: '登记缺失的节点身份' };
   });
 }
 function showReview(review, draftRefs = [], intent = []) {
   view.review = review; view.reviewDraftRefs = draftRefs; view.validated = false; byId('review-empty').hidden = true; byId('review-content').hidden = false; byId('tab-review-count').hidden = false;
-  byId('review-target').textContent = `${view.projects.find(project => project.gameName === review.gameName)?.name || review.gameName} / ${relative(review.path)} · 从第 ${review.diff.firstLine} 行开始`;
-  byId('removed').textContent = review.diff.removed.map(line => '− ' + line).join('\n') || '（没有删除的行）';
-  byId('added').textContent = review.diff.added.map(line => '+ ' + line).join('\n') || '（没有新增的行）';
+  byId('review-target').textContent = `${review.gameName} / ${relative(review.path)} · 第 ${review.diff.firstLine} 行起`;
+  workbenchChanges.source(review.diff);
   reviewSummary(review, intent);
-  byId('review').textContent = JSON.stringify(review, null, 2); byId('review-state').textContent = '待审阅 · 尚未写入'; byId('review-state').className = 'pill warning';
+  byId('review').textContent = JSON.stringify(review, null, 2); byId('review-state').textContent = '待校验'; byId('review-state').className = 'pill warning';
   byId('validation-results').replaceChildren(); selectTab('review'); controls();
-  status('提案已准备好，作品尚未修改。请审阅差异，再校验版本与素材。');
+  status('');
 }
 function propose(operations) {
   if (!view.source || view.busy || view.discarding) return;
@@ -707,7 +706,7 @@ function replayCases(task) {
     await task(input => request('run-story', { ...input, gameName: context.gameName }, epoch),
       () => request('inspect', { gameName: context.gameName }, epoch));
     current(epoch);
-    status('本次复跑已结束，可在路线用例库查看每条路线的结果。');
+    status('');
   }, { preserveReview: true });
 }
 function runRoute(replayInput, afterRun) {
@@ -794,8 +793,8 @@ byId('validate').onclick = () => {
   return perform('正在校验提案版本与素材…', async epoch => {
     const result = await request('validate', undefined, epoch); view.validated = result.valid === true && result.proposalHash === view.review.proposalHash;
     renderDiagnostics('validation-results', result.diagnostics);
-    byId('review-state').textContent = view.validated ? '校验通过 · 等待确认提交' : '校验未通过'; byId('review-state').className = 'pill ' + (view.validated ? 'good' : 'warning');
-    status(view.validated ? '当前版本与素材校验通过。确认差异后，可以提交提案。' : '校验未通过。作品没有修改，请查看问题并重新准备提案。', view.validated ? '' : 'error');
+    byId('review-state').textContent = view.validated ? '校验通过，待提交' : '校验未通过'; byId('review-state').className = 'pill ' + (view.validated ? 'good' : 'warning');
+    status(view.validated ? '' : '请修正问题并重新准备提案。', view.validated ? '' : 'error');
   });
 };
 byId('commit').onclick = () => {

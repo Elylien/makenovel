@@ -27,7 +27,11 @@ const mocks = {
   `,
 };
 await build({
-  entryPoints: [path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts')],
+  stdin: {
+    resolveDir: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/controller/storage'),
+    contents: `export * from './makenovelFavorites';
+      export { settlePlayerStorageWrites, getPlayerWriteFailures } from './playerStorageSession';`,
+  },
   outfile: path.join(out, 'favorites.mjs'),
   bundle: true, platform: 'node', format: 'esm', target: 'node22',
   tsconfig: path.join(root, 'vendor/WebGAL/packages/webgal/tsconfig.json'),

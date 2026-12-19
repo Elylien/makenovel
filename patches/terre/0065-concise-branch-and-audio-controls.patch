@@ -1,0 +1,1365 @@
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index 03925b66aecc1683339d42b3b2a74026769b92e9..ef05ee08d36ca0dab168d249e601ecabb462f1df 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -772,7 +772,7 @@ export default function Assets({
+         <div role="status" style={{ padding: '4px 8px', fontSize: '13px' }}>
+           {notice.message}
+           {notice.assetPath && <Button size="small" onClick={() => void manageAsset(notice.assetPath!)}>{t`管理同名素材`}</Button>}
+-          <Button size="small" appearance="subtle" onClick={() => setNotice(null)}>{t`关闭`}</Button>
++          <Button size="small" appearance="subtle" onClick={() => setNotice(null)}>{t`忽略提示`}</Button>
+         </div>
+       )}
+       <div style={{ overflow: 'auto', padding: '4px', width: '100%', height: '100%' }}>
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index f45005641b4a83d500f9b5f852cccc18e02ff62c..c2733d9825fbd94da6f1ad2089462bebe34b924f 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -395,6 +395,9 @@ msgstr "Offset top (for positioning)"
+ msgid "停止位置"
+ msgstr "Stop position"
+ 
++msgid "停止循环 ID"
++msgstr ""
++
+ msgid "像素"
+ msgstr "pixel"
+ 
+@@ -434,6 +437,9 @@ msgstr "Disabled"
+ msgid "关闭预览窗口"
+ msgstr "Close preview pane"
+ 
++msgid "其他音频"
++msgstr ""
++
+ msgid "内容"
+ msgstr "Content"
+ 
+@@ -506,6 +512,9 @@ msgstr "Create new template"
+ msgid "创建新游戏"
+ msgstr "Create new game"
+ 
++msgid "创建选择分支、汇合或切换场景"
++msgstr ""
++
+ msgid "删除"
+ msgstr "Delete"
+ 
+@@ -1040,6 +1049,9 @@ msgstr ""
+ msgid "当前预览变量"
+ msgstr "Current preview variables"
+ 
++msgid "循环 ID"
++msgstr ""
++
+ msgid "德语"
+ msgstr "German"
+ 
+@@ -1064,6 +1076,9 @@ msgstr "Fast preview sentences on"
+ msgid "忽略"
+ msgstr "Ignore"
+ 
++msgid "忽略提示"
++msgstr ""
++
+ msgid "忽略此版本"
+ msgstr "Ignore this version"
+ 
+@@ -1172,8 +1187,8 @@ msgstr "Search options"
+ msgid "播放一小段视频"
+ msgstr "Play a short video"
+ 
+-msgid "播放一段效果音"
+-msgstr "Play a sound effect"
++msgid "播放或停止音效"
++msgstr ""
+ 
+ msgid "播放视频"
+ msgstr "Play video"
+@@ -1196,9 +1211,6 @@ msgstr "Glitch film filter"
+ msgid "效果"
+ msgstr "Effect"
+ 
+-msgid "效果声音"
+-msgstr "Sound effect"
+-
+ msgid "效果编辑"
+ msgstr "Effect editing"
+ 
+@@ -1208,15 +1220,6 @@ msgstr "Effect editor"
+ msgid "效果选项"
+ msgstr "Effect options"
+ 
+-msgid "效果音 ID"
+-msgstr "Sound effect ID"
+-
+-msgid "效果音 ID（输入以使效果音循环，后面再用这个 id 来关闭）"
+-msgstr "Sound effect ID (Input ID makes this effect loop, you can't stop it by this ID after)"
+-
+-msgid "效果音 音量"
+-msgstr "Sound effect volume"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr ""
+ 
+@@ -1553,9 +1556,6 @@ msgstr "Multiply"
+ msgid "此指令将结束游戏"
+ msgstr "This command will end the game"
+ 
+-msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
+-msgstr ""
+-
+ msgid "每个流程图只能有一个根节点"
+ msgstr "Each flowchart can only have one root node"
+ 
+@@ -1757,6 +1757,12 @@ msgstr "Film mode value"
+ msgid "留空使用默认值"
+ msgstr "Leave empty to use default"
+ 
++msgid "留空只停止单次音效"
++msgstr ""
++
++msgid "留空播放一次"
++msgstr ""
++
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "Leave empty to return nothing. Accepts a number, true/false, a string or an expression"
+ 
+@@ -2141,6 +2147,9 @@ msgstr "Language"
+ msgid "语音"
+ msgstr "Voice"
+ 
++msgid "语音与音效"
++msgstr ""
++
+ msgid "语音音量"
+ msgstr "Voice volume"
+ 
+@@ -2366,6 +2375,9 @@ msgstr "Selection List"
+ msgid "选项名称"
+ msgstr "Option Name"
+ 
++msgid "选项含有多个分隔符，请在源码模式编辑。"
++msgstr ""
++
+ msgid "选项按钮"
+ msgstr "Selection Button"
+ 
+@@ -2381,9 +2393,6 @@ msgstr "Opacity (0-1)"
+ msgid "通用"
+ msgstr "General"
+ 
+-msgid "通过选项进入不同的场景"
+-msgstr "Enter different scenes through options"
+-
+ msgid "配置"
+ msgstr "Configuration"
+ 
+@@ -2483,6 +2492,12 @@ msgstr "Music"
+ msgid "音效"
+ msgstr "Sound effects"
+ 
++msgid "音效音量"
++msgstr ""
++
++msgid "音量（%）"
++msgstr ""
++
+ msgid "项目主页"
+ msgstr "Project Homepage"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 6c17ec3690507daff97224459ea277cb37a237ca..075b74197db4ddb29de159b21077ec826f5fc0fe 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -395,6 +395,9 @@ msgstr "上部のオフセット（位置決め用）"
+ msgid "停止位置"
+ msgstr "停止位置"
+ 
++msgid "停止循环 ID"
++msgstr ""
++
+ msgid "像素"
+ msgstr "ピクセル"
+ 
+@@ -434,6 +437,9 @@ msgstr "閉鎖中"
+ msgid "关闭预览窗口"
+ msgstr "プレビューウィンドウを閉じる"
+ 
++msgid "其他音频"
++msgstr ""
++
+ msgid "内容"
+ msgstr "内容"
+ 
+@@ -506,6 +512,9 @@ msgstr "新しいテンプレートを作成"
+ msgid "创建新游戏"
+ msgstr "新しいゲームを作成"
+ 
++msgid "创建选择分支、汇合或切换场景"
++msgstr ""
++
+ msgid "删除"
+ msgstr "削除"
+ 
+@@ -1040,6 +1049,9 @@ msgstr ""
+ msgid "当前预览变量"
+ msgstr "現在のプレビュー変数"
+ 
++msgid "循环 ID"
++msgstr ""
++
+ msgid "德语"
+ msgstr "ドイツ語"
+ 
+@@ -1064,6 +1076,9 @@ msgstr "高速プレビュー文オン"
+ msgid "忽略"
+ msgstr "無視"
+ 
++msgid "忽略提示"
++msgstr ""
++
+ msgid "忽略此版本"
+ msgstr "このバージョンを無視する"
+ 
+@@ -1172,8 +1187,8 @@ msgstr "検索オプション"
+ msgid "播放一小段视频"
+ msgstr "動画ファイルを再生する"
+ 
+-msgid "播放一段效果音"
+-msgstr "効果音を再生します"
++msgid "播放或停止音效"
++msgstr ""
+ 
+ msgid "播放视频"
+ msgstr "動画の再生"
+@@ -1196,9 +1211,6 @@ msgstr "グリッチ映画"
+ msgid "效果"
+ msgstr "エフェクト"
+ 
+-msgid "效果声音"
+-msgstr "効果音"
+-
+ msgid "效果编辑"
+ msgstr "エフェクトエディタ"
+ 
+@@ -1208,15 +1220,6 @@ msgstr "エフェクトエディタ"
+ msgid "效果选项"
+ msgstr "エフェクトオプション"
+ 
+-msgid "效果音 ID"
+-msgstr "効果音ID"
+-
+-msgid "效果音 ID（输入以使效果音循环，后面再用这个 id 来关闭）"
+-msgstr "効果音ID(効果音をループし、このIDを使用して後ほど停止可能)"
+-
+-msgid "效果音 音量"
+-msgstr "効果音 音量"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr ""
+ 
+@@ -1553,9 +1556,6 @@ msgstr "乗算"
+ msgid "此指令将结束游戏"
+ msgstr "このコマンドはすべてのゲームが終わるときに使用"
+ 
+-msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
+-msgstr ""
+-
+ msgid "每个流程图只能有一个根节点"
+ msgstr "各フローチャートに設定できるルートノードは 1 つだけです"
+ 
+@@ -1757,6 +1757,12 @@ msgstr "映画モードの値"
+ msgid "留空使用默认值"
+ msgstr "空欄で既定値を使用"
+ 
++msgid "留空只停止单次音效"
++msgstr ""
++
++msgid "留空播放一次"
++msgstr ""
++
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "空欄なら戻り値なし。数値、true/false、文字列、式が使えます"
+ 
+@@ -2141,6 +2147,9 @@ msgstr "言語"
+ msgid "语音"
+ msgstr "ボイス"
+ 
++msgid "语音与音效"
++msgstr ""
++
+ msgid "语音音量"
+ msgstr "ボイス音量"
+ 
+@@ -2366,6 +2375,9 @@ msgstr "選択肢リスト"
+ msgid "选项名称"
+ msgstr "選択肢を設定"
+ 
++msgid "选项含有多个分隔符，请在源码模式编辑。"
++msgstr ""
++
+ msgid "选项按钮"
+ msgstr "選択肢ボタン"
+ 
+@@ -2381,9 +2393,6 @@ msgstr "透明度（０－１）"
+ msgid "通用"
+ msgstr "一般"
+ 
+-msgid "通过选项进入不同的场景"
+-msgstr "選択肢からシーンに切り替えることが可能です"
+-
+ msgid "配置"
+ msgstr "構成"
+ 
+@@ -2483,6 +2492,12 @@ msgstr "BGM"
+ msgid "音效"
+ msgstr "効果音"
+ 
++msgid "音效音量"
++msgstr ""
++
++msgid "音量（%）"
++msgstr ""
++
+ msgid "项目主页"
+ msgstr "プロジェクトホームページ"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index be2d982bfc3cf4a6120ed0d39b327650a89f6e45..1bd3d5dd02783e8dd622c1c35851dc14c28419cd 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -395,6 +395,9 @@ msgstr "상단 오프셋 거리(위치 지정용)"
+ msgid "停止位置"
+ msgstr "정지 위치"
+ 
++msgid "停止循环 ID"
++msgstr ""
++
+ msgid "像素"
+ msgstr "픽셀"
+ 
+@@ -434,6 +437,9 @@ msgstr "닫기"
+ msgid "关闭预览窗口"
+ msgstr "미리보기 창 닫기"
+ 
++msgid "其他音频"
++msgstr ""
++
+ msgid "内容"
+ msgstr "내용"
+ 
+@@ -506,6 +512,9 @@ msgstr "새 템플릿 생성"
+ msgid "创建新游戏"
+ msgstr "새 게임 생성"
+ 
++msgid "创建选择分支、汇合或切换场景"
++msgstr ""
++
+ msgid "删除"
+ msgstr "삭제"
+ 
+@@ -1040,6 +1049,9 @@ msgstr ""
+ msgid "当前预览变量"
+ msgstr "현재 미리보기 변수"
+ 
++msgid "循环 ID"
++msgstr ""
++
+ msgid "德语"
+ msgstr "독일어"
+ 
+@@ -1064,6 +1076,9 @@ msgstr "빠른 미리보기 문장 켜짐"
+ msgid "忽略"
+ msgstr "무시"
+ 
++msgid "忽略提示"
++msgstr ""
++
+ msgid "忽略此版本"
+ msgstr "이 버전 무시"
+ 
+@@ -1172,8 +1187,8 @@ msgstr "옵션 검색"
+ msgid "播放一小段视频"
+ msgstr "비디오 클립 재생"
+ 
+-msgid "播放一段效果音"
+-msgstr "효과음 클립 재생"
++msgid "播放或停止音效"
++msgstr ""
+ 
+ msgid "播放视频"
+ msgstr "비디오 재생"
+@@ -1196,9 +1211,6 @@ msgstr "글리치 영화 필터"
+ msgid "效果"
+ msgstr "이펙트"
+ 
+-msgid "效果声音"
+-msgstr "효과음"
+-
+ msgid "效果编辑"
+ msgstr "이펙트 편집"
+ 
+@@ -1208,15 +1220,6 @@ msgstr "이펙트 에디터"
+ msgid "效果选项"
+ msgstr "이펙트 옵션"
+ 
+-msgid "效果音 ID"
+-msgstr "효과음 ID"
+-
+-msgid "效果音 ID（输入以使效果音循环，后面再用这个 id 来关闭）"
+-msgstr "효과음 ID (입력 시 효과음이 루프되며, 나중에 이 ID를 사용하여 끌 수 있습니다)"
+-
+-msgid "效果音 音量"
+-msgstr "효과음 음량"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr ""
+ 
+@@ -1553,9 +1556,6 @@ msgstr "곱하기"
+ msgid "此指令将结束游戏"
+ msgstr "이 명령어는 게임을 종료시킵니다."
+ 
+-msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
+-msgstr ""
+-
+ msgid "每个流程图只能有一个根节点"
+ msgstr "각 플로차트에는 루트 노드를 하나만 둘 수 있습니다"
+ 
+@@ -1757,6 +1757,12 @@ msgstr "시네마틱 모드"
+ msgid "留空使用默认值"
+ msgstr "비워두면 기본값 사용"
+ 
++msgid "留空只停止单次音效"
++msgstr ""
++
++msgid "留空播放一次"
++msgstr ""
++
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "비워 두면 반환값이 없습니다. 숫자, true/false, 문자열, 식을 사용할 수 있습니다"
+ 
+@@ -2141,6 +2147,9 @@ msgstr "언어"
+ msgid "语音"
+ msgstr "음성"
+ 
++msgid "语音与音效"
++msgstr ""
++
+ msgid "语音音量"
+ msgstr "음성 볼륨"
+ 
+@@ -2366,6 +2375,9 @@ msgstr "옵션 목록"
+ msgid "选项名称"
+ msgstr "옵션 이름"
+ 
++msgid "选项含有多个分隔符，请在源码模式编辑。"
++msgstr ""
++
+ msgid "选项按钮"
+ msgstr "선택지 버튼"
+ 
+@@ -2381,9 +2393,6 @@ msgstr "투명도(0-1)"
+ msgid "通用"
+ msgstr "일반"
+ 
+-msgid "通过选项进入不同的场景"
+-msgstr "선택지를 통해 다른 장면으로 진입합니다"
+-
+ msgid "配置"
+ msgstr "구성"
+ 
+@@ -2483,6 +2492,12 @@ msgstr "음악"
+ msgid "音效"
+ msgstr "효과음"
+ 
++msgid "音效音量"
++msgstr ""
++
++msgid "音量（%）"
++msgstr ""
++
+ msgid "项目主页"
+ msgstr "프로젝트 홈페이지"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index 5b3fdf31dd749ca145b57ff0ad92acd0d8b736a4..65b9205f4cf60901be9f8f3d5c573fd2d2469512 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -395,6 +395,9 @@ msgstr "偏移顶部距离（定位用）"
+ msgid "停止位置"
+ msgstr "停止位置"
+ 
++msgid "停止循环 ID"
++msgstr "停止循环 ID"
++
+ msgid "像素"
+ msgstr "像素"
+ 
+@@ -434,6 +437,9 @@ msgstr "关闭"
+ msgid "关闭预览窗口"
+ msgstr "关闭预览窗口"
+ 
++msgid "其他音频"
++msgstr "其他音频"
++
+ msgid "内容"
+ msgstr "内容"
+ 
+@@ -506,6 +512,9 @@ msgstr "创建新模板"
+ msgid "创建新游戏"
+ msgstr "创建新游戏"
+ 
++msgid "创建选择分支、汇合或切换场景"
++msgstr "创建选择分支、汇合或切换场景"
++
+ msgid "删除"
+ msgstr "删除"
+ 
+@@ -1040,6 +1049,9 @@ msgstr "当前目录"
+ msgid "当前预览变量"
+ msgstr "当前预览变量"
+ 
++msgid "循环 ID"
++msgstr "循环 ID"
++
+ msgid "德语"
+ msgstr "德语"
+ 
+@@ -1064,6 +1076,9 @@ msgstr "快速预览语句打开"
+ msgid "忽略"
+ msgstr "忽略"
+ 
++msgid "忽略提示"
++msgstr "忽略提示"
++
+ msgid "忽略此版本"
+ msgstr "忽略此版本"
+ 
+@@ -1172,8 +1187,8 @@ msgstr "搜索选项"
+ msgid "播放一小段视频"
+ msgstr "播放一小段视频"
+ 
+-msgid "播放一段效果音"
+-msgstr "播放一段效果音"
++msgid "播放或停止音效"
++msgstr "播放或停止音效"
+ 
+ msgid "播放视频"
+ msgstr "播放视频"
+@@ -1196,9 +1211,6 @@ msgstr "故障电影滤镜"
+ msgid "效果"
+ msgstr "效果"
+ 
+-msgid "效果声音"
+-msgstr "效果声音"
+-
+ msgid "效果编辑"
+ msgstr "效果编辑"
+ 
+@@ -1208,15 +1220,6 @@ msgstr "效果编辑器"
+ msgid "效果选项"
+ msgstr "效果选项"
+ 
+-msgid "效果音 ID"
+-msgstr "效果音 ID"
+-
+-msgid "效果音 ID（输入以使效果音循环，后面再用这个 id 来关闭）"
+-msgstr "效果音 ID（输入以使效果音循环，后面再用这个 id 来关闭）"
+-
+-msgid "效果音 音量"
+-msgstr "效果音 音量"
+-
+ msgid "文件为空，请重新选择。"
+ msgstr "文件为空，请重新选择。"
+ 
+@@ -1553,9 +1556,6 @@ msgstr "正片叠底"
+ msgid "此指令将结束游戏"
+ msgstr "此指令将结束游戏"
+ 
+-msgid "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
+-msgstr "此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。"
+-
+ msgid "每个流程图只能有一个根节点"
+ msgstr "每个流程图只能有一个根节点"
+ 
+@@ -1757,6 +1757,12 @@ msgstr "电影模式值"
+ msgid "留空使用默认值"
+ msgstr "留空使用默认值"
+ 
++msgid "留空只停止单次音效"
++msgstr "留空只停止单次音效"
++
++msgid "留空播放一次"
++msgstr "留空播放一次"
++
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ 
+@@ -2141,6 +2147,9 @@ msgstr "语言"
+ msgid "语音"
+ msgstr "语音"
+ 
++msgid "语音与音效"
++msgstr "语音与音效"
++
+ msgid "语音音量"
+ msgstr "语音音量"
+ 
+@@ -2366,6 +2375,9 @@ msgstr "选项列表"
+ msgid "选项名称"
+ msgstr "选项名称"
+ 
++msgid "选项含有多个分隔符，请在源码模式编辑。"
++msgstr "选项含有多个分隔符，请在源码模式编辑。"
++
+ msgid "选项按钮"
+ msgstr "选项按钮"
+ 
+@@ -2381,9 +2393,6 @@ msgstr "透明度（0-1）"
+ msgid "通用"
+ msgstr "通用"
+ 
+-msgid "通过选项进入不同的场景"
+-msgstr "通过选项进入不同的场景"
+-
+ msgid "配置"
+ msgstr "配置"
+ 
+@@ -2483,6 +2492,12 @@ msgstr "音乐"
+ msgid "音效"
+ msgstr "音效"
+ 
++msgid "音效音量"
++msgstr "音效音量"
++
++msgid "音量（%）"
++msgstr "音量（%）"
++
+ msgid "项目主页"
+ msgstr "项目主页"
+ 
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+index 35cb5005b64fb04639c544c598101ec1dc39fa78..9686c7a85f429ff3c0dd508da3ed819158e2296e 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
++++ b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+@@ -193,14 +193,14 @@ export default function EditorSideBar() {
+     [`animation/animationTable.json`, { isProtected: true }],
+     [`background`, { desc: t`背景`, extNameTypes: ['image', 'video'], isProtected: true }],
+     [`bgm`, { desc: t`音乐`, extNameTypes: ['audio'], isProtected: true }],
+-    [`se`, { desc: t`音效`, extNameTypes: ['audio'], isProtected: true }],
++    [`se`, { desc: t`其他音频`, extNameTypes: ['audio'], isProtected: true }],
+     [`figure`, { desc: t`立绘`, extNameTypes: ['image', 'json'], isProtected: true }],
+     [`scene`, { desc: t`场景`, extNameTypes: ['scene'], isProtected: true }],
+     [`scene/start.txt`, { isProtected: true }],
+     [`template`, { desc: t`模板`, isProtected: true }],
+     [`tex`, { desc: t`纹理`, extNameTypes: ['tex'], isProtected: true }],
+     [`video`, { desc: t`视频`, extNameTypes: ['video'], isProtected: true }],
+-    [`vocal`, { desc: t`语音`, extNameTypes: ['audio'], isProtected: true }],
++    [`vocal`, { desc: t`语音与音效`, extNameTypes: ['audio'], isProtected: true }],
+     [`config.txt`, { desc: t`游戏配置`, isProtected: true }],
+     [`userStyleSheet.css`, { isProtected: true }],
+   ]);
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 8a67abcb5b5cc70c0be92eba4c13d84f1b8faf8c..8de4786b8c77d7899bea5e61aca4fb76fa66276e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -259,7 +259,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       catch (error) { document.reportMessage(error instanceof Error ? error.message : '无法打开舞台与声音。'); }
+     }));
+   };
+-  const openBranchWizard = () => {
++  const openBranchWizard = useCallback((line?: number | null) => {
+     const active = globalThis.document.activeElement;
+     if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
+     queueMicrotask(() => queueMicrotask(() => {
+@@ -274,10 +274,10 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+         const selectedLine = editorLineHolder.getSceneLine(props.targetPath);
+         const preferredLine = focus?.targetPath === props.targetPath && focus.historyVersion === current.historyVersion
+           ? focus.line : selectedLine > 0 ? selectedLine - 1 : undefined;
+-        setBranchSession({ targetPath: props.targetPath, session: createBranchSession(current.text, current.historyVersion, preferredLine) });
++        setBranchSession({ targetPath: props.targetPath, session: createBranchSession(current.text, current.historyVersion, line ?? preferredLine) });
+       } catch (error) { document.reportMessage(error instanceof Error ? error.message : '无法创建选择分支。'); }
+     }));
+-  };
++  }, [document, editorGeneration, props.targetPath]);
+ 
+   const openAiBranch = (startLine: number) => {
+     const current = document.getSnapshot();
+@@ -416,9 +416,10 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+ 
+   const handleAdd = useCallback(({ sentence, selectFile } : { sentence: string; selectFile?: string }) => {
+     if (localFormOpen) return;
+-    if (selectFile) openAddSentenceDialog(selectFile, null, sentence);
++    if (sentence === 'choose:;') openBranchWizard();
++    else if (selectFile) openAddSentenceDialog(selectFile, null, sentence);
+     else addNewSentenceAttach(sentence);
+-  }, [localFormOpen, openAddSentenceDialog, addNewSentenceAttach]);
++  }, [localFormOpen, openAddSentenceDialog, addNewSentenceAttach, openBranchWizard]);
+ 
+   useEffect(() => {
+     eventBus.on('editor:topbar-add-sentence', handleAdd);
+@@ -452,10 +453,11 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       document.reportMessage('场景已变化，请重新选择插入位置。');
+     } else {
+       commandOrigin.current = null;
+-      addOneSentence(newSentence, addSentenceDialog.insertLine);
++      if (newSentence === 'choose:;') openBranchWizard(addSentenceDialog.insertLine);
++      else addOneSentence(newSentence, addSentenceDialog.insertLine);
+     }
+     setAddSentenceDialog(null);
+-  }, [addOneSentence, addSentenceDialog, document, editorGeneration]);
++  }, [addOneSentence, addSentenceDialog, document, editorGeneration, openBranchWizard]);
+ 
+   const { sceneLabels, labelNames } = useMemo(
+     () => describeSceneLabels(sentences.filter(sentence => sentence.command === commandType.label)),
+@@ -642,7 +644,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     onCompositionStartCapture={() => { if (!localFormOpen) document.setComposing(true); }}
+     onCompositionEndCapture={() => { if (!localFormOpen) queueMicrotask(() => queueMicrotask(() => document.setComposing(false))); }}
+     onKeyDownCapture={event => {
+-    if (localFormOpen || (event.target instanceof Element && event.target.closest('dialog[data-scene-versions]'))) return;
++    if (localFormOpen || (event.target as Element | null)?.closest?.('dialog[data-scene-versions]')) return;
+     const previewShortcut = event.key === 'Enter' && event.shiftKey;
+     if (!(event.ctrlKey || event.metaKey) || event.altKey || (!['z', 'y', 's'].includes(event.key.toLowerCase()) && !previewShortcut)) return;
+     if (event.nativeEvent.isComposing || event.keyCode === 229 || document.getSnapshot().isComposing) {
+@@ -661,7 +663,10 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     else document.undo();
+   }}>
+     {directorSession?.targetPath === props.targetPath && <DirectorPanel key={props.targetPath} initialSession={directorSession.session} document={document} targetPath={props.targetPath} onClose={() => setDirectorSession(null)} onLocate={locateDirectorSource} />}
+-    {branchSession?.targetPath === props.targetPath && <BranchWizard key={props.targetPath} initialSession={branchSession.session} document={document} targetPath={props.targetPath} onClose={() => setBranchSession(null)} />}
++    {branchSession?.targetPath === props.targetPath && <BranchWizard key={props.targetPath}
++      initialSession={branchSession.session} document={document} targetPath={props.targetPath}
++      onSceneOption={line => openAddSentenceDialog('添加场景选项', line, 'choose:;')}
++      onClose={() => setBranchSession(null)} />}
+     {aiBranch?.targetPath === props.targetPath && <AiBranchEditor labelNames={labelNames} model={aiBranch.model} error={aiBranch.error}
+       onApply={applyAiBranch} onClose={() => setAiBranch(null)} />}
+     <DocumentBar document={document} state={state} onSaveAndPreview={saveAndPreview} onRegisterNodes={registerNodes} onLocate={(line) => {
+@@ -670,7 +675,7 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     }} />
+     <div className={styles.branchTools}>
+       <button type="button" onClick={() => addNewSentenceAttach('say:;')} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>添加对白</button>
+-      <button type="button" title="添加选项、分支对白和汇合" onClick={openBranchWizard} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
++      <button type="button" title="添加选项、分支对白和汇合" onClick={() => openBranchWizard()} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+     </div>
+     {locatedSourceValid && locatedSource && !locatedSource.edit && <div className={styles.sourceLocation}>
+       <span role="status" aria-live="polite">{locatedSource.returned ? '已返回原对白' : '已定位来源'} · 第 {locatedSource.startLine + 1} 行</span>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+index ac7e1257884f5883b549849248b8b0d9c1dbd50b..bc4fb064515befe61358263f47fb0c4a17ff1a6c 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/Choose.tsx
+@@ -1,5 +1,6 @@
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
+-import { validChoiceText } from '../components/choiceText';
++import { validChoiceLabel, validChoiceText } from '../components/choiceText';
++import { validateBranchScenePath } from '../../SceneDocument/branchAuthoring';
+ import { ISentenceEditorProps } from "./index";
+ import styles from "./sentenceEditor.module.scss";
+ import { useValue } from "../../../../hooks/useValue";
+@@ -48,6 +49,7 @@ type ChooseTargetType = "scene" | "label";
+ interface ChooseItem {
+   conditionPrefix: string;
+   parts: string[];
++  pendingName?: string;
+   advanced: boolean;
+ }
+ 
+@@ -56,17 +58,15 @@ const parseChooseItem = (source: string): ChooseItem => {
+   // Keep native condition syntax byte-for-byte, including combined conditions and spacing.
+   const conditionPrefix = arrow < 0 ? "" : source.slice(0, arrow + 2);
+   const body = source.slice(conditionPrefix.length);
+-  return { conditionPrefix, parts: body.split(/(?<!\\):/), advanced: body.includes("->") };
++  const parts = body.split(/(?<!\\):/);
++  return { conditionPrefix, parts, advanced: body.includes("->") || parts.length > 2 };
+ };
+ 
+ const serializeChooseItem = (item: ChooseItem) => item.conditionPrefix + item.parts.join(":");
+ 
+-const getChooseTargetType = (target: string, sceneLabels: string[]): ChooseTargetType => {
++const getChooseTargetType = (target: string): ChooseTargetType => {
+   const targetValue = target.trim();
+-  if (sceneLabels.includes(targetValue)) {
+-    return "label";
+-  }
+-  return extNameMap.get("scene")?.some(extName => targetValue.endsWith(extName)) ? "scene" : "label";
++  return /(?<!\\)\./.test(targetValue) ? "scene" : "label";
+ };
+ 
+ interface IChooseTargetDialogProps {
+@@ -81,20 +81,27 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+   const open = useValue(false);
+   const manualLabel = useValue("");
+   const name = useValue("");
++  const targetError = useValue("");
+   const ready = !props.creating || validChoiceText(name.value);
+ 
+-  const selectTarget = (target: string) => {
++  const selectTarget = (target: string, scene = false) => {
+     if (!ready || !target.trim()) return;
++    if (scene) {
++      try { validateBranchScenePath(target); }
++      catch { targetError.set('请使用不含脚本分隔符的 .txt 场景路径。'); return; }
++    } else if (!validChoiceLabel(target)) return;
++    targetError.set('');
+     props.onSelect(target, name.value.trim());
+     open.set(false);
+   };
+ 
+-  const targetType = getChooseTargetType(props.target, props.sceneLabels);
++  const targetType = getChooseTargetType(props.target);
+   const hasTarget = props.target.trim().length > 0;
+   return <Dialog open={open.value} onOpenChange={(_, data) => open.set(data.open)}>
+     <DialogTrigger disableButtonEnhancement>
+       <Button className={styles.chooseTargetButton} icon={props.creating ? <AddIcon /> : undefined} onClick={() => {
+         name.set("");
++        targetError.set('');
+         manualLabel.set(targetType === "label" ? props.target : "");
+       }}>
+         {props.creating ? t`添加选项` : t`选择跳转目标`}
+@@ -113,9 +120,10 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+             <div className={styles.chooseTargetSectionTitle}>{t`跳转到场景`}</div>
+             <div className={styles.chooseTargetSectionBody}>
+               {ready ? <ChooseFile title={t`选择场景文件`} basePath={["scene"]} selectedFilePath={props.target} onChange={(newFile) => {
+-                selectTarget(newFile?.name ?? "");
++                selectTarget(newFile?.name ?? "", true);
+               }} extNames={extNameMap.get("scene")} /> : <Button disabled>{t`选择`}</Button>}
+               {targetType === "scene" && hasTarget && <span className={styles.chooseTargetCurrent}>{props.target}</span>}
++              {targetError.value && <span role="alert">{targetError.value}</span>}
+             </div>
+           </section>
+           <section className={styles.chooseTargetSection}>
+@@ -124,7 +132,7 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+               {props.sceneLabels.length > 0
+                 ? props.sceneLabels.map(label => <Button
+                   key={label}
+-                  disabled={!ready}
++                  disabled={!ready || !validChoiceLabel(label)}
+                   title={label}
+                   appearance={props.target === label ? "primary" : "secondary"}
+                   onClick={() => selectTarget(label)}
+@@ -142,19 +150,21 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+                 onChange={(_, data) => manualLabel.set(data.value)}
+                 placeholder={t`输入标签名`}
+                 onKeyDown={(event) => {
+-                  if (event.key === "Enter" && !isImeKeyEvent(event) && validChoiceText(manualLabel.value)) {
++                  if (event.key === "Enter" && !isImeKeyEvent(event) && validChoiceLabel(manualLabel.value)) {
+                     selectTarget(manualLabel.value.trim());
+                   }
+                 }}
+               />
+               <Button
+                 appearance="primary"
+-                disabled={!ready || !validChoiceText(manualLabel.value)}
++                disabled={!ready || !validChoiceLabel(manualLabel.value)}
+                 onClick={() => selectTarget(manualLabel.value.trim())}
+               >
+                 {t`使用此标签`}
+               </Button>
+             </div>
++            {!!manualLabel.value && !validChoiceLabel(manualLabel.value) &&
++              <span role="alert">标签不能包含英文句点、斜杠或脚本分隔符。</span>}
+           </section>
+         </DialogContent>
+         <DialogActions>
+@@ -168,7 +178,7 @@ function ChooseTargetDialog(props: IChooseTargetDialogProps) {
+ }
+ 
+ function ChooseTargetDisplay(props: Omit<IChooseTargetDialogProps, 'onSelect'>) {
+-  const targetType = getChooseTargetType(props.target, props.sceneLabels);
++  const targetType = getChooseTargetType(props.target);
+   const hasTarget = props.target.trim().length > 0;
+ 
+   return <div className={styles.chooseTargetDisplay}>
+@@ -207,11 +217,17 @@ export default function Choose(props: ISentenceEditorProps) {
+     // The native runtime only reads the first arrow. Do not reinterpret ambiguous older content.
+     if (item.advanced) return <div className={styles.chooseBranchItem} key={i}>
+       <div className={styles.chooseConditionNote}>
+-        <span>{t`此选项含有多个条件分隔符，已保留原文；请在源码模式编辑。`}</span>
++        <span>{t`选项含有多个分隔符，请在源码模式编辑。`}</span>
+         <code className={styles.chooseAdvancedSource}>{serializeChooseItem(item)}</code>
+       </div>
+     </div>;
+     const target = item.parts[1] ?? "";
++    const invalid = item.pendingName !== undefined && !validChoiceText(item.pendingName);
++    const changeName = (value?: string) => {
++      const list = cloneDeep(chooseItems.value);
++      list[i].pendingName = value;
++      chooseItems.set(list);
++    };
+     return <div className={styles.chooseBranchItem} key={i}>
+       {item.conditionPrefix && <div className={styles.chooseConditionNote} aria-label={t`选项 ${i + 1} 条件`}>
+         <span>{t`原有条件：`}<code>{item.conditionPrefix.slice(0, -2)}</code></span>
+@@ -220,9 +236,11 @@ export default function Choose(props: ISentenceEditorProps) {
+       <Button
+         appearance="subtle"
+         icon={<DeleteIcon />}
+-        title={t`删除本句`}
+-        aria-label={t`删除本句`}
++        title={chooseItems.value.length === 1 ? '至少保留一个选项' : '删除选项 ' + (i + 1)}
++        aria-label={'删除选项 ' + (i + 1)}
++        disabled={chooseItems.value.length <= 1}
+         onClick={() => {
++          if (chooseItems.value.length <= 1) return;
+           const newList = cloneDeep(chooseItems.value);
+           newList.splice(i, 1);
+           const newDefaultChoose = defaultChoose.value === i + 1
+@@ -233,18 +251,30 @@ export default function Choose(props: ISentenceEditorProps) {
+           submit();
+         }}
+       />
+-      <input value={item.parts[0]}
+-        onChange={(ev) => {
+-          const newValue = ev.target.value;
++      <input value={item.pendingName ?? item.parts[0]}
++        aria-invalid={invalid}
++        onChange={ev => changeName(ev.target.value === item.parts[0] ? undefined : ev.target.value)}
++        onKeyDown={event => {
++          if (isImeKeyEvent(event)) return;
++          if (event.key === 'Escape') { event.stopPropagation(); changeName(); }
++          if (event.key === 'Enter') event.currentTarget.blur();
++        }}
++        onBlur={() => {
++          // A rejected field stays local. Serializing a neighbour, default or
++          // destination always uses the last valid text and original escapes.
++          const name = chooseItems.value[i].pendingName;
++          if (name === undefined || !validChoiceText(name)) return;
+           const newList = cloneDeep(chooseItems.value);
+-          newList[i].parts[0] = newValue;
++          newList[i].parts[0] = name.trim();
++          delete newList[i].pendingName;
+           chooseItems.set(newList);
++          submit();
+         }}
+-        onBlur={submit}
+         className={`${styles.sayInput} ${styles.chooseOptionInput}`}
+         placeholder={t`选项名称`}
+         aria-label={t`选项 ${i + 1} 名称`}
+       />
++      {invalid && <span role="alert" className={styles.fieldError}>名称未应用。请输入不含脚本分隔符的名称，按 Esc 还原。</span>}
+       <span className={styles.chooseTargetArrow} aria-hidden="true">
+         <ArrowRightIcon />
+       </span>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
+index 0c2a0763cf04b00a57188ca7bf2da5732fb1ec4d..7e0d2ec26591d1e89a751125d59e03d98fe86b26 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/PlayEffect.tsx
+@@ -9,15 +9,22 @@ import { combineSubmitString } from "@/utils/combineSubmitString";
+ 
+ export default function PlayEffect(props: ISentenceEditorProps) {
+   const fileName = useValue(props.sentence.content);
+-  const id = useValue(getArgByKey(props.sentence, "id").toString() ?? "");
+-  const volume = useValue(getArgByKey(props.sentence, "volume").toString() ?? "");
++  const stopped = () => !fileName.value || fileName.value === 'none';
++  const originalId = getArgByKey(props.sentence, "id").toString();
++  const originalVolume = getArgByKey(props.sentence, "volume").toString();
++  const id = useValue(originalId);
++  const volume = useValue(originalVolume);
++  const invalidId = () => id.value !== originalId && /[\s\\;|={}\u0000-\u001f\u007f]/.test(id.value);
++  const invalidVolume = () => !stopped() && volume.value !== originalVolume && volume.value !== '' &&
++    (!/^\d+(?:\.\d+)?$/.test(volume.value) || Number(volume.value) > 100);
+   const submit = () => {
++    if (invalidId() || invalidVolume()) return;
+     const submitString = combineSubmitString(
+       props.sentence.commandRaw,
+-      fileName.value,
++      stopped() ? 'none' : fileName.value,
+       props.sentence.args,
+       [
+-        {key: "volume", value: volume.value},
++        {key: "volume", value: stopped() ? '' : volume.value},
+         {key: "id", value: id.value},
+       ],
+       props.sentence.inlineComment,
+@@ -27,8 +34,13 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+ 
+   return <div className={styles.sentenceEditorContent}>
+     <div className={styles.editItem}>
+-      <MediaFileField command="playEffect" value={fileName.value} onChange={file => { fileName.set(file); submit(); }} />
+-      <CommonOptions title={t`效果音 音量`} key="2">
++      <MediaFileField command="playEffect" value={fileName.value} onChange={file => {
++        if (invalidId() || invalidVolume()) return;
++        fileName.set(file);
++        if (stopped()) volume.set('');
++        submit();
++      }} />
++      {!stopped() && <CommonOptions title={t`音量（%）`} key="2">
+         <input value={volume.value}
+           onChange={(ev) => {
+             const newValue = ev.target.value;
+@@ -36,11 +48,17 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+           }}
+           onBlur={submit}
+           className={styles.sayInput}
+-          placeholder={t`百分比。 0-100 有效`}
++          aria-label={t`音效音量`}
++          aria-invalid={invalidVolume()}
++          onKeyDown={event => {
++            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); volume.set(originalVolume); }
++          }}
++          placeholder="0–100"
+           style={{ width: "100%" }}
+         />
+-      </CommonOptions>
+-      <CommonOptions title={t`效果音 ID（输入以使效果音循环，后面再用这个 id 来关闭）`} key="3">
++        {invalidVolume() && <span role="alert" className={styles.fieldError}>音量未应用。请输入 0–100，按 Esc 还原。</span>}
++      </CommonOptions>}
++      <CommonOptions title={stopped() ? t`停止循环 ID` : t`循环 ID`} key="3">
+         <input value={id.value}
+           onChange={(ev) => {
+             const newValue = ev.target.value;
+@@ -48,9 +66,15 @@ export default function PlayEffect(props: ISentenceEditorProps) {
+           }}
+           onBlur={submit}
+           className={styles.sayInput}
+-          placeholder={t`效果音 ID`}
++          aria-label={stopped() ? t`停止循环 ID` : t`循环 ID`}
++          aria-invalid={invalidId()}
++          onKeyDown={event => {
++            if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.stopPropagation(); id.set(originalId); }
++          }}
++          placeholder={stopped() ? t`留空只停止单次音效` : t`留空播放一次`}
+           style={{ width: "100%" }}
+         />
++        {invalidId() && <span role="alert" className={styles.fieldError}>ID 未应用。请移除空格或脚本分隔符，按 Esc 还原。</span>}
+       </CommonOptions>
+       {props.extraOptions}
+     </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+index 33adb150f019577c00ace8b4c54c5f0a9cefddd7..e43bea436f3bf1b9b08f9d8f546bcb00a50fa0f6 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+@@ -217,7 +217,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+     initialText: () => 'choose:;',
+     component: Choose,
+     icon: <ListCheckbox theme="multi-color" className={styles.iconSvg} size="24"/>,
+-    descText: () => t`通过选项进入不同的场景`
++    descText: () => t`创建选择分支、汇合或切换场景`
+   },
+   {
+     type: commandType.label,
+@@ -253,11 +253,11 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   },
+   {
+     type: commandType.playEffect,
+-    title: () => t`效果声音`,
++    title: () => t`音效`,
+     initialText: () => 'playEffect:;',
+     component: PlayEffect,
+     icon: <Acoustic theme="multi-color" className={styles.iconSvg} size="24"/>,
+-    descText: () => t`播放一段效果音`
++    descText: () => t`播放或停止音效`
+   },
+   {
+     type: commandType.unlockCg,
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+index d37c39517debb5c5c26eea550310806a58fec10a..98c2ad2d97f46a67d997aa67ce19a8ee49d5736e 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/sentenceEditor.module.scss
+@@ -139,7 +139,9 @@
+   width: 40%;
+   min-width: 220px;
+   max-width: 440px;
++  &[aria-invalid='true'] { border-color: var(--danger); }
+ }
++.fieldError { color: var(--danger); font-size: 13px; }
+ 
+ .chooseConditionNote {
+   display: flex;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+index 5d60bfd828bfd56be432b29326a8d25353c14323..15dce897361026631237e4858fb6227682cb7ac1 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+@@ -3,6 +3,7 @@ import { isImeKeyEvent } from "@/utils/isImeKeyEvent";
+ import { sentenceEditorConfig } from "../SentenceEditor";
+ import { getFileCommand } from "./fileCommands";
+ import { validChoiceText } from "./choiceText";
++import { validateBranchScenePath } from "../../SceneDocument/branchAuthoring";
+ import ChooseFile from "../../ChooseFile/ChooseFile";
+ import { useValue } from "../../../../hooks/useValue";
+ import { Button, Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger } from "@fluentui/react-components";
+@@ -49,6 +50,7 @@ const DismissIcon = bundleIcon(Dismiss24Filled, Dismiss24Regular);
+ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+   const [query, setQuery] = useState('');
+   const [option, setOption] = useState('');
++  const [sceneError, setSceneError] = useState('');
+   const [selection, setSelection] = useState<{ title: string; statement: string }>();
+   const fileCommand = getFileCommand(props.fileStatement ?? selection?.statement ?? '');
+   const composing = useRef(false);
+@@ -59,6 +61,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+       composing.current = false;
+       setSelection(undefined);
+       setOption('');
++      setSceneError('');
+       setQuery('');
+       return;
+     }
+@@ -89,7 +92,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+   const choose = (item: typeof sentenceEditorConfig[number]) => {
+     if (composing.current || !props.open) return;
+     const statement = item.initialText();
+-    if (getFileCommand(statement)) {
++    if (item.type !== commandType.choose && getFileCommand(statement)) {
+       setSelection({ title: item.title(), statement });
+       return;
+     }
+@@ -112,7 +115,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+       <DialogBody className={stylesAs.pickerBody}>
+         <div className={stylesAs.pickerHeader}>
+           {selection && !props.fileStatement && <Button size="small" onClick={() => setSelection(undefined)}>返回语句</Button>}
+-          <DialogTitle>{selection?.title ?? props.titleText}</DialogTitle>
++          <DialogTitle className={stylesAs.pickerTitle}>{selection?.title ?? props.titleText}</DialogTitle>
+           {fileCommand?.stopAction && <Button size="small" onClick={() => {
+             props.onChoose(fileCommand.statement('none'));
+             props.onOpenChange(false);
+@@ -125,12 +128,17 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+           选项名称
+           <input autoFocus value={option} onChange={event => setOption(event.target.value)} />
+           {!!option && !validChoiceText(option) && <span role="alert">请使用不含脚本分隔符的名称。</span>}
++          {sceneError && <span role="alert">{sceneError}</span>}
+         </label>}
+         {fileCommand ? fileCommand.command === 'choose' && !validChoiceText(option) ? null :
+         <ChooseFile inline key={fileCommand.command} basePath={[fileCommand.folder]}
+           assetUrl={fileCommand.assetUrl} extNames={fileCommand.extensions} hiddenFiles={fileCommand.hidden}
+           onChange={file => {
+             if (!props.open || !file?.name) return;
++            if (fileCommand.command === 'choose') {
++              try { validateBranchScenePath(file.name); }
++              catch { setSceneError('场景路径包含无效字符。'); return; }
++            }
+             props.onChoose(fileCommand.statement(file.name, option));
+             props.onOpenChange(false);
+           }} /> : <>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+index 36ed85dd7b2e8b3adc5dd4ec3781df4b69423a1d..4f3862164de502ec64da7cc25972782d1f7fe5a0 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/BranchWizard.tsx
+@@ -11,6 +11,7 @@ interface BranchWizardProps {
+   document: SceneDocument;
+   targetPath: string;
+   onClose: () => void;
++  onSceneOption?: (line: number | null) => void;
+ }
+ 
+ interface FormDialogue extends BranchDialogueInput { id: string }
+@@ -30,7 +31,7 @@ interface FormInput { options: FormOption[]; mergeDialogues: FormDialogue[] }
+ interface LineFocus { id: string; field: 'speaker' | 'dialogue'; start: number | null; end: number | null }
+ 
+ /** Local form fields become one shared-draft edit only after explicit application. */
+-export function BranchWizard({ initialSession, document, targetPath, onClose }: BranchWizardProps) {
++export function BranchWizard({ initialSession, document, targetPath, onClose, onSceneOption }: BranchWizardProps) {
+   const [session, setSession] = useState(initialSession);
+   const sessionRef = useRef(session);
+   const nextId = useRef(0);
+@@ -39,6 +40,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+     conditionMode: 'always', variable: '', operator: '>=', value: '1', destination: 'merge', scene: '' });
+   const [input, setInput] = useState<FormInput>(() => ({ options: [blankOption(), blankOption()], mergeDialogues: [] }));
+   const inputRef = useRef(input);
++  const untouched = useRef(input);
+   const [message, setMessage] = useState('');
+   const [isComposing, setIsComposing] = useState(false);
+   const composing = useRef(false);
+@@ -241,7 +243,7 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+         const result = commitBranchSession(latest.text, latest.historyVersion, sessionRef.current, payload);
+         document.edit(result.source, { resyncControls: true });
+         const dialogueCount = form.options.reduce((total, option) => total + option.dialogues.length, form.mergeDialogues.length);
+-        document.reportMessage(`已创建 ${form.options.length} 个选择分支，共 ${dialogueCount} 句对白，整批进入草稿，可一次撤销。保存后再预览。`);
++        document.reportMessage(`已添加 ${form.options.length} 个分支、${dialogueCount} 句对白。`);
+         close();
+       } catch (error) {
+         if (!closed.current && epoch === lifecycle.current) setMessage(error instanceof Error ? error.message : '无法创建分支，原草稿未更改。');
+@@ -409,6 +411,17 @@ export function BranchWizard({ initialSession, document, targetPath, onClose }:
+         </DialogContent>
+         <DialogActions className={styles.actions}>
+           <span className={styles.hint}>Ctrl+S 加入草稿</span>
++          {onSceneOption && input === untouched.current && sceneCatalog.some(scene => !targetPath.endsWith('/game/scene/' + scene)) &&
++            <Button disabled={isComposing || isApplying} onClick={() => {
++              if (closed.current || applying.current || composing.current || !bindingIsCurrent() || inputRef.current !== untouched.current) return;
++              const current = document.getSnapshot();
++              if (current.text !== sessionRef.current.source || current.historyVersion !== sessionRef.current.historyVersion) {
++                setMessage('场景已变化，请重新选择插入位置。');
++                return;
++              }
++              close();
++              onSceneOption(sessionRef.current.beforeLine);
++            }}>直接选择场景…</Button>}
+           <Button onClick={cancel} disabled={isComposing}>取消</Button>
+           <Button appearance="primary" onClick={apply} disabled={isComposing || isApplying}>创建并加入草稿</Button>
+         </DialogActions>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+index 99f667ad9dba2ea10cbdc89bc6f86dabe97c18c4..3ae1298289d5a416f4f0d720bbf86619b5ee1d53 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/DirectorPanel.tsx
+@@ -28,7 +28,7 @@ const additions = [
+   { command: 'changeBg', title: '背景', basePath: 'background', extensions: stageImageExtensions, next: true },
+   { command: 'changeFigure', title: '立绘', basePath: 'figure', extensions: stageImageExtensions, next: true },
+   { command: 'bgm', title: '背景音乐', basePath: 'bgm', extensions: extNameMap.get('audio'), next: false },
+-  { command: 'playEffect', title: '效果音', basePath: 'vocal', extensions: extNameMap.get('audio'), next: false },
++  { command: 'playEffect', title: '音效', basePath: 'vocal', extensions: extNameMap.get('audio'), next: false },
+ ] as const;
+ type Addition = typeof additions[number];
+ interface DeleteReview { nodeId: string; source: string }
+@@ -36,7 +36,7 @@ interface PendingAddition { token: symbol; definition: Addition; error?: string
+ const invalidAssetControl = /[\u0000-\u001f\u007f\uFEFF]/;
+ 
+ function singleNativeProposal(statement: string) {
+-  if (/[\u0000-\u0009\u000b-\u001f\u007f\uFEFF]/.test(statement)) throw new Error('素材或参数含有不支持的控制字符，请重新选择或输入。');
++  if (/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f\uFEFF]|\r(?!\n)/.test(statement)) throw new Error('素材或参数含有不支持的控制字符，请重新选择或输入。');
+   const [head, ...continuations] = sceneTextPreProcess(statement).split('\n');
+   if (!head || continuations.some(line => !isLineBreakPlaceholder(line))) throw new Error('新增设置只支持一条完整命令，请修正后重试。');
+   return head;
+@@ -51,7 +51,7 @@ function rowTitle(node: DirectorSessionNode) {
+   case 'changeFigure': return `立绘 · ${position}`;
+   case 'changeFigureDiff': return `表情差分 · ${position}`;
+   case 'bgm': return '背景音乐';
+-  case 'playEffect': return '效果音';
++  case 'playEffect': return '音效';
+   case 'wait': return '等待演出';
+   case 'setAnimation': return `独立动画 · ${getArgByKey(sentence, 'target')}`;
+   case 'setTransform': return `移动 · ${getArgByKey(sentence, 'target')}`;
+@@ -173,6 +173,13 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+           : node.command === 'changeFigure' ? editDirectorFigureTransition(sessionRef.current, nodeId, replacement)
+             : editDirectorBackgroundTransition(sessionRef.current, nodeId, replacement);
+       setLocalSession(next);
++      if (node.origin === 'inserted' && node.sentence.content !== next.nodes.find(item => item.nodeId === nodeId)?.sentence.content) {
++        // The same picker can replace or restart a stopped command. Retire any
++        // pending blur and picker callbacks that still refer to the old file.
++        const epochs = { ...controlEpochsRef.current, [nodeId]: (controlEpochsRef.current[nodeId] ?? 0) + 1 };
++        controlEpochsRef.current = epochs;
++        setControlEpochs(epochs);
++      }
+       const nextErrors = { ...errorsRef.current };
+       delete nextErrors[nodeId];
+       errorsRef.current = nextErrors;
+@@ -211,20 +218,6 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+       setPending({ ...pending, error: error instanceof Error ? error.message : '无法添加该素材，请重新选择。' });
+     }
+   };
+-  const chooseReplacement = (nodeId: string, expectedEpoch: number, fileName: string | undefined) => {
+-    if (closed.current || !fileName || (controlEpochsRef.current[nodeId] ?? 0) !== expectedEpoch) return;
+-    if (invalidAssetControl.test(fileName)) { setMessage('素材路径含有不支持的控制字符，请重新选择。'); return; }
+-    const node = sessionRef.current.nodes.find(item => item.nodeId === nodeId && item.origin === 'inserted');
+-    if (!node) return;
+-    const statement = combineSubmitString(node.command, fileName, node.sentence.args, [], node.sentence.inlineComment ?? '');
+-    if (updateNode(nodeId, statement)) {
+-      // Native form values are initialized on mount. A separate recovery picker
+-      // must refresh that one form, and retire callbacks from its prior buffer.
+-      const next = { ...controlEpochsRef.current, [nodeId]: (controlEpochsRef.current[nodeId] ?? 0) + 1 };
+-      controlEpochsRef.current = next;
+-      setControlEpochs(next);
+-    }
+-  };
+   const removeAddition = (nodeId: string) => {
+     if (closed.current) return;
+     if (composing.current) { setMessage('请先完成中文候选输入，再撤掉新增设置。'); return; }
+@@ -456,7 +449,7 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+               <SourceRow title="背景" fact={session.inheritance.background} onLocate={locateSource} />
+               <SourceRow title="背景音乐" fact={session.inheritance.bgm} onLocate={locateSource} />
+               {session.inheritance.figures.map(fact => <SourceRow key={fact.target} title={`立绘 · ${sourceTarget(fact.target)}`} fact={fact} onLocate={locateSource} />)}
+-              {session.inheritance.effects.map(fact => <SourceRow key={fact.target} title={`最近效果音 · ${sourceTarget(fact.target)}`} fact={fact} onLocate={locateSource} />)}
++              {session.inheritance.effects.map(fact => <SourceRow key={fact.target} title={`最近音效 · ${sourceTarget(fact.target)}`} fact={fact} onLocate={locateSource} />)}
+               {session.inheritance.boundary && <p className={styles.sourceBoundary}>
+                 来源检查止于第 {session.inheritance.boundary.startLine + 1} 行：{session.inheritance.boundary.reason} 边界之前的内容保持未知。
+               </p>}
+@@ -510,7 +503,6 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+             const controlEpoch = controlEpochs[node.nodeId] ?? 0;
+             const structure = node.role === 'stage' && node.command !== 'setAnimation' ? directorStructuralActions(session, node.nodeId) : null;
+             const reviewing = deleteReview?.nodeId === node.nodeId ? deleteReview : null;
+-            const addition = node.origin === 'inserted' ? additions.find(item => item.command === node.command) : undefined;
+             if (!node.editable) return <div key={node.nodeId} className={styles.readOnly}>
+               <span>{rowTitle(node)}</span><small>{rowSummary(node)}
+                 {node.role === 'wait' && <><br />{directorWaitState(node).reason} 保留原文，请在源码中设置。</>}
+@@ -532,12 +524,6 @@ export function DirectorPanel({ initialSession, document, targetPath, onClose, o
+                 {node.role === 'wait' && <>
+                     <p className={styles.hint}>禁止跳过时，点击和快进均需等待计时结束。</p>
+                 </>}
+-                {addition && (!node.sentence.content || node.sentence.content === 'none' || errors[node.nodeId]) && <div className={styles.recoveryPicker}>
+-                    <span className={styles.hint}>重选素材会保留其他参数。</span>
+-                  <ChooseFile title={`重新选择${addition.title}`} basePath={[addition.basePath]}
+-                    assetUrl={addition.basePath === 'background' || addition.basePath === 'figure'}
+-                    selectedFilePath="" extNames={addition.extensions} onChange={file => chooseReplacement(node.nodeId, controlEpoch, file?.name)} />
+-                </div>}
+                 {Editor && <Editor key={`${node.nodeId}:${controlEpoch}`} sentence={node.sentence} index={node.startLine} targetPath={targetPath}
+                   disableEffectEditor
+                   animation={node.command === 'setAnimation' ? directorAnimationState(node) : undefined}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss
+index b19a6b3d3fc03f39e3cd7f1eff40bf60e3a37b3d..12e847732fccec4df037b8fa53572d03ba9f1342 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/addSentence.module.scss
+@@ -17,10 +17,11 @@
+ .pickerHeader {
+   display: flex;
+   align-items: center;
+-  justify-content: space-between;
+-  gap: 12px;
++  gap: 8px;
+ }
+ 
++.pickerTitle.pickerTitle { flex: 1; min-width: 0; text-align: left; }
++
+ .filter {
+   display: flex;
+   align-items: center;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts b/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts
+index 47dda184c13cc97a42c5bcaedd51858bd6fabc4f..91ede0d975ca323e2a10efc507d2964c1ced3652 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/choiceText.ts
+@@ -1,4 +1,9 @@
+ // A new fixed option must remain one literal label in the native choose grammar.
+ export function validChoiceText(text: string) {
+-  return !!text.trim() && !/[\\:;|{}\r\n]|->| -/.test(text.trim());
++  return !!text.trim() && !/[\\:;|{}\u0000-\u001f\u007f\uFEFF\u2028\u2029]|->| -/.test(text);
++}
++
++// A period makes WebGAL interpret a jump as a scene, not a local label.
++export function validChoiceLabel(text: string) {
++  return validChoiceText(text) && !/[./]/.test(text);
+ }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss
+index a3dd6bfa484c0769c220eaa64cb9099d83860fdc..69f07ac645825c8eddd2972ae1951deee2183353 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/directorPanel.module.scss
+@@ -59,7 +59,6 @@
+ .additionHeading { margin-bottom: 8px; }
+ .pendingAddition { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: var(--border-md); }
+ .removeAddition { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: var(--border-md); }
+-.recoveryPicker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px; margin-bottom: 8px; border: var(--border-md); border-radius: var(--radius-md); }
+ .card { border: var(--border-md); border-radius: var(--radius-md); margin-bottom: 10px; overflow: hidden; }
+ .card summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; cursor: pointer; background: var(--bg-card); }
+ .card summary::before { content: '›'; font-size: 18px; width: 10px; }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts b/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts
+index db5ecc8e36512234b042fb6481c8bac507558b2e..36927788ad1667e5da89d6fb20312a2a5ee51947 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/branchSceneCatalog.ts
+@@ -6,16 +6,17 @@ const MAX_DIRECTORIES = 256;
+ const MAX_SCENES = 2048;
+ const MAX_ENTRIES = 10000;
+ 
+-function isPlainSegment(value: string) {
++function isPlainSegment(value: string, project = false) {
+   return value.length > 0 && value.length <= 255 && value !== '.' && value !== '..'
+-    && !/[\\/\u0000-\u001f\u007f%?#]/.test(value);
++    && !/[\\/\u0000-\u001f\u007f?]/.test(value) && (project || !/[%#]/.test(value));
+ }
+ 
+ /** Read only this work's scene directory. The caller still owns draft/revision checks. */
+ export async function readBranchSceneCatalog(targetPath: string): Promise<string[]> {
+   const parts = targetPath.replace(/^\//, '').split('/');
+   if (parts.length < 5 || parts[0] !== 'games' || parts[2] !== 'game' || parts[3] !== 'scene'
+-      || parts.some(part => !isPlainSegment(part))) {
++      // Only the literal project name is encoded here. Destinations still follow the native scene grammar.
++      || parts.some((part, index) => !isPlainSegment(part, index === 1))) {
+     throw new Error('无法识别当前作品的场景目录，请重新打开场景。');
+   }
+   const root = parts.slice(0, 4);
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+index e04b48acd138345953999a7871c6833b93762ca6..8d3d5681d50fd1dc2015d2220cbcdbee811acade 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
++++ b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+@@ -19,7 +19,7 @@
+   button:not(:global(.monaco-editor) *):focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
+ }
+ .actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+-.bar .previewAction { border-color: var(--primary); background: var(--mn-surface-soft); color: var(--primary); font-weight: 600; }
++.bar button.previewAction { border-color: var(--primary); background: var(--mn-surface-soft); color: var(--primary); font-weight: 600; }
+ .bar > div[role='status'] { min-width: 0; overflow-wrap: anywhere; }
+ .diagnostics { width: 100%; max-height: 140px; overflow: auto; line-height: 1.6; summary { cursor: pointer; } ul { margin: 4px 0; padding-left: 20px; } [data-severity='error'] { color: var(--danger); } }
+ .versions {

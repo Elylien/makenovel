@@ -74,6 +74,46 @@ function makeView(catalog, manifest) {
   return { gameName, revision, items: sorted, summary: { total, ready, issues: total - ready, missing: items.size - total } };
 }
 
+// The editor bounds each recursive scan. Libraries with several large media
+// categories can still be inspected without relaxing the single-scan limits.
+async function readProjectCatalog(tools, client, gameName) {
+  const read = options => tools.listAssetCatalog(client, { gameName, ...options });
+  try { return await read(); }
+  catch (error) { if (error.code !== 'CATALOG_TOO_LARGE') throw error; }
+  const changed = () => new Error('核对期间素材目录或移动记录已变化，请刷新后重试。');
+  const readMoves = () => read({ scope: 'moves' }).catch(() => {
+    throw new Error('无法核对素材移动记录，请在素材管理中检查恢复记录。');
+  });
+  const before = await readMoves();
+  const { workspaceId } = before;
+  const assets = [], moves = new Map();
+  const inventory = new Set();
+  const labels = { background: '背景', figure: '立绘', bgm: '背景音乐', se: '音效', vocal: '配音',
+    animation: '动画', video: '视频', scene: '场景' };
+  for (const category of [...categories, 'scene']) {
+    const part = await read({ category }).catch(error => {
+      if (error.code !== 'CATALOG_TOO_LARGE') throw error;
+      throw new Error(labels[category] + '目录超过检查上限。单文件最大 128 MiB，每类最多 512 MiB、4096 个文件和 256 个目录，子目录最多 16 层。');
+    });
+    if (part.gameName !== gameName || part.workspaceId !== workspaceId || part.moveHistoryUnavailable) throw changed();
+    for (const item of part.assets) {
+      if (item.category !== category || inventory.has(item.path)) throw changed();
+      inventory.add(item.path);
+      assets.push(item);
+    }
+    for (const entry of part.moves) moves.set(entry.id, entry);
+  }
+  const after = await readMoves();
+  if (before.gameName !== gameName || after.gameName !== gameName || after.workspaceId !== workspaceId ||
+      JSON.stringify(before.moves) !== JSON.stringify(after.moves)) throw changed();
+  for (const entry of after.moves) {
+    if (moves.has(entry.id) && moves.get(entry.id).state !== entry.state) throw changed();
+    moves.set(entry.id, entry);
+  }
+  assets.sort((a, b) => a.path.localeCompare(b.path, 'en'));
+  return { gameName, workspaceId, assets, revision: digest(JSON.stringify(assets)), moves: [...moves.values()] };
+}
+
 function createCreditsStore({ projectDir, readCatalog }) {
   const project = path.resolve(projectDir);
   const filename = path.join(project, manifestName);
@@ -128,4 +168,4 @@ function createCreditsStore({ projectDir, readCatalog }) {
   return { list, save };
 }
 
-module.exports = { createCreditsStore };
+module.exports = { createCreditsStore, readProjectCatalog };

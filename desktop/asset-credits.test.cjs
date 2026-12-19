@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
-const { createCreditsStore } = require('./asset-credits.cjs');
+const { createCreditsStore, readProjectCatalog } = require('./asset-credits.cjs');
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const image = 'game/background/港口/夜景.png';
@@ -15,6 +15,34 @@ const pending = { status: 'pending', author: '', source: '', license: '', credit
 const ready = { status: 'ready', author: '音画小组', source: '原始素材库', license: '已获授权', credit: '第一幕\n感谢参与者' };
 const asset = (key, bytes = key) => ({ path: key, category: key.split('/')[1], revision: hash(bytes) });
 const item = (view, key) => view.items.find(row => row.path === key);
+
+test('large projects are reviewed by category without losing credits or hiding unfinished moves', async t => {
+  const f = await fixture(t);
+  const { gameName, workspaceId, assets } = f.source;
+  const over = () => { throw Object.assign(new Error('over limit'), { code: 'CATALOG_TOO_LARGE' }); };
+  const move = { id: 'a'.repeat(64), state: 'pending', path: voice };
+  let historyCalls = 0;
+  const scan = settings => readProjectCatalog({
+    async listAssetCatalog(client, { scope, category }) {
+      if (scope === 'moves') {
+        historyCalls++;
+        return { gameName, workspaceId, moves: settings.change && historyCalls % 2 === 0 ? [] : [move] };
+      }
+      if (!category || settings.fail === category) over();
+      return { gameName, workspaceId: category === settings.swap ? hash('different') : workspaceId,
+        moves: category === 'vocal' ? [move] : [], assets: assets.filter(row => row.category === category) };
+    },
+  }, null, gameName);
+  const catalog = await scan({});
+  assert.equal(catalog.revision, hash(JSON.stringify(catalog.assets)));
+  assert.deepEqual(catalog.moves, [move]);
+  assert.equal(catalog.assets.length, 3);
+  const split = createCreditsStore({ projectDir: f.projectDir, readCatalog: () => scan({}) });
+  assert.deepEqual(await split.list(), await f.store.list());
+  await assert.rejects(scan({ change: true }), /变化/);
+  await assert.rejects(scan({ fail: 'video' }), /视频.*128 MiB.*512 MiB/);
+  await assert.rejects(scan({ swap: 'animation' }), /变化/);
+});
 const absent = file => assert.rejects(fs.lstat(file), { code: 'ENOENT' });
 
 async function fixture(t) {

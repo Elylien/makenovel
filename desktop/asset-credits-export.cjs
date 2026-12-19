@@ -2,7 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { isWithin } = require('./import-game.cjs');
+const { checkDeliveryDirectory } = require('./game-pack.cjs');
 
 function formatCreditsFile(kind, snapshot) {
   if (kind === 'report') {
@@ -17,16 +17,17 @@ function formatCreditsFile(kind, snapshot) {
   return [snapshot.gameName, '素材署名', '', ...lines, ''].join('\n').replace(/\r?\n/g, '\r\n');
 }
 
-async function exportCreditsFile({ kind, revision }, { choose, list, gamesRoot }) {
+async function exportCreditsFile({ kind, revision }, { choose, list, gamesRoot,
+  manifestCli = path.join(__dirname, '../integrations/game-manifest/cli.mjs') }) {
   if (!['credits', 'report'].includes(kind)) throw new Error('导出格式无效。');
   const filename = await choose(kind);
   if (!filename) return { canceled: true };
-  const directory = await fs.realpath(path.dirname(filename));
+  const directory = await checkDeliveryDirectory(manifestCli, path.dirname(filename), gamesRoot);
   const destination = path.join(directory, path.basename(filename));
-  if (isWithin(await fs.realpath(gamesRoot), destination)) throw new Error('请选择作品库外的交付目录，避免覆盖作品文件。');
   const snapshot = await list();
   if (revision !== snapshot.revision) throw new Error('素材或登记已更改，请刷新清单并核对后再导出。');
   const content = formatCreditsFile(kind, snapshot);
+  await checkDeliveryDirectory(manifestCli, directory, gamesRoot);
   const temporary = path.join(directory, '.makenovel-credits-' + randomUUID() + '.tmp');
   try {
     await fs.writeFile(temporary, content, { flag: 'wx' });

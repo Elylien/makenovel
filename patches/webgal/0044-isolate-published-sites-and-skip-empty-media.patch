@@ -1,0 +1,120 @@
+diff --git a/packages/webgal/index.html b/packages/webgal/index.html
+index d66523c6b018ad90628aee3a4151b2a0cf696c81..a0ac2edd4df105e9ba87315db64b44002acca036 100644
+--- a/packages/webgal/index.html
++++ b/packages/webgal/index.html
+@@ -1,5 +1,5 @@
+ <!DOCTYPE html>
+-<html lang="zh-Hans">
++<html lang="zh-Hans" data-makenovel-host="runtime">
+   <head>
+     <meta charset="UTF-8" />
+     <link rel="icon" type="image/x-icon" href="/icons/favicon.ico" />
+@@ -494,7 +494,9 @@
+         // Live2D SDK の読み込みを試みます。
+         // ユーザーが Live2D ライセンスを取得し、以下のディレクトリに配置した場合のみ、読み込みが成功します。
+         // このプロジェクトには Live2D SDK は**含まれていません**
+-        if (window.location.protocol === 'mnplay:') {
++        const host = document.documentElement.dataset;
++        if (window.location.protocol === 'mnplay:' || window.__makenovelCapabilities?.temporaryPreview ||
++            (host.makenovelHost === 'static' && host.makenovelLive2d !== 'on')) {
+           window.live2dPromise = Promise.resolve([false, false]);
+           return;
+         }
+diff --git a/packages/webgal/src/Core/live2DCore.ts b/packages/webgal/src/Core/live2DCore.ts
+index f66d409e839991c4ae8c0e0c541e5269bee452c9..e317026e5f1bad7f9f9d23166b8925e539d07959 100644
+--- a/packages/webgal/src/Core/live2DCore.ts
++++ b/packages/webgal/src/Core/live2DCore.ts
+@@ -58,10 +58,8 @@ export class Live2DCore {
+     return (window.live2dPromise as Promise<[boolean, boolean]>)
+       .then(async ([live2d2dAvailable, live2d4Available]) => {
+         const _isAvailable = live2d2dAvailable && live2d4Available;
+-        if (!_isAvailable) {
+-          if (window.location?.protocol !== 'mnplay:') console.warn('live2d plugin load failed');
+-          return;
+-        }
++        // Optional hosts can skip the SDK. Actual load errors are reported by the entry page.
++        if (!_isAvailable) return;
+         const { Live2DModel, SoundManager, config, Live2DLoader, ModelSettings } = await import(
+           'pixi-live2d-display-webgal'
+         );
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts b/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts
+index bcc5c0f7be018bbc269a6d2e10e7cbc2def7206c..660945e2e61cf07abaafeb0b6cc318ae0a941f62 100644
+--- a/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts
++++ b/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts
+@@ -1,5 +1,8 @@
++import { isPublishedWebsite } from '../previewHost';
++
+ /** Author-only route and explicit session marker; ordinary games/file exports never match. */
+ export function getTemplatePreviewSessionId(href: string): string | undefined {
++  if (isPublishedWebsite()) return;
+   try {
+     const url = new URL(href);
+     if (!['http:', 'https:'].includes(url.protocol) || !/^\/template-preview\/[^/]+\/$/.test(url.pathname)) return;
+diff --git a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+index da5f24f39f5de372db1b6c2941e13ec8192c81bf..11515863888a8567a3d2868fc2def9b28c78f8d5 100644
+--- a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
++++ b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+@@ -60,6 +60,7 @@ export const assetSetter = (fileName: string, assetType: fileType): string => {
+ export async function configAssetUrl(
+   fileName: string, type: fileType, hasFile: (path: string) => boolean | undefined,
+ ): Promise<string> {
++  if (!fileName || (type === fileType.bgm && fileName === 'none' && !hasFile('game/bgm/none'))) return '';
+   const url = assetSetter(fileName, type);
+   if (!url.startsWith('./game/') || !/[%#]/.test(fileName) || fileName.includes('?')) return url;
+   // Config pickers store physical filenames. Only fall back to an old encoded
+diff --git a/packages/webgal/src/Core/util/previewHost.ts b/packages/webgal/src/Core/util/previewHost.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f46b6ab8cadc81cf5afc3e365ba55402643f2d62
+--- /dev/null
++++ b/packages/webgal/src/Core/util/previewHost.ts
+@@ -0,0 +1,9 @@
++// The static exporter declares the host in the shared entry. A copied link
++// can retain any preview parameters, including a complete editor session.
++export function isPublishedWebsite(): boolean {
++  return typeof document !== 'undefined' && document.documentElement?.dataset?.makenovelHost === 'static';
++}
++
++export function isStudioPreviewSession(search: string): boolean {
++  return !isPublishedWebsite() && new URLSearchParams(search).has('makenovelPreviewSession');
++}
+diff --git a/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts b/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
+index 6f663d4d224bc5b3b6ae61afa7204c25b135a038..7606bf09898b081f0df985ceb43e55f9291902a0 100644
+--- a/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
++++ b/packages/webgal/src/Core/util/syncWithEditor/previewSyncRuntime.ts
+@@ -44,6 +44,7 @@ import { applyStageEffectToTarget } from '@/Core/controller/stage/pixi/syncPixiS
+ import { mergeSetEffectPreviewTransform } from './previewSetEffectTransform';
+ import { requestEmbeddedLaunchId } from './runtime/embeddedPreviewBootstrap';
+ import { withRuntimePreviewSession } from './runtime/previewSessionUrl';
++import { isPublishedWebsite } from '../previewHost';
+ import {
+   createPreviewSyncTransport,
+   PreviewSyncTransport,
+@@ -89,6 +90,9 @@ export const startPreviewSyncRuntime = () => {
+     return;
+   }
+ 
++  // A published game is a reader, even on the same origin as a Terre server.
++  // Do not infer editing privileges from a site path or a copied query string.
++  if (window.__makenovelCapabilities?.temporaryPreview || isPublishedWebsite()) return;
+   previewSyncRuntimeStarted = true;
+ 
+   const loc = window.location.hostname;
+diff --git a/packages/webgal/src/hooks/useFullScreen.ts b/packages/webgal/src/hooks/useFullScreen.ts
+index 2fc61aceaf3e48381bbdfb37ca6db6fd6dd2b3e7..f431ccb3716817c287fcd304d8af5fa2b5ba12e6 100644
+--- a/packages/webgal/src/hooks/useFullScreen.ts
++++ b/packages/webgal/src/hooks/useFullScreen.ts
+@@ -1,4 +1,5 @@
+ import { useEffect, useState } from 'react';
++import { isStudioPreviewSession } from '../Core/util/previewHost';
+ 
+ const _isFullScreen = () => !!(document.fullscreenElement || (document as any).webkitFullscreenElement);
+ export default function useFullScreen(target: Element = document.documentElement): {
+@@ -12,7 +13,7 @@ export default function useFullScreen(target: Element = document.documentElement
+   const isSupported = Boolean(document.fullscreenEnabled || (document as any).webkitFullscreenEnabled);
+   // F6 can open many draft revisions with the same game key. Its display
+   // mode belongs to the current window, not the saved player preferences.
+-  const isStudioPreview = new URLSearchParams(window.location.search).has('makenovelPreviewSession');
++  const isStudioPreview = isStudioPreviewSession(window.location.search);
+   const [isFullScreen, setFullScreen] = useState<boolean>(_isFullScreen());
+ 
+   useEffect(() => {

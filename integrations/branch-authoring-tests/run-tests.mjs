@@ -40,6 +40,7 @@ const mocks = {
 };
 await build({entryPoints:{
   branch: path.join(editor, 'SceneDocument/branchAuthoring.ts'),
+  dialogue: path.join(editor, 'SceneDocument/shortDialogue.ts'),
   aiAuthoring: path.join(editor, 'SceneDocument/aiBranchAuthoring.ts'),
   aiProtocol: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/gameScripts/choose/aiBranchProtocol.ts'),
   catalog: path.join(editor, 'SceneDocument/branchSceneCatalog.ts'),
@@ -54,6 +55,6 @@ plugins:[{name:'wizard-ui-boundary',setup(api){
   api.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'mock'}:args.path.endsWith('.scss')?{path:'styles',namespace:'mock'}:undefined);
   api.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:args.path==='styles'?'export default {};':mocks[args.path],loader:'js'}));
 }}]});
-const run=spawnSync(process.execPath,['--test',...['branch-authoring','wizard-boundary','graph-entry','conditional-branch','conditional-runtime','scene-catalog','choose-editor','ai-branch-authoring'].map(name=>fileURLToPath(new URL(`./${name}.test.mjs`,import.meta.url)))],{stdio:'inherit',env:{...process.env,BRANCH_AUTHORING_BUNDLE:out}});
+const run=spawnSync(process.execPath,['--test',...['branch-authoring','wizard-boundary','graph-entry','conditional-branch','conditional-runtime','scene-catalog','choose-editor','ai-branch-authoring','dialogue'].map(name=>fileURLToPath(new URL(`./${name}.test.mjs`,import.meta.url)))],{stdio:'inherit',env:{...process.env,BRANCH_AUTHORING_BUNDLE:out}});
 if(run.error)throw run.error;
 process.exitCode=run.status??1;

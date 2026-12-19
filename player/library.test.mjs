@@ -85,16 +85,23 @@ test('recent versions survive restart, moving a work rebinds it, and forgetting 
   assert.equal(library.find(summary.manifestHash), undefined);
 });
 
-test('damaged history is preserved while the reader remains usable', async t => {
-  const root = await folder(t);
-  const library = createLibrary(root);
-  await fs.writeFile(path.join(root, 'recent.json'), '{broken');
-  assert.match(await library.load(), /保留原文件/);
-  assert.equal(await fs.readFile(path.join(root, (await fs.readdir(root))[0]), 'utf8'), '{broken');
-  assert.deepEqual(await library.list(), []);
-  await library.remember(path.join(root, 'work.mnpkg'), summary);
-  assert.equal((await library.list()).length, 1);
-});
+for (const raw of ['{broken', 'null', 'false', '{}', '{"version":1,"entries":[null]}',
+  '{"version":1,"entries":[{"id":"' + 'a'.repeat(64) + '","path":"wrong"}]}']) {
+  test('damaged history is preserved while the reader remains usable: ' + raw.slice(0, 34), async t => {
+    const root = await folder(t);
+    const library = createLibrary(root);
+    await fs.writeFile(path.join(root, 'recent.json'), raw);
+    assert.match(await library.load(), /保留原文件/);
+    const [retained] = await fs.readdir(root);
+    assert.match(retained, /^recent-unreadable-[\da-f-]+\.json$/);
+    assert.equal(await fs.readFile(path.join(root, retained), 'utf8'), raw);
+    assert.deepEqual(await library.list(), []);
+    await library.remember(path.join(root, 'work.mnpkg'), summary);
+    const restart = createLibrary(root);
+    await restart.load();
+    assert.equal((await restart.list())[0].id, summary.manifestHash);
+  });
+}
 
 test('fast consecutive removals and a new launch never restore deleted recent entries', async t => {
   const root = await folder(t);

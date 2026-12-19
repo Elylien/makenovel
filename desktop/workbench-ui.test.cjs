@@ -153,7 +153,7 @@ async function fixture(options = {}) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'workbench-organize.js'), 'utf8'), context, { filename: 'desktop/workbench-organize.js' });
   vm.runInContext(assetsScript, context, { filename: 'desktop/workbench-assets.js' });
   vm.runInContext(searchScript, context, { filename: 'desktop/workbench-search.js' });
-  for (const name of ['story-route-map.js', 'workbench-route-map.js', 'route-cases.js', 'workbench-cases.js', 'workbench-replace.js']) {
+  for (const name of ['story-route-map.js', 'workbench-route-map.js', 'route-cases.js', 'workbench-changes.js', 'workbench-cases.js', 'workbench-replace.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, name), 'utf8'), context, { filename: name });
   }
   vm.runInContext(script, context, { filename: 'desktop/workbench-ui.js' });
@@ -922,6 +922,74 @@ test('corrupt persistent drafts are preserved while UI exposes the storage failu
   assert.equal(storage.getItem(draftKey), '{broken');
 });
 
+function highlighted(node) {
+  return node.tagName === 'MARK' ? [node.textContent] : node.children.flatMap(highlighted);
+}
+
+test('proposal keeps speaker settings without inferring a name from a comment or a partial name', async () => {
+  for (const raw of ['say:原文; 备注 -speaker=丙', 'say:原文 -speaker=甲 乙;']) {
+    const f = await fixture({ source: (game, file) => {
+      const doc = source(game, file);
+      doc.analysis.blocks[0].raw = raw;
+      return doc;
+    } });
+    await f.propose();
+    assert.match(f.get('review-summary').textContent, /保留原说话人设置/);
+    assert.doesNotMatch(f.get('review-summary').textContent, /丙|甲/);
+  }
+});
+
+test('invisible edits have a visible code point label but do not alter copied source', async () => {
+  const f = await fixture();
+  for (const [space, label] of [['\u200b', 'U+200B'], ['\u3000', 'U+3000'], [' ', 'U+0020'], ['\t', 'U+0009']]) {
+    const line = 'say:中' + space + '文;';
+    f.imports.push({ ...review(), diff: { firstLine: 1, removed: [line], added: ['say:中文;'] } });
+    await f.get('import').click();
+    assert.equal(f.get('removed').textContent, '− ' + line);
+    const marker = f.get('removed').children.find(el => el.tagName === 'MARK');
+    assert.ok(marker?.dataset.invisible?.includes(label));
+    assert.equal(marker.getAttribute('aria-label'), marker.dataset.invisible);
+    await f.get('discard').click();
+  }
+});
+
+test('review pinpoints changed text, keeping literal markup, unchanged lines, graphemes and raw proposal intact', async () => {
+  const f = await fixture();
+  const before = '测量👩‍🚀<img>e\u0301', after = '测量👩‍🔬<img>e\u0301';
+  const lines = text => [`say:${text} -speaker=甲; @makenovel-node first\r`, 'wait:10;\r', 'say:后续;'];
+  const item = { ...review(), changes: [{ type: 'patchDialogue', changes: [{ before, after }] }],
+    diff: { firstLine: 8, removed: lines(before), added: lines(after) } };
+  f.imports.push(item);
+  await f.get('import').click();
+  const summary = f.get('review-summary').textContent;
+  assert.match(summary, /修改对白/);
+  assert.doesNotMatch(summary, /@makenovel-node|say:|说话人以语句/);
+  assert.deepEqual(highlighted(f.get('removed')), ['👩‍🚀']);
+  assert.deepEqual(highlighted(f.get('added')), ['👩‍🔬']);
+  assert.equal(f.get('removed').textContent, lines(before).map(line => '− ' + line).join('\n'));
+  assert.equal(f.get('added').textContent, lines(after).map(line => '+ ' + line).join('\n'));
+  assert.deepEqual(JSON.parse(f.get('review').textContent), item);
+  assert.equal(f.get('commit').disabled, true);
+  await f.get('discard').click();
+  assert.deepEqual(highlighted(f.get('added')), []);
+  assert.equal(f.get('review-summary').textContent, '');
+});
+
+test('review highlights only paired lines and does not invent a dialogue from inserted code', async () => {
+  const f = await fixture();
+  const check = async (removed, added) => {
+    f.imports.push({ ...review(), changes: [{ type: 'insertBefore' }], diff: { firstLine: 1, removed, added } });
+    await f.get('import').click();
+    assert.match(f.get('review-summary').textContent, /插入/);
+    assert.doesNotMatch(f.get('review-summary').textContent, /say:/);
+    assert.deepEqual(highlighted(f.get('added')), []);
+    assert.equal(f.get('added').textContent, added.map(line => '+ ' + line).join('\n'));
+    await f.get('discard').click();
+  };
+  await check(['say:B;'], ['say:A;', 'say:C;']);
+  await check([], ['say:A;']);
+});
+
 test('proposal summary shows dialogue and location while retaining raw diff and explicit commit requirements', async () => {
   const f = await fixture(); await f.propose();
   assert.match(f.get('review-summary').textContent, /第 1 行.*修改后的对白/);
@@ -1166,6 +1234,53 @@ function checkpointReport(input, clue = '钥匙在船上', ending = '天亮了')
 const routeKey = f => [...f.storage.data.keys()].find(key => key.startsWith('makenovel.route-cases.'));
 const savedExpectations = f => JSON.parse(f.storage.getItem(routeKey(f))).item.expected;
 
+async function checkpointFixture(makeReport) {
+  const f = await fixture({ runStory: makeReport });
+  f.get('tab-routes').click();
+  await f.get('run-story').click();
+  await f.get('route-dialogues').children[0].children.at(-1).click();
+  f.get('case-name').value = '复核'; f.get('case-name').oninput();
+  await f.get('case-save').click();
+  return f;
+}
+
+test('a blocked replay locates the stop line, never a later checkpoint or an unverified file', async () => {
+  let stop;
+  const f = await checkpointFixture(input => {
+    const result = checkpointReport(input);
+    if (stop) {
+      result.status = 'blocked'; result.reason = 'missing-label'; result.stop = stop;
+      result.checkpointTrace.events.pop();
+    }
+    return result;
+  });
+  stop = { path: firstPath, line: 2 };
+  await f.get('case-run-all').click();
+  assert.match(f.get('case-first').textContent, /标签缺失.*第 2 行/);
+  assert.doesNotMatch(f.get('status').textContent, /复跑已结束/);
+  await caseAction(f, 'locate').click();
+  assert.equal(f.document.activeElement.dataset.line, '2');
+  f.get('return-check').click();
+  for (const invalid of [{ path: otherPath, line: 3 }, { path: firstPath, line: 0 }, {}]) {
+    stop = invalid;
+    await f.get('case-run-all').click();
+    assert.equal(caseAction(f, 'locate'), undefined);
+    assert.doesNotMatch(f.get('case-first').textContent, /定位/);
+  }
+});
+
+test('a long checkpoint comparison keeps the changed grapheme in view and full expectation on disk', async () => {
+  const shared = '原文'.repeat(4800);
+  let value = shared + '👩‍🚀';
+  const f = await checkpointFixture(input => checkpointReport(input, value));
+  const saved = savedExpectations(f);
+  value = shared + '👩‍🔬';
+  await f.get('case-run-all').click();
+  assert.deepEqual(highlighted(f.get('case-first')), ['👩‍🚀', '👩‍🔬']);
+  assert.ok(f.get('case-first').textContent.length < 400);
+  assert.deepEqual(savedExpectations(f), saved);
+});
+
 test('an author can mark a line and prior scene, select a variable, jump to the first change and approve only changed checkpoints', async () => {
   let clue = '钥匙在船上', ending = '天亮了';
   const f = await fixture({ runStory: input => checkpointReport(input, clue, ending) });
@@ -1190,6 +1305,7 @@ test('an author can mark a line and prior scene, select a variable, jump to the 
   clue = '钥匙在岸上'; ending = '雨停了';
   await f.get('case-run-all').click();
   assert.match(f.get('case-first').textContent, /渡口线索.*检查点 2.*钥匙在船上.*钥匙在岸上/);
+  assert.deepEqual(highlighted(f.get('case-first')), ['船', '岸']);
   assert.match(f.get('case-revisions').textContent, /start\.txt  a{64}/);
   assert.equal(caseAction(f, 'update').hidden, true);
   await caseAction(f, 'locate').click();

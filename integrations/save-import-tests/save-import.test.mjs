@@ -70,6 +70,26 @@ test('commit uses detached validated data, retains exportable schema1 undo archi
   await assert.rejects(h.api.commitSaveImport(plan),/过期/);
 });
 
+test('a scoped backup can be reviewed, committed and undone using the same import path', async () => {
+  const h = await harness();
+  const data = new Map(records().map(r => [r.key, r.value]));
+  data.set(older, user());
+  data.set(backup.newBeforeRestoreKey(scope.projectId), { damaged: true });
+  const input = await backup.captureVersionBackup({
+    keys: async () => [...data.keys()], getItem: async key => structuredClone(data.get(key)),
+  }, scope, hash);
+  const plan = await h.api.prepareSaveImport(JSON.parse(JSON.stringify(input)));
+  assert.equal(plan.recordCount, 2);
+  assert.equal(plan.ignoredRecordCount, 0);
+  const before = structuredClone(h.current);
+  await h.api.commitSaveImport(plan);
+  assert.deepEqual(h.current, records());
+  const undo = h.commitArgs[6];
+  const other = await harness();
+  other.current = structuredClone(h.current);
+  await other.api.commitSaveImport(await other.api.prepareSaveImport(undo));
+  assert.deepEqual(other.current, before);
+});
 test('copied and forged plan summaries cannot authorize writes',async()=>{
   const h=await harness();const plan=await h.api.prepareSaveImport(await archiveOf());
   await assert.rejects(h.api.commitSaveImport({...plan}),/过期/);
@@ -82,6 +102,36 @@ test('changed storage epoch rejects a stale plan without entering restart state'
 test('sealed source validation failure does not begin an import',async()=>{
   const h=await harness();const plan=await h.api.prepareSaveImport(await archiveOf());h.validationError=Error('source changed');
   await assert.rejects(h.api.commitSaveImport(plan),/source changed/);assert.equal(h.restart,false);
+  assert.equal(h.checking, false);
+  assert.equal(h.enabled, true);
+  assert.equal(h.exclusiveCalls, 0);
+  h.validationError = undefined;
+  await h.api.commitSaveImport(await h.api.prepareSaveImport(await archiveOf()));
+  assert.equal(h.finished, true);
+});
+test('confirming a restore protects the pre-write verification against exit and duplicate confirmations', async () => {
+  const h = await harness();
+  const first = await h.api.prepareSaveImport(await archiveOf());
+  const other = await h.api.prepareSaveImport(await archiveOf());
+  const { promise, resolve } = Promise.withResolvers();
+  h.validationGate = promise;
+  const pending = h.api.commitSaveImport(first);
+  try {
+    assert.equal(h.checking, true);
+    assert.equal(h.enabled, true);
+    assert.equal(h.restart, false);
+    await assert.rejects(h.api.commitSaveImport(other), /正在恢复/);
+    assert.equal(h.checking, true);
+    assert.equal(h.exclusiveCalls, 0);
+  } finally {
+    resolve();
+    await pending;
+  }
+  assert.equal(h.finished, true);
+  assert.equal(h.exclusiveCalls, 1);
+  assert.equal(h.versionChecks, 1);
+  assert.equal(h.checking, false);
+  assert.equal(h.committing, false);
 });
 for(const stage of ['lockError','commitError'])test(`failure at ${stage} remains paused until restart and never reports a receipt`,async()=>{
   const h=await harness();const before=structuredClone(h.current);const plan=await h.api.prepareSaveImport(await archiveOf());

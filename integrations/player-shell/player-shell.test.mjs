@@ -19,6 +19,7 @@ const closeSource = await fs.readFile(path.join(directory, 'close-progress.cjs')
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 function harness({ locked = true, load = () => {}, lockError, appPath = path.resolve('first-package/resources/app.asar'),
+  platform = process.platform, env = {}, commandLine, isPackaged = false,
   workArea = { x: 0, y: 0, width: 1920, height: 1040 },
   setDeadline = setTimeout, clearDeadline = clearTimeout } = {}) {
   const app = new EventEmitter();
@@ -27,6 +28,7 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
   let ready;
   const readyPromise = new Promise(resolve => { ready = resolve; });
   Object.assign(app, {
+    commandLine, isPackaged,
     getAppPath: () => appPath,
     requestSingleInstanceLock(data) { calls.push(['lock', data]); if (lockError) throw lockError; return locked; },
     quit() { calls.push(['quit']); },
@@ -40,13 +42,14 @@ function harness({ locked = true, load = () => {}, lockError, appPath = path.res
     notices.push({ window, options });
     return new Promise(resolve => { dismiss = resolve; });
   } };
-  const context = vm.createContext({ process: { platform: process.platform }, setTimeout: setDeadline, clearTimeout: clearDeadline, require(name) {
-    if (name === 'electron') return { app, dialog, BrowserWindow: { getAllWindows: () => windows },
+  const context = vm.createContext({ process: { platform, env }, setTimeout: setDeadline, clearTimeout: clearDeadline, require(name) {
+    if (name === 'electron') return { app, dialog, session: {}, BrowserWindow: { getAllWindows: () => windows },
       screen: { getDisplayMatching: () => ({ workArea }) } };
     if (name === 'node:path') return path;
     if (name === 'node:fs') return fsSync;
     if (name === 'node:url') return { pathToFileURL };
     if (name === './close-progress.cjs') return closeModule.exports;
+    if (name === './asset-check.cjs') return { registerAssetCheck() {} };
     if (name === './help-window.cjs') return handbook;
     if (name === './main.js') { calls.push(['upstream']); load(app); return {}; }
     throw new Error(`Unexpected import: ${name}`);
@@ -87,6 +90,48 @@ test('the primary installs activation listeners before upstream loads and keeps 
   assert.deepEqual(h.calls.map(call => call[0]), ['lock', 'whenReady', 'upstream']);
   assert.equal(h.calls[0][1].packagePath, h.app.getAppPath());
   assert.equal(h.calls[0][1].makenovelPlayerGuard, 1);
+});
+
+async function gpuLaunch(t, { config = 'Game_key:fixture;\n', explicit = false, ...options } = {}) {
+  const appPath = await fs.mkdtemp(path.join(os.tmpdir(), 'makenovel-shell-gpu-'));
+  t.after(() => fs.rm(appPath, { recursive: true, force: true }));
+  if (config !== null) {
+    await fs.mkdir(path.join(appPath, 'public/game'), { recursive: true });
+    await fs.writeFile(path.join(appPath, 'public/game/config.txt'), config);
+  }
+  const flags = new Set(explicit ? ['in-process-gpu'] : []);
+  const h = harness({
+    platform: 'win32', isPackaged: true, appPath, ...options,
+    commandLine: { hasSwitch: name => flags.has(name), removeSwitch: name => flags.delete(name) },
+    load(app) {
+      flags.add('in-process-gpu');
+      app.whenReady().then(() => {
+        flags.add('in-process-gpu');
+        flags.add('disable-direct-composition');
+      });
+    },
+  });
+  h.run();
+  const beforeReady = flags.has('in-process-gpu');
+  h.ready();
+  await new Promise(resolve => setImmediate(resolve));
+  assert(flags.has('disable-direct-composition'));
+  return [beforeReady, flags.has('in-process-gpu')];
+}
+
+test('ordinary Windows exports undo both forced GPU overrides without disabling acceleration', async t => {
+  assert.deepEqual(await gpuLaunch(t), [false, false]);
+  assert.deepEqual(await gpuLaunch(t, {
+    config: ';Steam_AppID:1;\r\nDescription:Steam_AppID:2;\r\nSteam_AppID:  ;\r\n',
+  }), [false, false]);
+});
+
+test('Steam games, launch overrides, other platforms and unknown configs retain the original GPU mode', async t => {
+  for (const options of [
+    { config: '\uFEFFSteam_AppID: 1234;\r\n' }, { config: 'Game_key:key;\nSteam_AppID:1234;' },
+    { env: { SteamAppId: '1234' } }, { env: { SteamGameId: '1234' } }, { env: { SteamOverlayGameId: '1234' } },
+    { explicit: true }, { platform: 'darwin' }, { isPackaged: false }, { config: null }, { config: 'x'.repeat(1024 * 1024 + 1) },
+  ]) assert.deepEqual(await gpuLaunch(t, options), [true, true]);
 });
 
 test('a literal escape in the installation path is encoded once for the upstream game entry', async () => {
@@ -425,7 +470,13 @@ test('CLI and Studio adapters produce identical files and Studio records source/
   assert.equal(sources.get(path.join(directory, adapter.ENTRY)), digest(guardSource));
   assert.deepEqual(Object.keys(plan.receipt.help).sort(),
     ['help-window.cjs', ...handbook.HELP_FILES.map(name => 'help/' + name)].sort());
-  assert.equal(Object.keys(generated).length, 4 + Object.keys(plan.receipt.help).length);
+  assert.deepEqual(Object.keys(plan.receipt.checks).sort(), ['asset-check-preload.cjs', 'asset-check.cjs']);
+  for (const [name, record] of Object.entries(plan.receipt.checks)) {
+    assert.equal(record.sha256, digest(await fs.readFile(path.join(directory, name))));
+    assert.equal(record.source, 'integrations/player-shell/' + name);
+    assert.equal(sources.get(path.join(directory, name)), record.sha256);
+  }
+  assert.equal(Object.keys(generated).length, 6 + Object.keys(plan.receipt.help).length);
   for (const [name, item] of Object.entries(generated)) assert.equal(item.sha256, digest(await fs.readFile(path.join(outputRoot, name))));
 });
 

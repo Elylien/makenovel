@@ -54,6 +54,8 @@ li { display:flex; align-items:baseline; gap:12px; padding:13px 0; border-bottom
 li > div { flex:1; min-width:0; overflow-wrap:anywhere; white-space:pre-wrap }
 li button { color:var(--accent) }
 li small { margin-top:3px; font-size:13px }
+li details { margin-top:4px }
+li details small { max-height:200px; overflow:auto }
 .tag { display:inline-flex; justify-content:center; flex-shrink:0; min-width:66px; padding:2px 7px; border-radius:4px; font-size:12px; background:var(--surface); color:var(--muted) }
 .tag.error { background:var(--error-soft); color:var(--error) }
 .tag.warning { background:var(--warning-soft); color:var(--warning) }
@@ -73,7 +75,9 @@ th { background:var(--canvas); font-weight:500; color:var(--muted) }
 #completed { padding-top:24px; margin-top:20px; border-top:1px solid var(--line) }
 #completed h2 { color:var(--success); font-size:18px }
 #extra-file,details,.actions { margin-top:16px }
-#extra-file,#extracted { overflow-wrap:anywhere; font-size:13px }
+#extra-file,#extracted,#check-info { overflow-wrap:anywhere; font-size:13px }
+#create-check { margin-top:12px }
+#check-info { margin-top:8px }
 #instructions { user-select:text; margin-bottom:10px }
 #instructions:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
 summary { cursor:pointer }

@@ -36,6 +36,10 @@
         <svg viewBox="0 0 24 24"><path d="M6 3h12q2 0 2 2v14q0 2-2 2H6q-2 0-2-2V5q0-2 2-2z M11 4h1m0 3h1m-2 3h1m0 3h1 M10.5 16h3v2h-3z"/></svg>
         <span>Windows ZIP<small>压缩交付</small></span>
       </label>
+      <label><input type="radio" name="format" value="web">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <span>网页目录<small>静态网站</small></span>
+      </label>
     </fieldset>
     <nav aria-label="发布工具">
       <button id="workbench">作品工作台</button>
@@ -64,7 +68,11 @@
       <details id="handoff"><summary>交付说明</summary>
         <pre id="instructions" tabindex="0"></pre><button id="copy">复制交付说明</button>
       </details>
-      <details id="verification"><summary>校验信息</summary><pre id="hash"></pre></details>
+      <details id="verification"><summary>校验信息</summary>
+        <pre id="hash"></pre>
+        <button id="create-check" aria-describedby="check-info" hidden>生成核对页</button>
+        <p id="check-info" class="note" hidden></p>
+      </details>
     </section>
     <section id="review" hidden>
       <label id="directory-option" hidden><input id="keep-directory" type="checkbox"> 同时生成试玩目录</label>
@@ -106,7 +114,7 @@
       </div>
       <div id="rights" class="pane" hidden>
         <p id="credit-state"></p>
-        <label id="credit-option"><input type="checkbox" id="include-credits"> 在成品旁另存以下公开署名</label>
+        <label id="credit-option"><input type="checkbox" id="include-credits"> <span id="credit-label"></span></label>
         <pre id="credit-text"></pre>
         <button id="open-credits">核对素材来源与许可</button>
       </div>

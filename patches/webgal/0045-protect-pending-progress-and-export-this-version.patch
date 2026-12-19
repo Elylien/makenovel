@@ -1,0 +1,563 @@
+diff --git a/packages/webgal/src/Core/Modules/flowchart.ts b/packages/webgal/src/Core/Modules/flowchart.ts
+index 9242c4579ea80cf6c2fec4b85fa686dc804a8090..88115cfd5ed739b3d8e5be4f87f3db10a53170e8 100644
+--- a/packages/webgal/src/Core/Modules/flowchart.ts
++++ b/packages/webgal/src/Core/Modules/flowchart.ts
+@@ -11,7 +11,7 @@ import { SceneManager } from '@/Core/Modules/scene';
+ import { ISaveData } from '@/store/userDataInterface';
+ import axios from 'axios';
+ import localforage from 'localforage';
+-import { setPlayerStorage, removePlayerStorage } from '@/Core/controller/storage/playerStorageSession';
++import { setPlayerStorage, removePlayerStorage, trackPlayerWrite } from '@/Core/controller/storage/playerStorageSession';
+ 
+ export interface IFlowchartNodeData extends Record<string, unknown> {
+   label: string;
+@@ -247,7 +247,11 @@ export class FlowchartManager {
+     }
+   }
+ 
+-  public async clearProgress() {
++  public clearProgress() {
++    return trackPlayerWrite(this.clearStoredProgress());
++  }
++
++  private async clearStoredProgress() {
+     try {
+       const scope = this.captureStorageScope();
+       this.cancelPendingSceneUnlock();
+@@ -271,7 +275,13 @@ export class FlowchartManager {
+     }
+   }
+ 
+-  public async unlockCurrentScene(refreshSnapshot = false) {
++  public unlockCurrentScene(refreshSnapshot = false) {
++    // Include validation and lock acquisition, not just the separate snapshot
++    // and index writes. The exit receipt must see failures before UI reporting.
++    return trackPlayerWrite(this.persistCurrentScene(refreshSnapshot)).catch(reportSaveError);
++  }
++
++  private async persistCurrentScene(refreshSnapshot: boolean) {
+     if (!this.hasFlowchart()) return;
+     const { currentScene } = this.sceneManager.sceneData;
+     // callScene/changeScene use a basename as sceneName; choose may use a display
+@@ -290,16 +300,9 @@ export class FlowchartManager {
+     const scene = this.sceneManager.sceneData.currentScene;
+     const sequence = ++this.snapshotSequence;
+     for (const { flowchart, node } of matched) this.latestSnapshot.set(this.nodeKey(flowchart.id, node.id), sequence);
+-    let snapshot: ISaveData;
+-    let scope: { gameKey: string; version: number; storageEpoch: number };
+-    try {
+-      scope = this.captureStorageScope();
+-      snapshot = this.createSnapshot();
+-      await validateForSave();
+-    } catch (error) {
+-      reportSaveError(error);
+-      return;
+-    }
++    const scope = this.captureStorageScope();
++    const snapshot = this.createSnapshot();
++    await validateForSave();
+     const isCurrent = () => this.sceneManager.isSessionCurrent(epoch) &&
+       this.sceneManager.sceneData.currentScene === scene && this.isStorageScopeCurrent(scope);
+     if (!isCurrent()) return;
+@@ -325,11 +328,7 @@ export class FlowchartManager {
+       this.publishUnlocked(nextUnlocked);
+     });
+     this.persistTask = this.persistTask.catch(() => {}).then(persist);
+-    try {
+-      await this.persistTask;
+-    } catch (error) {
+-      reportSaveError(error);
+-    }
++    await this.persistTask;
+   }
+ 
+   private createSnapshot(): ISaveData {
+diff --git a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+index 606bb91e8c9295f6dec42e9e0a62239d556cdcf5..b0e714a22a75ef1f223ccee446b23140143f2adb 100644
+--- a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
++++ b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+@@ -138,6 +138,8 @@ async function finishClose(): Promise<CloseProgress> {
+     }
+   }
+   await settlePlayerStorageWrites();
++  // Import confirmation can also arrive while an earlier write is draining.
++  if (getSaveStatus().importInProgress) return { status: 'blocked', reason: 'import' };
+   if (result.status === 'failed' || result.status === 'blocked') return result;
+   if (failures !== getPlayerWriteFailures()) return { status: 'failed', reason: 'write' };
+   if (!manager.isSessionCurrent(epoch) || currentScene !== manager.sceneData.currentScene ||
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index a37d2100396abe2b87e9dde0c9a9ac42f39c400f..67b37a29f2853323706a2cc6213fac035a36516b 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -70,6 +70,15 @@ export const isSaveImportRestartRequired = () => importLatched;
+ /** Startup may run out of space after verification. Existing copies remain readable. */
+ export const localCopyVersion = () =>
+   !previewLatched && !importLatched && status.ready ? pinned?.manifestHash : undefined;
++/** Confirmation protects the final source check from close, but a failed
++ * check must leave the original session usable without a restart. */
++export function startImportCheck(): void {
++  if (importLatched || status.importInProgress) throw new Error('正在恢复备份，请等待完成。');
++  publish({ importInProgress: true });
++}
++export function cancelImportCheck(): void {
++  if (!importLatched) publish({ importInProgress: false });
++}
+ /** Irreversible for this page: its cached settings, slots and flowchart predate the import. */
+ export function beginSaveImport(): void {
+   if (importLatched) throw new Error('此页面已开始过备份恢复，请重新打开游戏后再操作。');
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+index 25b4a0d2b3397d7cdb9ab58e98d9056b86dac7d7..2dcc081447fa4c6504927233ece1465cbcca0e00 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+@@ -6,7 +6,7 @@ import type { IBacklogItem } from '@/Core/Modules/backlog';
+ import { commandType } from '@/Core/controller/scene/sceneInterface';
+ import { ADD_NEXT_ARG_LIST, SCRIPT_CONFIG } from '@/Core/parser/sceneParser';
+ import { assetSetter } from '@/Core/util/gameAssetsAccess/assetSetter';
+-import { setPlayerStorage } from './playerStorageSession';
++import { setPlayerStorage, trackPlayerWrite } from './playerStorageSession';
+ import {
+   assertCompatibleSnapshot, captureSaveCompatibility, getSaveStorageEpoch,
+   getSaveUnavailableMessage, isSaveStorageEnabled, reportSaveError, sha256,
+@@ -92,6 +92,15 @@ function observed<T>(operation: () => Promise<T>): Promise<T> {
+   void promise.catch(error => { if (!isFavoriteLimitError(error)) reportSaveError(error); });
+   return promise;
+ }
++function updateFavorites(operation: () => Promise<FavoriteEntry[]>) {
++  const pending = observed(operation);
++  // Closing must also wait for the queue, Web Lock and source verification.
++  // Capacity is a normal UI refusal; keep it visible to the original caller.
++  void trackPlayerWrite(pending.catch(error => {
++    if (!isFavoriteLimitError(error)) throw error;
++  }));
++  return pending;
++}
+ function enqueue<T>(context: Context, operation: () => Promise<T>): Promise<T> {
+   const key = `${context.namespace}-favorites`;
+   const next = (queues.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+@@ -269,7 +278,7 @@ export function loadFavorites(): Promise<FavoriteEntry[]> {
+   return observed(async () => { const context = captureContext(); return enqueue(context, () => read(context)); });
+ }
+ export function favoriteBacklog(item: IBacklogItem): Promise<FavoriteEntry[]> {
+-  return observed(async () => {
++  return updateFavorites(async () => {
+     const context = captureContext();
+     const snapshot = cloneDeep(item);
+     return enqueue(context, async () => {
+@@ -285,7 +294,7 @@ export function removeFavorite(id: string): Promise<FavoriteEntry[]> {
+   return removeFavorites([id]);
+ }
+ export function removeFavorites(ids: readonly string[]): Promise<FavoriteEntry[]> {
+-  return observed(async () => {
++  return updateFavorites(async () => {
+     const context = captureContext();
+     const selected = new Set(ids);
+     for (const id of selected) {
+@@ -299,7 +308,7 @@ export function removeFavorites(ids: readonly string[]): Promise<FavoriteEntry[]
+   });
+ }
+ export function clearFavorites(): Promise<FavoriteEntry[]> {
+-  return observed(async () => {
++  return updateFavorites(async () => {
+     const context = captureContext();
+     return enqueue(context, async () => {
+       const entries = await read(context);
+diff --git a/packages/webgal/src/Core/controller/storage/playerStorageSession.ts b/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
+index 5a2dc14ae6ce0d4817f9da0e92d73e0273f9bc1d..3f29235f918ff2e2d1bfcb213d9d0f6606709e24 100644
+--- a/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
++++ b/packages/webgal/src/Core/controller/storage/playerStorageSession.ts
+@@ -38,14 +38,14 @@ export function removePlayerStorage(key: string, assertCurrent: () => void): Pro
+ export async function settlePlayerStorageWrites(): Promise<void> {
+   while (pendingWrites.size) await Promise.allSettled([...pendingWrites]);
+ }
+-async function drainBeforeRelease(): Promise<void> {
++async function drainPlayerWrites(timeoutMessage = '等待玩家数据写入结束超时，未释放窗口锁；请重新打开游戏。'): Promise<void> {
+   let timeout: ReturnType<typeof setTimeout> | undefined;
+   try {
+     await Promise.race([
+       settlePlayerStorageWrites(),
+       new Promise<never>((_, reject) => {
+         timeout = setTimeout(
+-          () => reject(new Error('等待玩家数据写入结束超时，未释放窗口锁；请重新打开游戏。')),
++          () => reject(new Error(timeoutMessage)),
+           10000,
+         );
+       }),
+@@ -55,13 +55,20 @@ async function drainBeforeRelease(): Promise<void> {
+   }
+ }
+ 
++/** Avoid exporting the old on-disk state while a user action is still queued. */
++export async function waitForBackupWrites(): Promise<void> {
++  const failures = writeFailures;
++  await drainPlayerWrites('仍在等待玩家数据写入。请稍后重新导出。');
++  if (failures !== writeFailures) throw new Error('有玩家数据未能写入，请核对进度后重新导出。');
++}
++
+ /** A participating page holds a shared lease before its first initialization write. */
+ export async function initializePlayerStorageSession(namespace: string): Promise<void> {
+   const currentGeneration = ++generation;
+   if (lease) {
+     const previous = lease;
+     setSaveStorageEnabled(false);
+-    await drainBeforeRelease();
++    await drainPlayerWrites();
+     if (lease === previous) lease = undefined;
+     previous.release();
+     await previous.completed;
+@@ -113,7 +120,7 @@ export async function withExclusivePlayerImport<T>(namespace: string, operation:
+   if (typeof navigator === 'undefined' || !navigator.locks || lease?.namespace !== namespace) {
+     throw new Error('当前环境不支持安全的备份恢复，请使用支持 IndexedDB 与窗口锁的新版独立播放器。');
+   }
+-  await drainBeforeRelease();
++  await drainPlayerWrites();
+   const previous = lease;
+   lease = undefined;
+   previous.release();
+diff --git a/packages/webgal/src/Core/controller/storage/saveBackup.ts b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+index 6b352a422c532e8d6b64a9ebf5a3fd624ea51637..bfce37be3b3a9bfa346c9c110048b2ec7c210233 100644
+--- a/packages/webgal/src/Core/controller/storage/saveBackup.ts
++++ b/packages/webgal/src/Core/controller/storage/saveBackup.ts
+@@ -1,6 +1,6 @@
+ import { allowedPlayerKey, playerFieldLayout, type PlayerRecordLayout } from './playerVariableTables';
+ import { assertSaveBackupFileSize } from './saveBackupSize';
+-import { belongsToImportNamespace } from './saveImportTransaction';
++import { belongsToImportNamespace, isSupportedImportKey } from './saveImportTransaction';
+ 
+ /**
+  * Lossless, scoped copies of the persisted player data. This module never removes
+@@ -543,8 +543,27 @@ export function captureSaveBackup(
+   return capture(storage, scope, reason, true);
+ }
+ 
++/** Explicit same-edition export. Do not read older archives, even to check
++ * their sizes. A complete export must still fail on any damaged history. */
++export async function captureVersionBackup(
++  storage: LocalCopyReader, scope: SaveBackupScope, manifestHash: string,
++): Promise<SaveBackupArchive> {
++  const { namespace } = copyScope(scope, manifestHash);
++  const current: LocalCopyReader = {
++    async keys() {
++      const keys = (await storage.keys()).filter(key => belongsToImportNamespace(key, namespace));
++      if (!keys.includes(namespace)) throw new Error('当前版本还没有可备份的玩家数据。');
++      if (keys.some(key => !isSupportedImportKey(key, namespace)))
++        throw new Error('当前版本含有未知记录，无法单独导出。请保留原数据。');
++      return keys;
++    },
++    getItem: key => storage.getItem(key),
++  };
++  return capture(current, scope, 'manual-export', true);
++}
++
+ async function capture(
+-  storage: SaveBackupStorage,
++  storage: LocalCopyReader,
+   scope: SaveBackupScope,
+   reason: SaveBackupPayload['reason'],
+   downloadable: boolean,
+diff --git a/packages/webgal/src/Core/controller/storage/saveImport.ts b/packages/webgal/src/Core/controller/storage/saveImport.ts
+index 9818c21cef1c4fd86bd1a2d0aecb15483a40552c..c21b556d63132cc210065546b258ec5f6cb74b27 100644
+--- a/packages/webgal/src/Core/controller/storage/saveImport.ts
++++ b/packages/webgal/src/Core/controller/storage/saveImport.ts
+@@ -3,6 +3,7 @@ import { WebGAL } from '@/Core/WebGAL';
+ import type { ISaveData } from '@/store/userDataInterface';
+ import {
+   beginSaveImport,
++  cancelImportCheck,
+   captureSaveCompatibility,
+   createSnapshotPreflightValidator,
+   finishSaveImport,
+@@ -10,6 +11,7 @@ import {
+   getSaveStorageEpoch,
+   isSaveImportRestartRequired,
+   isSaveStorageEnabled,
++  startImportCheck,
+   validateForSave,
+   type SaveCompatibility,
+ } from './makenovelCompatibility';
+@@ -323,11 +325,17 @@ export async function commitSaveImport(plan: SaveImportPlan): Promise<SaveImport
+   plans.delete(plan);
+   assertContext(prepared);
+   // Re-check the sealed game immediately before freezing, without executing any scene.
+-  const live = await validateForSave();
+-  assertContext(prepared);
+-  if (live.projectId !== prepared.meta.projectId || live.manifestHash !== prepared.meta.manifestHash)
+-    throw new Error('作品版本已改变，没有恢复。');
+-  beginSaveImport();
++  startImportCheck();
++  try {
++    const live = await validateForSave();
++    assertContext(prepared);
++    if (live.projectId !== prepared.meta.projectId || live.manifestHash !== prepared.meta.manifestHash)
++      throw new Error('作品版本已改变，没有恢复。');
++    beginSaveImport();
++  } catch (error) {
++    cancelImportCheck();
++    throw error;
++  }
+   try {
+     const result = await withExclusivePlayerImport(prepared.namespace, async () => {
+       const { database, storeName } = await openDatabase();
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index ba6426f242e50d4ac1017c6779dcba5f70c491be..2a0c10c4f11943fe7d70395aac18a74dfda579bb 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -1,11 +1,14 @@
+ import { routeHost } from '../../Core/util/routePreview/bridge';
+ import { useEffect, useRef, useState } from 'react';
+ import localforage from 'localforage';
+-import { captureSaveBackup, verifySaveBackup } from '@/Core/controller/storage/saveBackup';
++import { captureSaveBackup, captureVersionBackup, verifySaveBackup } from '@/Core/controller/storage/saveBackup';
++import { waitForBackupWrites } from '@/Core/controller/storage/playerStorageSession';
+ import { assertSaveBackupFileSize } from '@/Core/controller/storage/saveBackupSize';
+ import {
+   clearSaveError,
+   getSaveStatus,
++  getSaveStorageEpoch,
++  localCopyVersion,
+   reportSaveError,
+   subscribeSaveStatus,
+ } from '@/Core/controller/storage/makenovelCompatibility';
+@@ -69,25 +72,36 @@ export function SaveDataTools() {
+   const [importBusy, setImportBusy] = useState(false);
+   const [result, setResult] = useState('');
+   const fileInput = useRef<HTMLInputElement>(null);
+-  async function exportBackup() {
+-    if (busy || importBusy || !status.scope) return;
++  const version = localCopyVersion();
++  const unavailable = busy || importBusy || status.importInProgress || !status.scope;
++  async function exportBackup(currentOnly: boolean) {
++    if (unavailable || !status.scope || (currentOnly && !version)) return;
++    const epoch = getSaveStorageEpoch();
++    const checkSession = () => {
++      if (getSaveStorageEpoch() !== epoch || getSaveStatus().importInProgress || version !== localCopyVersion())
++        throw new Error('玩家数据已切换，请重新导出。');
++    };
+     setBusy(true);
+-    setResult('正在完整读取本作品的玩家数据…');
++    setResult('正在读取玩家数据…');
+     try {
+-      const backup = await captureSaveBackup(localforage, status.scope);
+-      downloadBackup(backup);
+-      setResult(
+-        `已请求下载 ${backup.payload.records.length} 项数据和 ${backup.payload.preserved.length} 份副本。请确认文件已保存。`,
+-      );
++      await waitForBackupWrites();
++      checkSession();
++      const backup = currentOnly && version
++        ? await captureVersionBackup(localforage, status.scope, version)
++        : await captureSaveBackup(localforage, status.scope);
++      checkSession();
++      downloadBackup(backup, currentOnly ? 'makenovel-current-version' : undefined);
++      const summary = currentOnly ? '当前版本，不含本机副本' : `完整备份，含 ${backup.payload.preserved.length} 份副本`;
++      setResult(`已请求下载（${summary}）。请确认文件已保存。`);
+     } catch (error) {
+-      setResult('备份未完成，原始数据仍保留。');
++      setResult(!currentOnly && version ? '完整备份未完成。可尝试仅导出当前版本。' : '备份未完成，原数据已保留。');
+       reportSaveError(error);
+     } finally {
+       setBusy(false);
+     }
+   }
+   async function verifyFile(file: File | undefined) {
+-    if (!file || !status.scope || busy || importBusy) return;
++    if (!file || !status.scope || unavailable) return;
+     setBusy(true);
+     setResult('正在核对备份…');
+     try {
+@@ -109,18 +123,11 @@ export function SaveDataTools() {
+     <section className="makenovel-save-tools" aria-label="玩家数据与版本">
+       <h3>玩家数据与版本</h3>
+       <p>{status.message}</p>
+-      <p>完整备份包含已保存的全部槽、快档、已读、设置、鉴赏、流程图和旧版本副本。来源不明的旧档暂不直接导入。</p>
++      <p>当前版本包含存档、收藏、设置和解锁进度。完整备份另含旧版本数据和本机副本。</p>
+       <div>
+-        <button
+-          type="button"
+-          disabled={busy || importBusy || !status.scope}
+-          onClick={() => {
+-            void exportBackup();
+-          }}
+-        >
+-          导出完整备份
+-        </button>
+-        <button type="button" disabled={busy || importBusy || !status.scope} onClick={() => fileInput.current?.click()}>
++        <button type="button" disabled={unavailable} onClick={() => void exportBackup(false)}>导出完整备份</button>
++        {version ? <button type="button" disabled={unavailable} onClick={() => void exportBackup(true)}>仅导出当前版本</button> : null}
++        <button type="button" disabled={unavailable} onClick={() => fileInput.current?.click()}>
+           校验备份文件
+         </button>
+         <input
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+index 2db8026f8d2727e8c195b3d940023d13e932e2f7..34ea5d7c0ff52f30983be8ddb75c7c927422c40d 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveImportPanel.tsx
+@@ -37,7 +37,7 @@ export function SaveImportPanel({
+   const scan = useRef<AbortController>();
+   const busy = phase === 'preparing' || phase === 'committing';
+   const restartRequired = isSaveImportRestartRequired();
+-  const unavailable = disabled || busy || restartRequired || status.preview || !status.ready || !status.scope || !localCopyVersion();
++  const unavailable = disabled || busy || status.importInProgress || restartRequired || status.preview || !status.ready || !status.scope || !localCopyVersion();
+   const readOnly = !isSaveStorageEnabled();
+   const showDialog = phase === 'copies' || phase === 'review' || phase === 'committing' || phase === 'done' || (phase === 'error' && restartRequired);
+ 
+@@ -170,7 +170,7 @@ export function SaveImportPanel({
+   async function confirm() {
+     if (phase !== 'review' || !plan || !begin()) return;
+     setPhase('committing');
+-    setMessage('正在保留恢复前副本并写入备份，请等待完成…');
++    setMessage('正在核对作品版本…');
+     try {
+       const result = await commitSaveImport(plan);
+       if (!mounted.current) return;
+diff --git a/packages/webgal/src/translations/de.ts b/packages/webgal/src/translations/de.ts
+index b3efbdf91857c0091e5a8946eec43ab0a1ad3690..ab770c55e60faffe579070d677954d398b378dcc 100644
+--- a/packages/webgal/src/translations/de.ts
++++ b/packages/webgal/src/translations/de.ts
+@@ -28,12 +28,12 @@ const de = {
+               options: {
+                 clearGameSave: 'Alle Spielstände löschen',
+                 resetSettings: 'Alle Einstellungen zurücksetzen',
+-                clearAll: 'Alle Daten löschen',
++                clearAll: 'Version zurücksetzen',
+               },
+               dialogs: {
+                 clearGameSave: 'Sind Sie sicher, dass Sie den Spielstand löschen möchten?',
+                 resetSettings: 'Sind Sie sicher, dass Sie alle Einstellungen zurücksetzen möchten?',
+-                clearAll: 'Sind Sie sicher, dass Sie alle Daten löschen möchten?',
++                clearAll: 'Daten dieser Version zurücksetzen? Lokale Sicherungen bleiben erhalten.',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/en.ts b/packages/webgal/src/translations/en.ts
+index c99ac6130d9054574b3ec6f724538d8f6a2c5fbf..16d4009c8e264c302803f5c60dcce5f8c82d35c8 100644
+--- a/packages/webgal/src/translations/en.ts
++++ b/packages/webgal/src/translations/en.ts
+@@ -28,12 +28,12 @@ const en = {
+               options: {
+                 clearGameSave: 'Clear game saving',
+                 resetSettings: 'Reset settings',
+-                clearAll: 'Clear all data',
++                clearAll: 'Reset this version',
+               },
+               dialogs: {
+                 clearGameSave: 'Are you sure you want to clear game saving',
+                 resetSettings: 'Are you sure you want to reset all settings',
+-                clearAll: 'Are you sure you want to clear all data',
++                clearAll: 'Reset this version’s progress, favorites and settings? Local backups will be kept.',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/fr.ts b/packages/webgal/src/translations/fr.ts
+index 0f217b1e6752600aec5516ab2733489702731213..ffd31e583088bd557fc45e530bf7a44a6f48d2a4 100644
+--- a/packages/webgal/src/translations/fr.ts
++++ b/packages/webgal/src/translations/fr.ts
+@@ -28,12 +28,12 @@ const fr = {
+               options: {
+                 clearGameSave: 'Effacer la sauvegarde du jeu',
+                 resetSettings: 'Réinitialiser les paramètres',
+-                clearAll: 'Tout effacer',
++                clearAll: 'Réinitialiser la version',
+               },
+               dialogs: {
+                 clearGameSave: 'Êtes-vous sûr de vouloir effacer la sauvegarde du jeu',
+                 resetSettings: 'Êtes-vous sûr de vouloir réinitialiser tous les paramètres',
+-                clearAll: 'Êtes-vous sûr de vouloir tout effacer',
++                clearAll: 'Réinitialiser les données de cette version ? Les copies locales seront conservées.',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/jp.ts b/packages/webgal/src/translations/jp.ts
+index fb0228135875149540164cbd0e3b0009779ebba9..45b14b97f83c60c2d2a60474511225c7abdf9c2d 100644
+--- a/packages/webgal/src/translations/jp.ts
++++ b/packages/webgal/src/translations/jp.ts
+@@ -28,12 +28,12 @@ const jp = {
+               options: {
+                 clearGameSave: 'すべてのセーブデータを削除',
+                 resetSettings: '設定を元に戻す',
+-                clearAll: 'すべてのデータを削除',
++                clearAll: 'この版のデータを初期化',
+               },
+               dialogs: {
+                 clearGameSave: 'すべてのセーブデータを削除しますか？',
+                 resetSettings: '設定を元に戻しますか？',
+-                clearAll: 'すべてのデータを削除しますか？',
++                clearAll: 'この版のデータを初期化しますか？端末内のバックアップは残ります。',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/ko.ts b/packages/webgal/src/translations/ko.ts
+index 655b8a4a4bfc8f54ed8606dc164e72fd6e65aefe..e7595ecd99a53a9db9df7f91d8b64b94fc152ad1 100644
+--- a/packages/webgal/src/translations/ko.ts
++++ b/packages/webgal/src/translations/ko.ts
+@@ -28,12 +28,12 @@ const ko = {
+               options: {
+                 clearGameSave: '모든 저장 데이터를 삭제',
+                 resetSettings: '초기 설정으로 되돌리기',
+-                clearAll: '데이터 초기화',
++                clearAll: '이 버전 초기화',
+               },
+               dialogs: {
+                 clearGameSave: '이 저장 데이터를 정말로 삭제하시겠습니까?',
+                 resetSettings: '초기 설정으로 되돌리시겠습니까?',
+-                clearAll: '모든 데이터를 삭제하시겠습니까?',
++                clearAll: '이 버전의 데이터를 초기화할까요? 로컬 백업은 유지됩니다.',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/pt-br.ts b/packages/webgal/src/translations/pt-br.ts
+index 80aecac5922ee4019a0aad7c4b816bd4284bdc50..e2c8138ce49b36537ae1c27316178d11075157e0 100644
+--- a/packages/webgal/src/translations/pt-br.ts
++++ b/packages/webgal/src/translations/pt-br.ts
+@@ -28,12 +28,12 @@ const ptBr = {
+               options: {
+                 clearGameSave: 'Limpar o salvamento do jogo',
+                 resetSettings: 'Reiniciar as configurações',
+-                clearAll: 'Limpar todos os dados',
++                clearAll: 'Redefinir esta versão',
+               },
+               dialogs: {
+                 clearGameSave: 'Tem certeza que deseja limpar o salvamento do jogo?',
+                 resetSettings: 'Tem certeza que deseja reiniciar todas as configurações?',
+-                clearAll: 'Tem certeza que deseja limpar todos os dados?',
++                clearAll: 'Redefinir os dados desta versão? Os backups locais serão mantidos.',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/zh-cn.ts b/packages/webgal/src/translations/zh-cn.ts
+index 761a6ba801dd14c711ad1a11628717aa00031026..3c84f26129db1fb82368f5d4ba3fb34cc85c97a4 100644
+--- a/packages/webgal/src/translations/zh-cn.ts
++++ b/packages/webgal/src/translations/zh-cn.ts
+@@ -28,12 +28,12 @@ const zhCn = {
+               options: {
+                 clearGameSave: '清除所有存档',
+                 resetSettings: '还原默认设置',
+-                clearAll: '清除所有数据',
++                clearAll: '重置本版数据',
+               },
+               dialogs: {
+                 clearGameSave: '确定要清除存档吗',
+                 resetSettings: '确定要还原默认设置吗',
+-                clearAll: '确定要清除所有数据吗',
++                clearAll: '重置此版本的存档、收藏和设置？本机副本会保留。',
+               },
+             },
+             gameSave: {
+diff --git a/packages/webgal/src/translations/zh-tw.ts b/packages/webgal/src/translations/zh-tw.ts
+index 76deb3051d3c114338c090a16771777d9a9d95ed..7ad9b8427fd646389930a31091191b6f72f46bc8 100644
+--- a/packages/webgal/src/translations/zh-tw.ts
++++ b/packages/webgal/src/translations/zh-tw.ts
+@@ -28,12 +28,12 @@ const zhTw = {
+               options: {
+                 clearGameSave: '清除所有存檔',
+                 resetSettings: '還原預設設定',
+-                clearAll: '清除所有紀錄',
++                clearAll: '重設本版資料',
+               },
+               dialogs: {
+                 clearGameSave: '確定要清除存檔嗎',
+                 resetSettings: '確定要還原預設設定嗎',
+-                clearAll: '確定要清除所有紀錄嗎',
++                clearAll: '重設此版本的存檔、收藏和設定？本機副本會保留。',
+               },
+             },
+             gameSave: {

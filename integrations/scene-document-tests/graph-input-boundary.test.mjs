@@ -73,6 +73,78 @@ async function harness(){
   return {document,transport,graph,say,tree,render,props:graphProps,getSay:()=>sayTree,rerenderSay:props=>{sayTree=say.render(Say,props??graphProps);say.commit();return sayTree;}};
 }
 
+test('navigating native command fields never changes a legacy file, a variable or an explicit false flag',async()=>{
+  const samples=[
+    ['wait','wait:500 -nobreak={hold}'],
+    ['bgm','bgm:track.ogg'],
+    ['effect','playEffect:clip.wav'],
+    ['bg','changeBg:day.png -next={advance}'],
+    ['figure','changeFigure:actor.png -left -next=false'],
+    ['figureDiff','changeFigureDiff:face.png -id=a -next={advance}'],
+    ['animation','setAnimation:walk -target=a -parallel={parallel}'],
+  ];
+  for(const [type,command] of samples){
+    const {default:Editor}=await load(type);
+    for(const suffix of ['; 说明\r\n','; 说明 ; @makenovel-node legacy\r\n']){
+      const h=await harness(),hooks=new Hooks(),raw=command+suffix;
+      h.document.edit(raw);
+      const tree=h.render();h.graph.commit();
+      const row=sentence(tree);
+      let submitted=0;
+      const fields=hooks.render(Editor,{...row.props,onSubmit:line=>{submitted++;row.props.onSubmit(line);}});
+      hooks.commit();
+      const field=find(fields,n=>n.type==='input'&&n.props.onBlur);
+      assert(field,command);
+      field.props.onBlur();
+      assert.equal(h.document.getSnapshot().text,raw,command);
+      assert.equal(submitted,0,command);
+      assert(h.document.undo());
+      assert.equal(h.document.getSnapshot().canUndo,false,command);
+      hooks.unmount();h.say.unmount();h.graph.unmount();
+    }
+  }
+});
+
+test('editing a neighbouring field keeps computed switches and explicit false values intact',async()=>{
+  const samples=[
+    ['wait','wait:500 -nobreak={hold}','500','750','{hold}'],
+    ['wait','wait:500 -nobreak=false','500','750'],
+    ['animation','setAnimation:walk -target=actor -parallel={parallel} -keep=false','actor','speaker','{parallel}'],
+    ['figureDiff','changeFigureDiff:face.png -id=actor -next={advance}','actor','speaker','{advance}'],
+    ['say','say:一句 -concat={group} -notend=false','一句','新句','{group}'],
+  ];
+  for(const [type,command,value,next,expression] of samples){
+    const h=await harness(), hooks=new Hooks();
+    const raw=command+'; 注释 ; @makenovel-node legacy\r\n';
+    h.document.edit(raw);
+    const tree=h.render();h.graph.commit();
+    const {default:Editor}=await load(type);
+    const render=()=>{const fields=hooks.render(Editor,sentence(tree).props);hooks.commit();return fields;};
+    const fields=render();
+    if(expression)assert(find(fields,n=>n.type==='toggle'&&n.props.expression===expression),command);
+    const field=body=>find(body,n=>['input','textarea'].includes(n.type)&&n.props.onBlur&&String(n.props.value)===value);
+    const input=field(fields);
+    assert(input,command);
+    input.props.onChange({target:{value:next}});
+    const after=render();
+    find(after,n=>n.type===input.type&&n.props.value===next).props.onBlur();
+    assert.equal(h.document.getSnapshot().text,raw.replace(value,next),command);
+    assert(h.document.undo());
+    assert.equal(h.document.getSnapshot().text,raw);
+    hooks.unmount();h.say.unmount();h.graph.unmount();
+  }
+});
+
+test('a semantically unchanged submission does not register a node on its own',async()=>{
+  const h=await harness();
+  const raw='wait:500; 说明\r\n';
+  h.document.edit(raw);
+  const tree=h.render();h.graph.commit();
+  sentence(tree).props.onSubmit('wait:500;');
+  assert.equal(h.document.getSnapshot().text,raw);
+  h.say.unmount();h.graph.unmount();
+});
+
 test('save acknowledgement preserves the graphical editor key and active IME local state',async()=>{
   const h=await harness();h.document.edit('say:提交 -clear; @makenovel-node test-say');
   let resolve; h.transport.save=()=>new Promise(done=>{resolve=done;}); const pending=h.document.save();

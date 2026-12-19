@@ -1,5 +1,5 @@
 // Apply a source-tracked entry adapter to a disposable COPY of the locked shell.
-// No Electron rebuild, upstream edits, profile migration or renderer injection.
+// Keep the original main and preload intact and preserve the player profile.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
@@ -8,6 +8,7 @@ const { HELP_FILES } = require('../../desktop/help-window.cjs');
 
 const ENTRY = 'makenovel-player-main.cjs';
 const CLOSE = 'close-progress.cjs';
+const CHECK_FILES = ['asset-check.cjs', 'asset-check-preload.cjs'];
 const RECEIPT = 'makenovel-player-guard.json';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const parse = bytes => JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
@@ -53,6 +54,11 @@ async function preparePlayerShellAdapter({ shellAppRoot, shellSourceRoot }) {
   const guardSource = path.join(__dirname, ENTRY);
   const guard = await input(guardSource);
   const close = await input(path.join(__dirname, CLOSE));
+  const checks = {};
+  for (const name of CHECK_FILES) {
+    await absent(path.join(shellAppRoot, name));
+    checks[name] = await input(path.join(__dirname, name));
+  }
   const manual = {};
   for (const name of ['help-window.cjs', ...HELP_FILES.map(name => 'help/' + name)]) {
     await absent(path.join(shellAppRoot, name));
@@ -69,11 +75,13 @@ async function preparePlayerShellAdapter({ shellAppRoot, shellSourceRoot }) {
     adapter: { source: 'integrations/player-shell/prepare-shell.cjs', sha256: sourceHashes[__filename] },
     guard: { source: `integrations/player-shell/${ENTRY}`, sha256: sha256(guard) },
     close: { source: `integrations/player-shell/${CLOSE}`, sha256: sha256(close) },
+    checks: Object.fromEntries(CHECK_FILES.map(name => [name, { source: 'integrations/player-shell/' + name, sha256: sha256(checks[name]) }])),
     help: Object.fromEntries(Object.entries(manual).map(([name, data]) => [name, { source: 'desktop/' + name, sha256: sha256(data) }])),
     adaptedPackageSha256: sha256(adaptedPackage),
   };
   const files = {
     ...manual,
+    ...checks,
     [CLOSE]: close,
     [ENTRY]: guard,
     [RECEIPT]: Buffer.from(JSON.stringify(receipt, null, 2) + '\n'),
@@ -100,6 +108,7 @@ async function applyPlayerShellAdapter(appRoot, plan) {
   }
   await absent(path.join(appRoot, ENTRY));
   await absent(path.join(appRoot, CLOSE));
+  for (const name of CHECK_FILES) await absent(path.join(appRoot, name));
   await absent(path.join(appRoot, RECEIPT));
   await absent(path.join(appRoot, 'help-window.cjs'));
   // Exclusive create: never follow an existing help/ junction in a copied shell.

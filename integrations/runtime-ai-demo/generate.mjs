@@ -71,18 +71,27 @@ async function lockedWebgalFile(relative) {
   return stdout;
 }
 
-export async function generateRuntimeAiDemo(output) {
+export function generateRuntimeAiDemo(output) { return generateSample(output, 'branch'); }
+export function generateDialogueDemo(output) { return generateSample(output, 'dialogue'); }
+export function generateOrbitStory(output) { return generateSample(output, 'story'); }
+
+async function generateSample(output, kind) {
   const root = path.resolve(output);
   await assertPlainDirectory(path.dirname(root));
-  const gameKey = `makenovel-ai-ferry-${randomUUID()}`;
-  const files = runtimeAiDemoFiles(gameKey);
+  const sample = kind === 'story' ? await import('./orbit-story.mjs') : kind === 'dialogue' ? await import('./dialogue.mjs') : null;
+  const gameKey = `makenovel-ai-${sample ? 'orbit' : 'ferry'}-${randomUUID()}`;
+  const files = sample ? sample.dialogueFiles(gameKey) : runtimeAiDemoFiles(gameKey);
   for (const relative of ['template.json', 'Stage/Choose/choose.scss', 'Stage/TextBox/textbox.scss', 'UI/Title/title.scss']) {
-    files.set(`game/template/${relative}`, await lockedWebgalFile(`packages/webgal/public/game/template/${relative}`));
+    const original = await lockedWebgalFile(`packages/webgal/public/game/template/${relative}`);
+    files.set(`game/template/${relative}`, sample?.styleTemplate?.(relative, original) ?? original);
   }
   files.set('WEBGAL-LICENSE.txt', await lockedWebgalFile('LICENSE'));
-  files.set('ASSET-CREDITS.txt', [
+  const credits = sample ? sample.dialogueCredits : [
     '渡口的最后一盏灯 / The Last Light at the Ferry — original MakeNovel sample story and dialogue, MPL-2.0.',
     'Night background and original programmatic figure reused from integrations/stage-demo/generate.mjs, MPL-2.0.',
+  ];
+  files.set('ASSET-CREDITS.txt', [
+    ...credits,
     `Pinned WebGAL GUI templates: ${UPSTREAM_COMMIT}, MPL-2.0. See WEBGAL-LICENSE.txt.`,
   ].join('\n') + '\n');
 
@@ -99,17 +108,19 @@ export async function generateRuntimeAiDemo(output) {
   }
   await sealGame(root, { init: true });
   const verified = await verifyGame(root);
-  return { output: root, title: DEMO_TITLE, gameKey, projectId: verified.projectId,
+  return { output: root, title: sample?.dialogueTitle ?? DEMO_TITLE, gameKey, projectId: verified.projectId,
     manifestHash: verified.manifestHash, sealedGameFiles: verified.files.length };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
+  const kind = args[0] === '--dialogue' ? 'dialogue' : args[0] === '--story' ? 'story' : 'branch';
+  if (kind !== 'branch') args.shift();
   if (args.length !== 2 || args[0] !== '--output' || !args[1]) {
-    console.error('Usage: node integrations/runtime-ai-demo/generate.mjs --output <new-project-path>');
+    console.error('Usage: node integrations/runtime-ai-demo/generate.mjs [--dialogue|--story] --output <new-project-path>');
     process.exitCode = 1;
   } else {
-    generateRuntimeAiDemo(args[1]).then(result => console.log(JSON.stringify(result, null, 2)))
+    generateSample(args[1], kind).then(result => console.log(JSON.stringify(result, null, 2)))
       .catch(error => { console.error(error.message); process.exitCode = 1; });
   }
 }

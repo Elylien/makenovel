@@ -28,13 +28,25 @@
 
 ## 关闭游戏窗口
 
+Windows 独立游戏默认让 GPU 在单独的进程运行。上游 `main.js` 和 `steamworks.js` 会在启动和建窗时分别强制使用 `in-process-gpu`，本机曾复现窗口关闭但 `WebGAL.exe` 未退出。适配层在两个时点还原普通游戏的默认行为，保留硬件加速和原有存档确认过程。旧包需要重新导出才能使用这项修复。
+
+如果配置了非空 `Steam_AppID`、检测到 Steam 启动环境或启动命令明确要求进程内 GPU，就保留原行为。配置无法读取或超过 1 MiB 时也沿用上游设置。回归会在独立游戏中连续四次从设置页快速关窗，分别检查窗口消失、进程退出和下次续玩。Steam 叠加层的实际显示仍需在 Steam 环境验证。
+
 从 0.0.33 起，独立游戏和 MakeNovel Player 共用[退出处理](close-progress.cjs)。正常关窗时，先等引擎排空已提交的玩家数据写入，并确认当前续玩点。停在标题、尚未开始、重新开始和预览等明确无需写入的情况保留原进度。演出、等待选择、读档或恢复中暂不可存时显示原因。写入失败、未知回执或旧引擎缺少回执时，可以返回、重试或明确放弃本次进度。
 
 等待 15 秒仍无回执会显示选项。继续等待沿用同一请求。返回时通知引擎取消本次关窗，不保证能撤销已提交的写入。渲染器退出时会提示进度未确认。强制结束和掉电无法保证最后位置。[新版双播放器故障复测](../../docs/evidence/STUDIO_PLAYER_0033.md#退出保存和离线选项) · [早期退出与重新导出复验](../../docs/evidence/REVIEW_PLAYER_RESUME.md)
 
+## 存档时核对作品文件
+
+0.0.35 的独立游戏通过 [附加预加载脚本](asset-check-preload.cjs) 提供一次无参数核验。上游 `main.js` 和 `preload.js` 保留原内容。[主进程](asset-check.cjs) 限定为本游戏窗口的主框架与固定入口，从自己的 `app.asar/public/game` 读取清单，逐次核对不超过 16 MiB 的每个文件的长度和 SHA-256。同时最多读两个文件，返回有序条目摘要和失败项索引。页面不能指定路径或要求返回文件内容。
+
+[运行时](../../vendor/WebGAL/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts) 用本次清单独立计算摘要。摘要不一致或内容有变更时停止操作。配置、场景、启动文件和更大文件仍由页面读取校验，结束时复读清单。轻量包由 Player 的包读取器处理。
+
+自动存档与退出保存重叠时，预加载脚本为下一次核验保留一个等待位置，最多等 500 毫秒。轮到后重新读取和计算，前次成功或失败都不会复用结果。等待超时、已经有人排队、接口不可用或页面改变相对路径基准时，仍由页面完整核对。主进程一次只接受一项核验。见[实测方法](../../docs/TESTING.md#可选专项--大素材与快存)。
+
 ## 交付与核对
 
-`prepare-shell.cjs` 只接受可核对来源的原始缓存：`main.js` / `preload.js` 必须与锁定上游一致，运行时 package 必须精确等于上游 manifest 删除 electron-builder 24.12.0 会移除的 `build`、`scripts`、`devDependencies` 后的结果。它拒绝改写原缓存，只向一次性副本新增入口、关闭处理、离线帮助与 `makenovel-player-guard.json`，并将副本 package 的 `main` 改为适配入口。原上游源码、缓存和主文件字节均保留，不需要重建 Electron。
+`prepare-shell.cjs` 只接受可核对来源的原始缓存。`main.js` 和 `preload.js` 必须与锁定上游一致，运行时 package 必须精确等于上游 manifest 删除 electron-builder 24.12.0 会移除的 `build`、`scripts`、`devDependencies` 后的结果。它只向一次性副本新增入口、关闭处理、文件核验、离线帮助与 `makenovel-player-guard.json`，并将副本 package 的 `main` 改为适配入口。保留上游源码、缓存和主文件字节，无需重建 Electron。
 
 两条交付链共用这个适配器：
 

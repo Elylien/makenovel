@@ -91,6 +91,47 @@ async function archive(f, { overrides = {}, omit = [], nativeConfig = config, na
   return asarPath;
 }
 
+test('block non-public files before copying and at independent ASAR verification', async () => {
+  for (const name of ['game/scene/draft.bak', 'game/notes/another.mnpkg', 'assets/another.MNPKG', 'assets/.env.local']) {
+    const f = await fixture({ selfContained: !name.startsWith('game/') });
+    const expectation = await f.prepare();
+    await write(f.sourceRoot, name, 'internal');
+    await assert.rejects(f.prepare(), error => error.code === 'INTERNAL_MATERIAL' && error.message.includes(name));
+    const map = name.startsWith('game/') ? expectation.sourceHashes : expectation.engineHashes;
+    map[name] = sha256('internal');
+    const asarPath = await archive(f);
+    assert.throws(() => verifyFinalArchive({ asar, asarPath, expectation, config }), { code: 'INTERNAL_MATERIAL' });
+  }
+});
+
+test('custom engine files and game data cannot embed renamed Studio review reports', async () => {
+  const report = JSON.stringify({ format: 'makenovel-asset-review', version: 1, gameName: 'test', items: [] });
+  for (const name of ['assets/makenovel-asset-credits.json', 'assets/edited.json', 'game/other.json']) {
+    const f = await fixture({ selfContained: true });
+    const expectation = await f.prepare();
+    await write(f.sourceRoot, name, report);
+    await assert.rejects(f.prepare(), { code: 'INTERNAL_MATERIAL' });
+    const asarPath = await archive(f);
+    assert.throws(() => verifyFinalArchive({ asar, asarPath, expectation, config }), { code: 'INTERNAL_MATERIAL' });
+  }
+});
+
+test('the original workspace move journal gates the CLI even when a staging profile has no journal', async () => {
+  const f = await fixture();
+  const expectation = await f.prepare();
+  const base = await fs.realpath(f.dir);
+  const workspaceId = sha256(process.platform === 'win32' ? base.toLowerCase() : base);
+  const gameName = path.basename(f.sourceRoot);
+  const data = JSON.stringify({ version: 1, workspaceId, gameName, files: [], path: 'game/background/a.png',
+    destination: 'game/background/b.png' });
+  const journal = path.join(path.dirname(base), '.makenovel-asset-moves', sha256(JSON.stringify([workspaceId, gameName])), sha256(data));
+  await write(journal, 'record.json', data);
+  await assert.rejects(f.prepare(), { code: 'MOVE_PENDING' });
+  await assert.rejects(assertExportSourcesUnchanged(expectation), { code: 'MOVE_PENDING' });
+  await write(journal, 'complete', '');
+  await assertExportSourcesUnchanged(expectation);
+});
+
 test('current shared receipt, native manifest transformation and exact source bytes survive real ASAR packing', async () => {
   const f = await fixture(); const expectation = await f.prepare(); const asarPath = await archive(f);
   const result = verifyFinalArchive({ asar, asarPath, expectation, config });

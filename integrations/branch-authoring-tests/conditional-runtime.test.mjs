@@ -29,6 +29,19 @@ function files(value, data = branchInput()) {
 }
 const visible = () => choices().map(({ text, enabled }) => ({ text, enabled }));
 
+test('skipped commands leave short dialogue context intact until the actual exit is reached', async () => {
+  reset(new Map([['game/scene/start.txt', [
+    'setVar:flag=0;', 'end -when=flag==1;', 'choose:结束:done -when=flag==1;',
+    'say:仍在对话中;', 'label:done;', 'say:已退出;', 'end;',
+  ].join('\n')]]));
+  const progress={ scene: './game/scene/start.txt', mode:'dynamic', exit:'done', limit:3, id:'test', topics:['first'] };
+  h.stage.dialogueProgress=progress;
+  await advance();
+  assert.deepEqual(h.stage.dialogueProgress,progress);
+  await advance();
+  assert.equal(h.stage.dialogueProgress,undefined);
+});
+
 test('low variable hides a route, renders the disabled route inert and keeps fallback playable', async () => {
   reset(files(2)); await advance();
   assert.equal(h.stage.GameVar.trust, 2);

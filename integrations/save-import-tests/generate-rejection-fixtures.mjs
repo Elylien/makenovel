@@ -86,6 +86,7 @@ const stubs = {
   localforage: ctx + 'export default h.storage;',
   '@/Core/WebGAL': ctx + 'export const WebGAL=h.WebGAL;',
   './playerStorageSession': ctx + `export const hasPlayerStorageSession=n=>h.hasLease&&n===h.WebGAL.gameKey;
+    export const trackPlayerWrite=p=>p;
     export const withExclusivePlayerImport=()=>{h.writeAttempts++;throw Error('Commit is forbidden');};
     export const setPlayerStorage=()=>{h.writeAttempts++;throw Error('Storage writes are forbidden');};`,
   '../../parser/sceneParser': `import {SCRIPT_CONFIG} from 'webgal-parser';

@@ -8,6 +8,7 @@ globalThis.window = { addEventListener: (name, fn) => unloadListeners.set(name, 
 const { DirectorPanel } = await load('director');
 const { default: Say } = await load('say');
 const { default: Bgm } = await load('bgm');
+const { default: Effect } = await load('effect');
 const { default: Figure } = await load('figure');
 const { default: FigureDiff } = await load('figureDiff');
 const { default: Bg } = await load('bg');
@@ -106,6 +107,29 @@ test('apply flushes a focused control before reading the final transaction',asyn
   globalThis.document.activeElement=active;
   button(h.tree,'应用到草稿').props.onClick();await flush();
   assert.equal(blurred,1);assert.match(h.document.getSnapshot().text,/volume=62/);h.hooks.unmount();
+});
+
+test('leaving an untouched dialogue never rewrites its syntax or creates an extra undo step',async()=>{
+  const h=await harness(), events=[];
+  const props=form(h.tree,'say').props;
+  for (const sentence of [{...props.sentence,content:'',args:[]},props.sentence]) {
+    const hooks=new Hooks();
+    const render=()=>{
+      const tree=hooks.render(Say,{...props,sentence,onSubmit:text=>events.push(text)});
+      hooks.commit();
+      return collect(tree,n=>['input','textarea'].includes(n.type)&&n.props.onBlur);
+    };
+    const fields=render();
+    assert(fields.length>=(sentence.content?3:2));
+    for(const field of fields) field.props.onBlur();
+    assert.deepEqual(events,[]);
+    fields.find(n=>n.type==='textarea').props.onChange({target:{value:'补上对白'}});
+    for(const field of render()) field.props.onBlur();
+    hooks.unmount();
+    assert.equal(events.length,1);
+    assert.match(events.pop(),/补上对白/);
+  }
+  h.hooks.unmount();
 });
 
 test('the real Say debounce and blur commit the final local text before applying',async()=>{
@@ -288,7 +312,7 @@ test('pending additions, invalid controls and complete additions all retain thei
     const h=await harness();
     if(state==='pending') button(h.tree,'新增背景').props.onClick();
     if(state==='invalid') form(h.tree,'bgm').props.onSubmit('bgm:music.wav -volume=wrong;');
-    if(state==='inserted') addFromPicker(h,'效果音','bell.wav');
+    if(state==='inserted') addFromPicker(h,'音效','bell.wav');
     locateButton(h.render()).props.onClick();await flush();
     assert.equal(h.closed,0);assert.equal(h.navigations.length,0);assert.equal(h.holds,1);
     assert.match(alerts(h.render()),/未完成|未应用/);assert.equal(h.document.getSnapshot().text,source);
@@ -385,7 +409,7 @@ test('removed or cancelled pending pickers cannot add a row through late callbac
 
 test('four native additions keep source order and apply in one shared undo step',async()=>{
   const h=await harness();
-  for(const [label,name] of [['背景','night.svg'],['立绘','smile.svg'],['背景音乐','new.wav'],['效果音','bell.wav']]) {
+  for(const [label,name] of [['背景','night.svg'],['立绘','smile.svg'],['背景音乐','new.wav'],['音效','bell.wav']]) {
     addFromPicker(h,label,name);
     assert.equal(pendingPicker(h.render()),undefined);
   }
@@ -421,7 +445,7 @@ test('only added rows can be removed and removed native callbacks cannot retarge
 test('an older native dialogue callback follows stable identity across inserted and removed lines',async()=>{
   const h=await harness();const oldSay=form(h.tree,'say');
   const oldCard=collect(h.tree,node=>node.type==='details'&&collect(node,n=>n===oldSay).length)[0];
-  addFromPicker(h,'效果音','bell.wav');
+  addFromPicker(h,'音效','bell.wav');
   assert.equal(form(h.render(),'say').props.index,6);
   const currentCard=collect(h.render(),node=>node.type==='details'&&collect(node,n=>n.type==='director-editor'&&n.props.sentence.commandRaw==='say').length)[0];
   assert.equal(currentCard.key,oldCard.key);
@@ -437,7 +461,7 @@ test('real Say buffered input survives an insertion and flushes into the same mo
   let props=form(h.tree,'say').props,tree=sayHooks.render(Say,props);sayHooks.commit();
   collect(tree,node=>node.type==='textarea')[0].props.onChange({target:{value:'新增设置时保留中文缓冲'}});
   tree=sayHooks.render(Say,props);sayHooks.commit();
-  addFromPicker(h,'效果音','bell.wav');
+  addFromPicker(h,'音效','bell.wav');
   props=form(h.render(),'say').props;tree=sayHooks.render(Say,props);sayHooks.commit();
   assert.equal(collect(tree,node=>node.type==='textarea')[0].props.value,'新增设置时保留中文缓冲');
   const active=new HTMLTextAreaElement();active.blur=()=>collect(tree,node=>node.type==='textarea')[0].props.onBlur();
@@ -446,7 +470,36 @@ test('real Say buffered input survives an insertion and flushes into the same mo
   sayHooks.unmount();h.hooks.unmount();await flush();h.document.undo();assert.equal(h.document.getSnapshot().text,source);
 });
 
-test('new rows use real Bgm controls and reject an incomplete native toggle until repaired or removed',async()=>{
+test('a stopped effect keeps its target loop, removes volume and can explicitly stop only the one-shot sound',async()=>{
+  const h=await harness();addFromPicker(h,'音效','bell.wav');
+  const active=()=>collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.commandRaw==='playEffect').at(-1);
+  let hooks=new Hooks();
+  const render=()=>{const tree=hooks.render(Effect,active().props);hooks.commit();return tree;};
+  const field=label=>collect(render(),node=>node.type==='input'&&node.props['aria-label']===label)[0];
+  const set=(label,value)=>{field(label).props.onChange({target:{value}});field(label).props.onBlur();};
+  const arg=key=>active().props.sentence.args.find(item=>item.key===key)?.value;
+  set('音效音量','101');
+  assert.equal(field('音效音量').props['aria-invalid'],true);assert.equal(arg('volume'),undefined);
+  set('音效音量','0');set('循环 ID','fan');
+  set('循环 ID','fan -next;');
+  assert.equal(field('循环 ID').props['aria-invalid'],true);
+  field('循环 ID').props.onKeyDown({key:'Escape',stopPropagation(){},nativeEvent:{}});
+  assert.equal(field('循环 ID').props.value,'fan');
+  assert.equal(arg('volume'),0);assert.equal(arg('id'),'fan');
+  const stale=collect(render(),node=>node.type==='choose-file')[0];
+  assert.deepEqual(stale.props.basePath,['vocal']);
+  button(render(),'停止音效').props.onClick();hooks.unmount();hooks=new Hooks();
+  assert.equal(arg('volume'),undefined);assert.equal(field('音效音量'),undefined);
+  assert.equal(field('停止循环 ID').props.value,'fan');
+  stale.props.onChange({name:'late.wav'});
+  assert.equal(field('停止循环 ID').props.value,'fan');
+  set('停止循环 ID','');assert.equal(arg('id'),undefined);
+  button(h.render(),'应用到草稿').props.onClick();await flush();
+  assert.match(h.document.getSnapshot().text,/playEffect:none;/);
+  hooks.unmount();h.hooks.unmount();h.document.undo();assert.equal(h.document.getSnapshot().text,source);
+});
+
+test('new rows use real Bgm controls and reject an incomplete native value until repaired or removed',async()=>{
   const h=await harness();addFromPicker(h,'背景音乐','new.wav');
   const newForm=collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.content==='new.wav')[0];
   const hooks=new Hooks();let tree=hooks.render(Bgm,newForm.props);hooks.commit();
@@ -553,16 +606,21 @@ test('a new native clear state can select a fresh asset, retire old buffers and 
     let newForm=collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.content==='new.wav')[0];
     const staleCallback=newForm.props.onSubmit,oldKey=newForm.key;
     const hooks=new Hooks();let tree=hooks.render(Bgm,newForm.props);hooks.commit();
-    collect(tree,node=>node.type==='toggle')[0].props.onChange(true);
+    button(tree,'停止音乐').props.onClick();
     let refs=collect(h.render(),node=>typeof node.type==='function'&&node.props.fact);
     assert.equal(refs.find(node=>node.props.title==='背景音乐').props.fact.status,'none');
     newForm=collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.commandRaw==='bgm').at(-1);
-    tree=hooks.render(Bgm,newForm.props);hooks.commit();
-    assert.equal(collect(tree,node=>node.type==='choose-file').length,0);
-    collect(tree,node=>node.type==='toggle')[0].props.onChange(false);
-    assert.ok(alerts(h.render()).length>0);
-    const recovery=collect(h.render(),node=>node.type==='choose-file'&&node.props.title==='重新选择背景音乐')[0];
+    assert.notEqual(newForm.key,oldKey);
+    const stoppedHooks=new Hooks();
+    tree=stoppedHooks.render(Bgm,newForm.props);stoppedHooks.commit();
+    assert.equal(collect(tree,node=>node.type==='choose-file').length,1);
+    assert.equal(collect(h.render(),node=>node.type==='choose-file').length,0);
+    assert.equal(button(tree,'停止音乐'),undefined);
+    assert.equal(alerts(h.render()),'');
+    const recovery=collect(tree,node=>node.type==='choose-file'&&node.props.title==='选择背景音乐')[0];
+    recovery.props.onChange(null);assert.equal(alerts(h.render()),'');
     assert.ok(recovery);recovery.props.onChange({name:'restored.wav'});
+    stoppedHooks.unmount();
     newForm=collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.content==='restored.wav')[0];
     assert.notEqual(newForm.key,oldKey);assert.equal(alerts(h.render()),'');
     staleCallback('bgm:late-buffer.wav;');
@@ -590,12 +648,14 @@ test('asset control characters and extra script lines cannot become a truncated 
   newForm.props.onSubmit('changeBg:normal.svg;\nchangeFigure:injected.svg;');
   assert.match(alerts(h.render()),/一条完整命令/);
   newForm.props.onSubmit('changeBg:none;');
-  const recovery=collect(h.render(),node=>node.type==='choose-file'&&node.props.title==='重新选择背景')[0];
+  const stopped=collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.commandRaw==='changeBg').at(-1);
+  const hooks=new Hooks(), tree=hooks.render(Bg,stopped.props);hooks.commit();
+  const recovery=collect(tree,node=>node.type==='choose-file'&&node.props.title==='选择背景')[0];
   recovery.props.onChange({name:'a\rb.svg'});assert.match(alerts(h.render()),/控制字符/);
   assert.equal(collect(h.render(),node=>node.type==='director-editor'&&node.props.sentence.content==='ab.svg').length,0);
   recovery.props.onChange({name:'fixed.svg'});button(h.render(),'应用到草稿').props.onClick();await flush();
   assert.equal(h.closed,1);assert.match(h.document.getSnapshot().text,/changeBg:fixed.svg/);
-  assert.doesNotMatch(h.document.getSnapshot().text,/injected|ab.svg/);h.hooks.unmount();
+  assert.doesNotMatch(h.document.getSnapshot().text,/injected|ab.svg/);hooks.unmount();h.hooks.unmount();
 });
 
 const structuralButton=(tree,prefix,line)=>collect(tree,node=>node.type==='button'&&node.props['aria-label']?.startsWith(prefix)&&node.props['aria-label']?.endsWith(`第 ${line} 行`))[0];

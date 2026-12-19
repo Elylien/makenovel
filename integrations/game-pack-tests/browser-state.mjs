@@ -1,0 +1,50 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function enterTitleMenu(page) {
+  const cover = page.locator('.html-body__title-enter');
+  // WebGAL marks the cover inert as soon as entry begins, before it fades
+  // out. A click during boot can already have entered the title menu.
+  if (!await cover.evaluate(node => node.inert)) await cover.click();
+  await cover.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: /^(开始游戏|Start Game)$/i }).click({ trial: true });
+}
+
+// Some Playwright builds accept a Promise as a truthy predicate before it
+// resolves. Poll the resolved result in the test runner for async browser APIs.
+export async function waitForPageState(page, check, input, label, timeout = 12000) {
+  const deadline = Date.now() + timeout;
+  do {
+    if (await page.evaluate(check, input)) return;
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw new Error('Timed out waiting for ' + label);
+}
+
+async function readSavedLine({ suffix, content, digest }) {
+  const read = request => new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const db = await read(indexedDB.open('localforage'));
+  try {
+    if (!db.objectStoreNames.contains('keyvaluepairs')) return false;
+    const store = () => db.transaction('keyvaluepairs').objectStore('keyvaluepairs');
+    const keys = (await read(store().getAllKeys())).filter(value => String(value).endsWith(suffix));
+    if (keys.length !== 1) return false;
+    const record = await read(store().get(keys[0]));
+    if (!record) return false;
+    if (!digest) return record.nowStageState?.showText?.includes(content);
+    const bytes = new TextEncoder().encode(JSON.stringify([keys[0], record]));
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+  } finally { db.close(); }
+}
+
+export async function waitForSavedLine(page, suffix, content) {
+  await waitForPageState(page, readSavedLine, { suffix, content }, suffix + ' to contain ' + content);
+}
+
+export async function savedLineDigest(page, suffix) {
+  const digest = await page.evaluate(readSavedLine, { suffix, digest: true });
+  if (digest.length !== 32) throw new Error('Missing or ambiguous record ' + suffix);
+  return digest;
+}

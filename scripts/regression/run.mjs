@@ -118,7 +118,12 @@ export function runSuite(suite, steps, dir, execute = invoke) {
   try {
     details = analyze(suite, suite.type === 'jest' ? output : stdout, dir);
     if (details.cases?.failed) reason ??= '报告含失败或取消用例';
-  } catch (error) { reason ??= error.message; }
+  } catch (error) {
+    if (error.evidenceFiles) {
+      details.evidenceFiles = error.evidenceFiles;
+      reason = [reason, redact(error.message)].filter(Boolean).join('，');
+    } else reason ??= error.message;
+  }
   const skipped = details.cases?.skipped > 0;
   return {
     status: reason ? 'failed' : skipped ? 'skipped' : 'passed', log, exits, startedAt: startedAt.toISOString(),

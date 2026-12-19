@@ -40,7 +40,7 @@ for (const entry of entryPaths) {
 const mocks = {
   '@/utils/desktopBridge': 'export const getDesktopBridge = () => globalThis.__authorDesktop, getAssetEditorBridge = () => undefined;',
   react: `const h=()=>globalThis.__authorInputHooks;
-    export const useState=x=>h().state(x),useRef=x=>h().ref(x),useMemo=fn=>fn(),useEffect=()=>{};
+    export const useState=x=>h().state(x),useRef=x=>h().ref(x),useMemo=fn=>fn(),useEffect=()=>{},useLayoutEffect=useEffect;
     export const useSyncExternalStore=(_subscribe,getSnapshot)=>getSnapshot();
     export default {};`,
   'react/jsx-runtime': `export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx,Fragment='Fragment';`,
@@ -66,7 +66,7 @@ await build({
   plugins: [{ name: 'author-input-boundary', setup(api) {
     api.onResolve({ filter: /.*/ }, args => {
       if (args.kind === 'entry-point') return;
-      if (/\/(useValue|isImeKeyEvent|normalizeFileName|checkFileName|encodeFilePath)$/.test(args.path)) {
+      if (/\/(useValue|isImeKeyEvent|normalizeFileName|checkFileName|encodeFilePath|assetImport|choiceText)$/.test(args.path)) {
         return { path: args.path.startsWith('@/') ? path.join(source, args.path.slice(2) + '.ts') : path.resolve(args.resolveDir, args.path + '.ts') };
       }
       return { path: args.path, namespace: 'mock' };

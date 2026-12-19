@@ -68,6 +68,22 @@ async function fixture({ animate = true } = {}) {
   return { ctx, voice, effect, stop, load, start, sentence, playEffect };
 }
 
+test('stopping an effect without an ID leaves loops running, and a supplied ID stops only the matching loop', async () => {
+  const { ctx, effect, playEffect, sentence } = await fixture();
+  const first = effect({ id: 'first' });
+  const second = effect({ id: 'second' });
+  effect({});
+  await tick();
+  assert.equal(ctx.running.length, 3);
+  playEffect(sentence(''));
+  assert.deepEqual(ctx.running, [first, second]);
+  playEffect(sentence('none', { id: 'second' }));
+  assert.deepEqual(ctx.running, [first]);
+  playEffect(sentence('', { id: 'first' }));
+  assert.equal(ctx.running.length, 0);
+  assert.equal(ctx.created.length, 3);
+});
+
 test('voice stopped before its deferred DOM start never plays', async () => {
   const { ctx, voice, stop } = await fixture(); const p = voice(); stop(p);
   assert.equal(ctx.clock.count(1), 0); assert.equal(ctx.current.plays, 0);

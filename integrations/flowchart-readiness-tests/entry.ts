@@ -5,6 +5,6 @@ export { PerformController } from '../../vendor/WebGAL/packages/webgal/src/Core/
 export { default as PixiStage } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/stage/pixi/PixiController';
 export { scheduleStageExit, finishStageExits } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/stage/pixi/stageExitLifecycle';
 export { saveGame } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/storage/saveGame';
-export { fastSaveGame } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/storage/fastSaveLoad';
+export { fastSaveGame, flushPlayerProgressOnClose } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/storage/fastSaveLoad';
 export { commandType } from '../../vendor/WebGAL/packages/webgal/src/Core/controller/scene/sceneInterface';
 export { subscribeVisualReadiness } from '../../vendor/WebGAL/packages/webgal/src/Core/Modules/visualReadiness';

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -68,6 +69,12 @@ test('Windows delivery publishes only verified, extractable packages and hashes'
   const script = path.join(root, 'scripts', 'Build-Delivery.ps1');
   await fs.mkdir(path.join(root, 'scripts', 'desktop'), { recursive: true });
   await fs.copyFile(new URL('../Build-Delivery.ps1', import.meta.url), script);
+  await fs.mkdir(path.join(root, 'desktop'));
+  const template = path.join(root, 'desktop', 'delivery-check.html');
+  for (const name of ['release-check.cjs', 'physical-fs.cjs', 'delivery-digest.cjs', 'delivery-check.html']) {
+    await fs.copyFile(new URL('../../desktop/' + name, import.meta.url), path.join(root, 'desktop', name));
+  }
+  await fs.copyFile(new URL('./write-delivery-check.mjs', import.meta.url), path.join(root, 'scripts', 'desktop', 'write-delivery-check.mjs'));
   await fs.writeFile(path.join(root, 'scripts', 'desktop', 'package-guides.mjs'), `
     import { verifyCurrentGuides } from ${JSON.stringify(new URL('./package-guides.mjs', import.meta.url).href)};
     console.log(JSON.stringify({ checked: await verifyCurrentGuides(...process.argv.slice(2)) }));
@@ -98,6 +105,12 @@ test('Windows delivery publishes only verified, extractable packages and hashes'
   await save();
   rejects(/outdated help files/, dir, '-CheckGuides');
   await assert.rejects(fs.stat(path.join(root, '.local')), { code: 'ENOENT' });
+  // An incompressible asset exercises the last partial block in the ZIP.
+  const filename = 'resources/app/data.bin';
+  const bytes = randomBytes(8 * 1024 * 1024 + 137);
+  await fs.writeFile(path.join(dir, filename), bytes);
+  receipt.files[filename] = hash(bytes);
+  await save();
   const success = build(dir);
   assert.ifError(success.error);
   assert.equal(success.status, 0, success.stderr);
@@ -108,9 +121,24 @@ test('Windows delivery publishes only verified, extractable packages and hashes'
   assert.equal(path.dirname(result.directory), path.join(root, '.local', 'player-delivery'));
   const sums = await fs.readFile(path.join(result.directory, 'SHA256SUMS.txt'), 'utf8');
   assert.deepEqual(sums.trim().split(/\r?\n/), result.checksums);
-  for (const name of [path.basename(result.zip), '使用说明.txt']) {
+  for (const name of [path.basename(result.zip), '使用说明.txt', '核对文件.html']) {
     assert(result.checksums.includes(hash(await fs.readFile(path.join(result.directory, name))) + '  ' + name));
   }
+  const page = await fs.readFile(path.join(result.directory, '核对文件.html'), 'utf8');
+  assert(!page.includes(dir) && !page.includes(root));
+  const catalog = JSON.parse(page.match(/<script id="catalog" type="application\/json">(.+?)<\/script>/)[1]);
+  assert.equal(catalog.version, version);
+  assert.equal(catalog.product, 'MakeNovel Player');
+  assert.deepEqual(catalog.files.map(f => f.name), [path.basename(result.zip)]);
+  const [entry] = catalog.files;
+  const zip = await fs.readFile(result.zip);
+  assert.equal(entry.size, zip.length);
+  assert.equal(entry.sha256, hash(zip));
+  assert.equal(entry.blocks.length, 2);
+  assert.deepEqual(entry.blocks, [hash(zip.subarray(0, catalog.blockSize)), hash(zip.subarray(catalog.blockSize))]);
+  await fs.writeFile(template, '<title>missing catalog</title>');
+  rejects(/Invalid delivery check template/, dir);
+  assert.deepEqual(await fs.readdir(path.dirname(result.directory)), [path.basename(result.directory)]);
 });
 
 test('per-user installer carries the complete player and quotes the opening argument without changing UserChoice', () => {
