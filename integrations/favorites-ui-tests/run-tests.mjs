@@ -25,6 +25,7 @@ const mocks = {
     export const removeFavorite=id=>s().remove(id); export const clearFavorites=()=>s().clear();
     export const removeFavorites=ids=>s().removeSelected(ids);
     export const verifyFavoriteVoice=entry=>s().verifyVoice(entry);
+    export const verifyHistoryVoice=item=>s().verifyVoice(item);
     export const subscribeFavorites=f=>s().subscribeFavorites(f);
     export const favoriteIdForBacklog=(item,entries)=>entries.find(e=>e.id===item.id)?.id;`,
   '@/Core/controller/storage/makenovelCompatibility': `const s=()=>globalThis.__favoriteUI;
@@ -39,7 +40,9 @@ const mocks = {
   '@/config/language': `export default {zh:'中文'}; export const language={zh:0};`,
   '@/Core/util/logger': `export const logger={info(){}};`,
   '@/Core/controller/gamePlay/autoPlay': `export const stopAuto=()=>{};`,
-  '@/Core/controller/storage/jumpFromBacklog': `export const jumpFromBacklog=()=>globalThis.__favoriteUI.jumps++;`,
+  '@/Core/controller/storage/jumpFromBacklog': `export const jumpFromBacklog=index=>{
+    const ui=globalThis.__favoriteUI;ui.jumps++;ui.jumpIndex=index;
+  };`,
   '@/store/GUIReducer': `export const setVisibility=x=>x;`,
   '@/store/userDataReducer': `export const resetAllData=()=>({type:'resetAll'}); export const resetOptionSet=()=>({type:'resetOptions'}); export const setOptionData=x=>x;`,
   '@/store/savesReducer': `export const saveActions={resetSaves:()=>({type:'resetSaves'})};`,

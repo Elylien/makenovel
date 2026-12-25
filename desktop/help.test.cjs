@@ -78,6 +78,11 @@ test('shared light and dark colors keep normal text, hovered primary actions and
     const ratio = (b + .05) / (a + .05);
     assert.ok(ratio >= min, '#' + one + ' on #' + two + ' gives ' + ratio.toFixed(2));
   };
+  // New works keep the stock light dialogue panel and white outline. Only the read-text fill changes.
+  const textbox = read('../vendor/WebGAL_Terre/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss');
+  const fill = textbox.match(/\.readTextOuter\s*\{[^}]*color:\s*#([0-9a-f]{6});/i)?.[1];
+  assert.match(textbox, /background-image:\s*none/);
+  for (const backdrop of ['ffffff', 'f5f7fa', 'bdc6de']) check(fill, backdrop);
   const guide = read(editor + 'components/Studio/StudioGuide.module.scss');
   const studio = colors('studio-theme.css'), app = colors(editor + 'config/themes/theme.css');
   const player = colors('../player/shelf.css'), manual = colors('help/help.css');
@@ -132,6 +137,21 @@ test('the offline catalog matches the product version and every article is reach
   assert.equal(createHandbook(undefined).host, 'studio');
 });
 
+test('reader help describes history and gallery, keeping author commands in Studio', () => {
+  for (const host of ['studio', 'player', 'standalone']) {
+    const book = createHandbook(host);
+    const search = buildHandbookSearch(book);
+    for (const term of ['鉴赏模式', '播放进度', '单曲循环', '停止试听', '隐藏控件']) assert.equal(search(term)[0]?.topic.id, 'gallery');
+    for (const term of ['搜索历史记录', '回到此句', '加载更早记录']) assert.equal(search(term)[0]?.topic.id, 'play');
+    assert.equal(search('续玩点未保存')[0]?.topic.id, 'saves');
+    const topic = JSON.stringify(resolveTopic(book, 'gallery'));
+    for (const term of ['unlockCg', 'unlockBgm', '影片目录', '鉴赏排序']) {
+      assert.equal(topic.includes(term), host === 'studio');
+      if (host === 'studio') assert.equal(search(term)[0]?.topic.id, 'gallery');
+    }
+  }
+});
+
 test('offline search covers titles, actual menu labels, aliases, error codes, shortcuts and body text', () => {
   const search = buildHandbookSearch(createHandbook('studio'));
   for (const [query, id] of [
@@ -141,6 +161,16 @@ test('offline search covers titles, actual menu labels, aliases, error codes, sh
     ['发布作品', 'delivery'], ['复制交付说明', 'delivery'], ['预览恢复', 'assets'],
     ['生成核对页', 'delivery'], ['核对文件', 'delivery'], ['SHA-256', 'delivery'],
     ['d3dcompiler_47.dll', 'delivery'], ['选择解压目录', 'delivery'],
+    ['应用到作品', 'templates'], ['恢复上个模板', 'templates'], ['恢复模板', 'templates'],
+    ['备份版本', 'templates'], ['模板历史', 'templates'], ['已读文本', 'templates'],
+    ['复制模板', 'templates'], ['导入模板', 'templates'], ['导出模板', 'templates'], ['模板切换中断', 'templates'],
+    ['模板草稿', 'template-edit'], ['模板源码', 'template-edit'], ['上传字体文件', 'template-edit'],
+    ['配置模板', 'template-edit'], ['template.json', 'template-edit'],
+    ['模板背景图', 'template-edit'], ['font-family', 'template-edit'], ['background-image', 'template-edit'],
+    ['JSON 草稿', 'json-files'], ['JSON 格式无效', 'json-files'], ['animationTable.json', 'json-files'],
+    ['flowchart.json', 'flowchart'], ['添加根节点', 'flowchart'], ['自动保存流程图', 'flowchart'],
+    ['关键帧对象', 'json-files'], ['未保存的 JSON 文件', 'json-files'],
+    ['保留副本并重新读取', 'json-files'], ['放大预览', 'templates'], ['调整预览高度', 'templates'],
     ['创建短对话', 'dialogue'], ['编辑短对话', 'dialogue'], ['停止循环 ID', 'stage'],
     ['版本与恢复…', 'recovery'], ['比较版本', 'recovery'], ['网页目录', 'delivery'], ['本机副本', 'saves'],
     ['批量整理', 'assets'], ['移动目录', 'assets'], ['引用差异','assets'],
@@ -173,12 +203,20 @@ test('players only see the commands and capabilities of the selected host', () =
     assert.equal(resolveTopic(book, 'dialogue'), null);
     assert.equal(buildHandbookSearch(book)('短对话')[0].topic.id, 'ai');
     assert.equal(buildHandbookSearch(book)('本机副本')[0].topic.id, 'saves');
-    for (const label of ['仅导出当前版本', '校验备份文件', '重置本版数据']) {
+    for (const label of ['仅导出当前版本', '校验备份文件', '重置本版数据', '清除所有存档', '下载操作前备份', '保留副本并重置', '未清除数据']) {
       assert.equal(buildHandbookSearch(book)(label)[0].topic.id, 'saves');
     }
     assert.match(JSON.stringify(resolveTopic(book, 'saves')), /不含其他版本或本机副本/);
     assert.equal(buildHandbookSearch(book)('创作工具').length, 0);
     assert.equal(buildHandbookSearch(book)('存档没了')[0].topic.id, 'saves');
+    for (const term of ['空档位', '覆盖存档', '本次未覆盖', '读取存档失败']) {
+      assert.equal(buildHandbookSearch(book)(term)[0].topic.id, 'saves');
+    }
+    for (const term of ['定位当前场景', '搜索已解锁节点', '文本显示预览']) {
+      assert.equal(buildHandbookSearch(book)(term)[0].topic.id, 'play');
+    }
+    assert.match(JSON.stringify(resolveTopic(book, 'saves')), /20 页，每页 10 个档位/);
+    assert.match(JSON.stringify(resolveTopic(book, 'play')), /选项 → 键位/);
     assert.match(JSON.stringify(resolveTopic(book, 'exit-save')), /继续等待/);
     assert.match(JSON.stringify(resolveTopic(book, 'exit-save')), /重试保存/);
     assert.match(JSON.stringify(resolveTopic(book, 'saves')), /下载恢复前备份/);

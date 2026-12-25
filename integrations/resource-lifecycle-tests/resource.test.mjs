@@ -63,6 +63,7 @@ beforeEach(() => {
       ensureReady(request) { h.loads.push(request.url); return h.ensure(request); },
     },
   });
+  h.storageEpoch = (h.storageEpoch ?? 0) + 1;
   h.metadata = { schemaVersion: 1, projectId: 'fixture', gameKey: 'fixture', manifestHash: 'fixture', runtimeCompatibilityId: 'native' };
   Object.assign(h.WebGAL, {
     gameplay: { pixiStage: h.pixi, skipAnimation: true },

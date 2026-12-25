@@ -68,7 +68,7 @@ async function filesFor(gameName, gameKey) {
     ['game/userStyleSheet.css', '\n'],
     ['game/template/template.json', '{"name":"MakeNovel 练习"}\n'],
     ['game/template/UI/Title/title.scss', '\n'],
-    ['game/template/Stage/TextBox/textbox.scss', '\n'],
+    ['game/template/Stage/TextBox/textbox.scss', '.readTextOuter { background-image: none; color: #344256; }\n'],
     ['game/template/Stage/Choose/choose.scss', '\n'],
   ]);
   const credit = {

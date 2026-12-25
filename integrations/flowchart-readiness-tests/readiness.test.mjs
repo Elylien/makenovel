@@ -83,6 +83,58 @@ function request() { h.flow.waitForCurrentSceneDialog(); h.flow.requestUnlockCur
 function image(url = 'hero.png') { h.pixi.addFigure('fig-left', url, 'left'); return h.pixi.getStageObjByKey('fig-left'); }
 function assertOnce() { assert.equal(h.flow.isUnlocked('main', 'single'), true); assert.equal(h.writes.filter(([key]) => key === 'fixture-flowchart-main-single').length, 1); assert.deepEqual(h.errors, []); }
 
+test('one bad scene name cannot prevent a valid node from unlocking', async () => {
+  const chart = h.flowchart.flowcharts[0];
+  chart.nodes.push({ id: 'bad', data: { label: 'Unrelated', sceneName: '100%/wrong.txt' } });
+  await h.flow.init('fixture', true);
+  request(); await flush();
+  assert.equal(h.flow.isUnlocked('main', 'single'), true);
+  assert.equal(h.flow.isUnlocked('main', 'bad'), false);
+  assert.deepEqual(h.errors, []);
+});
+
+test('a scene with literal percent text keeps its identity, including the path used to show the current scene', async () => {
+  const chart = h.flowchart.flowcharts[0];
+  chart.nodes = ['single.txt', 'line/100%25%2520.txt', 'line/100%25%20.txt'].map((sceneName, i) =>
+    ({ id: String(i), data: { label: 'Name ' + i, sceneName } }));
+  h.scene.sceneData.currentScene = { ...scene(), sceneName: '100%%20.txt', sceneUrl: './game/scene/line/100%25%2520.txt' };
+  await h.flow.init('fixture', true);
+  assert.equal(h.flow.currentNode('main'), undefined);
+  request(); await flush();
+  assert.equal(h.flow.currentNode('main')?.id, '1');
+  assert.equal(h.flow.isUnlocked('main', '2'), false);
+  assert.equal(h.flow.isUnlocked('main', '0'), false);
+  assert.deepEqual(h.errors, []);
+});
+
+test('a damaged projection cannot crash the menu or erase stored progress', async () => {
+  h.disk.set('fixture-flowchart', ['main-single']);
+  h.disk.set('fixture-flowchart-main-single', { index: 22 });
+  for (const damaged of [null, { id: 'missing-data' }, { id: 'bad', data: { label: {}, sceneName: {} } }]) {
+    h.flowchart.flowcharts[0].nodes = [damaged];
+    await h.flow.init('fixture', true);
+    assert.deepEqual(h.flow.getVisibleFlowcharts().flatMap(x => x.nodes), []);
+    assert.deepEqual(h.disk.get('fixture-flowchart'), ['main-single']);
+    assert.deepEqual(h.disk.get('fixture-flowchart-main-single'), { index: 22 });
+  }
+  assert.deepEqual(h.writes, []);
+});
+
+test('ambiguous legacy keys cannot publish a second route or overwrite either snapshot', async () => {
+  const chart = h.flowchart.flowcharts[0];
+  const other = { ...chart, id: 'main-a', name: 'Secret' };
+  other.nodes = [{ ...chart.nodes[0], id: 'b', data: { label: 'Spoiler', sceneName: 'later.txt' } }];
+  chart.nodes[0].id = 'a-b';
+  h.flowchart.flowcharts.push(other);
+  h.disk.set('fixture-flowchart', ['main-a-b']);
+  h.disk.set('fixture-flowchart-main-a-b', { index: 7 });
+  await h.flow.init('fixture', true);
+  request(); await flush();
+  assert(!h.flow.getVisibleFlowcharts().some(c => c.id === 'main-a'));
+  assert.deepEqual(h.disk.get('fixture-flowchart-main-a-b'), { index: 7 });
+  assert.deepEqual(h.writes, []);
+});
+
 for (const sceneUrl of ['./game/scene/chapter/single.txt', 'chapter/single.txt', '.\\game\\scene\\chapter\\single.txt']) {
   test(`a nested scene unlocks only its exact path instead of a root namesake: ${sceneUrl}`, async () => {
     h.flowchart.flowcharts[0].nodes = ['single.txt', 'chapter/single.txt', 'other/single.txt'].map((sceneName, index) => ({
@@ -93,6 +145,8 @@ for (const sceneUrl of ['./game/scene/chapter/single.txt', 'chapter/single.txt',
     request(); await flush();
     assert.equal(h.flow.isUnlocked('main', 'node-0'), false, 'the root scene was not visited');
     assert.equal(h.flow.isUnlocked('main', 'node-1'), true);
+    assert.equal(h.flow.currentNode('main')?.id, 'node-1');
+    assert.equal(h.flow.currentNode('other'), undefined);
     assert.equal(h.flow.isUnlocked('main', 'node-2'), false, 'another chapter was not visited');
     assert.deepEqual(h.writes.filter(([key]) => key.startsWith('fixture-flowchart-main-')).map(([key]) => key), ['fixture-flowchart-main-node-1']);
     assert.deepEqual(h.errors, []);

@@ -42,6 +42,7 @@ const mocks = {
   react: `const h=()=>globalThis.__authorInputHooks;
     export const useState=x=>h().state(x),useRef=x=>h().ref(x),useMemo=fn=>fn(),useEffect=()=>{},useLayoutEffect=useEffect;
     export const useSyncExternalStore=(_subscribe,getSnapshot)=>getSnapshot();
+    export const isValidElement=node=>node!=null && typeof node==='object' && 'type' in node && 'props' in node;
     export default {};`,
   'react/jsx-runtime': `export const jsx=(type,props,key)=>({type,props:props??{},key}); export const jsxs=jsx,Fragment='Fragment';`,
   '@lingui/macro': `export const t=(text,...args)=>text.reduce((s,v,i)=>s+v+(args[i]??''),''); export const Trans='Trans';`,

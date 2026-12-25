@@ -1,0 +1,357 @@
+diff --git a/packages/parser/src/styleParser/index.ts b/packages/parser/src/styleParser/index.ts
+index a97d0f621337f94ec408e5b3f95a78534e866c70..f0f64a7b907706107e9fdd9bf01869459b87ae97 100644
+--- a/packages/parser/src/styleParser/index.ts
++++ b/packages/parser/src/styleParser/index.ts
+@@ -3,37 +3,70 @@ export interface IWebGALStyleObj {
+   others: string;
+ }
+ 
+-export function scss2cssinjsParser(scssString: string): IWebGALStyleObj {
+-  const [classNameStyles, others] = parseCSS(scssString);
+-  return {
+-    classNameStyles,
+-    others,
+-  };
+-}
+-
+ /**
+- * GPT 4 写的，临时用，以后要重构！！！
+- * TODO：用人类智能重构，要是用着一直没问题，也不是不可以 trust AI
+- * @param css
++ * Only split the top-level blocks. The renderer compiles the body of each
++ * component (including nested &:hover and &:active rules). Punctuation in
++ * strings, comments or url(...) is part of the value, not a style delimiter.
+  */
+-function parseCSS(css: string): [Record<string, string>, string] {
+-  const result: Record<string, string> = {};
+-  let specialRules = '';
+-  let matches;
+-
+-  // 使用非贪婪匹配，尝试正确处理任意层次的嵌套
+-  const classRegex = /\.([^{\s]+)\s*{((?:[^{}]*|{[^}]*})*)}/g;
+-  const specialRegex = /(@[^{]+{\s*(?:[^{}]*{[^}]*}[^{}]*)+\s*})/g;
++export function scss2cssinjsParser(source: string): IWebGALStyleObj {
++  const classes = new Map<string, string[]>();
++  const globals: string[] = [];
++  let start = 0;
++  let opening = -1;
++  let depth = 0;
++  let parentheses = 0;
++  let quote = '';
+ 
+-  while ((matches = classRegex.exec(css)) !== null) {
+-    const key = matches[1];
+-    const value = matches[2].trim().replace(/\s*;\s*/g, ';\n');
+-    result[key] = value;
++  for (let i = 0; i < source.length; i++) {
++    const char = source[i];
++    if (char === '\\') { i++; continue; }
++    if (quote) {
++      if (char === quote) quote = '';
++      continue;
++    }
++    if (char === '"' || char === "'") { quote = char; continue; }
++    if (char === '/' && source[i + 1] === '*') {
++      const end = source.indexOf('*/', i + 2);
++      if (end < 0) break;
++      i = end + 1;
++      continue;
++    }
++    if (char === '(') { parentheses++; continue; }
++    if (char === ')' && parentheses) { parentheses--; continue; }
++    if (parentheses) continue;
++    if (char === '/' && source[i + 1] === '/') {
++      const end = source.indexOf('\n', i + 2);
++      if (end < 0) break;
++      i = end;
++      if (depth === 0) start = i + 1;
++      continue;
++    }
++    if (char === '{') {
++      if (depth === 0) opening = i;
++      depth++;
++      continue;
++    }
++    if (char === '}' && depth) {
++      if (--depth !== 0) continue;
++      const header = source.slice(start, opening).replace(/\/\*[\s\S]*?\*\//g, '').trim();
++      const body = source.slice(opening + 1, i).trim();
++      if (header.startsWith('@')) {
++        globals.push(source.slice(start, i + 1).trim());
++      } else {
++        const names = header.split(',').map(name => name.trim());
++        if (names.every(name => /^\.[\w\u0080-\uFFFF-]+$/.test(name))) {
++          for (const name of names) {
++            const key = name.slice(1);
++            const parts = classes.get(key);
++            if (parts) parts.push(body);
++            else classes.set(key, [body]);
++          }
++        }
++      }
++      start = i + 1;
++    } else if (depth === 0 && (char === ';' || char === '}')) {
++      start = i + 1;
++    }
+   }
+-
+-  while ((matches = specialRegex.exec(css)) !== null) {
+-    specialRules += matches[1].trim() + '\n';
+-  }
+-
+-  return [result, specialRules.trim()];
++  return { classNameStyles: Object.fromEntries([...classes].map(([key, parts]) => [key, parts.join(';\n')])), others: globals.join('\n') };
+ }
+diff --git a/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts b/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts
+index a608bd4c21664a3b6c61e2af8da482324788ca14..41be00819a7b31caa2cc0ce2519dacca491eb180 100644
+--- a/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts
++++ b/packages/webgal/src/Core/util/coreInitialFunction/templateLoader.ts
+@@ -3,35 +3,96 @@ import axios from 'axios';
+ import { logger } from '@/Core/util/logger';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { TemplateFontDescriptor, WebgalTemplate } from '@/types/template';
+-import { buildFontOptionsFromTemplate } from '@/Core/util/fonts/fontOptions';
++import { buildFontOptionsFromTemplate, cssString } from '@/Core/util/fonts/fontOptions';
++import { preferLiteralAssetUrl } from '@/Core/util/gameAssetsAccess/assetSetter';
+ import { webgalStore } from '@/store/store';
+ import { setFontOptions } from '@/store/GUIReducer';
+ import { setOptionData } from '@/store/userDataReducer';
+ import { scss2cssinjsParser } from '@/Core/controller/customUI/scss2cssinjsParser';
+-import { injectGlobal } from '@emotion/css';
+-
+-const TEMPLATE_PATH = './game/template/template.json';
+-const TEMPLATE_FONT_STYLE_SELECTOR = 'style[data-webgal-template-fonts]';
++import createEmotion from '@emotion/css/create-instance';
++
++const TEMPLATE_PATH = 'game/template/template.json';
++const sheets = [
++  ['title', 'UI/Title/title.scss'],
++  ['textbox', 'Stage/TextBox/textbox.scss'],
++  ['choose', 'Stage/Choose/choose.scss'],
++] as const;
++
++let generation = 0;
++let listening = false;
++// Keep template-level keyframes separate from Emotion's component classes.
++// Swapping templates can then remove obsolete declarations without clearing
++// styles registered elsewhere in the game.
++let globals: ReturnType<typeof createEmotion> | undefined;
+ 
+ export async function loadTemplate(): Promise<WebgalTemplate | null> {
+-  if (hasVerifiedFile('game/template/template.json') === false) {
+-    updateFontOptions([]);
++  if (!listening) {
++    listening = true;
++    WebGAL.events.styleUpdate.on(refreshTemplate);
++  }
++  return refreshTemplate();
++}
++
++async function metadata(): Promise<WebgalTemplate | null> {
++  if (hasVerifiedFile(TEMPLATE_PATH) === false) return null;
++  const verified = getVerifiedBootstrapText(TEMPLATE_PATH);
++  try {
++    const raw = verified ?? (await axios.get('./' + TEMPLATE_PATH)).data;
++    const value = typeof raw === 'string' ? JSON.parse(raw.replace(/^\uFEFF/, '')) : raw;
++    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('无效的模板配置。');
++    return value;
++  } catch (error) {
++    if ((error as { response?: { status?: number } })?.response?.status === 404) return null;
++    throw error;
++  }
++}
++
++async function readStyle([ui, name]: (typeof sheets)[number]) {
++  const path = 'game/template/' + name;
++  if (hasVerifiedFile(path) === false) return null;
++  try {
++    const text = getVerifiedBootstrapText(path) ?? (await axios.get<string>(path, { responseType: 'text' })).data;
++    return { ui, style: scss2cssinjsParser(text) };
++  } catch (error) {
++    if ((error as { response?: { status?: number } })?.response?.status !== 404) {
++      logger.warn(`加载模板样式文件失败: ${name}`, error);
++    }
+     return null;
+   }
++}
++
++// A slow response from an earlier save must not replace a newer preview.
++// Apply the complete selection in one step, including absent files and fonts.
++async function refreshTemplate(): Promise<WebgalTemplate | null> {
++  const current = ++generation;
+   try {
+-    const verified = getVerifiedBootstrapText('game/template/template.json');
+-    const data: WebgalTemplate =
+-      verified === undefined ? (await axios.get<WebgalTemplate>(TEMPLATE_PATH)).data : JSON.parse(verified);
++    const data = await metadata();
++    if (current !== generation) return null;
++    const fonts = data && Array.isArray(data.fonts) ? data.fonts.filter(validFont) : [];
++    const [rules, styles] = await Promise.all([
++      Promise.all(fonts.map(fontFaceRule)),
++      Promise.all(data ? sheets.map(readStyle) : []),
++    ]);
++    if (current !== generation) return null;
+     WebGAL.template = data;
+-    const fonts = data.fonts ?? [];
+-    injectTemplateFonts(fonts);
++    installFonts(rules);
+     updateFontOptions(fonts);
+-    await loadStyleFiles();
+-    WebGAL.events.styleUpdate.on(loadStyleFiles);
++    WebGAL.styleObjects.clear();
++    globals?.flush();
++    for (const sheet of styles) if (sheet) {
++      WebGAL.styleObjects.set(sheet.ui, sheet.style);
++      if (sheet.style.others) {
++        globals ??= createEmotion({ key: 'webgal-template' });
++        globals.injectGlobal(sheet.style.others);
++      }
++    }
++    WebGAL.events.afterStyleUpdate.emit();
+     return data;
+   } catch (error) {
+-    logger.warn('加载模板文件失败', error);
+-    updateFontOptions([]);
++    if (current === generation) {
++      logger.warn('加载模板文件失败', error);
++      if (!WebGAL.template) updateFontOptions([]);
++    }
+     return null;
+   }
+ }
+@@ -41,76 +102,34 @@ function updateFontOptions(fonts: TemplateFontDescriptor[]): void {
+   webgalStore.dispatch(setFontOptions(options));
+   const currentIndex = webgalStore.getState().userData.optionData.textboxFont ?? 0;
+   if (options.length === 0) return;
+-  if (currentIndex >= options.length) {
++  if (!Number.isInteger(currentIndex) || currentIndex < 0 || currentIndex >= options.length) {
+     webgalStore.dispatch(setOptionData({ key: 'textboxFont', value: 0 }));
+   }
+ }
+ 
+-function injectTemplateFonts(fonts: TemplateFontDescriptor[]): void {
+-  if (!fonts.length) return;
+-  const rules = fonts.map((font) => generateFontFaceRule(font)).filter((rule): rule is string => Boolean(rule));
+-
+-  if (!rules.length) return;
+-
+-  const styleElement = document.createElement('style');
+-  styleElement.setAttribute('data-webgal-template-fonts', 'true');
+-  styleElement.appendChild(document.createTextNode(rules.join('\n')));
+-
+-  const head = document.head;
+-  if (!head) return;
+-
+-  const existing = head.querySelector<HTMLStyleElement>(TEMPLATE_FONT_STYLE_SELECTOR);
+-  existing?.remove();
+-
+-  head.appendChild(styleElement);
++function validFont(font: TemplateFontDescriptor) {
++  return [font?.['font-family'], font?.url, font?.type].every(value => typeof value === 'string' && value.trim());
+ }
+ 
+-function generateFontFaceRule(font: TemplateFontDescriptor): string | null {
+-  const fontFamily = font['font-family'];
+-  if (!fontFamily || !font.url || !font.type) {
+-    logger.warn('忽略无效的模板字体配置', font);
+-    return null;
+-  }
+-
+-  const src = resolveTemplateAssetPath(font.url);
++async function fontFaceRule(font: TemplateFontDescriptor): Promise<string> {
++  const source = /^(https?:)?\/\//i.test(font.url) || font.url.startsWith('data:')
++    ? font.url
++    : await preferLiteralAssetUrl('./game/template/' + font.url.replace(/^[./]+/, ''), hasVerifiedFile);
+   const weight = font.weight !== undefined ? `font-weight: ${font.weight};` : '';
+   const style = font.style ? `font-style: ${font.style};` : '';
+   const display = `font-display: ${font.display ?? 'swap'};`;
+-
+-  return `@font-face { font-family: '${fontFamily}'; src: url('${src}') format('${font.type}'); ${weight} ${style} ${display} }`;
++  return `@font-face { font-family: ${cssString(font['font-family'].trim())}; src: url(${cssString(source)}) format(${cssString(font.type)}); ${weight} ${style} ${display} }`;
+ }
+ 
+-function resolveTemplateAssetPath(path: string): string {
+-  if (/^(https?:)?\/\//i.test(path) || path.startsWith('data:')) {
+-    return path;
+-  }
+-  const normalized = path.replace(/^[./]+/, '');
+-  return `./game/template/${normalized}`;
+-}
+-
+-async function loadStyleFiles() {
+-  // TODO: 以后应该改成从 templates.json 读取，而不是现在这样写死
+-  const TEMPLATES: { ui: string; path: string }[] = [
+-    { ui: 'title', path: 'UI/Title/title.scss' },
+-    { ui: 'textbox', path: 'Stage/TextBox/textbox.scss' },
+-    { ui: 'choose', path: 'Stage/Choose/choose.scss' },
+-  ];
+-
+-  await Promise.all(
+-    TEMPLATES.map(async (templatePath) => {
+-      try {
+-        logger.info(`加载模板样式文件: ${templatePath.path}`);
+-        const path = `game/template/${templatePath.path}`;
+-        const verified = getVerifiedBootstrapText(path);
+-        const scssStr = verified === undefined ? (await axios.get(path)).data : verified;
+-        const styleObject = scss2cssinjsParser(scssStr);
+-        WebGAL.styleObjects.set(templatePath.ui, styleObject);
+-        injectGlobal(styleObject.others);
+-      } catch (error) {
+-        logger.warn(`加载模板样式文件失败: ${templatePath.path}`, error);
+-      }
+-    }),
+-  );
+-
+-  WebGAL.events.afterStyleUpdate.emit();
++function installFonts(rules: string[]) {
++  const head = document.head;
++  if (!head) return;
++  const existing = head.querySelector<HTMLStyleElement>('style[data-webgal-template-fonts]');
++  if (!rules.length) { existing?.remove(); return; }
++  const text = rules.join('\n');
++  if (existing?.textContent === text) return;
++  const element = existing ?? document.createElement('style');
++  element.setAttribute('data-webgal-template-fonts', 'true');
++  element.textContent = text;
++  if (!existing) head.appendChild(element);
+ }
+diff --git a/packages/webgal/src/Core/util/fonts/fontOptions.ts b/packages/webgal/src/Core/util/fonts/fontOptions.ts
+index 5576ca1a122d089d7da38798d99a3504dd000b7a..1a109f3f4432a2cb2b6b2dd134bbe3c7de47cb35 100644
+--- a/packages/webgal/src/Core/util/fonts/fontOptions.ts
++++ b/packages/webgal/src/Core/util/fonts/fontOptions.ts
+@@ -38,9 +38,13 @@ export function buildFontOptionsFromTemplate(fonts: TemplateFontDescriptor[]): F
+   });
+ }
+ 
++export function cssString(value: string): string {
++  return "'" + value.replace(/[\\']/g, '\\$&').replace(/\r\n?|\n|\f/g, '\\a ') + "'";
++}
++
+ export function formatFontFamily(fontFamily: string): string {
+   const trimmed = fontFamily.trim();
+-  const needsQuote = /\s/.test(trimmed);
+-  const normalized = needsQuote ? `'${trimmed}'` : trimmed;
++  const needsQuote = /[^\w\u0080-\uFFFF-]|^-?\d/.test(trimmed);
++  const normalized = needsQuote ? cssString(trimmed) : trimmed;
+   return `${normalized}, serif`;
+ }
+diff --git a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+index 11515863888a8567a3d2868fc2def9b28c78f8d5..80e80a668228c4c3aae7ef2e4c226d92056e2977 100644
+--- a/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
++++ b/packages/webgal/src/Core/util/gameAssetsAccess/assetSetter.ts
+@@ -61,8 +61,13 @@ export async function configAssetUrl(
+   fileName: string, type: fileType, hasFile: (path: string) => boolean | undefined,
+ ): Promise<string> {
+   if (!fileName || (type === fileType.bgm && fileName === 'none' && !hasFile('game/bgm/none'))) return '';
+-  const url = assetSetter(fileName, type);
+-  if (!url.startsWith('./game/') || !/[%#]/.test(fileName) || fileName.includes('?')) return url;
++  return preferLiteralAssetUrl(assetSetter(fileName, type), hasFile);
++}
++
++export async function preferLiteralAssetUrl(
++  url: string, hasFile: (path: string) => boolean | undefined,
++): Promise<string> {
++  if (!url.startsWith('./game/') || !/[%#]/.test(url) || url.includes('?')) return url;
+   // Config pickers store physical filenames. Only fall back to an old encoded
+   // URL or SVG fragment when there is no file with the exact spelling.
+   const literal = url.replace(/%/g, '%25').replace(/#/g, '%23');

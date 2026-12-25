@@ -75,6 +75,10 @@ test('only end is prefilled, the installed illustrations load and match the proj
   assert.match(await fs.readFile(path.join(f.destination, 'game/config.txt'), 'utf8'), /^Default_Language:zh_CN;$/m);
   const { parser, commands } = nativeGameParser();
   assert.equal(parser.parse('end;', 'start.txt', 'game/scene/start.txt').sentenceList[0].command, commands.end);
+  const textbox = 'game/template/Stage/TextBox/textbox.scss';
+  const blank = path.join(__dirname, '../vendor/WebGAL_Terre/packages/terre2/assets/templates/MakeNovel_Blank');
+  assert.equal((await fs.readFile(path.join(f.destination, textbox), 'utf8')).trim(),
+    (await fs.readFile(path.join(blank, textbox), 'utf8')).trim());
   const assets = [];
   for (const file of ['game/background/背景.png', 'game/figure/角色A.png', 'game/figure/角色B.png']) {
     const data = await fs.readFile(path.join(f.destination, file));

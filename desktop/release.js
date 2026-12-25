@@ -37,13 +37,36 @@
     plan = null;
     get('review').hidden = get('completed').hidden = true;
     get('diagnostic').hidden = true;
-    get('reason').textContent = '';
+    get('diagnostic-summary').textContent = get('reason').textContent = '';
     get('diagnostic').querySelector('details').open = false;
     get('include-credits').checked = false;
     get('publish').hidden = false;
   }
+  // A file or directory name can contain a translated error message. Only
+  // display recovery actions for structured failures from the copy operation.
+  function copyFailure(info) {
+    const kind = format();
+    if (!info || (kind !== 'directory' && !(kind === 'zip' && get('keep-directory').checked))) return;
+    if (!['EPERM', 'EACCES'].includes(info.code) || !['export', 'delivery'].includes(info.stage)) return;
+    const date = new Date(info.at);
+    if (!Number.isFinite(date.getTime())) return;
+    const offset = -date.getTimezoneOffset();
+    const local = new Date(date.getTime() + offset * 60000).toISOString().slice(0, 19).replace('T', ' ');
+    const digits = n => String(n).padStart(2, '0');
+    const zone = 'UTC' + (offset < 0 ? '-' : '+') + digits(Math.floor(Math.abs(offset) / 60)) + ':' + digits(Math.abs(offset) % 60);
+    const output = kind === 'zip' ? 'Windows ZIP + 试玩目录' : 'Windows 目录';
+    const stage = info.stage === 'export' ? '生成播放器' : '复制到交付目录';
+    // Never include arbitrary asset names, paths or the raw OS message in the clipboard text.
+    const file = ['d3dcompiler_47.dll', 'WebGAL.exe', 'resources.pak', 'ffmpeg.dll', 'app.asar'].includes(info.file)
+      ? info.file : null;
+    return {
+      notice: `Windows 拒绝复制${file ? '“' + file + '”' : '文件'}（${info.code}）。请检查写入权限和防护记录。勿分发未完成的目录。`,
+      summary: `MakeNovel Studio · ${output} · ${stage}\n${local} ${zone} · ${info.code} · ${file || '其他文件'}`,
+    };
+  }
   async function perform(task, working) {
     if (busy) return;
+    let recovery;
     busy = true;
     controls();
     message(working || '');
@@ -52,16 +75,16 @@
       if (working && get('feedback').textContent === working) message('');
     }
     catch (error) {
-      const denied = (format() === 'directory' || (format() === 'zip' && get('keep-directory').checked))
-        && /Windows 拒绝复制“(.+?)”（(EPERM|EACCES)）/.exec(error.message);
+      const denied = error.stale && copyFailure(error.copyDenial);
       if (error.stale) clear();
       if (!plan && get('completed').hidden) {
         get('waiting').hidden = false;
-        get('waiting').textContent = denied
-          ? 'Windows 拒绝复制“' + denied[1] + '”（' + denied[2] + '）。请检查写入权限和防护记录。不要分发未完成的目录。'
-          : error.message;
+        get('waiting').textContent = denied ? denied.notice : error.message;
         get('waiting').className = 'error';
         if (denied) {
+          recovery = get('review-zip');
+          recovery.textContent = format() === 'zip' ? '检查 ZIP（不含试玩目录）' : '检查 Windows ZIP';
+          get('diagnostic-summary').textContent = denied.summary;
           get('reason').textContent = error.message;
           get('diagnostic').hidden = false;
           document.querySelector('main').scrollTop = 0;
@@ -71,12 +94,13 @@
     } finally {
       busy = false;
       controls();
+      recovery?.focus();
       if (recheckCredits) refreshCredits();
     }
   }
   async function unwrap(response) {
     const result = await response;
-    if (result.error) throw Object.assign(new Error(result.error), { stale: !!result.stale });
+    if (result.error) throw Object.assign(new Error(result.error), { stale: !!result.stale, copyDenial: result.copyDenial });
     return result.data;
   }
   function open(target) { void perform(() => unwrap(api.open(target))); }
@@ -274,18 +298,20 @@
   get('editor').onclick = () => open('editor');
   get('workbench').onclick = () => open('workbench');
   get('credits').onclick = get('open-credits').onclick = () => open('credits');
-  get('copy').onclick = () => perform(async () => {
-    const instructions = get('instructions');
-    try {
-      await navigator.clipboard.writeText(instructions.textContent);
-      message('已复制交付说明。');
-    } catch {
-      instructions.focus();
-      const selection = window.getSelection();
-      selection.selectAllChildren(instructions);
-      message('请按 Ctrl+C 复制。');
-    }
-  });
+  function copy(node, success) {
+    return perform(async () => {
+      try {
+        await navigator.clipboard.writeText(node.textContent);
+        message(success);
+      } catch {
+        node.focus();
+        window.getSelection().selectAllChildren(node);
+        message('请按 Ctrl+C 复制。');
+      }
+    });
+  }
+  get('copy').onclick = () => copy(get('instructions'), '已复制交付说明。');
+  get('copy-diagnostic').onclick = () => copy(get('diagnostic-summary'), '已复制诊断摘要。');
   get('create-check').onclick = () => perform(async () => {
     const { name, instructions } = await unwrap(api.createCheck());
     get('instructions').textContent = instructions;

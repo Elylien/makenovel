@@ -1,0 +1,2870 @@
+diff --git a/packages/webgal/src/App.tsx b/packages/webgal/src/App.tsx
+index 343b91424bbbf8ac2425883f5ae8b56bfc8f3c4c..5b1427abc5407222326d5ccf8a2ecbba59e4991c 100644
+--- a/packages/webgal/src/App.tsx
++++ b/packages/webgal/src/App.tsx
+@@ -12,7 +12,6 @@ import Menu from '@/UI/Menu/Menu';
+ import GlobalDialog from '@/UI/GlobalDialog/GlobalDialog';
+ import PanicOverlay from '@/UI/PanicOverlay/PanicOverlay';
+ import DevPanel from '@/UI/DevPanel/DevPanel';
+-import { SaveDataNotice } from '@/UI/SaveDataTools/SaveDataTools';
+ 
+ export default function App() {
+   useEffect(() => {
+@@ -32,7 +31,6 @@ export default function App() {
+       <GlobalDialog />
+       <PanicOverlay />
+       <DevPanel />
+-      <SaveDataNotice />
+     </div>
+   );
+ }
+diff --git a/packages/webgal/src/Core/controller/storage/saveGame.ts b/packages/webgal/src/Core/controller/storage/saveGame.ts
+index ad309f77a7018959e4de0b8c813808fb6d651245..120f7cffa098fb68c2f93d8c944d05e938bdbb70 100644
+--- a/packages/webgal/src/Core/controller/storage/saveGame.ts
++++ b/packages/webgal/src/Core/controller/storage/saveGame.ts
+@@ -57,7 +57,7 @@ export function getVisualSnapshotReadiness(): VisualSnapshotReadiness {
+ const latestSaveBySlot = new Map<number, number>();
+ let saveSequence = 0;
+ 
+-export const saveGame = async (index: number): Promise<boolean> => {
++export const saveGame = async (index: number, previous?: ISaveData | null): Promise<boolean> => {
+   try {
+     if (WebGAL.sceneManager.lockSceneWrite) throw new Error('场景切换或读档中，请稍后保存。');
+     const epoch = WebGAL.sceneManager.getSessionEpoch();
+@@ -67,7 +67,7 @@ export const saveGame = async (index: number): Promise<boolean> => {
+     return await trackPlayerWrite((async () => {
+       await validateForSave();
+       if (!WebGAL.sceneManager.isSessionCurrent(epoch) || latestSaveBySlot.get(index) !== sequence) return false;
+-      await writeSaveSlot(index, saveData);
++      await writeSaveSlot(index, saveData, previous);
+       return true;
+     })());
+   } catch (error) {
+diff --git a/packages/webgal/src/Core/controller/storage/savesController.ts b/packages/webgal/src/Core/controller/storage/savesController.ts
+index 80bc29240ebf4b78911e8396e2678169b96a1d83..9d33ce7cd32944de4d26e87445eb798b9ffd50de 100644
+--- a/packages/webgal/src/Core/controller/storage/savesController.ts
++++ b/packages/webgal/src/Core/controller/storage/savesController.ts
+@@ -4,6 +4,7 @@ import { webgalStore } from '@/store/store';
+ import { saveActions } from '@/store/savesReducer';
+ import { ISaveData } from '@/store/userDataInterface';
+ import cloneDeep from 'lodash/cloneDeep';
++import isEqual from 'lodash/isEqual';
+ import { isSaveStorageEnabled, getSaveStorageEpoch, reportSaveError } from './makenovelCompatibility';
+ import { setPlayerStorage, trackPlayerWrite } from './playerStorageSession';
+ 
+@@ -41,17 +42,37 @@ function observed<T>(operation: () => Promise<T>): Promise<T> {
+   void promise.catch(reportSaveError);
+   return promise;
+ }
+-function enqueue(context: StorageContext, key: string, value: ISaveData | null, commit: () => void): Promise<void> {
++// Serialize all writers to a numbered slot across game windows. A page that
++// showed an empty slot also has a reviewed value (null). Undefined is reserved
++// for automatic/quick saves and explicit reset operations.
++function enqueue(
++  context: StorageContext,
++  key: string,
++  value: ISaveData | null,
++  commit: () => void,
++  review?: { index: number; previous: ISaveData | null },
++): Promise<void> {
+   assertContext(context);
+   reads.set(key, (reads.get(key) ?? 0) + 1);
++  const persist = async () => {
++    assertContext(context);
++    if (review) {
++      const actual = (await localforage.getItem<ISaveData>(key)) ?? null;
++      assertContext(context);
++      if (!isEqual(actual, review.previous)) {
++        webgalStore.dispatch(saveActions.saveGame({ index: review.index, saveData: actual as ISaveData }));
++        throw new Error(`存档 ${review.index} 已变化，已刷新预览。本次未覆盖。`);
++      }
++    }
++    await setPlayerStorage(key, value, () => assertContext(context));
++    assertContext(context);
++    commit();
++  };
+   const write = (writes.get(key) ?? Promise.resolve())
+     .catch(() => {})
+-    .then(async () => {
+-      assertContext(context);
+-      await setPlayerStorage(key, value, () => assertContext(context));
+-      assertContext(context);
+-      commit();
+-    });
++    .then(() => typeof navigator !== 'undefined' && navigator.locks
++      ? navigator.locks.request('makenovel-save-slot:' + key, persist)
++      : persist());
+   writes.set(key, write);
+   void write
+     .finally(() => {
+@@ -60,14 +81,14 @@ function enqueue(context: StorageContext, key: string, value: ISaveData | null,
+     .catch(() => {});
+   return trackPlayerWrite(write);
+ }
+-export function writeSaveSlot(index: number, save: ISaveData | null): Promise<void> {
++export function writeSaveSlot(index: number, save: ISaveData | null, previous?: ISaveData | null): Promise<void> {
+   return observed(async () => {
+     assertIndex(index);
+     const context = captureContext();
+     const snapshot = cloneDeep(save);
+     await enqueue(context, `${context.namespace}-saves${index}`, snapshot, () => {
+       webgalStore.dispatch(saveActions.saveGame({ index, saveData: snapshot as ISaveData }));
+-    });
++    }, previous === undefined ? undefined : { index, previous: cloneDeep(previous) });
+   });
+ }
+ export function writeFastSave(save: ISaveData | null): Promise<void> {
+diff --git a/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx b/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx
+index 225678bed0322e71d2228b36df04edb806f7a9e7..5d6e649e8afdd4560fcfb0d4b189a2b5589e6138 100644
+--- a/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx
++++ b/packages/webgal/src/UI/BottomControlPanel/BottomControlPanel.tsx
+@@ -72,7 +72,7 @@ export const BottomControlPanel = () => {
+     fastSlPreview = (
+       <div className={styles.slPreviewMain}>
+         <div className={styles.imgContainer}>
+-          <img style={{ height: '100%' }} alt="q-save-preview image" src={data.previewImage} />
++          {data.previewImage && <img style={{ height: '100%' }} alt="" src={data.previewImage} />}
+         </div>
+         <div className={styles.textContainer}>
+           <div>{easyCompile(data.nowStageState.showName)}</div>
+diff --git a/packages/webgal/src/UI/GlobalDialog/GlobalDialog.tsx b/packages/webgal/src/UI/GlobalDialog/GlobalDialog.tsx
+index b2c1ae2ee35dab7ae01dc866e713fb7084ab6421..dadd0c9c028690c060bb7bdbb411d081a399b712 100644
+--- a/packages/webgal/src/UI/GlobalDialog/GlobalDialog.tsx
++++ b/packages/webgal/src/UI/GlobalDialog/GlobalDialog.tsx
+@@ -1,15 +1,10 @@
+ import styles from './globalDialog.module.scss';
+-import ReactDOM from 'react-dom';
++import { useLayoutEffect, useRef } from 'react';
+ import { useSelector } from 'react-redux';
+ import { RootState, webgalStore } from '@/store/store';
+ import { setVisibility } from '@/store/GUIReducer';
+ import { useSEByWebgalStore } from '@/hooks/useSoundEffect';
+ 
+-export default function GlobalDialog() {
+-  const isGlobalDialogShow = useSelector((state: RootState) => state.GUI.showGlobalDialog);
+-  return <>{isGlobalDialogShow && <div id="globalDialogContainer" />}</>;
+-}
+-
+ interface IShowGlobalDialogProps {
+   title: string;
+   leftText: string;
+@@ -18,44 +13,72 @@ interface IShowGlobalDialogProps {
+   rightFunc?: Function;
+ }
+ 
++let pending: IShowGlobalDialogProps | undefined;
++
+ export function showGlogalDialog(props: IShowGlobalDialogProps) {
+-  const { playSeClick, playSeEnter } = useSEByWebgalStore();
++  // Do not replace a choice under the pointer while a dialog is visible.
++  if (webgalStore.getState().GUI.showGlobalDialog && pending) return;
++  pending = props;
+   webgalStore.dispatch(setVisibility({ component: 'showGlobalDialog', visibility: true }));
+-  const handleLeft = () => {
+-    playSeClick();
+-    props.leftFunc?.();
+-    hideGlobalDialog();
+-  };
+-  const handleRight = () => {
++}
++
++export default function GlobalDialog() {
++  const visible = useSelector((state: RootState) => state.GUI.showGlobalDialog);
++  return visible && pending ? <Decision {...pending} /> : null;
++}
++
++function Decision(props: IShowGlobalDialogProps) {
++  const { playSeClick, playSeEnter } = useSEByWebgalStore();
++  const buttons = useRef<HTMLDivElement>(null);
++  const done = useRef(false);
++  useLayoutEffect(() => {
++    const previous = document.activeElement as HTMLElement | null;
++    const container = buttons.current!;
++    const cancel = container.querySelector<HTMLButtonElement>('button:last-child')!;
++    cancel.focus({ preventScroll: true });
++    const keepFocus = (event: FocusEvent) => {
++      if (!container.contains(event.target as Node)) cancel.focus({ preventScroll: true });
++    };
++    document.addEventListener('focusin', keepFocus);
++    return () => {
++      document.removeEventListener('focusin', keepFocus);
++      if (previous?.isConnected) previous.focus({ preventScroll: true });
++      pending = undefined;
++    };
++  }, []);
++  const choose = (accept: boolean) => {
++    if (done.current) return;
++    done.current = true;
+     playSeClick();
+-    props.rightFunc?.();
+     hideGlobalDialog();
++    if (accept) props.leftFunc?.();
++    else props.rightFunc?.();
+   };
+-  const renderElement = (
+-    <div className={styles.GlobalDialog_main}>
+-      <div className={styles.glabalDialog_container}>
+-        <div className={styles.glabalDialog_container_inner}>
+-          <div className={styles.title}>{props.title}</div>
+-          <div className={styles.button_list}>
+-            {props.leftText && (
+-              <div className={styles.button} onClick={handleLeft} onMouseEnter={playSeEnter}>
+-                {props.leftText}
+-              </div>
+-            )}
+-            {props.rightText && (
+-              <div className={styles.button} onClick={handleRight} onMouseEnter={playSeEnter}>
+-                {props.rightText}
+-              </div>
+-            )}
+-          </div>
++  return (
++    <div id="globalDialogContainer" className={styles.GlobalDialog_main}
++      onKeyDown={event => {
++        event.stopPropagation();
++        if (event.nativeEvent.isComposing) return;
++        if (event.key === 'Escape') {
++          event.preventDefault();
++          choose(false);
++        } else if (event.key === 'Tab') {
++          event.preventDefault();
++          const items = buttons.current?.querySelectorAll('button');
++          if (items?.length) items[items.length > 1 && items[0] === document.activeElement ? 1 : 0].focus();
++        }
++      }}>
++      <div className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="game-dialog-title">
++        <div id="game-dialog-title" className={styles.title}>{props.title}</div>
++        <div className={styles.button_list} ref={buttons}>
++          <button type="button" onMouseEnter={playSeEnter}
++            onClick={() => choose(true)}>{props.leftText || 'OK'}</button>
++          {props.rightText && <button type="button" onMouseEnter={playSeEnter}
++            onClick={() => choose(false)}>{props.rightText}</button>}
+         </div>
+       </div>
+     </div>
+   );
+-  setTimeout(() => {
+-    // eslint-disable-next-line react/no-deprecated
+-    ReactDOM.render(renderElement, document.getElementById('globalDialogContainer'));
+-  }, 100);
+ }
+ 
+ export function hideGlobalDialog() {
+diff --git a/packages/webgal/src/UI/GlobalDialog/globalDialog.module.scss b/packages/webgal/src/UI/GlobalDialog/globalDialog.module.scss
+index 70f66e736b21622a286f1095e678fbe618e959bc..47954e9dce0767b55635471004451ebc91dcf055 100644
+--- a/packages/webgal/src/UI/GlobalDialog/globalDialog.module.scss
++++ b/packages/webgal/src/UI/GlobalDialog/globalDialog.module.scss
+@@ -1,85 +1,42 @@
+ .GlobalDialog_main {
+-  height: 100%;
+-  width: 100%;
+   position: absolute;
+-  z-index: 20;
+-  background: rgba(15, 37, 64, 0.39);
+-  color: white;
+-  opacity: 0.5;
+-  animation: showGlobalDialog 0.33s forwards;
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  //font-family: "WebgalUI", -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+-  font-family: "资源圆体", serif;
+-}
+-
+-.glabalDialog_container_inner {
+-  width: 100%;
+-  height: 100%;
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  flex-flow: column;
+-  background: linear-gradient(to right,
+-    rgba(0, 92, 175, 0) 0%,
+-    rgba(0, 92, 175, 0.5) 33%,
+-    rgba(0, 92, 175, 0.85) 50%,
+-    rgba(0, 92, 175, 0.5) 66%,
+-    rgba(0, 92, 175, 0) 100%
+-  );
+-  padding: 1em 5em 1.5em 5em;
+-}
+-
+-.glabalDialog_container {
+-  height: 20%;
+-  width: 100%;
+-  border-top: 4px solid;
+-  border-bottom: 4px solid;
+-  border-image: linear-gradient(to right,
+-    rgba(255, 255, 255, 0.05) 0%,
+-    rgba(255, 255, 255, 0.85) 33%,
+-    rgba(255, 255, 255, 1) 50%,
+-    rgba(255, 255, 255, 0.85) 66%,
+-    rgba(255, 255, 255, 0.05) 100%
+-  ) 1;
+-  //padding: 1px 1px 1px 1px;
+-}
+-
+-.title {
+-  font-size: 300%;
+-  text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+-}
+-
++  inset: 0;
++  z-index: 99;
++  display: grid;
++  place-items: center;
++  background: rgba(16, 27, 45, .48);
++  color: #1c2940;
++  font: 145%/1.45 "资源圆体", "Microsoft YaHei UI", sans-serif;
++  cursor: default;
++}
++.sheet {
++  min-width: 21em;
++  max-width: 55%;
++  padding: 1.35em 1.45em;
++  border-radius: .58em;
++  border: 2px solid #cdd6e3;
++  background: white;
++  box-shadow: 0 .6em 2em rgba(18, 36, 64, .22);
++}
++.title { font-weight: 600; overflow-wrap: anywhere; }
+ .button_list {
+   display: flex;
+-  margin: auto 0 0 0;
+-}
+-
+-.button {
+-  font-size: 200%;
+-  padding: 0.15em 1em 0.15em 1em;
+-  margin: 0.2em 1em 0.2em 1em;
+-  cursor: pointer;
+-  transition: background-color 0.33s, color 0.33s, font-weight 0.33s, transform 0.33s;
+-  text-shadow: 0 0 10px rgba(255, 255, 255, 1);
+-  border-radius: 5px;
+-  //background: rgba(0, 0, 0, 0.05);
+-}
+-
+-.button:hover {
+-  font-weight: bold;
+-  color: #005caf;
+-  transform: scale(1.1, 1.1);
+-  text-shadow: 0 0 15px rgba(0, 0, 0, 0);
+-  background: rgba(255, 255, 255, 0.85);
+-}
+-
+-@keyframes showGlobalDialog {
+-  0% {
+-    opacity: 0;
+-  }
+-  100% {
+-    opacity: 1;
++  flex-wrap: wrap;
++  justify-content: flex-end;
++  gap: .7em;
++  margin-top: 1.35em;
++  button {
++    min-width: 5em;
++    padding: .4em .85em;
++    border-radius: .3em;
++    border: 2px solid #b8c5d9;
++    font: inherit;
++    background: #fff;
++    color: #2b3f5c;
++    cursor: pointer;
++    &:hover { background: #edf3ff; }
++    &:first-child { background: #285ac0; border-color: #285ac0; color: white; }
++    &:first-child:hover { background: #1a479f; }
++    &:focus-visible { outline: 4px solid #295abd; outline-offset: 4px; }
+   }
+ }
+diff --git a/packages/webgal/src/UI/Menu/Menu.tsx b/packages/webgal/src/UI/Menu/Menu.tsx
+index 0cda63dde02a43087f483ec3f4d9fa32e7f5712e..2907ba8d97368aea290b8a89a888066be1a66c5f 100644
+--- a/packages/webgal/src/UI/Menu/Menu.tsx
++++ b/packages/webgal/src/UI/Menu/Menu.tsx
+@@ -1,3 +1,4 @@
++import { SaveDataNotice } from '@/UI/SaveDataTools/SaveDataTools';
+ import { FC } from 'react';
+ import styles from './menu.module.scss';
+ import { MenuPanel } from './MenuPanel/MenuPanel';
+@@ -15,6 +16,7 @@ import { Flowchart } from '@/UI/Flowchart/Flowchart';
+  */
+ const Menu: FC = () => {
+   const GUIState = useSelector((state: RootState) => state.GUI);
++  if (!GUIState.showMenuPanel) return <SaveDataNotice />;
+   let currentTag;
+   switch (GUIState.currentMenuTag) {
+     case MenuPanelTag.Save:
+@@ -31,14 +33,11 @@ const Menu: FC = () => {
+       break;
+   }
+   return (
+-    <>
+-      {GUIState.showMenuPanel && (
+-        <div className={styles.Menu_main}>
+-          <div className={styles.Menu_TagContent}>{currentTag}</div>
+-          <MenuPanel />
+-        </div>
+-      )}
+-    </>
++    <div className={styles.Menu_main}>
++      <div className={styles.notice}><SaveDataNotice /></div>
++      <div className={styles.Menu_TagContent}>{currentTag}</div>
++      <MenuPanel />
++    </div>
+   );
+ };
+ 
+diff --git a/packages/webgal/src/UI/Menu/Options/Display/Display.tsx b/packages/webgal/src/UI/Menu/Options/Display/Display.tsx
+index af0823d7ad9cedf3fee0ff308d7ee510b35e0367..bc2f0845e40949626e70e0c522bfc5a372ca0bbb 100644
+--- a/packages/webgal/src/UI/Menu/Options/Display/Display.tsx
++++ b/packages/webgal/src/UI/Menu/Options/Display/Display.tsx
+@@ -27,7 +27,7 @@ export function Display() {
+     : 0;
+ 
+   return (
+-    <div className={styles.Options_main_content_half}>
++    <div className={styles.Options_main_content_half} data-display={isFullscreenSupported}>
+       {isFullscreenSupported && (
+         <NormalOption key="fullScreen" title={t('fullScreen.title')}>
+           <NormalButton
+@@ -90,7 +90,6 @@ export function Display() {
+         />
+       </NormalOption>
+       <NormalOption full key="textPreview" title={t('textPreview.title')}>
+-        {/* 这是一个临时的组件，用于模拟文本预览的效果 */}
+         <TextPreview />
+       </NormalOption>
+     </div>
+diff --git a/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss b/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss
+index 42032c655ba33d493d20e86662184a90340d9502..13532d34db93f224bb68798ec1d0184b075471a8 100644
+--- a/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/KeyBindings/keyBindings.module.scss
+@@ -1,44 +1,36 @@
+ .panel {
+-  width: min(100%, 36em);
+-  align-self: flex-start;
+-  color: #364e41;
+-  font-family: inherit;
+-  font-size: 145%;
++  padding: 1em 1.25em;
++  border: 2px solid #cbd5e4;
++  border-radius: .55em;
++  background: white;
++  color: #263952;
++  p { color: #455e80; margin: 0 0 .55em; }
++  strong { font-weight: 600; }
++  button {
++    color: #2c4163;
++    font: inherit;
++    font-size: .94em;
++    background: white;
++    border: 2px solid #b5c5dd;
++    border-radius: .35em;
++    padding: .34em .78em;
++    cursor: pointer;
++    &:enabled:hover { color: #163e92; background: #edf3ff; }
++    &:focus-visible { outline: 4px solid #2455b7; outline-offset: 2px; }
++    &[aria-pressed=true] { color: white; background: #285ac0; }
++    &:disabled { opacity: .6; }
++  }
+ }
+-
+ .row, .footer, .slots {
+   display: flex;
+   align-items: center;
+   flex-wrap: wrap;
+-  gap: .55em;
++  gap: .52em;
+ }
+-
+ .row {
+   justify-content: space-between;
+-  padding: .8em 0;
+-  border-bottom: 1px solid rgba(50, 80, 55, .24);
++  padding: .51em 0;
++  border-bottom: 2px solid #e2e7ef;
+ }
+-
+-.panel button {
+-  color: inherit;
+-  font: inherit;
+-  background: transparent;
+-  border: 1px solid rgba(50, 80, 55, .4);
+-  border-radius: .25em;
+-  padding: .25em .6em;
+-  cursor: pointer;
+-}
+-
+-.panel button:focus-visible {
+-  outline: 2px solid #227d51;
+-  outline-offset: 2px;
+-}
+-
+-.panel button[aria-pressed="true"] {
+-  color: white;
+-  background: #346649;
+-}
+-
+-.panel button:disabled { opacity: .55; }
+-.footer { margin-top: 1em; }
+-.message { min-height: 1.4em; font-size: .84em; margin: .6em 0; }
++.footer { margin-top: .9em; }
++.panel .message { min-height: 1.4em; font-size: .88em; margin: .6em 0 0; }
+diff --git a/packages/webgal/src/UI/Menu/Options/NormalButton.tsx b/packages/webgal/src/UI/Menu/Options/NormalButton.tsx
+index 9a3e313c03dac075705849000778b07240330376..c84220919588d82ea65efe26fe4cc6ec3c784648 100644
+--- a/packages/webgal/src/UI/Menu/Options/NormalButton.tsx
++++ b/packages/webgal/src/UI/Menu/Options/NormalButton.tsx
+@@ -1,44 +1,14 @@
+-import { ReactElement } from 'react';
+-import { INormalButton } from '@/UI/Menu/Options/OptionInterface';
++import { INormalButton } from './OptionInterface';
+ import styles from './normalButton.module.scss';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ 
+ export const NormalButton = (props: INormalButton) => {
+-  const len: number = props.textList.length;
+-  const buttonList: Array<ReactElement> = [];
+   const { playSeEnter, playSeSwitch } = useSoundEffect();
+-  for (let i = 0; i < len; i++) {
+-    if (i === props.currentChecked) {
+-      const t = (
+-        <div
+-          key={props.textList[i] + i + props}
+-          className={styles.NormalButton + ' ' + styles.NormalButtonChecked}
+-          onClick={() => {
+-            playSeSwitch();
+-            props.functionList[i]();
+-          }}
+-          onMouseEnter={playSeEnter}
+-        >
+-          {props.textList[i]}
+-        </div>
+-      );
+-      buttonList.push(t);
+-    } else {
+-      const t = (
+-        <div
+-          key={props.textList[i] + i}
+-          className={styles.NormalButton}
+-          onClick={() => {
+-            playSeSwitch();
+-            props.functionList[i]();
+-          }}
+-          onMouseEnter={playSeEnter}
+-        >
+-          {props.textList[i]}
+-        </div>
+-      );
+-      buttonList.push(t);
+-    }
+-  }
+-  return <>{buttonList}</>;
++  const choices = props.currentChecked >= 0 && props.currentChecked < props.textList.length;
++  return <>{props.textList.map((label, i) => (
++    <button className={styles.NormalButton} key={i} type="button"
++      aria-pressed={choices ? i === props.currentChecked : undefined}
++      onClick={() => { playSeSwitch(); props.functionList[i](); }}
++      onMouseEnter={playSeEnter}>{label}</button>
++  ))}</>;
+ };
+diff --git a/packages/webgal/src/UI/Menu/Options/NormalOption.tsx b/packages/webgal/src/UI/Menu/Options/NormalOption.tsx
+index 850725fa5e4b6a85dedbb8ad11ce451f961e9ca2..a582e3851872df1ff7cdcb8b3369aa5a935b24ee 100644
+--- a/packages/webgal/src/UI/Menu/Options/NormalOption.tsx
++++ b/packages/webgal/src/UI/Menu/Options/NormalOption.tsx
+@@ -1,17 +1,11 @@
++import type { ReactNode } from 'react';
+ import styles from './normalOption.module.scss';
+ 
+-export const NormalOption = (props: any) => {
++export function NormalOption({ title, full, children }: { title: string; full?: boolean; children: ReactNode }) {
+   return (
+-    <div className={styles.NormalOption} style={{ width: props.full ? '100%' : 'auto', ...props.style }}>
+-      {/* <div className={styles.NormalOption_title_sd}>{props.title}</div> */}
+-      {/* <div className={styles.NormalOption_title_bef}>{props.title}</div> */}
+-      <div className={styles.NormalOption_title}>{props.title}</div>
+-      <div
+-        className={styles.NormalOption_buttonList}
+-        style={{ width: props.full ? '100%' : 'auto', overflow: props.full ? 'hidden' : undefined }}
+-      >
+-        {props.children}
+-      </div>
++    <div className={styles.NormalOption} data-full={full} role="group" aria-label={title}>
++      <div className={styles.title}>{title}</div>
++      <div className={styles.controls}>{children}</div>
+     </div>
+   );
+-};
++}
+diff --git a/packages/webgal/src/UI/Menu/Options/OptionSlider.tsx b/packages/webgal/src/UI/Menu/Options/OptionSlider.tsx
+index 17a05235f5838a1e53878f44f32546cdb9cf8a2a..bc9fb5c0b8108f3e312ab1ed057d8a9c204227c6 100644
+--- a/packages/webgal/src/UI/Menu/Options/OptionSlider.tsx
++++ b/packages/webgal/src/UI/Menu/Options/OptionSlider.tsx
+@@ -1,74 +1,15 @@
+ import './slider.css';
+-import { ISlider } from '@/UI/Menu/Options/OptionInterface';
+-import { useEffect, useState, useRef } from 'react';
++import { ISlider } from './OptionInterface';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ 
+ export const OptionSlider = (props: ISlider) => {
+   const { playSeEnter } = useSoundEffect();
+-  const [currentValue, setCurrentValue] = useState(props.initValue);
+-  const [isHovered, setIsHovered] = useState(false);
+-  const [isDragging, setIsDragging] = useState(false);
+-  const inputRef = useRef<HTMLInputElement>(null);
+-
+-  useEffect(() => {
+-    const handleMouseUp = () => setIsDragging(false);
+-    document.addEventListener('mouseup', handleMouseUp);
+-    return () => document.removeEventListener('mouseup', handleMouseUp);
+-  }, []);
+-
+-  useEffect(() => {
+-    setCurrentValue(props.initValue);
+-  }, [props.initValue]);
+-
+-  const calculateBubblePosition = () => {
+-    if (!inputRef.current) return 0;
+-    const input = inputRef.current;
+-    const min = props.min || 0;
+-    const max = props.max || 100;
+-    const ratio = (currentValue - min) / (max - min);
+-    const sliderWidth = input.offsetWidth;
+-    const thumbWidth = sliderWidth * 0.072;
+-    return ratio * (sliderWidth - thumbWidth) + thumbWidth / 2;
+-  };
+-
+   return (
+     <div className="Option_WebGAL_slider">
+-      <input
+-        id={props.uniqueID}
+-        ref={inputRef}
+-        type="range"
+-        value={currentValue}
+-        min={props.min}
+-        max={props.max}
+-        onChange={(e) => {
+-          const value = parseFloat(e.target.value);
+-          setCurrentValue(value);
+-          props.onChange(e);
+-        }}
+-        onMouseEnter={() => setIsHovered(true)}
+-        onMouseLeave={() => !isDragging && setIsHovered(false)}
+-        onMouseDown={() => setIsDragging(true)}
+-        onFocus={playSeEnter}
+-        onMouseOver={playSeEnter}
+-        onTouchStart={() => {
+-          setIsDragging(true);
+-          setIsHovered(true);
+-        }}
+-        onTouchEnd={() => {
+-          setIsDragging(false);
+-          setIsHovered(false);
+-        }}
+-      />
+-      {(isHovered || isDragging) && (
+-        <div
+-          className="bubble"
+-          style={{
+-            left: `${calculateBubblePosition()}px`,
+-          }}
+-        >
+-          {Number(currentValue.toFixed(1))}
+-        </div>
+-      )}
++      <input type="range" id={props.uniqueID} aria-label={props.uniqueID}
++        value={props.initValue} min={props.min ?? 0} max={props.max ?? 100}
++        onChange={props.onChange} onFocus={playSeEnter} onMouseEnter={playSeEnter} />
++      <output htmlFor={props.uniqueID} aria-hidden="true">{props.initValue}</output>
+     </div>
+   );
+ };
+diff --git a/packages/webgal/src/UI/Menu/Options/Options.tsx b/packages/webgal/src/UI/Menu/Options/Options.tsx
+index d4f59927fbb0b53e92d8fc93db98e50b2953c888..a8e6e167c0cde71e7c5e6f18ecfd5249fd1fafc2 100644
+--- a/packages/webgal/src/UI/Menu/Options/Options.tsx
++++ b/packages/webgal/src/UI/Menu/Options/Options.tsx
+@@ -9,83 +9,35 @@ import { KeyBindings } from './KeyBindings/KeyBindings';
+ import useTrans from '@/hooks/useTrans';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ 
+-enum optionPage {
+-  'System',
+-  'Display',
+-  'Sound',
+-  'Keyboard',
+-}
++const sections = [
++  { label: 'pages.system.title', Content: System },
++  { label: 'pages.display.title', Content: Display },
++  { label: 'pages.sound.title', Content: Sound },
++  { label: '$menu.slots.keys', Content: KeyBindings },
++];
+ 
+ export const Options: FC = () => {
+   const { playSeEnter, playSeSwitch } = useSoundEffect();
+-  const currentOptionPage = useValue(optionPage.System);
+-  useEffect(getStorage, []);
+-
+-  function getClassName(page: optionPage) {
+-    if (page === currentOptionPage.value) {
+-      return styles.Options_page_button + ' ' + styles.Options_page_button_active;
+-    } else return styles.Options_page_button;
+-  }
+-
++  const section = useValue(0);
+   const t = useTrans('menu.options.');
++  useEffect(getStorage, []);
++  const { Content, label } = sections[section.value];
+ 
+   return (
+-    <div className={styles.Options_main}>
+-      <div className={styles.Options_top}>
+-        <div className={styles.Options_title}>
+-          <div className={styles.Option_title_text}>{t('title')}</div>
+-        </div>
+-      </div>
++    <section aria-label={t('title')} className={styles.Options_main}>
++      <h1>{t('title')}</h1>
+       <div className={styles.Options_page_container}>
+         <div className={styles.Options_button_list}>
+-          <div
+-            onClick={() => {
+-              currentOptionPage.set(optionPage.System);
+-              playSeSwitch();
+-            }}
+-            className={getClassName(optionPage.System)}
+-            onMouseEnter={playSeEnter}
+-          >
+-            {t('pages.system.title')}
+-          </div>
+-          <div
+-            onClick={() => {
+-              currentOptionPage.set(optionPage.Display);
+-              playSeSwitch();
+-            }}
+-            className={getClassName(optionPage.Display)}
+-            onMouseEnter={playSeEnter}
+-          >
+-            {t('pages.display.title')}
+-          </div>
+-          <div
+-            onClick={() => {
+-              currentOptionPage.set(optionPage.Sound);
+-              playSeSwitch();
+-            }}
+-            className={getClassName(optionPage.Sound)}
+-            onMouseEnter={playSeEnter}
+-          >
+-            {t('pages.sound.title')}
+-          </div>
+-          <button
+-            type="button"
+-            className={`${getClassName(optionPage.Keyboard)} ${styles.keyboardTab}`}
+-            aria-pressed={currentOptionPage.value === optionPage.Keyboard}
+-            onClick={() => {
+-              currentOptionPage.set(optionPage.Keyboard);
+-              playSeSwitch();
+-            }}
+-            onMouseEnter={playSeEnter}
+-          >键位</button>
++          {sections.map((entry, i) => (
++            <button type="button" key={entry.label} aria-pressed={section.value === i}
++              onClick={() => { section.set(i); playSeSwitch(); }}
++              onMouseEnter={playSeEnter}>{t(entry.label)}</button>
++          ))}
+         </div>
+-        <div className={styles.Options_main_content}>
+-          {currentOptionPage.value === optionPage.Display && <Display />}
+-          {currentOptionPage.value === optionPage.System && <System />}
+-          {currentOptionPage.value === optionPage.Sound && <Sound />}
+-          {currentOptionPage.value === optionPage.Keyboard && <KeyBindings />}
++        <div key={label} className={styles.Options_main_content} role="region" aria-label={t(label)}>
++          <Content />
+         </div>
+       </div>
+-    </div>
++    </section>
+   );
+ };
+diff --git a/packages/webgal/src/UI/Menu/Options/System/About.tsx b/packages/webgal/src/UI/Menu/Options/System/About.tsx
+index 1c0dbbe1a90154b716e0409c8f8d6a6756d89310..799ab4f67c52815dd78c9e2c0bc82c0a91e16d59 100644
+--- a/packages/webgal/src/UI/Menu/Options/System/About.tsx
++++ b/packages/webgal/src/UI/Menu/Options/System/About.tsx
+@@ -7,9 +7,10 @@ export default function About(props: { onClose: () => void }) {
+   const t = useTrans('menu.options.pages.system.options.about.');
+   return (
+     <div className={s.about}>
+-      <div className={s.backButton} onClick={props.onClose}>
+-        <Left className={s.icon} theme="outline" size="35" strokeWidth={3} fill="#333" />
+-      </div>
++      <button type="button" className={s.backButton} onClick={props.onClose}>
++        <Left className={s.icon} theme="outline" size="1.1em" strokeWidth={3} fill="currentColor" />
++        {t('$menu.exit.title')}
++      </button>
+       <div className={s.title}>{t('subTitle')}</div>
+       <div className={s.title}>{t('version')}</div>
+       <div className={s.text}>{__INFO.version}</div>
+diff --git a/packages/webgal/src/UI/Menu/Options/System/System.tsx b/packages/webgal/src/UI/Menu/Options/System/System.tsx
+index 86006cb1427d0fd060885b4fd335a75bed36ff08..305635c7ce865ff1816162b710a275f8884318fb 100644
+--- a/packages/webgal/src/UI/Menu/Options/System/System.tsx
++++ b/packages/webgal/src/UI/Menu/Options/System/System.tsx
+@@ -18,7 +18,6 @@ import useSoundEffect from '@/hooks/useSoundEffect';
+ import { saveActions } from '@/store/savesReducer';
+ import { dumpFastSaveToStorage, dumpSavesToStorage } from '@/Core/controller/storage/savesController';
+ import { OptionSlider } from '@/UI/Menu/Options/OptionSlider';
+-import { Info } from '@icon-park/react';
+ import { SaveDataTools } from '@/UI/SaveDataTools/SaveDataTools';
+ import { reportSaveError, getSaveStorageEpoch } from '@/Core/controller/storage/makenovelCompatibility';
+ import { clearFavorites } from '@/Core/controller/storage/makenovelFavorites';
+@@ -31,14 +30,13 @@ export function System() {
+   const { playSeDialogOpen, playSeEnter, playSeSwitch } = useSoundEffect();
+ 
+   const [showAbout, setShowAbout] = useState(false);
+-  const [showLanguageSelect, setShowLanguageSelect] = useState(false);
+ 
+   function toggleAbout() {
+     setShowAbout(!showAbout);
+   }
+ 
+   return (
+-    <div className={styles.Options_main_content_half}>
++    <div className={styles.Options_main_content_half} data-system>
+       {showAbout && <About onClose={toggleAbout} />}
+       {!showAbout && (
+         <>
+@@ -69,57 +67,19 @@ export function System() {
+               currentChecked={userDataState.optionData.skipAll ? 1 : 0}
+             />
+           </NormalOption>
+-          <NormalOption
+-            key="option7"
+-            title={t('language.title')}
+-            style={{ zIndex: showLanguageSelect ? 1 : undefined }}
+-          >
+-            <div
+-              className={styles.Option_select}
+-              onBlur={(event) => {
+-                if (!event.currentTarget.contains(event.relatedTarget)) setShowLanguageSelect(false);
+-              }}
+-            >
+-              <button
+-                type="button"
+-                className={`${styles.Option_select_button} ${
+-                  showLanguageSelect ? styles.Option_select_button_active : ''
+-                }`}
+-                onClick={() => {
+-                  playSeSwitch();
+-                  setShowLanguageSelect(!showLanguageSelect);
+-                }}
+-                onMouseEnter={playSeEnter}
+-              >
+-                {languages[language[userDataState.optionData.language]]}
+-              </button>
+-              {showLanguageSelect && (
+-                <div className={styles.Option_select_menu}>
+-                  {Object.entries(languages).map(([key, name]) => {
+-                    const value = language[key as keyof typeof language] as language;
+-                    return (
+-                      <button
+-                        type="button"
+-                        key={key}
+-                        className={`${styles.Option_select_item} ${
+-                          value === userDataState.optionData.language ? styles.Option_select_item_active : ''
+-                        }`}
+-                        onClick={() => {
+-                          playSeSwitch();
+-                          setLanguage(value);
+-                          setShowLanguageSelect(false);
+-                        }}
+-                        onMouseEnter={playSeEnter}
+-                      >
+-                        {name}
+-                      </button>
+-                    );
+-                  })}
+-                </div>
+-              )}
+-            </div>
++          <NormalOption key="option7" title={t('language.title')}>
++            <select aria-label={t('language.title')} value={userDataState.optionData.language}
++              onChange={event => {
++                playSeSwitch();
++                setLanguage(Number(event.target.value) as language);
++              }}>
++              {Object.entries(languages).map(([key, name]) => (
++                <option key={key} value={language[key as keyof typeof language]}>{name}</option>
++              ))}
++            </select>
+           </NormalOption>
+-          <NormalOption key="option2" title={t('resetData.title')}>
++          <SaveDataTools />
++          <NormalOption full key="option2" title={t('resetData.title')}>
+             <NormalButton
+               textList={t(
+                 'resetData.options.clearGameSave',
+@@ -183,10 +143,9 @@ export function System() {
+               currentChecked={3}
+             />
+           </NormalOption>
+-          <SaveDataTools />
+-          <div className={styles.About_title_text} onClick={toggleAbout}>
+-            <Info theme="outline" size="32" fill="#227D515F" />
+-          </div>
++          <button type="button" className={styles.about} onClick={toggleAbout} onMouseEnter={playSeEnter}>
++            {t('about.title')}
++          </button>
+         </>
+       )}
+     </div>
+diff --git a/packages/webgal/src/UI/Menu/Options/System/about.module.scss b/packages/webgal/src/UI/Menu/Options/System/about.module.scss
+index 7cdee3bc9bf4f160e37743a56df5662225b22bd5..1e1f0e70da62f8e8a8ab4643d1848c2a44bc4501 100644
+--- a/packages/webgal/src/UI/Menu/Options/System/about.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/System/about.module.scss
+@@ -1,46 +1,24 @@
+-.backButton{
++.about {
++  grid-column: 1/-1;
++  padding: 1em 1.2em;
++  border: 2px solid #cbd5e4;
++  border-radius: .55em;
++  background: white;
++}
++.backButton {
+   display: flex;
+-  justify-content: center;
++  gap: .4em;
+   align-items: center;
+-  width: 50px;
+-  height: 50px;
+-  background: rgba(0,0,0,0.1);
+-  border-radius: 4px;
++  padding: .34em .75em;
++  border: 2px solid #b5c5dd;
++  background: white;
++  color: #2c4163;
++  font: inherit;
++  border-radius: .36em;
+   cursor: pointer;
++  &:hover { color: #174598; background: #edf3ff; }
++  &:focus-visible { outline: 4px solid #2455b7; }
+ }
+-
+-.backButton:hover{
+-  background: rgba(0,0,0,0.2);
+-}
+-
+-.about{
+-  padding: 10px 0 0 0;
+-}
+-
+-.icon{
+-  display: inline-flex;
+-}
+-
+-.title{
+-  color: transparent;
+-  background: linear-gradient(to left, #227D51, rgba(81, 110, 65, 1));
+-  -webkit-background-clip: text;
+-  font-size: 200%;
+-  //border-bottom: 2px solid rgba(81, 110, 65, 0.9);
+-  padding: 0.15em 0.5em 0.15em 0.1em;
+-  font-weight: bold;
+-  margin-top: 20px;
+-}
+-
+-.text{
+-  color: rgba(81, 110, 65, 1);
+-  padding: 0 0 0 10px;
+-  font-size: 135%;
+-  a{
+-    color: rgba(81, 110, 65, 1);
+-  }
+-}
+-
+-.contributor{
+-  padding: 0 10px 0 0;
+-}
++.icon { display: flex; }
++.title { font-weight: 600; margin: .85em 0 .25em; }
++.text { color: #3b4e6d; overflow-wrap: anywhere; a { color: #1b4eb0; } }
+diff --git a/packages/webgal/src/UI/Menu/Options/TextPreview/TextPreview.tsx b/packages/webgal/src/UI/Menu/Options/TextPreview/TextPreview.tsx
+index 4ecc7842348c6d0c7c875db54e62d5e269e452ed..8e383b7cdeeebf96dc8c404cfbe2d162ba6f11b1 100644
+--- a/packages/webgal/src/UI/Menu/Options/TextPreview/TextPreview.tsx
++++ b/packages/webgal/src/UI/Menu/Options/TextPreview/TextPreview.tsx
+@@ -10,7 +10,7 @@ import { compileSentence } from '@/Stage/TextBox/TextBox';
+ import { useState } from 'react';
+ import { useStageState } from '@/hooks/useStageState';
+ 
+-export const TextPreview = (props: any) => {
++export const TextPreview = () => {
+   const t = useTrans('menu.options.pages.display.options.');
+   const userDataState = useSelector((state: RootState) => state.userData);
+   const stageState = useStageState();
+@@ -25,7 +25,7 @@ export const TextPreview = (props: any) => {
+   const isSafari = /^((?!chrome|android).)*safari/i.test(userAgent);
+   const previewText = t('textPreview.text');
+   const previewTextArray = compileSentence(previewText, 3);
+-  const showNameText = t('textPreview.title');
++  const showNameText = t('textPreview.speaker');
+   const showNameArray = compileSentence(showNameText, 3);
+   const isHasName = showNameText !== '';
+ 
+@@ -64,7 +64,14 @@ export const TextPreview = (props: any) => {
+     <div
+       className={styles.textPreviewMain}
+       style={{
+-        background: previewBackground ? `bottom / cover no-repeat url(${previewBackground})` : 'rgba(0, 0, 0, 0.1)',
++        background: previewBackground ? `bottom / cover no-repeat url(${JSON.stringify(previewBackground)})` : '#445672',
++      }}
++      role="button" tabIndex={0} aria-label={t('textPreview.title')}
++      onKeyDown={event => {
++        if (event.key === 'Enter' || event.key === ' ') {
++          event.preventDefault();
++          forcePreviewUpdate();
++        }
+       }}
+       onClick={forcePreviewUpdate}
+     >
+diff --git a/packages/webgal/src/UI/Menu/Options/TextPreview/textPreview.module.scss b/packages/webgal/src/UI/Menu/Options/TextPreview/textPreview.module.scss
+index 420b3bd6d4fa21fb5ea243e4e406ebe6c0e0c71a..645e17ed13c9e6502af1399123aac0aeb9ba2389 100644
+--- a/packages/webgal/src/UI/Menu/Options/TextPreview/textPreview.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/TextPreview/textPreview.module.scss
+@@ -1,12 +1,15 @@
+ .textPreviewMain {
+-  z-index: 1;
++  box-sizing: border-box;
++  height: 15.8em;
+   padding: 1em;
+-  min-height: 480px;
+   width: 100%;
++  cursor: pointer;
++  border-radius: .45em;
++  overflow: hidden;
++  &:focus-visible { outline: 4px solid #2455b7; outline-offset: 3px; }
+ }
+-
+ .textbox {
+   width: 100%;
+   height: 100%;
+   position: relative;
+-}
+\ No newline at end of file
++}
+diff --git a/packages/webgal/src/UI/Menu/Options/normalButton.module.scss b/packages/webgal/src/UI/Menu/Options/normalButton.module.scss
+index 2f48b267e94f2bad9526a4d3b4e44eab469d10c1..d35700de14416c6b3bcafdca828a9382f0378680 100644
+--- a/packages/webgal/src/UI/Menu/Options/normalButton.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/normalButton.module.scss
+@@ -1,23 +1,13 @@
+ .NormalButton {
+-  font-size: 150%;
+-  box-sizing: border-box;
+-  padding: 0.2em 1em 0.2em 1em;
+-  background-color: rgba(50, 50, 50, 0.05);
+-  margin: 0 0.4em 0 0;
+-  color: rgba(160, 170, 160, 1);
++  padding: .35em .78em;
++  border: 2px solid #b5c5dd;
++  border-radius: .36em;
+   cursor: pointer;
+-  border-bottom: 2px solid transparent;
+-}
+-
+-.NormalButton:hover {
+-  border-bottom: 2px solid rgba(81, 110, 65, 0.9);
+-  color: rgba(81, 110, 65, 0.9);
+-  font-weight: bold;
+-}
+-
+-.NormalButtonChecked {
+-  background-color: rgba(81, 110, 65, 0.15);
+-  border-bottom: 2px solid rgba(81, 110, 65, 0.9);
+-  color: rgba(81, 110, 65, 0.9);
+-  font-weight: bold;
++  font: inherit;
++  color: #334966;
++  background: #fff;
++  overflow-wrap: anywhere;
++  &:hover { color: #153f97; border-color: #87aceb; background: #eff4ff; }
++  &[aria-pressed=true] { color: #174598; border-color: #9dbdf2; background: #e4edff; }
++  &:focus-visible { outline: 4px solid #2455b7; outline-offset: 2px; }
+ }
+diff --git a/packages/webgal/src/UI/Menu/Options/normalOption.module.scss b/packages/webgal/src/UI/Menu/Options/normalOption.module.scss
+index 8f368f6fc10b17f4e5573ca495f8618172101213..6eb356ee817eb7c3b7fe1c41db8475555882e4a9 100644
+--- a/packages/webgal/src/UI/Menu/Options/normalOption.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/normalOption.module.scss
+@@ -1,64 +1,24 @@
+ .NormalOption {
+-  margin: 0.2em 1em 0.2em 1em;
+-  padding: 0.2em 0.2em 0.2em 0.2em;
+   display: flex;
+-  flex-flow: column;
+-  align-items: flex-start;
+-  animation: Elements_in ease-out 0.7s forwards;
++  flex-direction: column;
++  padding: .85em 1em;
++  gap: .63em;
++  background: white;
++  border: 2px solid #cbd5e4;
++  border-radius: .52em;
++  min-width: 0;
++  &[data-full=true] { grid-column: 1/-1; }
+ }
+-
+-.NormalOption_title {
+-  //color: rgba(81, 110, 65, 0.9);
+-  color: transparent;
+-  background: linear-gradient(to left, #227D51, rgba(81, 110, 65, 1));
+-  -webkit-background-clip: text;
+-  font-size: 200%;
+-  //border-bottom: 2px solid rgba(81, 110, 65, 0.9);
+-  padding: 0.15em 0.5em 0.15em 0.1em;
+-  font-weight: bold;
++.title {
++  font-weight: 600;
++  color: #25354d;
++  overflow-wrap: anywhere;
+ }
+-
+-.NormalOption_title_bef {
+-  font-weight: bold;
+-  font-size: 200%;
+-  content: attr(data-text);
+-  position: absolute;
+-  -webkit-text-stroke: 3px rgba(0, 0, 0, 1);
+-  z-index: -1;
+-  padding: 0.15em 0.5em 0.15em 0.1em;
+-}
+-
+-.NormalOption_title_sd {
+-  font-weight: bold;
+-  color: rgba(0, 0, 0, 0);
+-  font-size: 200%;
+-  position: absolute;
+-  z-index: -1;
+-  padding: 0.15em 0.5em 0.15em 0.1em;
+-  text-shadow: 0.04em 0.04em rgba(81, 110, 65, 0.9),
+-    0.05em 0.05em rgba(81, 110, 65, 0.9),
+-    0.06em 0.06em rgba(81, 110, 65, 0.9),
+-    0.07em 0.07em rgba(81, 110, 65, 0.9),
+-    0.08em 0.08em rgba(81, 110, 65, 0.9),
+-    0.09em 0.09em rgba(81, 110, 65, 0.9),
+-    0.10em 0.10em rgba(81, 110, 65, 0.9);
+-  //0.11em 0.11em rgba(81, 110, 65, 0.9),
+-  //0.12em 0.12em rgba(81, 110, 65, 0.9);
+-}
+-
+-.NormalOption_buttonList {
+-  padding: 0.5em 0 0.5em 0;
++.controls {
+   display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: .38em;
++  min-width: 0;
++  font-size: .94em;
+ }
+-
+-@keyframes Elements_in {
+-  0% {
+-    opacity: 0;
+-    transform: scale(1.03, 1.03) translate(-25px, -20px);
+-  }
+-
+-  100% {
+-    opacity: 1;
+-    transform: scale(1, 1) translate(0, 0);
+-  }
+-}
+\ No newline at end of file
+diff --git a/packages/webgal/src/UI/Menu/Options/options.module.scss b/packages/webgal/src/UI/Menu/Options/options.module.scss
+index 396624088faa0599eb65066eed4e56f75dfcb056..7a4f1d01136c150d08d1ee7ec34de99fe350a5d2 100644
+--- a/packages/webgal/src/UI/Menu/Options/options.module.scss
++++ b/packages/webgal/src/UI/Menu/Options/options.module.scss
+@@ -1,206 +1,104 @@
+ .Options_main {
+-  position: absolute;
+-  cursor: default;
+-  height: 90%;
+-  width: 100%;
+-  //background: rgba(255, 255, 255, 0.65);
+-}
+-
+-.Options_top {
+-  height: 15%;
+-  width: 100%;
+-  display: flex;
+-  align-items: flex-start;
+-}
+-
+-.Options_title {
+-  font-family: "思源宋体", serif;
+-  letter-spacing: 0.1em;
+-  font-size: 225%;
+-  margin: 0.5em 0 0.5em 0;
+-  padding: 0.2em 2em 0.2em 1.1em;
++  height: 100%;
+   box-sizing: border-box;
+-  //background-color: rgba(255, 255, 255, 0.99);
+-  //border-right: .2em solid rgba(81, 110, 65, 0.9);
+-  //box-shadow: .1em .1em .8em .2em rgba(0, 0, 0, 0.07);
+-}
+-
+-.Option_title_text {
+-  font-size: 165%;
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(to left, #227D51, rgba(81, 110, 65, 1));
+-  -webkit-background-clip: text;
+-  animation: Elements_in ease-out 0.7s forwards;
++  display: flex;
++  flex-direction: column;
++  padding: 1.35em 3.5% 1.25em;
++  color: #19273e;
++  font: 130%/1.4 "资源圆体", "Microsoft YaHei UI", sans-serif;
++  gap: 1em;
++  h1 {
++    margin: 0;
++    font-size: 1.44em;
++    line-height: 1.6;
++    font-weight: 600;
++  }
+ }
+-
+-.Option_title_text_shadow {
+-  position: absolute;
+-  color: rgba(0, 0, 0, 0);
+-  -webkit-text-stroke: 3px rgba(0, 0, 0, 1);
+-  z-index: -1;
++.Options_page_container {
++  display: flex;
++  gap: .95em;
++  min-height: 0;
++  flex: 1;
+ }
+-
+-.Option_title_text_ts {
+-  position: absolute;
+-  color: rgba(0, 0, 0, 0);
+-  text-shadow: 0.04em 0.04em rgba(81, 110, 65, 0.9),
+-    0.05em 0.05em rgba(81, 110, 65, 0.9),
+-    0.06em 0.06em rgba(81, 110, 65, 0.9),
+-    0.07em 0.07em rgba(81, 110, 65, 0.9);
+-  //0.08em 0.08em rgba(81, 110, 65, 0.9),
+-  //0.09em 0.09em rgba(81, 110, 65, 0.9),
+-  //0.10em 0.10em rgba(81, 110, 65, 0.9),
+-  //0.11em 0.11em rgba(81, 110, 65, 0.9),
+-  //0.12em 0.12em rgba(81, 110, 65, 0.9);
+-  z-index: -1;
++.Options_button_list {
++  flex: 0 0 19%;
++  min-width: 0;
++  button {
++    width: 100%;
++    min-height: 2.5em;
++    margin-bottom: .32em;
++    padding: .45em .73em;
++    text-align: left;
++    font: inherit;
++    color: #34455e;
++    background: transparent;
++    border: 2px solid transparent;
++    border-radius: .35em;
++    cursor: pointer;
++    overflow-wrap: anywhere;
++    &:hover { background: #fcfdff; color: #153f97; }
++    &[aria-pressed=true] {
++      color: #194499;
++      background: #e4edff;
++      border-color: #b7cdf8;
++    }
++    &:focus-visible { outline: 4px solid #2455b7; outline-offset: 1px; }
++  }
+ }
+-
+ .Options_main_content {
+-  display: flex;
+   flex: 1;
+-  padding: 0 0 0 3em;
+   overflow: auto;
++  overscroll-behavior: contain;
++  scrollbar-color: #a4b4cb #f6f8fc;
++  min-width: 0;
++  padding: 8px;
++  margin: -8px;
+ }
+-
+ .Options_main_content_half {
+-  width: 95%;
+-  display: flex;
+-  flex-flow: row;
+-  align-items: flex-start;
+-  align-content: flex-start;
+-  flex-wrap: wrap;
+-  padding: 0 1em 0 1em;
+-  position: relative;
+-}
+-
+-.About_title_text {
+-  margin: 0.2em 1em 0.2em 1em;
+-  padding: 0.2em 0.2em 0.2em 0.2em;
+-  //width: 100%;
+-  position: absolute;
+-  top: 10px;
+-  right: 10px;
+-  animation: Elements_in ease-out 0.7s forwards;
+-  cursor: pointer;
+-}
+-
+-.About_text {
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(to left, rgba(34, 125, 81, 0.65), rgba(81, 110, 65, 0.65));
+-  -webkit-background-clip: text;
+-  font-size: 135%;
+-  text-decoration: underline;
+-
+-}
+-
+-@keyframes Elements_in {
+-  0% {
+-    opacity: 0;
+-    transform: scale(1.03, 1.03) translate(-25px, -20px);
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  align-items: stretch;
++  gap: .85em;
++  &[data-system] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
++  &[data-display=true] {
++    grid-template-columns: repeat(6, minmax(0, 1fr));
++    > :nth-child(-n+3) { grid-column: span 2; }
++    > :nth-child(4), > :nth-child(5) { grid-column: span 3; }
+   }
+-
+-  100% {
+-    opacity: 1;
+-    transform: scale(1, 1) translate(0, 0);
++  :global(.makenovel-save-tools) {
++    grid-column: 1/-1;
++    margin: 0;
++    padding: .9em 1.1em;
++    border: 2px solid #cbd5e4;
++    border-radius: .52em;
++    background: white;
++    font-size: .94em;
++    h3 { color: #25354d; font-size: 1.06em; }
++    p { font-size: .94em; color: #425777; }
++    p:empty { display: none; }
++    button { border: 2px solid #b5c5dd; border-radius: .36em; padding: .37em .75em; }
++    button:enabled:hover { color: #153f97; border-color: #87aceb; background: #eff4ff; }
++  }
++  select {
++    font: inherit;
++    color: #263b5d;
++    padding: .33em .5em;
++    width: 100%;
++    border: 2px solid #b5c5dd;
++    border-radius: .36em;
++    background: #fff;
++    cursor: pointer;
++    &:focus-visible { outline: 4px solid #2455b7; outline-offset: 2px; }
+   }
+ }
+-
+-.Options_page_container {
+-  height: 85%;
+-  display: flex;
+-  padding: 1em 3.75em 1em 3.75em;
+-}
+-
+-.Options_button_list {
+-  animation: Elements_in ease-out 0.7s forwards;
+-}
+-
+-.Option_select {
+-  position: relative;
+-  max-width: 100%;
+-  font-size: 150%;
+-}
+-
+-.Option_select_button,
+-.Option_select_item {
+-  box-sizing: border-box;
+-  border: 0;
+-  border-bottom: 2px solid transparent;
+-  background: rgba(50, 50, 50, 0.05);
+-  color: rgba(160, 170, 160, 1);
++.about {
++  justify-self: start;
++  grid-column: 1/-1;
++  border: none;
+   font: inherit;
++  background: transparent;
++  color: #2350a7;
+   cursor: pointer;
+-}
+-
+-.Option_select_button {
+-  min-width: 10em;
+-  padding: 0.2em 1em;
+-  text-align: left;
+-}
+-
+-.Option_select_button:hover,
+-.Option_select_button:focus-visible,
+-.Option_select_button_active {
+-  border-bottom-color: rgba(81, 110, 65, 0.9);
+-  color: rgba(81, 110, 65, 0.9);
+-  font-weight: bold;
+-}
+-
+-.Option_select_menu {
+-  position: absolute;
+-  z-index: 1;
+-  top: 100%;
+-  left: 0;
+-  display: grid;
+-  min-width: 100%;
+-  padding: 0.25em;
+-  background: rgb(235, 243, 250);
+-  box-shadow: 0 0.2em 0.8em rgba(34, 75, 55, 0.2);
+-}
+-
+-.Option_select_item {
+-  padding: 0.35em 0.75em;
+-  background: rgb(235, 243, 250);
+-  text-align: left;
+-  white-space: nowrap;
+-}
+-
+-.Option_select_item:hover,
+-.Option_select_item:focus-visible,
+-.Option_select_item_active {
+-  background: rgba(81, 110, 65, 0.15);
+-  border-bottom-color: rgba(81, 110, 65, 0.9);
+-  color: rgba(81, 110, 65, 0.9);
+-  font-weight: bold;
+-}
+-
+-.Options_page_button {
+-  font-family: "思源宋体", serif;
+-  font-size: 300%;
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(to left, #227D51, rgba(81, 110, 65, 1));
+-  opacity: 0.35;
+-  -webkit-background-clip: text;
+-  transition: color 0.33s, background-image 0.33s, opacity 0.33s;
+-  cursor: pointer;
+-}
+-
+-.Options_page_button_active {
+-  background-image: linear-gradient(to left, #227D51, rgba(81, 110, 65, 1));
+-  -webkit-background-clip: text;
+-  opacity: 1;
+-}
+-
+-.Options_page_button:hover {
+-  opacity: 1;
+-}
+-
+-.keyboardTab {
+-  display: block;
+-  border: 0;
+-  padding: 0;
+-  text-align: start;
++  &:hover { text-decoration: underline; }
++  &:focus-visible { outline: 4px solid #2455b7; }
+ }
+diff --git a/packages/webgal/src/UI/Menu/Options/slider.css b/packages/webgal/src/UI/Menu/Options/slider.css
+index 826e831194e1963d09270b6478574322fcb936dc..f02d25508c03f63360b6c8b362fc5dfccb75031a 100644
+--- a/packages/webgal/src/UI/Menu/Options/slider.css
++++ b/packages/webgal/src/UI/Menu/Options/slider.css
+@@ -1,106 +1,25 @@
+-input[type=range] {
+-  -webkit-appearance: none; /* 去掉底部的 track 默认样式，就是整个灰条 */
+-  width: 500px; /* Firefox 需要指定明确的宽度 */
+-  height: 50px;
+-  background: transparent; /* 否则在 Chrome 中是白色背景 */
+-  font-size: 100%;
+-}
+-
+-/* 去掉 webkit 内核 滑块 的样式 */
+-input[type=range]::-webkit-slider-thumb {
+-  -webkit-appearance: none;
+-}
+-
+-input[type=range]:focus {
+-  outline: none; /* 去除获取焦点时蓝色的外边框，你也可以自己定制其他你想要的效果 */
+-}
+-
+-/*以下是自定义样式*/
+-
+-/*滑块样式*/
+-input[type=range]::-webkit-slider-thumb {
+-  -webkit-appearance: none;
+-  /*border: 1px solid #000000;*/
+-  height: 375%;
+-  width: 7.2%;
+-  border-radius: 5em;
+-  background: #ffffff;
+-  cursor: pointer;
+-  margin-top: -14px; /* 在 Chrome 中你需要给定一个明确的 margin，但是在 Firefox 和 IE 中这个是固定的 */
+-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.5); /* 添加一条炫酷的效果为你的 thumb */
+-}
+-
+-/*轨道样式*/
+-input[type=range]::-webkit-slider-runnable-track {
+-  width: 100%;
+-  height: 20%;
+-  cursor: pointer;
+-  box-shadow: 1px 1px 7px rgba(0, 0, 0, 0.3);
+-  background: rgba(81, 110, 65, 0.9);
+-  border-radius: 2em;
+-}
+-
+-input[type=range]:focus::-webkit-slider-runnable-track {
+-  background: rgba(81, 110, 65, 0.9);
+-}
+-
+-/* Firefox 同上 */
+-input[type=range]::-moz-range-thumb {
+-  height: 36px;
+-  width: 7.2%;
+-  border-radius: 5em;
+-  background: #ffffff;
+-  cursor: pointer;
+-  /*margin-top: -14px; !* 在 Chrome 中你需要给定一个明确的 margin，但是在 Firefox 和 IE 中这个是固定的 *!*/
+-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.5); /* 添加一条炫酷的效果为你的 thumb */
+-}
+-
+-input[type=range]::-moz-range-track {
++.Option_WebGAL_slider {
++  display: flex;
++  gap: .65em;
+   width: 100%;
+-  height: 20%;
++  align-items: center;
++}
++.Option_WebGAL_slider input[type=range] {
++  flex: 1;
++  min-width: 0;
++  margin: 0;
++  height: 2.1em;
++  font-size: inherit;
+   cursor: pointer;
+-  box-shadow: 1px 1px 7px rgba(0, 0, 0, 0.3);
+-  background: rgba(81, 110, 65, 0.9);
+-  border-radius: 2em;
+-}
+-
+-.Option_WebGAL_slider {
+-  position: relative;
+-}
+-
+-.bubble {
+-  position: absolute;
+-  bottom: calc(100% + 10px);
+-  transform: translateX(-50%);
+-  background: rgba(0, 0, 0, 0.85);
+-  color: white;
+-  padding: 6px 12px;
+-  border-radius: 6px;
+-  font-weight: bold;
+-  white-space: nowrap;
+-  pointer-events: none;
+-  opacity: 0;
+-  animation: bubbleFadeIn 0.2s ease-out forwards;
++  accent-color: #285ac0;
+ }
+-
+-.bubble::after {
+-  content: '';
+-  position: absolute;
+-  top: 100%;
+-  left: 50%;
+-  transform: translateX(-50%);
+-  border-width: 6px;
+-  border-style: solid;
+-  border-color: rgba(0, 0, 0, 0.85) transparent transparent transparent;
++.Option_WebGAL_slider input:focus-visible {
++  outline: 4px solid #2455b7;
++  outline-offset: 2px;
+ }
+-
+-@keyframes bubbleFadeIn {
+-  from {
+-    opacity: 0;
+-    transform: translateX(-50%) translateY(4px);
+-  }
+-  to {
+-    opacity: 1;
+-    transform: translateX(-50%) translateY(0);
+-  }
++.Option_WebGAL_slider output {
++  color: #2c4671;
++  font-variant-numeric: tabular-nums;
++  width: 2.2em;
++  text-align: right;
+ }
+diff --git a/packages/webgal/src/UI/Menu/SaveAndLoad/Load/Load.tsx b/packages/webgal/src/UI/Menu/SaveAndLoad/Load/Load.tsx
+index a3d33cb05dacaef3a6f5064ae1c49304f14bad90..972a75632dcdd1d9727ae91c43aeecaecdca05a6 100644
+--- a/packages/webgal/src/UI/Menu/SaveAndLoad/Load/Load.tsx
++++ b/packages/webgal/src/UI/Menu/SaveAndLoad/Load/Load.tsx
+@@ -1,116 +1,3 @@
+-import { FC, useEffect } from 'react';
+-import { loadGame } from '@/Core/controller/storage/loadGame';
+-import styles from '../SaveAndLoad.module.scss';
+-// import {saveGame} from '@/Core/controller/storage/saveGame';
+-import { setStorage } from '@/Core/controller/storage/storageController';
+-import { useDispatch, useSelector } from 'react-redux';
+-import { RootState } from '@/store/store';
+-import { setSlPage } from '@/store/userDataReducer';
+-import useTrans from '@/hooks/useTrans';
+-import useSoundEffect from '@/hooks/useSoundEffect';
+-import { getSavesFromStorage } from '@/Core/controller/storage/savesController';
+-import { canPreviewSave, easyCompile } from '@/UI/Menu/SaveAndLoad/Save/Save';
+-import { reportSaveError } from '@/Core/controller/storage/makenovelCompatibility';
++import { Slots } from '../Slots';
+ 
+-export const Load: FC = () => {
+-  const { playSeClick, playSeEnter, playSePageChange } = useSoundEffect();
+-  const userDataState = useSelector((state: RootState) => state.userData);
+-  const saveDataState = useSelector((state: RootState) => state.saveData);
+-  const dispatch = useDispatch();
+-  const page = [];
+-  for (let i = 1; i <= 20; i++) {
+-    let classNameOfElement = styles.Save_Load_top_button + ' ' + styles.Load_top_button;
+-    if (i === userDataState.optionData.slPage) {
+-      classNameOfElement = classNameOfElement + ' ' + styles.Save_Load_top_button_on + ' ' + styles.Load_top_button_on;
+-    }
+-    const element = (
+-      <div
+-        onClick={() => {
+-          dispatch(setSlPage(i));
+-          setStorage();
+-          playSePageChange();
+-        }}
+-        onMouseEnter={playSeEnter}
+-        key={'Load_element_page' + i}
+-        className={classNameOfElement}
+-      >
+-        <div className={styles.Save_Load_top_button_text}>{i}</div>
+-      </div>
+-    );
+-    page.push(element);
+-  }
+-
+-  const showSaves = [];
+-  // 现在尝试设置10个存档每页
+-  const start = (userDataState.optionData.slPage - 1) * 10 + 1;
+-  const end = start + 9;
+-
+-  useEffect(() => {
+-    void getSavesFromStorage(start, end).catch(reportSaveError);
+-  }, [start, end]);
+-
+-  let animationIndex = 0;
+-  for (let i = start; i <= end; i++) {
+-    animationIndex++;
+-    const saveData = saveDataState.saveData[i];
+-    let saveElementContent = <div />;
+-    if (saveData && canPreviewSave(saveData)) {
+-      const speaker = saveData.nowStageState.showName === '' ? '\u00A0' : `${saveData.nowStageState.showName}`;
+-      const speakerView = easyCompile(speaker);
+-      saveElementContent = (
+-        <>
+-          <div className={styles.Save_Load_content_element_top}>
+-            <div className={styles.Save_Load_content_element_top_index + ' ' + styles.Load_content_elememt_top_index}>
+-              {saveData.index}
+-            </div>
+-            <div className={styles.Save_Load_content_element_top_date + ' ' + styles.Load_content_element_top_date}>
+-              {saveData.saveTime}
+-            </div>
+-          </div>
+-          <div className={styles.Save_Load_content_miniRen}>
+-            <img className={styles.Save_Load_content_miniRen_bg} alt="Save_img_preview" src={saveData.previewImage} />
+-          </div>
+-          <div className={styles.Save_Load_content_text}>
+-            <div className={styles.Save_Load_content_speaker + ' ' + styles.Load_content_speaker}>{speakerView}</div>
+-            <div className={styles.Save_Load_content_text_padding}>{easyCompile(saveData.nowStageState.showText)}</div>
+-          </div>
+-        </>
+-      );
+-    } else if (saveData) {
+-      saveElementContent = <div className={styles.Save_Load_content_text}>存档数据无法预览</div>;
+-    }
+-    // else {
+-
+-    // }
+-    const saveElement = (
+-      <div
+-        onClick={async () => {
+-          if (await loadGame(i)) playSeClick();
+-        }}
+-        onMouseEnter={playSeEnter}
+-        key={'loadElement_' + i}
+-        className={styles.Save_Load_content_element}
+-        style={{ animationDelay: `${animationIndex * 30}ms` }}
+-      >
+-        {saveElementContent}
+-      </div>
+-    );
+-    showSaves.push(saveElement);
+-  }
+-
+-  const t = useTrans('menu.');
+-
+-  return (
+-    <div className={styles.Save_Load_main}>
+-      <div className={styles.Save_Load_top}>
+-        <div className={styles.Save_Load_title}>
+-          <div className={styles.Load_title_text}>{t('loadSaving.title')}</div>
+-        </div>
+-        <div className={styles.Save_Load_top_buttonList}>{page}</div>
+-      </div>
+-      <div className={styles.Save_Load_content} id={'Load_content_page_' + userDataState.optionData.slPage}>
+-        {showSaves}
+-      </div>
+-    </div>
+-  );
+-};
++export const Load = () => <Slots saving={false} />;
+diff --git a/packages/webgal/src/UI/Menu/SaveAndLoad/Save/Save.tsx b/packages/webgal/src/UI/Menu/SaveAndLoad/Save/Save.tsx
+index ea1c132178875222fd698c1988028150d9035d74..93ca313f302291566798f558e66fd5fc44865bef 100644
+--- a/packages/webgal/src/UI/Menu/SaveAndLoad/Save/Save.tsx
++++ b/packages/webgal/src/UI/Menu/SaveAndLoad/Save/Save.tsx
+@@ -1,170 +1,5 @@
+-import { FC, useEffect } from 'react';
+-import styles from '../SaveAndLoad.module.scss';
+-import { saveGame } from '@/Core/controller/storage/saveGame';
+-import { setStorage } from '@/Core/controller/storage/storageController';
+-import { useDispatch, useSelector } from 'react-redux';
+-import { RootState } from '@/store/store';
+-import { setSlPage } from '@/store/userDataReducer';
+-import { showGlogalDialog } from '@/UI/GlobalDialog/GlobalDialog';
+-import useTrans from '@/hooks/useTrans';
+-import useSoundEffect from '@/hooks/useSoundEffect';
+-import { getSavesFromStorage } from '@/Core/controller/storage/savesController';
+-import { compileSentence } from '@/Stage/TextBox/TextBox';
+-import { mergeStringsAndKeepObjects } from '@/UI/Backlog/Backlog';
+-import { reportSaveError } from '@/Core/controller/storage/makenovelCompatibility';
++import { Slots } from '../Slots';
+ 
+-export const Save: FC = () => {
+-  const { playSePageChange, playSeEnter, playSeDialogOpen } = useSoundEffect();
+-  const userDataState = useSelector((state: RootState) => state.userData);
+-  const savesDataState = useSelector((state: RootState) => state.saveData);
+-  const dispatch = useDispatch();
+-  const page = [];
+-  for (let i = 1; i <= 20; i++) {
+-    let classNameOfElement = styles.Save_Load_top_button;
+-    if (i === userDataState.optionData.slPage) {
+-      classNameOfElement = classNameOfElement + ' ' + styles.Save_Load_top_button_on;
+-    }
+-    const element = (
+-      <div
+-        onClick={() => {
+-          dispatch(setSlPage(i));
+-          setStorage();
+-          playSePageChange();
+-        }}
+-        onMouseEnter={playSeEnter}
+-        key={'Save_element_page' + i}
+-        className={classNameOfElement}
+-      >
+-        <div className={styles.Save_Load_top_button_text}>{i}</div>
+-      </div>
+-    );
+-    page.push(element);
+-  }
++export { canPreviewSave, easyCompile } from '../Slots';
+ 
+-  const tCommon = useTrans('common.');
+-
+-  const showSaves = [];
+-  // 现在尝试设置10个存档每页
+-  const start = (userDataState.optionData.slPage - 1) * 10 + 1;
+-  const end = start + 9;
+-
+-  useEffect(() => {
+-    void getSavesFromStorage(start, end).catch(reportSaveError);
+-  }, [start, end]);
+-
+-  let animationIndex = 0;
+-  for (let i = start; i <= end; i++) {
+-    animationIndex++;
+-    const saveData = savesDataState.saveData[i];
+-    let saveElementContent = <div />;
+-    if (saveData && canPreviewSave(saveData)) {
+-      const speaker = saveData.nowStageState.showName === '' ? '\u00A0' : `${saveData.nowStageState.showName}`;
+-      const speakerView = easyCompile(speaker);
+-      saveElementContent = (
+-        <>
+-          <div className={styles.Save_Load_content_element_top}>
+-            <div className={styles.Save_Load_content_element_top_index}>{saveData.index}</div>
+-            <div className={styles.Save_Load_content_element_top_date}>{saveData.saveTime}</div>
+-          </div>
+-          <div className={styles.Save_Load_content_miniRen}>
+-            <img className={styles.Save_Load_content_miniRen_bg} alt="Save_img_preview" src={saveData.previewImage} />
+-          </div>
+-          <div className={styles.Save_Load_content_text}>
+-            <div className={styles.Save_Load_content_speaker}>{speakerView}</div>
+-            <div className={styles.Save_Load_content_text_padding}>{easyCompile(saveData.nowStageState.showText)}</div>
+-          </div>
+-        </>
+-      );
+-    } else if (saveData) {
+-      saveElementContent = <div className={styles.Save_Load_content_text}>存档数据无法预览</div>;
+-    }
+-    // else {
+-
+-    // }
+-    const saveElement = (
+-      <div
+-        onClick={async () => {
+-          if (savesDataState.saveData[i]) {
+-            playSeDialogOpen();
+-            showGlogalDialog({
+-              title: t('saving.isOverwrite'),
+-              leftText: tCommon('yes'),
+-              rightText: tCommon('no'),
+-              leftFunc: async () => {
+-                if (await saveGame(i)) {
+-                  setStorage();
+-                  playSePageChange();
+-                }
+-              },
+-              rightFunc: () => {},
+-            });
+-          } else {
+-            if (await saveGame(i)) playSePageChange();
+-          }
+-        }}
+-        onMouseEnter={playSeEnter}
+-        key={'saveElement_' + i}
+-        className={styles.Save_Load_content_element}
+-        style={{ animationDelay: `${animationIndex * 30}ms` }}
+-      >
+-        {saveElementContent}
+-      </div>
+-    );
+-    showSaves.push(saveElement);
+-  }
+-
+-  const t = useTrans('menu.');
+-
+-  return (
+-    <div className={styles.Save_Load_main}>
+-      <div className={styles.Save_Load_top}>
+-        <div className={styles.Save_Load_title}>
+-          <div className={styles.Save_title_text}>{t('saving.title')}</div>
+-        </div>
+-        <div className={styles.Save_Load_top_buttonList}>{page}</div>
+-      </div>
+-      <div className={styles.Save_Load_content} id={'Save_content_page_' + userDataState.optionData.slPage}>
+-        {showSaves}
+-      </div>
+-    </div>
+-  );
+-};
+-
+-/** Rendering a slot preview must not assume the persisted payload has already passed restore validation. */
+-export function canPreviewSave(value: unknown): boolean {
+-  if (!value || typeof value !== 'object') return false;
+-  const save = value as Record<string, unknown>;
+-  if (!save.nowStageState || typeof save.nowStageState !== 'object') return false;
+-  const stage = save.nowStageState as Record<string, unknown>;
+-  return (
+-    typeof save.index === 'number' &&
+-    Number.isSafeInteger(save.index) &&
+-    typeof save.saveTime === 'string' &&
+-    typeof save.previewImage === 'string' &&
+-    typeof stage.showName === 'string' &&
+-    typeof stage.showText === 'string'
+-  );
+-}
+-
+-export function easyCompile(sentence: string) {
+-  const compiledNodes = compileSentence(sentence, 3, true);
+-  const rnodes = compiledNodes.map((line) => {
+-    return line.map((c) => {
+-      return c.reactNode;
+-    });
+-  });
+-  const showNameArrayReduced = mergeStringsAndKeepObjects(rnodes);
+-  return showNameArrayReduced.map((line, index) => {
+-    return (
+-      <div key={`backlog-line-${index}`}>
+-        {line.map((e, index) => {
+-          if (e === '<br />') {
+-            return <br key={`br${index}`} />;
+-          } else {
+-            return e;
+-          }
+-        })}
+-      </div>
+-    );
+-  });
+-}
++export const Save = () => <Slots saving />;
+diff --git a/packages/webgal/src/UI/Menu/SaveAndLoad/SaveAndLoad.module.scss b/packages/webgal/src/UI/Menu/SaveAndLoad/SaveAndLoad.module.scss
+index 24b63fadc7aa49ebcfc1e73aeafe91b790943a73..f6decd494f7e40953bd280da2f5d79724821f2fd 100644
+--- a/packages/webgal/src/UI/Menu/SaveAndLoad/SaveAndLoad.module.scss
++++ b/packages/webgal/src/UI/Menu/SaveAndLoad/SaveAndLoad.module.scss
+@@ -1,267 +1,150 @@
+ .Save_Load_main {
+-  height: 90%;
+-  width: 100%;
+-  position: absolute;
+-  cursor: default;
+-}
+-
+-.Save_Load_top {
+-  height: 10%;
+-  width: 100%;
+-  display: flex;
+-  //background-color: rgba(255, 255, 255, 1);
+-  //box-shadow: 0 0 1.5em 0.1em rgba(0, 0, 0, 0.05);
+-  animation: Elements_in ease-out 1s forwards;
+-  //border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+-  justify-content: center;
+-}
+-
+-.Save_Load_title {
+-  font-family: "思源宋体", serif;
+-  letter-spacing: 0.1em;
+-  width: auto;
+-  font-size: 500%;
+-  min-width: 350px;
+-  //margin: 0 0 0 0.8em;
+-  //padding: 0 0.8em 0 0.8em;
+-  box-sizing: border-box;
+-  //border-bottom: 4px solid #77428D;
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  position: absolute;
+-  left: 20px;
+-  top:0;
+-  z-index: -1;
+-  opacity: 0.2;
+-  transform: translateY(-10px);
+-}
+-
+-.Save_title_text {
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(135deg, #77428D 0%, #B28FCE 100%);
+-  text-shadow: 2px 2px 15px rgba(255, 255, 255, 0.5);
+-  -webkit-background-clip: text;
+-}
+-
+-
+-.Load_title_text {
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(135deg, #005CAF 0%, #2EA9DF 100%);
+-  text-shadow: 2px 2px 15px rgba(255, 255, 255, 0.5);
+-  -webkit-background-clip: text;
+-}
+-
+-.Save_Load_top_buttonList {
+   height: 100%;
+   display: flex;
+-  //padding: 0 0 0 2em;
+-}
+-
+-.Save_Load_top_button {
+-  cursor: pointer;
+-  font-size: 200%;
+-  width: 2.05em;
+-  text-align: center;
+-  color: rgba(0, 0, 0, 0.5);
++  flex-direction: column;
++  gap: 1em;
+   box-sizing: border-box;
++  padding: 1.35em 3.5% 1.25em;
++  color: #19273e;
++  font: 130%/1.4 "资源圆体", "Microsoft YaHei UI", sans-serif;
++
++  button {
++    box-sizing: border-box;
++    font: inherit;
++    color: #34455e;
++    background: white;
++    border: 2px solid #cbd5e4;
++    border-radius: .38em;
++    cursor: pointer;
++    &:disabled { cursor: default; }
++    &[aria-disabled=true] { cursor: progress; }
++    &:enabled:hover { border-color: #6a90d6; background: #f7faff; }
++    &:focus-visible { outline: 4px solid #2455b7; outline-offset: 3px; }
++  }
++}
++.Save_Load_top {
+   display: flex;
+   align-items: center;
+-  border-bottom: 4px solid rgba(0, 0, 0, 0);
+-  transition: background-color 0.7s, border-bottom-width 0.7s;
+-}
+-
+-.Save_Load_top_button_text {
+-  text-align: center;
+-  width: 100%;
+-  padding: 0 0 3px 0;
+-  border-left: 2px solid rgba(0, 0, 0, 0.1);
+-}
+-
+-.Save_Load_top_button:first-child > div {
+-  border-left: 2px solid rgba(0, 0, 0, 0);
+-}
+-
+-.Save_Load_top_button_on {
+-  font-weight: bold;
+-  border-bottom: 4px solid #77428D;
+-  color: #77428D;
+-  background-color: rgba(119, 66, 141, 0.05);
+-}
+-
+-.Save_Load_top_button:hover {
+-  color: #77428D;
+-  font-weight: bold;
+-  border-bottom: 4px solid #77428D;
+-}
+-
+-.Load_top_button_on {
+-  font-weight: bold;
+-  border-bottom: 5px solid #005CAF;
+-  color: #005CAF;
+-  background-color: rgba(0, 92, 175, 0.1);
+-}
+-
+-.Load_top_button:hover {
+-  color: #005CAF;
+-  font-weight: bold;
+-  border-bottom: 5px solid #005CAF;
++  gap: 1em;
++  h1 { flex: 0 0 19%; font-size: 1.44em; line-height: 1.15; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
++}
++.pages {
++  flex: 1;
++  display: grid;
++  grid-template-columns: repeat(20, minmax(0, 1fr));
++  gap: .22em;
++  button {
++    color: #3d506f;
++    background: transparent;
++    border-color: transparent;
++    height: 2.35em;
++    padding: 0;
++    font-variant-numeric: tabular-nums;
++    &[aria-current], &[aria-current]:enabled:hover { background: #285ac0; color: white; }
++    &:enabled:hover { background: #e1ebfc; border-color: transparent; }
++  }
+ }
+-
+ .Save_Load_content {
+-  height: 90%;
+-  width: 100%;
+-  display: flex;
+-  flex-wrap: wrap;
+-  justify-content: space-evenly;
+-  align-items: center;
++  min-height: 0;
++  flex: 1;
++  display: grid;
++  grid-template-columns: repeat(5, minmax(0, 1fr));
++  grid-template-rows: repeat(2, minmax(0, 1fr));
++  gap: 1em;
+ }
+-
+ .Save_Load_content_element {
+-  //background: linear-gradient(-45deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0.5) 100%);
+-  background: linear-gradient(-45deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.075));
+-  overflow: hidden;
+-  //border: 1px solid rgba(255, 255, 255, 1);
+-  width: 17.5%;
+-  height: 45%;
+-  //box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
+-  animation: Elements_in 1s ease-out forwards, Elements_in_transform 1s ease-out;
+-  opacity: 0;
+-  border-radius: 4px;
+-  transition: transform 0.25s, box-shadow 0.25s;
+-  cursor: pointer;
+-}
+-
+-.Save_Load_content_element:hover {
+-  //box-shadow: 0 0 25px 8px rgba(0, 0, 0, 0.1);
+-  transform: scale(1.05, 1.05) translate(-0.2em, -0.2em);
++  min-width: 0;
++  min-height: 0;
++  > button {
++    text-align: left;
++    width: 100%;
++    height: 100%;
++    padding: 0;
++    display: flex;
++    flex-direction: column;
++    overflow: hidden;
++    border-radius: .54em;
++    &[data-empty=true] {
++      border-style: dashed;
++      border-color: #b6c5d9;
++      background: #fafcff;
++      &:disabled { border-style: solid; background: #e9eef5; border-color: #d5deec; }
++      &:enabled:hover { background: #edf3ff; border-color: #5281d5; }
++    }
++    &:enabled:hover .plus { color: #214fb0; }
++  }
+ }
+-
+-
+-.Save_Load_content_element_top {
+-  font-family: "资源圆体", serif;
+-  width: 100%;
+-  height: 12%;
++.header {
++  flex: none;
++  padding: .48em .72em;
+   display: flex;
++  gap: .45em;
++  align-items: center;
++  font-variant-numeric: tabular-nums;
++  font-size: .8em;
++  color: #435574;
++  b {
++    flex-shrink: 0;
++    font-size: 1.14em;
++    color: #254a90;
++    font-weight: 600;
++  }
++  span {
++    overflow: hidden;
++    text-overflow: ellipsis;
++    white-space: nowrap;
++    margin-left: auto;
++  }
+ }
+-
+-.Save_Load_content_element_top_index {
+-  color: rgba(255, 255, 255, 1);
+-  text-align: center;
+-  font-size: 155%;
+-  height: 100%;
+-  width: 20%;
+-  background-color: #B28FCE;
+-}
+-
+-.Load_content_elememt_top_index {
+-  background-color: #51A8DD;
+-}
+-
+-.Save_Load_content_element_top_date {
+-  padding: 0.425em 0 0 0.5em;
+-  background-color: #77428D;
+-  color: rgba(255, 255, 255, 1);
+-  font-size: 115%;
+-  height: 100%;
+-  width: 80%;
+-  font-family: WebgalUI, serif;
+-  letter-spacing: 0.1em;
+-}
+-
+-.Load_content_element_top_date {
+-  background-color: #005CAF;
+-}
+-
+-.Save_Load_content_text {
+-  font-family: "WebgalUI", sans-serif;
+-  letter-spacing: 0.05em;
+-  color: #373C38;
+-  background: linear-gradient(-45deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 1) 100%);
+-  //background: rgba(255,255,255,1);
+-  font-size: 120%;
+-  height: 40%;
++.label {
++  flex: 1;
+   width: 100%;
+-  //box-sizing: border-box;
+-  display: flex;
+-  flex-flow: column;
+-  justify-content: flex-start;
+-  align-items: flex-start;
+-}
+-
+-.Save_Load_content_text_padding {
+-  padding: 0.2em 0.75em 0.2em 0.75em;
+-}
+-
+-.Save_Load_content_speaker {
++  padding: 0 .65em 2em;
+   box-sizing: border-box;
+-  //margin: 0.35em 0 0 0;
+-  //background: rgba(0, 0, 0, 0.04);
+-  font-weight: bold;
+-  color: #77428D;
+-  padding: 0.35em 0.8em 0.25em 0.8em;
+-  width: 100%;
+-  //border-radius: 4px;
+-  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+-}
+-
+-.Load_content_speaker {
+-  color: #005caf;
+-}
+-
+-
+-.Load_content_text {
+-  background-color: rgba(0, 92, 175, 0.75);
+-}
+-
+-.Save_Load_content_miniRen {
+-  width: 100%;
+-  height: 48%;
+-  position: relative;
+-  background-size: cover;
+-}
+-
+-.Save_Load_content_miniRen_bg {
+-  background-size: cover;
+-  height: 100%;
+-  width: 100%;
+-  background-position: center;
+-}
+-
+-.Save_Load_content_miniRen_figure {
+-  height: 100%;
+-  max-height: 100%;
+-  max-width: 100%;
+-  position: absolute;
+-  bottom: 0;
+-}
+-
+-.Save_Load_content_miniRen_figLeft {
+-  bottom: 0;
+-  left: 0;
++  color: #526583;
++  display: flex;
++  flex-direction: column;
++  gap: .42em;
++  align-items: center;
++  justify-content: center;
++  font-size: .94em;
++  text-align: center;
+ }
+-
+-.Save_Load_content_miniRen_figRight {
+-  bottom: 0;
+-  right: 0;
++.plus { color: #647fa9; font: 300 2.2em/1 "Segoe UI", sans-serif; }
++.thumb {
++  flex: 0 1 49%;
++  min-height: 0;
++  overflow: hidden;
++  background: #e6ecf4;
++  img { width: 100%; height: 100%; object-fit: contain; }
+ }
+-
+-@keyframes Elements_in {
+-  0% {
+-    opacity: 0;
++.caption {
++  padding: .58em .76em;
++  font-size: .9em;
++  overflow: hidden;
++  color: #283850;
++  overflow-wrap: anywhere;
++  strong {
++    display: block;
++    overflow: hidden;
++    white-space: nowrap;
++    text-overflow: ellipsis;
++    font-weight: 600;
++    margin-bottom: .25em;
++    color: #224d9e;
+   }
+-  100% {
+-    opacity: 1;
++  > span {
++    display: -webkit-box;
++    -webkit-box-orient: vertical;
++    -webkit-line-clamp: 2;
++    overflow: hidden;
+   }
+ }
+-
+-@keyframes Elements_in_transform {
+-  0% {
+-    transform: scale(1.05, 1.05) translate(-25px, -20px) rotateY(15deg) rotateX(-15deg);
+-  }
+-  100% {
+-    transform: scale(1, 1) translate(0, 0);
+-  }
++.failure {
++  flex: 1;
++  display: flex;
++  gap: 1em;
++  align-items: center;
++  justify-content: center;
++  button { padding: .4em .8em; }
+ }
+diff --git a/packages/webgal/src/UI/Menu/SaveAndLoad/Slots.tsx b/packages/webgal/src/UI/Menu/SaveAndLoad/Slots.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c09565349556c1b780f73e68bca154e4c996268
+--- /dev/null
++++ b/packages/webgal/src/UI/Menu/SaveAndLoad/Slots.tsx
+@@ -0,0 +1,192 @@
++import { useEffect, useRef, useState } from 'react';
++import { useDispatch, useSelector } from 'react-redux';
++import { RootState } from '@/store/store';
++import { setSlPage } from '@/store/userDataReducer';
++import { saveGame } from '@/Core/controller/storage/saveGame';
++import { loadGame } from '@/Core/controller/storage/loadGame';
++import { setStorage } from '@/Core/controller/storage/storageController';
++import { getSavesFromStorage } from '@/Core/controller/storage/savesController';
++import { reportSaveError } from '@/Core/controller/storage/makenovelCompatibility';
++import { showGlogalDialog } from '@/UI/GlobalDialog/GlobalDialog';
++import { compileSentence } from '@/Stage/TextBox/TextBox';
++import { mergeStringsAndKeepObjects } from '@/UI/Backlog/Backlog';
++import useTrans from '@/hooks/useTrans';
++import useSoundEffect from '@/hooks/useSoundEffect';
++import styles from './SaveAndLoad.module.scss';
++
++const pages = Array.from({ length: 20 }, (_, i) => i + 1);
++
++export function Slots({ saving }: { saving: boolean }) {
++  const { playSePageChange, playSeEnter, playSeDialogOpen, playSeClick } = useSoundEffect();
++  const storedPage = useSelector((state: RootState) => state.userData.optionData.slPage);
++  const page = pages.includes(storedPage) ? storedPage : 1;
++  const slots = useSelector((state: RootState) => state.saveData.saveData);
++  const dispatch = useDispatch();
++  const t = useTrans('menu.');
++  const title = t(saving ? 'saving.title' : 'loadSaving.title');
++  const [read, setRead] = useState<{ page: number; failed: boolean }>();
++  const [reload, setReload] = useState(0);
++  const [busy, setBusy] = useState(0);
++  const operation = useRef(false);
++  const start = (page - 1) * 10 + 1;
++  const reading = read?.page !== page;
++  const failed = !reading && read?.failed;
++
++  useEffect(() => {
++    let live = true;
++    void getSavesFromStorage(start, start + 9).then(() => {
++      if (live) setRead({ page, failed: false });
++    }, error => {
++      if (live) {
++        setRead({ page, failed: true });
++        reportSaveError(error);
++      }
++    });
++    return () => { live = false; };
++  }, [page, start, reload]);
++
++  const activate = async (index: number) => {
++    if (operation.current || reading || failed) return;
++    // Null is a reviewed empty slot. Capture the preview the reader actually
++    // saw, not whatever Redux contains when an overwrite dialog is answered.
++    const previous = slots[index] ?? null;
++    if (!saving && previous === null) return;
++    const commit = async () => {
++      if (operation.current) return;
++      operation.current = true;
++      setBusy(index);
++      try {
++        if (!saving) {
++          if (await loadGame(index)) playSeClick();
++        } else if (await saveGame(index, previous)) {
++          if (previous !== null) setStorage();
++          playSePageChange();
++        }
++      } finally {
++        operation.current = false;
++        setBusy(0);
++      }
++    };
++    if (saving && previous !== null) {
++      playSeDialogOpen();
++      showGlogalDialog({
++        title: t('saving.isOverwrite').replace('{slot}', String(index)),
++        leftText: t('saving.overwrite'),
++        rightText: t('saving.cancel'),
++        leftFunc: commit,
++      });
++    } else await commit();
++  };
++
++  return (
++    <section className={styles.Save_Load_main} aria-label={title}>
++      <div className={styles.Save_Load_top}>
++        <h1>{title}</h1>
++        <div className={styles.pages} role="group" aria-label={t('slots.page')}>
++          {pages.map(i => (
++            <button type="button" key={i} aria-current={i === page ? 'page' : undefined}
++              aria-label={t('slots.page') + ' ' + i} disabled={!!busy}
++              onClick={() => {
++                if (i === page) return;
++                setRead(undefined);
++                dispatch(setSlPage(i));
++                setStorage();
++                playSePageChange();
++              }} onMouseEnter={playSeEnter}>{i}</button>
++          ))}
++        </div>
++      </div>
++      {failed ? (
++        <div className={styles.failure} role="alert">
++          <span>{t('slots.failed')}</span>
++          <button type="button" onClick={() => { setRead(undefined); setReload(n => n + 1); }}>{t('slots.retry')}</button>
++        </div>
++      ) : (
++        <div className={styles.Save_Load_content} aria-busy={reading || !!busy}
++          id={(saving ? 'Save' : 'Load') + '_content_page_' + page}>
++          {Array.from({ length: 10 }, (_, offset) => {
++            const index = start + offset;
++            const data = slots[index];
++            const empty = data == null;
++            const pending = reading || busy === index;
++            const disabled = reading || (!!busy && busy !== index) || (!saving && empty);
++            const preview = !empty && canPreviewSave(data);
++            const summary = pending ? t('slots.working') : empty ? t('slots.empty') :
++              preview ? data.saveTime : t('slots.unavailable');
++            return (
++              <div key={index} className={styles.Save_Load_content_element}>
++                <button type="button" key={(saving ? 'save' : 'load') + 'Element_' + index}
++                  aria-label={`${title} ${index} · ${summary}`}
++                  aria-describedby={preview && !pending ? 'summary-' + index : undefined}
++                  disabled={disabled} aria-disabled={busy === index || undefined}
++                  onClick={() => activate(index)} onMouseEnter={disabled ? undefined : playSeEnter}
++                  data-empty={empty || pending}>
++                  <span className={styles.header}>
++                    <b>{index}</b>
++                    {preview && !pending && <span>{data.saveTime}</span>}
++                  </span>
++                  {preview && !pending ? <>
++                    <span className={styles.thumb}>
++                      {data.previewImage &&
++                        <img alt="" src={data.previewImage} onError={e => { e.currentTarget.hidden = true; }}
++                          onLoad={e => { e.currentTarget.hidden = false; }} />}
++                    </span>
++                    <span id={'summary-' + index} className={styles.caption}>
++                      {data.nowStageState.showName && <strong>{easyCompile(data.nowStageState.showName)}</strong>}
++                      <span>{easyCompile(data.nowStageState.showText)}</span>
++                    </span>
++                  </> : (
++                    <span className={styles.label}>
++                      {saving && empty && !pending && <span aria-hidden="true" className={styles.plus}>+</span>}
++                      <span>{summary}</span>
++                    </span>
++                  )}
++                </button>
++              </div>
++            );
++          })}
++        </div>
++      )}
++    </section>
++  );
++}
++
++/** Rendering a slot preview must not assume the persisted payload has already passed restore validation. */
++export function canPreviewSave(value: unknown): boolean {
++  if (!value || typeof value !== 'object') return false;
++  const save = value as Record<string, unknown>;
++  if (!save.nowStageState || typeof save.nowStageState !== 'object') return false;
++  const stage = save.nowStageState as Record<string, unknown>;
++  return (
++    typeof save.index === 'number' &&
++    Number.isSafeInteger(save.index) &&
++    typeof save.saveTime === 'string' &&
++    typeof save.previewImage === 'string' &&
++    (save.previewImage === '' || /^data:image\/(?:png|jpeg|webp);base64,/i.test(save.previewImage)) &&
++    typeof stage.showName === 'string' &&
++    typeof stage.showText === 'string'
++  );
++}
++
++export function easyCompile(sentence: string) {
++  const compiledNodes = compileSentence(sentence, 3, true);
++  const rnodes = compiledNodes.map((line) => {
++    return line.map((c) => {
++      return c.reactNode;
++    });
++  });
++  const showNameArrayReduced = mergeStringsAndKeepObjects(rnodes);
++  return showNameArrayReduced.map((line, index) => {
++    return (
++      <span key={`backlog-line-${index}`}>
++        {line.map((e, index) => {
++          if (e === '<br />') {
++            return <br key={`br${index}`} />;
++          } else {
++            return e;
++          }
++        })}
++      </span>
++    );
++  });
++}
+diff --git a/packages/webgal/src/UI/Menu/menu.module.scss b/packages/webgal/src/UI/Menu/menu.module.scss
+index 8232f19afa47885b772d239adb6ce6a2978d7646..c1e903bd8cd133ad504a49cdcfd0e9f240f689a8 100644
+--- a/packages/webgal/src/UI/Menu/menu.module.scss
++++ b/packages/webgal/src/UI/Menu/menu.module.scss
+@@ -2,6 +2,8 @@
+   width: 100%;
+   height: 100%;
+   position: absolute;
++  display: flex;
++  flex-direction: column;
+   z-index: 16;
+   color-scheme: light;
+   background: #f0f3f8;
+@@ -9,5 +11,30 @@
+ 
+ .Menu_TagContent {
+   width: 100%;
+-  height: 90%;
++  flex: 1;
++  min-height: 0;
++}
++
++.notice {
++  display: flex;
++  gap: 1em;
++  margin: 1em 3.5% 0;
++  box-sizing: border-box;
++  max-height: 22%;
++  overflow: auto;
++  flex: none;
++  &:empty { display: none; }
++  :global(.makenovel-preview-status), :global(.makenovel-save-notice) {
++    position: static;
++    flex: 1;
++    z-index: auto;
++    max-width: none;
++    min-width: 0;
++    border-radius: .4em;
++    padding: .56em .9em;
++    font: 112%/1.4 "资源圆体", "Microsoft YaHei UI", sans-serif;
++    box-shadow: none;
++    span { font-size: inherit; }
++    button { font: inherit; }
++  }
+ }
+diff --git a/packages/webgal/src/translations/de.ts b/packages/webgal/src/translations/de.ts
+index 0f2f619ca826e6c8b81457e48de0e30d2dd8acf9..484f5c071a35aa3fb1461daf9b793048e5cde6a6 100644
+--- a/packages/webgal/src/translations/de.ts
++++ b/packages/webgal/src/translations/de.ts
+@@ -98,8 +98,9 @@ const de = {
+               title: 'Textbox Opacity',
+             },
+             textPreview: {
+-              title: 'Vorschautext wird angezeigt',
+-              text: 'Sie können jederzeit die Schriftart, Größe und Wiedergabegeschwindigkeit des Textes nach Ihrer Vorliebe anpassen.',
++              title: 'Textvorschau',
++              speaker: 'Name',
++              text: 'Beispieltext. Zum Wiederholen klicken.',
+             },
+           },
+         },
+@@ -120,9 +121,20 @@ const de = {
+         // },
+       },
+     },
++    slots: {
++      page: 'Seite',
++      empty: 'Leer',
++      working: 'In Arbeit…',
++      unavailable: 'Vorschau nicht verfügbar',
++      failed: 'Spielstände konnten nicht gelesen werden',
++      retry: 'Erneut versuchen',
++      keys: 'Tasten',
++    },
+     saving: {
+       title: 'SPEICHERN',
+-      isOverwrite: 'Sind Sie sicher, dass Sie diesen Spielstand überschreiben möchten?',
++      isOverwrite: 'Spielstand {slot} überschreiben?',
++      overwrite: 'Überschreiben',
++      cancel: 'Abbrechen',
+     },
+     loadSaving: {
+       title: 'LADEN',
+diff --git a/packages/webgal/src/translations/en.ts b/packages/webgal/src/translations/en.ts
+index cf7207a758b55390f4f31a933291997c1527826a..81570fee6ef12a622101b1a91cd532d5886daec8 100644
+--- a/packages/webgal/src/translations/en.ts
++++ b/packages/webgal/src/translations/en.ts
+@@ -105,8 +105,9 @@ const en = {
+               title: 'Textbox Opacity',
+             },
+             textPreview: {
+-              title: 'Preview Text Showing',
+-              text: "You are previewing the text's font, size and playback speed, now. You can adjust the above options according to your perception.",
++              title: 'Text preview',
++              speaker: 'Speaker',
++              text: 'Sample text. Click to replay.',
+             },
+           },
+         },
+@@ -127,9 +128,20 @@ const en = {
+         // },
+       },
+     },
++    slots: {
++      page: 'Page',
++      empty: 'Empty slot',
++      working: 'Working…',
++      unavailable: 'Preview unavailable',
++      failed: 'Could not read saves',
++      retry: 'Retry',
++      keys: 'Keys',
++    },
+     saving: {
+       title: 'SAVE',
+-      isOverwrite: 'Are you sure you want to overwrite this save?',
++      isOverwrite: 'Overwrite save {slot}?',
++      overwrite: 'Overwrite',
++      cancel: 'Cancel',
+     },
+     loadSaving: {
+       title: 'LOAD',
+diff --git a/packages/webgal/src/translations/fr.ts b/packages/webgal/src/translations/fr.ts
+index 1ac221cbbff6b7b87f2bf8bc00e57e3f8be410f3..543136d3fd9752c0c2c3d631523cf97cf7d1f204 100644
+--- a/packages/webgal/src/translations/fr.ts
++++ b/packages/webgal/src/translations/fr.ts
+@@ -98,8 +98,9 @@ const fr = {
+               title: 'Textbox Opacity',
+             },
+             textPreview: {
+-              title: "Aperçu de l'affichage du texte",
+-              text: 'Vous prévisualisez la police, la taille et la vitesse de lecture du texte, maintenant. Vous pouvez ajuster les options ci-dessus selon votre perception.',
++              title: 'Aperçu du texte',
++              speaker: 'Nom',
++              text: 'Exemple de texte. Cliquez pour relire.',
+             },
+           },
+         },
+@@ -120,9 +121,20 @@ const fr = {
+         // },
+       },
+     },
++    slots: {
++      page: 'Page',
++      empty: 'Emplacement vide',
++      working: 'En cours…',
++      unavailable: 'Aperçu indisponible',
++      failed: 'Lecture des sauvegardes impossible',
++      retry: 'Réessayer',
++      keys: 'Touches',
++    },
+     saving: {
+       title: 'SAUVEGARDER',
+-      isOverwrite: 'Êtes-vous sûr de vouloir écraser cette sauvegarde ?',
++      isOverwrite: 'Écraser la sauvegarde {slot} ?',
++      overwrite: 'Écraser',
++      cancel: 'Annuler',
+     },
+     loadSaving: {
+       title: 'CHARGER',
+diff --git a/packages/webgal/src/translations/jp.ts b/packages/webgal/src/translations/jp.ts
+index db34309e01765c830462c07847a244d2008db012..544dfc2d8c251b0281bfee4c5ebcfacb0c3fee52 100644
+--- a/packages/webgal/src/translations/jp.ts
++++ b/packages/webgal/src/translations/jp.ts
+@@ -105,8 +105,9 @@ const jp = {
+               title: 'テキストボックスの不透明度',
+             },
+             textPreview: {
+-              title: 'テキスト表示プレビュー',
+-              text: 'これはテキストボックスのフォントとサイズ、表示速度のプレビューです。上にある設定で変更できます。',
++              title: 'テキストプレビュー',
++              speaker: '名前',
++              text: '表示サンプルです。クリックで再生します。',
+             },
+           },
+         },
+@@ -130,9 +131,20 @@ const jp = {
+         // },
+       },
+     },
++    slots: {
++      page: 'ページ',
++      empty: '空きスロット',
++      working: '処理中',
++      unavailable: 'プレビュー不可',
++      failed: 'セーブデータを読み込めません',
++      retry: '再試行',
++      keys: 'キー設定',
++    },
+     saving: {
+       title: 'SAVE',
+-      isOverwrite: 'セーブデータを上書きしますか？',
++      isOverwrite: 'スロット {slot} に上書きしますか？',
++      overwrite: '上書き',
++      cancel: 'キャンセル',
+     },
+     loadSaving: {
+       title: 'LOAD',
+diff --git a/packages/webgal/src/translations/ko.ts b/packages/webgal/src/translations/ko.ts
+index bf32fca2773ff808a9599f3cfa8227e4405fe139..6f95e4c05bc1d2c1d318ee4b866af0e8bda827f1 100644
+--- a/packages/webgal/src/translations/ko.ts
++++ b/packages/webgal/src/translations/ko.ts
+@@ -106,7 +106,8 @@ const ko = {
+             },
+             textPreview: {
+               title: '텍스트 미리보기',
+-              text: '현재 뜨는 것은 텍스트 창의 글자 크기와 재생속도의 미리보기이며, 본 설정은 플레이어에 의해 조절할 수 있습니다.',
++              speaker: '이름',
++              text: '예시 문장입니다. 클릭하면 다시 재생됩니다.',
+             },
+           },
+         },
+@@ -130,9 +131,20 @@ const ko = {
+         // },
+       },
+     },
++    slots: {
++      page: '페이지',
++      empty: '빈 슬롯',
++      working: '처리 중',
++      unavailable: '미리 보기 없음',
++      failed: '저장 데이터를 읽을 수 없습니다',
++      retry: '다시 시도',
++      keys: '키 설정',
++    },
+     saving: {
+       title: '저장',
+-      isOverwrite: '기존 데이터를 덮어쓰시겠습니까?',
++      isOverwrite: '{slot}번 슬롯에 덮어쓸까요?',
++      overwrite: '덮어쓰기',
++      cancel: '취소',
+     },
+     loadSaving: {
+       title: '불러오기',
+diff --git a/packages/webgal/src/translations/pt-br.ts b/packages/webgal/src/translations/pt-br.ts
+index 529a613bd7cd476c2f00a45cfdc5ec8e861cac10..0cf91312b364df150fd2908ed61c940025bdbeed 100644
+--- a/packages/webgal/src/translations/pt-br.ts
++++ b/packages/webgal/src/translations/pt-br.ts
+@@ -105,8 +105,9 @@ const ptBr = {
+               title: 'Opacidade da caixa de texto',
+             },
+             textPreview: {
+-              title: 'Prévia da exibição do texto',
+-              text: 'Você está vendo uma prévia da fonte, tamanho e velocidade de exibição do texto. Você pode ajustar as opções acima da forma que achar que fique melhor.',
++              title: 'Prévia do texto',
++              speaker: 'Nome',
++              text: 'Texto de exemplo. Clique para repetir.',
+             },
+           },
+         },
+@@ -127,9 +128,20 @@ const ptBr = {
+         // },
+       },
+     },
++    slots: {
++      page: 'Página',
++      empty: 'Espaço vazio',
++      working: 'Processando…',
++      unavailable: 'Prévia indisponível',
++      failed: 'Erro ao ler os salvamentos',
++      retry: 'Tentar novamente',
++      keys: 'Teclas',
++    },
+     saving: {
+       title: 'SALVAR',
+-      isOverwrite: 'Tem certeza que deseja sobrescrever este salvamento?',
++      isOverwrite: 'Sobrescrever o salvamento {slot}?',
++      overwrite: 'Sobrescrever',
++      cancel: 'Cancelar',
+     },
+     loadSaving: {
+       title: 'CARREGAR',
+diff --git a/packages/webgal/src/translations/zh-cn.ts b/packages/webgal/src/translations/zh-cn.ts
+index de5d346414e36c05b66c60ec60c109c0d787ebc1..0f57a393069dd7f3a1d2f1e8d7efd488d7c0aa00 100644
+--- a/packages/webgal/src/translations/zh-cn.ts
++++ b/packages/webgal/src/translations/zh-cn.ts
+@@ -31,8 +31,8 @@ const zhCn = {
+                 clearAll: '重置本版数据',
+               },
+               dialogs: {
+-                clearGameSave: '确定要清除存档吗',
+-                resetSettings: '确定要还原默认设置吗',
++                clearGameSave: '清除此版本的所有存档？',
++                resetSettings: '还原默认设置？',
+                 clearAll: '重置此版本的存档、收藏和设置？本机副本会保留。',
+               },
+             },
+@@ -106,7 +106,8 @@ const zhCn = {
+             },
+             textPreview: {
+               title: '文本显示预览',
+-              text: '现在预览的是文本框字体大小和播放速度的情况，您可以根据您的观感调整上面的选项。',
++              speaker: '角色名',
++              text: '当前字体与字号。点击重播。',
+             },
+           },
+         },
+@@ -118,7 +119,7 @@ const zhCn = {
+             bgmVolume: { title: '背景音乐音量' },
+             seVolume: { title: '音效音量' },
+             uiSeVolume: { title: '用户界面音效音量' },
+-            voiceOption: { title: '是否中断语音' },
++            voiceOption: { title: '切换对白时' },
+             voiceStop: { title: '停止语音' },
+             voiceContinue: { title: '继续语音' },
+           },
+@@ -130,9 +131,20 @@ const zhCn = {
+         // },
+       },
+     },
++    slots: {
++      page: '页码',
++      empty: '空档位',
++      working: '处理中',
++      unavailable: '无法预览',
++      failed: '读取存档失败',
++      retry: '重试',
++      keys: '键位',
++    },
+     saving: {
+       title: '存档',
+-      isOverwrite: '是否覆盖存档？',
++      isOverwrite: '覆盖存档 {slot}？',
++      overwrite: '覆盖',
++      cancel: '取消',
+     },
+     loadSaving: {
+       title: '读档',
+diff --git a/packages/webgal/src/translations/zh-tw.ts b/packages/webgal/src/translations/zh-tw.ts
+index 05297e26054afd74836c8b070b5462a868fd6ba1..3f09d2a4494b5e61099382e5d82a4d60f9849f55 100644
+--- a/packages/webgal/src/translations/zh-tw.ts
++++ b/packages/webgal/src/translations/zh-tw.ts
+@@ -106,7 +106,8 @@ const zhTw = {
+             },
+             textPreview: {
+               title: '文字顯示預覽',
+-              text: '現在預覽的是文字方塊字體大小和播放速度的情況，您可以根據您的觀感調整上面的設定。',
++              speaker: '角色名稱',
++              text: '目前的字型與字級。點選重播。',
+             },
+           },
+         },
+@@ -130,9 +131,20 @@ const zhTw = {
+         // },
+       },
+     },
++    slots: {
++      page: '頁碼',
++      empty: '空欄位',
++      working: '處理中',
++      unavailable: '無法預覽',
++      failed: '讀取存檔失敗',
++      retry: '重試',
++      keys: '按鍵',
++    },
+     saving: {
+       title: '存檔',
+-      isOverwrite: '是否要覆蓋存檔?',
++      isOverwrite: '覆蓋存檔 {slot}？',
++      overwrite: '覆蓋',
++      cancel: '取消',
+     },
+     loadSaving: {
+       title: '讀檔',

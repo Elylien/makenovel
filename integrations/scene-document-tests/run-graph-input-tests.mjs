@@ -78,6 +78,9 @@ await build({ entryPoints: {
   previewRegistry: path.join(source,'SceneDocument/sceneDocumentRegistry.ts'),
   transformPaths: path.join(source,'TransformableBox/baseUtils.ts'),
 }, outdir: out, outExtension:{'.js':'.mjs'}, bundle:true, platform:'node',format:'esm',target:'node22',define:{'import.meta.env.DEV':'false'},
+// The live preview registry imports jsonc-parser through the flowchart document.
+// Its UMD entry requires relative modules at runtime, outside this ESM bundle.
+mainFields: ['module', 'main'],
 plugins:[{name:'graph-event-boundary',setup(api){
   api.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'mock'}:args.path.endsWith('.scss')?{path:'styles',namespace:'mock'}:undefined);
   api.onLoad({filter:/.*/,namespace:'mock'},args=>({contents:args.path==='styles'?'export default {};':mocks[args.path],loader:'js'}));

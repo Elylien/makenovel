@@ -19,7 +19,7 @@ const mocks = {
     export const listLocalSaveCopies=(...a)=>globalThis.__importUi.list(...a);
     export const readLocalSaveCopy=(...a)=>globalThis.__importUi.copy(...a);
   `,
-  '@/Core/controller/storage/saveImport': 'export const prepareSaveImport=(...a)=>globalThis.__importUi.prepare(...a);export const commitSaveImport=(...a)=>globalThis.__importUi.commit(...a);export const isSaveImportRestartRequired=()=>globalThis.__importUi.restart;export const getCompletedSaveImport=()=>globalThis.__importUi.completed;',
+  '@/Core/controller/storage/saveImport': 'export const preparePlayerReset=kind=>globalThis.__importUi.reset(kind);export const prepareSaveImport=(...a)=>globalThis.__importUi.prepare(...a);export const commitSaveImport=(...a)=>globalThis.__importUi.commit(...a);export const isSaveImportRestartRequired=()=>globalThis.__importUi.restart;export const getCompletedSaveImport=()=>globalThis.__importUi.completed;',
   './downloadBackup': 'export const downloadBackup=(...a)=>globalThis.__importUi.downloads.push(a);',
 };
 await build({

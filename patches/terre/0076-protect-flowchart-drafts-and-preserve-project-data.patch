@@ -1,0 +1,2642 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index e2dd8423c4ae535e0c12163c0459ccb4d60ffe39..c246bb08219252f23509271ea76b00adb3fcd7ad 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -206,9 +206,6 @@ msgstr "Do not apply template"
+ msgid "不拼接先前文本框内的语句"
+ msgstr "No concat with previous text"
+ 
+-msgid "不能创建循环连接"
+-msgstr "Cannot create a circular connection"
+-
+ msgid "不设定"
+ msgstr "Not set"
+ 
+@@ -341,9 +338,6 @@ msgstr ""
+ msgid "保存后自动预览：开"
+ msgstr ""
+ 
+-msgid "保存流程图"
+-msgstr "Save flowchart"
+-
+ msgid "保持闭眼(毫秒)"
+ msgstr "Closed duration (ms)"
+ 
+@@ -977,9 +971,6 @@ msgstr "Delay time (seconds)"
+ msgid "开启"
+ msgstr "On"
+ 
+-msgid "开始"
+-msgstr "Start"
+-
+ msgid "开始迁移"
+ msgstr "Start migration"
+ 
+@@ -1259,9 +1250,6 @@ msgstr "Create new file"
+ msgid "新建文件夹"
+ msgstr "Create new folder"
+ 
+-msgid "新建流程图"
+-msgstr "New flowchart"
+-
+ msgid "新建游戏"
+ msgstr "Create new game"
+ 
+@@ -1454,9 +1442,6 @@ msgstr "Style replacement"
+ msgid "根文本长度 (rem)"
+ msgstr "Root Font Size (rem)"
+ 
+-msgid "根节点"
+-msgstr "Root node"
+-
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr ""
+ 
+@@ -1505,9 +1490,6 @@ msgstr "Multiply"
+ msgid "此指令将结束游戏"
+ msgstr "This command will end the game"
+ 
+-msgid "每个流程图只能有一个根节点"
+-msgstr "Each flowchart can only have one root node"
+-
+ msgid "永不换行"
+ msgstr "Never wrap"
+ 
+@@ -1535,9 +1517,6 @@ msgstr "Comment"
+ msgid "注释仅在编辑时可见，游戏中不会执行"
+ msgstr "Comments are only visible when editing and will not be executed in the game"
+ 
+-msgid "流程图列表"
+-msgstr "Flowchart list"
+-
+ msgid "流程图功能（实验性）"
+ msgstr "Flowchart (experimental)"
+ 
+@@ -1589,15 +1568,9 @@ msgstr "Add or switch the figure at the specified position"
+ msgid "添加新行"
+ msgstr "Add new line"
+ 
+-msgid "添加根节点"
+-msgstr "Add root node"
+-
+ msgid "添加自定义属性"
+ msgstr "Add Custom Property"
+ 
+-msgid "添加节点"
+-msgstr "Add node"
+-
+ msgid "添加语句"
+ msgstr "Add statement"
+ 
+@@ -1958,9 +1931,6 @@ msgstr "Script editor"
+ msgid "自动"
+ msgstr "Auto"
+ 
+-msgid "自动保存流程图"
+-msgstr "Auto-save flowchart"
+-
+ msgid "自动换行"
+ msgstr "Auto wrap"
+ 
+@@ -1991,9 +1961,6 @@ msgstr "Stage object control"
+ msgid "舞台画面"
+ msgstr "Stage"
+ 
+-msgid "节点操作"
+-msgstr "Node actions"
+-
+ msgid "英语"
+ msgstr "English"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index dd9bb838985cc77c010816a8c223dd4d6a2b98c2..87d67c0b0c091620bc1dc4c15cd1fef264b128b0 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -206,9 +206,6 @@ msgstr "テンプレートを適用しない"
+ msgid "不拼接先前文本框内的语句"
+ msgstr "前のテキストボックス内の文を結合しない"
+ 
+-msgid "不能创建循环连接"
+-msgstr "循環接続は作成できません"
+-
+ msgid "不设定"
+ msgstr "未設定"
+ 
+@@ -341,9 +338,6 @@ msgstr ""
+ msgid "保存后自动预览：开"
+ msgstr ""
+ 
+-msgid "保存流程图"
+-msgstr "フローチャートを保存"
+-
+ msgid "保持闭眼(毫秒)"
+ msgstr "目を閉じたままにする時間(ミリ秒)"
+ 
+@@ -977,9 +971,6 @@ msgstr "遅延時間（秒）"
+ msgid "开启"
+ msgstr "有効化"
+ 
+-msgid "开始"
+-msgstr "開始"
+-
+ msgid "开始迁移"
+ msgstr "移行を開始"
+ 
+@@ -1259,9 +1250,6 @@ msgstr "新しいファイルを作成"
+ msgid "新建文件夹"
+ msgstr "新しいフォルダーを作成"
+ 
+-msgid "新建流程图"
+-msgstr "新規フローチャート"
+-
+ msgid "新建游戏"
+ msgstr "新しいゲームを作成"
+ 
+@@ -1454,9 +1442,6 @@ msgstr "スタイル置換"
+ msgid "根文本长度 (rem)"
+ msgstr "ルートテキストの長さ (rem)"
+ 
+-msgid "根节点"
+-msgstr "ルートノード"
+-
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr ""
+ 
+@@ -1505,9 +1490,6 @@ msgstr "乗算"
+ msgid "此指令将结束游戏"
+ msgstr "このコマンドはすべてのゲームが終わるときに使用"
+ 
+-msgid "每个流程图只能有一个根节点"
+-msgstr "各フローチャートに設定できるルートノードは 1 つだけです"
+-
+ msgid "永不换行"
+ msgstr "折り返しなし"
+ 
+@@ -1535,9 +1517,6 @@ msgstr "コメント"
+ msgid "注释仅在编辑时可见，游戏中不会执行"
+ msgstr "コメントは編集時のみ表示され、ゲームプレイ時には非表示"
+ 
+-msgid "流程图列表"
+-msgstr "フローチャート一覧"
+-
+ msgid "流程图功能（实验性）"
+ msgstr "フローチャート機能（実験的）"
+ 
+@@ -1589,15 +1568,9 @@ msgstr "指定位置の立ち絵を追加または切り替える"
+ msgid "添加新行"
+ msgstr "新しい行を追加"
+ 
+-msgid "添加根节点"
+-msgstr "ルートノードを追加"
+-
+ msgid "添加自定义属性"
+ msgstr "カスタム属性を追加"
+ 
+-msgid "添加节点"
+-msgstr "ノードを追加"
+-
+ msgid "添加语句"
+ msgstr "ステートメントを追加"
+ 
+@@ -1958,9 +1931,6 @@ msgstr "スクリプトエディタ"
+ msgid "自动"
+ msgstr "自動"
+ 
+-msgid "自动保存流程图"
+-msgstr "フローチャートを自動保存"
+-
+ msgid "自动换行"
+ msgstr "自動折り返し"
+ 
+@@ -1991,9 +1961,6 @@ msgstr "ステージオブジェクトコントロール"
+ msgid "舞台画面"
+ msgstr "ステージ画面"
+ 
+-msgid "节点操作"
+-msgstr "ノード操作"
+-
+ msgid "英语"
+ msgstr "英語"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 69cff3ec75050c57760660a1aabca1c96368170a..d19fdb0e6b54dc38dd032c2609e0de8c6a74d4de 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -206,9 +206,6 @@ msgstr "템플릿을 적용하지 않음"
+ msgid "不拼接先前文本框内的语句"
+ msgstr "이전 텍스트 창의 문장과 이어지지 않음"
+ 
+-msgid "不能创建循环连接"
+-msgstr "순환 연결을 만들 수 없습니다"
+-
+ msgid "不设定"
+ msgstr "설정 안 함"
+ 
+@@ -341,9 +338,6 @@ msgstr ""
+ msgid "保存后自动预览：开"
+ msgstr ""
+ 
+-msgid "保存流程图"
+-msgstr "플로차트 저장"
+-
+ msgid "保持闭眼(毫秒)"
+ msgstr "눈 감기 유지(밀리초)"
+ 
+@@ -977,9 +971,6 @@ msgstr "지연 시간(초)"
+ msgid "开启"
+ msgstr "켜기"
+ 
+-msgid "开始"
+-msgstr "시작"
+-
+ msgid "开始迁移"
+ msgstr "이동 시작"
+ 
+@@ -1259,9 +1250,6 @@ msgstr "새 파일"
+ msgid "新建文件夹"
+ msgstr "새 폴더"
+ 
+-msgid "新建流程图"
+-msgstr "새 플로차트"
+-
+ msgid "新建游戏"
+ msgstr "새 게임"
+ 
+@@ -1454,9 +1442,6 @@ msgstr "스타일 교체"
+ msgid "根文本长度 (rem)"
+ msgstr "루트 텍스트 길이 (rem)"
+ 
+-msgid "根节点"
+-msgstr "루트 노드"
+-
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr ""
+ 
+@@ -1505,9 +1490,6 @@ msgstr "곱하기"
+ msgid "此指令将结束游戏"
+ msgstr "이 명령어는 게임을 종료시킵니다."
+ 
+-msgid "每个流程图只能有一个根节点"
+-msgstr "각 플로차트에는 루트 노드를 하나만 둘 수 있습니다"
+-
+ msgid "永不换行"
+ msgstr "줄바꿈 안 함"
+ 
+@@ -1535,9 +1517,6 @@ msgstr "주석"
+ msgid "注释仅在编辑时可见，游戏中不会执行"
+ msgstr "주석은 편집창에만 보이며, 게임 화면에 실행되지 않습니다"
+ 
+-msgid "流程图列表"
+-msgstr "플로차트 목록"
+-
+ msgid "流程图功能（实验性）"
+ msgstr "플로차트 기능(실험적)"
+ 
+@@ -1589,15 +1568,9 @@ msgstr "지정된 위치의 스탠딩을 추가하거나 전환합니다"
+ msgid "添加新行"
+ msgstr "새 줄 추가"
+ 
+-msgid "添加根节点"
+-msgstr "루트 노드 추가"
+-
+ msgid "添加自定义属性"
+ msgstr "커스텀 속성 추가"
+ 
+-msgid "添加节点"
+-msgstr "노드 추가"
+-
+ msgid "添加语句"
+ msgstr "문장 추가"
+ 
+@@ -1958,9 +1931,6 @@ msgstr "스크립트 에디터"
+ msgid "自动"
+ msgstr "자동"
+ 
+-msgid "自动保存流程图"
+-msgstr "플로차트 자동 저장"
+-
+ msgid "自动换行"
+ msgstr "자동 줄바꿈"
+ 
+@@ -1991,9 +1961,6 @@ msgstr "스테이지 객체 제어"
+ msgid "舞台画面"
+ msgstr "스테이지 화면"
+ 
+-msgid "节点操作"
+-msgstr "노드 작업"
+-
+ msgid "英语"
+ msgstr "영어"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index 775ceec80ff92cb3ff09d8bef9e774b10b8d456d..b36151060d6b1e9a8ebc10ac6bef63a04a0938c5 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -206,9 +206,6 @@ msgstr "不应用模板"
+ msgid "不拼接先前文本框内的语句"
+ msgstr "不拼接先前文本框内的语句"
+ 
+-msgid "不能创建循环连接"
+-msgstr "不能创建循环连接"
+-
+ msgid "不设定"
+ msgstr "不设定"
+ 
+@@ -341,9 +338,6 @@ msgstr "保存后自动预览：关"
+ msgid "保存后自动预览：开"
+ msgstr "保存后自动预览：开"
+ 
+-msgid "保存流程图"
+-msgstr "保存流程图"
+-
+ msgid "保持闭眼(毫秒)"
+ msgstr "保持闭眼(毫秒)"
+ 
+@@ -977,9 +971,6 @@ msgstr "延迟时间（秒）"
+ msgid "开启"
+ msgstr "开启"
+ 
+-msgid "开始"
+-msgstr "开始"
+-
+ msgid "开始迁移"
+ msgstr "开始迁移"
+ 
+@@ -1259,9 +1250,6 @@ msgstr "新建文件"
+ msgid "新建文件夹"
+ msgstr "新建文件夹"
+ 
+-msgid "新建流程图"
+-msgstr "新建流程图"
+-
+ msgid "新建游戏"
+ msgstr "新建游戏"
+ 
+@@ -1454,9 +1442,6 @@ msgstr "样式替换"
+ msgid "根文本长度 (rem)"
+ msgstr "根文本长度 (rem)"
+ 
+-msgid "根节点"
+-msgstr "根节点"
+-
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr "格式不支持，请选择列表中的格式。"
+ 
+@@ -1505,9 +1490,6 @@ msgstr "正片叠底"
+ msgid "此指令将结束游戏"
+ msgstr "此指令将结束游戏"
+ 
+-msgid "每个流程图只能有一个根节点"
+-msgstr "每个流程图只能有一个根节点"
+-
+ msgid "永不换行"
+ msgstr "永不换行"
+ 
+@@ -1535,9 +1517,6 @@ msgstr "注释"
+ msgid "注释仅在编辑时可见，游戏中不会执行"
+ msgstr "注释仅在编辑时可见，游戏中不会执行"
+ 
+-msgid "流程图列表"
+-msgstr "流程图列表"
+-
+ msgid "流程图功能（实验性）"
+ msgstr "流程图功能（实验性）"
+ 
+@@ -1589,15 +1568,9 @@ msgstr "添加或切换指定位置的立绘"
+ msgid "添加新行"
+ msgstr "添加新行"
+ 
+-msgid "添加根节点"
+-msgstr "添加根节点"
+-
+ msgid "添加自定义属性"
+ msgstr "添加自定义属性"
+ 
+-msgid "添加节点"
+-msgstr "添加节点"
+-
+ msgid "添加语句"
+ msgstr "添加语句"
+ 
+@@ -1958,9 +1931,6 @@ msgstr "脚本编辑器"
+ msgid "自动"
+ msgstr "自动"
+ 
+-msgid "自动保存流程图"
+-msgstr "自动保存流程图"
+-
+ msgid "自动换行"
+ msgstr "自动换行"
+ 
+@@ -1991,9 +1961,6 @@ msgstr "舞台对象控制"
+ msgid "舞台画面"
+ msgstr "舞台画面"
+ 
+-msgid "节点操作"
+-msgstr "节点操作"
+-
+ msgid "英语"
+ msgstr "英语"
+ 
+diff --git a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+index 11704a1b0f44ffb572d3c52ddfe23923b5f65da7..59b5502df27188dd665702cb4a1a74c85b5aed6f 100644
+--- a/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
++++ b/packages/origine2/src/pages/editor/ChooseFile/ChooseFile.tsx
+@@ -6,7 +6,7 @@ import useEditorStore from "@/store/useEditorStore";
+ import { api } from "@/api";
+ import { t } from "@lingui/macro";
+ import Assets, { IFile, IFileConfig, IFileFunction } from "@/components/Assets/Assets";
+-import { ReactNode, useCallback, useEffect } from "react";
++import { isValidElement, ReactNode, useCallback, useEffect } from "react";
+ import { assetUrlPathParts } from "@/utils/encodeFilePath";
+ import { bundleIcon, DismissFilled, DismissRegular, WarningFilled, WarningRegular } from "@fluentui/react-icons";
+ 
+@@ -204,7 +204,8 @@ export default function ChooseFile(props: IChooseFile) {
+       onOpenChange={toggleIsCalloutVisible}
+     >
+       <PopoverTrigger>
+-        {props.button ? <div style={{ display: 'inline-block' }}>{props.button}</div> :
++        {isValidElement(props.button) && props.button.type === 'button' ? props.button :
++          props.button ? <div style={{ display: 'inline-block' }}>{props.button}</div> :
+           <Button style={{ minWidth: 0 }}>{isShowChooseFileCallout.value ? t`取消` : t`选择`}</Button>}
+       </PopoverTrigger>
+       <PopoverSurface style={{ padding: 0 }}>
+diff --git a/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.module.scss b/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.module.scss
+index 2cc1bf8bc298e5d30be298c2e94da3d7187a5bbb..4fbc2cd51e16fa152c466db17290a2527d5c0696 100644
+--- a/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.module.scss
++++ b/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.module.scss
+@@ -1,108 +1,72 @@
+-.customNode {
+-  background: white;
+-  border: 2px solid #ddd;
+-  border-radius: 8px;
+-  padding: 10px;
+-  min-width: 200px;
+-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+-  transition: all 0.2s ease;
+-  position: relative;
++.node {
++  width: 212px;
++  border: 1px solid var(--bg-divider);
++  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
++  border-radius: 7px;
++  background: var(--bg-card);
++  color: var(--text);
++  font-size: 13px;
++  padding: 8px;
+ 
+-  &.selected {
+-    border-color: #0078d4;
+-    box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.2);
+-  }
+-
+-  &:hover {
+-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+-  }
+-
+-  &.rootNode {
+-    border-color: #10b981;
+-    background: linear-gradient(to bottom, #f0fdf4, white);
+-
+-    &.selected {
+-      border-color: #10b981;
+-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+-    }
++  &[data-selected=true] {
++    border-color: var(--primary);
++    outline: 2px solid var(--primary);
++    outline-offset: 1px;
+   }
+ }
+ 
+-.handle {
+-  width: 10px;
+-  height: 10px;
+-  background: #0078d4;
+-  border: 2px solid white;
+-}
+-
+-.nodeContent {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 8px;
+-}
+-
+-.nodeHeader {
+-  font-weight: 500;
+-  font-size: 14px;
+-  min-height: 28px;
++.heading, .scene {
+   display: flex;
+   align-items: center;
++  gap: 6px;
++  min-height: 28px;
++  > div { flex: 1; min-width: 0; }
++}
++.heading { padding-left: 9px; font-weight: 600; }
++.heading::before {
++  content: '';
++  width: 6px;
++  height: 15px;
++  background: radial-gradient(var(--text-weak) 1px, transparent 1.2px) 0 0 / 3px 4px;
++}
++.rootBadge {
++  flex: none;
++  font-size: 11px;
++  color: var(--primary);
+ }
+ 
+-.nodeLabel {
+-  cursor: text;
+-  padding: 4px 8px;
+-  border-radius: 4px;
++.name, .file {
++  font: inherit;
+   width: 100%;
++  min-width: 0;
++  box-sizing: border-box;
+   border: 1px solid transparent;
+-  transition: all 0.2s ease;
+-
+-  &:hover {
+-    background: #f5f5f5;
+-    border-color: #e0e0e0;
+-  }
++  border-radius: 4px;
++  padding: 4px 6px;
++  color: var(--text);
++  background: transparent;
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  text-align: left;
++  &:hover { background: var(--bg-button-hover); }
++  &:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: -2px; }
+ }
+-
+-.nodeScene {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 4px;
++.name:focus { background: var(--bg-input); }
++.scene { margin-top: 5px; }
++.file {
++  display: block;
++  flex: 1;
++  color: var(--primary);
++  background: var(--bg-input);
+   font-size: 12px;
++  cursor: pointer;
+ }
+ 
+-.sceneInfo {
+-  display: flex;
+-  align-items: center;
+-  gap: 4px;
+-  padding: 4px;
+-  background: #f0f9ff;
+-  border-radius: 4px;
+-  color: #0078d4;
+-
+-  span {
+-    flex: 1;
+-    overflow: hidden;
+-    text-overflow: ellipsis;
+-    white-space: nowrap;
+-  }
+-}
+-
+-.noScene {
+-  padding: 4px;
+-  color: #888;
+-  font-style: italic;
++.node .handle {
++  width: 11px;
++  height: 11px;
++  box-sizing: border-box;
++  border: 2px solid var(--bg-card);
++  background-color: var(--primary);
+ }
+-
+-.rootBadge {
+-  position: absolute;
+-  top: -10px;
+-  left: 50%;
+-  transform: translateX(-50%);
+-  background: #10b981;
+-  color: white;
+-  padding: 2px 8px;
+-  border-radius: 10px;
+-  font-size: 11px;
+-  font-weight: 600;
+-  white-space: nowrap;
+-}
+\ No newline at end of file
+diff --git a/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.tsx b/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.tsx
+index 2ddfd30df8b8974fa7a747c1c0ffec4d2555957f..3a680a23a2ec886362f4bd4aa6f15f8bd40667bc 100644
+--- a/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.tsx
++++ b/packages/origine2/src/pages/editor/FlowchartEditor/CustomNode.tsx
+@@ -1,130 +1,96 @@
+-import React, { useState, memo, useEffect } from 'react';
+-import { Handle, Position, NodeProps } from '@xyflow/react';
+-import styles from './CustomNode.module.scss';
++import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
++import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+ import ChooseFile from '@/pages/editor/ChooseFile/ChooseFile';
+-import { Input } from '@fluentui/react-components';
+-import { DocumentTextFilled, DocumentTextRegular, bundleIcon } from '@fluentui/react-icons';
+-import { IFlowchartNodeData } from '@/types/flowchart';
+ import { extNameMap } from '@/pages/editor/ChooseFile/chooseFileConfig';
+-import { t } from '@lingui/macro';
+-
+-const DocumentTextIcon = bundleIcon(DocumentTextFilled, DocumentTextRegular);
+-
+-interface CustomNodeProps extends NodeProps {
+-  data: IFlowchartNodeData;
+-  id: string;
+-}
+-
+-const CustomNode = memo(({ data, selected, id }: CustomNodeProps) => {
+-  const [isEditingLabel, setIsEditingLabel] = useState(false);
+-  const [tempLabel, setTempLabel] = useState(data.label);
+-  const [sceneName, setSceneName] = useState(data.sceneName || '');
++import { Button } from '@fluentui/react-components';
++import { Dismiss16Regular } from '@fluentui/react-icons';
++import type { IFlowchartNodeData } from '@/types/flowchart';
++import type { ChartAction } from './flowchartModel';
++import styles from './CustomNode.module.scss';
+ 
+-  useEffect(() => {
+-    setSceneName(data.sceneName || '');
+-  }, [data.sceneName]);
++export type CanvasNode = Node<IFlowchartNodeData, 'custom'>;
+ 
+-  const handleLabelSave = () => {
+-    if (tempLabel.trim()) {
+-      data.label = tempLabel;
+-      // 触发节点更新事件
+-      window.dispatchEvent(new CustomEvent('flowchart-node-update', {
+-        detail: { nodeId: id, data: { ...data, label: tempLabel } }
+-      }));
+-    }
+-    setIsEditingLabel(false);
+-  };
++export const ChartCommands = createContext<{
++  submit: (action: ChartAction, group?: string) => void;
++  composing: (value: boolean) => void;
++  endGroup: () => void;
++} | null>(null);
+ 
+-  const handleSceneSelect = (file: any) => {
+-    const newSceneName = file?.name || '';
+-    setSceneName(newSceneName);
+-    data.sceneName = newSceneName;
+-    // 触发节点更新事件
+-    window.dispatchEvent(new CustomEvent('flowchart-node-update', {
+-      detail: { nodeId: id, data: { ...data, sceneName: newSceneName } }
+-    }));
++// Send each valid change to the file, even when the field still has focus.
++// The empty intermediate value while replacing a name stays in the input.
++export function NameField({ label, value, onChange, autoFocus, done }: {
++  label: string; value: string; onChange: (text: string) => void; autoFocus?: boolean; done?: () => void;
++}) {
++  const { composing, endGroup } = useContext(ChartCommands)!;
++  const [draft, setDraft] = useState<string>();
++  const initial = useRef(value);
++  const ime = useRef(false);
++  const cancel = useRef(false);
++  useEffect(() => () => { if (ime.current) composing(false); }, [composing]);
++  const finishIME = () => {
++    if (ime.current) { ime.current = false; composing(false); }
+   };
++  return <input aria-label={label} title={value} className={styles.name} value={draft ?? value} autoFocus={autoFocus}
++    onFocus={event => {
++      initial.current = value;
++      cancel.current = false;
++      if (autoFocus) event.currentTarget.select();
++    }}
++    onCompositionStart={() => { ime.current = true; composing(true); }}
++    onCompositionEnd={finishIME}
++    onChange={event => {
++      const next = event.target.value;
++      setDraft(next);
++      if (next.trim()) onChange(next);
++    }}
++    onBlur={event => {
++      finishIME();
++      const next = cancel.current ? initial.current : event.target.value.trim();
++      if (next && next !== value) onChange(next);
++      endGroup();
++      setDraft(undefined);
++      done?.();
++    }}
++    onKeyDown={event => {
++      event.stopPropagation();
++      if (event.nativeEvent.isComposing || ime.current) return;
++      if (event.key === 'Escape' || event.key === 'Enter') {
++        event.preventDefault();
++        cancel.current = event.key === 'Escape';
++        event.currentTarget.blur();
++      }
++    }} />;
++}
+ 
+-  return (
+-    <div className={`${styles.customNode} ${selected ? styles.selected : ''} ${data.isRoot ? styles.rootNode : ''}`}>
+-      {data.isRoot && (
+-        <div className={styles.rootBadge}>
+-          {t`根节点`}
+-        </div>
+-      )}
+-
+-      {!data.isRoot && (
+-        <Handle
+-          type="target"
+-          position={Position.Top}
+-          className={styles.handle}
+-        />
+-      )}
+-
+-      <div className={styles.nodeContent}>
+-        <div className={styles.nodeHeader}>
+-          {isEditingLabel ? (
+-            <Input
+-              size="small"
+-              value={tempLabel}
+-              onChange={(e) => setTempLabel(e.target.value)}
+-              onBlur={handleLabelSave}
+-              onKeyDown={(e) => {
+-                if (e.key === 'Enter') {
+-                  e.preventDefault();
+-                  handleLabelSave();
+-                }
+-                if (e.key === 'Escape') {
+-                  setTempLabel(data.label);
+-                  setIsEditingLabel(false);
+-                }
+-              }}
+-              autoFocus
+-              style={{ width: '100%' }}
+-            />
+-          ) : (
+-            <div
+-              className={styles.nodeLabel}
+-              onClick={() => {
+-                setIsEditingLabel(true);
+-                setTempLabel(data.label);
+-              }}
+-              title="点击编辑节点名称"
+-            >
+-              {data.label}
+-            </div>
+-          )}
+-        </div>
+-
+-        <div className={styles.nodeScene}>
+-          {sceneName ? (
+-            <div className={styles.sceneInfo}>
+-              <DocumentTextIcon />
+-              <span>{sceneName}</span>
+-            </div>
+-          ) : (
+-            <div className={styles.noScene}>未选择场景</div>
+-          )}
++function displayPath(path: string) {
++  try { return decodeURI(path); } catch { return path; }
++}
+ 
+-          <ChooseFile
+-            title="选择场景文件"
+-            basePath={['scene']}
+-            selectedFilePath={sceneName}
+-            onChange={handleSceneSelect}
+-            extNames={extNameMap.get('scene')}
+-          />
+-        </div>
++function CustomNode({ data, selected, id }: NodeProps<CanvasNode>) {
++  const { submit } = useContext(ChartCommands)!;
++  const scene = displayPath(data.sceneName || '');
++  return <div className={styles.node} data-selected={selected}>
++    {!data.isRoot && <Handle type="target" position={Position.Top} className={styles.handle} />}
++    <div className={styles.heading}>
++      {data.isRoot && <span className={styles.rootBadge}>根节点</span>}
++      <div className="nodrag nopan">
++        <NameField label="节点名称" value={data.label}
++          onChange={value => submit({ type: 'label', id, value }, 'label:' + id)} />
+       </div>
+-
+-      <Handle
+-        type="source"
+-        position={Position.Bottom}
+-        className={styles.handle}
+-      />
+     </div>
+-  );
+-});
+-
+-CustomNode.displayName = 'CustomNode';
++    <div className={styles.scene + ' nodrag nopan'}>
++      <ChooseFile title="选择场景文件" basePath={['scene']} selectedFilePath={scene}
++        extNames={extNameMap.get('scene')}
++        button={<button type="button" aria-label={'选择场景 · ' + data.label} title={scene || '选择场景'}
++          className={styles.file}>{scene || '选择场景'}</button>}
++        onChange={file => submit({ type: 'sceneName', id,
++          value: (file?.name ?? '').replace(/\\;/g, ';').replace(/%/g, '%25') })} />
++      {scene && <Button size="small" appearance="subtle" icon={<Dismiss16Regular />}
++        title="解除场景关联" aria-label={'解除场景关联 · ' + data.label}
++        onClick={() => submit({ type: 'sceneName', id, value: '' })} />}
++    </div>
++    <Handle type="source" position={Position.Bottom} className={styles.handle} />
++  </div>;
++}
+ 
+-export default CustomNode;
+\ No newline at end of file
++export default memo(CustomNode);
+diff --git a/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.module.scss b/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.module.scss
+index 7b28f424452f5e5b6361a58e12b81e5eb761c9c0..fce45ed18ba333289dbb2fe2c7494dda07b7988d 100644
+--- a/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.module.scss
++++ b/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.module.scss
+@@ -1,87 +1,86 @@
+-.flowchartEditor {
++.editor {
+   width: 100%;
+   height: 100%;
+   display: flex;
+-  background-color: #f5f5f5;
++  flex-direction: column;
++  color: var(--text);
++  background: var(--bg-base);
++  overflow: auto;
++  container-type: inline-size;
+ }
+-
+-.sidebar {
+-  width: 300px;
+-  background: white;
+-  border-right: 1px solid #e0e0e0;
++.actions {
++  flex: 0 0 auto;
++  padding: 5px 10px;
+   display: flex;
+-  flex-direction: column;
+-  overflow-y: auto;
+-
+-  .section {
+-    padding: 16px;
+-    border-bottom: 1px solid #e0e0e0;
+-
+-    h3 {
+-      margin: 0 0 12px 0;
+-      font-size: 14px;
+-      font-weight: 600;
+-      color: #333;
+-    }
+-  }
+-
+-  .flowchartList {
+-    display: flex;
+-    flex-direction: column;
+-    gap: 4px;
+-    max-height: 300px;
+-    overflow-y: auto;
+-  }
+-
+-  .flowchartItem {
+-    display: flex;
+-    align-items: center;
+-    justify-content: space-between;
+-    padding: 8px;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 5px;
++  font-size: 13px;
++  border-bottom: var(--border-sm);
++  background: var(--bg-card);
++  > span { overflow-wrap: anywhere; }
++  > select, > input {
++    flex: 0 1 200px;
++    width: 40%;
++    min-width: 96px;
++    max-width: 56%;
++    min-height: 26px;
++    box-sizing: border-box;
++    font: inherit;
++    padding: 3px 6px;
++    color: var(--text);
++    border: var(--border-md);
+     border-radius: 4px;
+-    cursor: pointer;
+-    transition: background 0.2s;
+-
+-    &:hover {
+-      background: #f5f5f5;
+-    }
+-
+-    &.active {
+-      background: #e3f2fd;
+-      border: 1px solid #2196f3;
+-    }
+-
+-    .flowchartInfo {
+-      display: flex;
+-      align-items: center;
+-      gap: 8px;
+-      flex: 1;
+-      min-width: 0;
+-
+-      .flowchartType {
+-        font-size: 11px;
+-        color: #666;
+-        font-weight: 500;
+-      }
+-
+-      .flowchartName {
+-        flex: 1;
+-        overflow: hidden;
+-        text-overflow: ellipsis;
+-        white-space: nowrap;
+-        font-size: 13px;
+-      }
+-    }
+-
+-    .flowchartActions {
+-      display: flex;
+-      gap: 4px;
+-    }
++    background: var(--bg-input);
++    &:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 1px; }
+   }
+ }
+ 
++.count { font-size: 12px; color: var(--text-weak); margin-left: auto; }
++.error, .warning {
++  padding: 10px 12px;
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++  align-items: center;
++  font-size: 13px;
++  overflow-wrap: anywhere;
++}
++.warning { color: var(--warning); }
+ .canvas {
+-  flex: 1;
+-  height: 100%;
+   position: relative;
+-}
+\ No newline at end of file
++  min-height: 210px;
++  min-width: 0;
++  flex: 1;
++  background: var(--bg-root);
++  overflow: hidden;
++  :global(.react-flow) {
++    --xy-edge-stroke: var(--text-weak);
++    --xy-edge-stroke-width: 1.6;
++    --xy-edge-stroke-selected: var(--primary);
++    --xy-connectionline-stroke: var(--primary);
++    --xy-selection-background-color: var(--primary-10pct);
++    --xy-selection-border: var(--border-primary-md);
++    --xy-attribution-background-color: var(--bg-card);
++  }
++  :global(.react-flow__attribution a) { color: var(--text-sub); }
++}
++
++.zoom {
++  position: absolute;
++  bottom: 10px;
++  left: 10px;
++  padding: 2px;
++  display: flex;
++  gap: 2px;
++  border: var(--border-md);
++  border-radius: 6px;
++  background: var(--bg-card);
++  box-shadow: 0 1px 4px rgb(0 0 0 / 6%);
++}
++
++@container (max-width: 420px) {
++  .actions { gap: 3px; padding-inline: 6px; }
++  .actions > select, .actions > input { flex-basis: 120px; }
++  .count { font-size: 11px; }
++}
+diff --git a/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx b/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx
+index 3d8b49e68a8f006da33812289639174041dd40c5..b3810622546c2cf48f03778432260586d85c13e5 100644
+--- a/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx
++++ b/packages/origine2/src/pages/editor/FlowchartEditor/FlowchartEditor.tsx
+@@ -1,559 +1,213 @@
+-import React, { useState, useCallback, useEffect, useRef } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import {
+-  ReactFlow,
+-  Node,
+-  Edge,
+-  addEdge,
+-  useNodesState,
+-  useEdgesState,
+-  Connection,
+-  MarkerType,
+-  Background,
+-  Controls,
+-  MiniMap,
+-  ReactFlowProvider,
+-  useReactFlow
++  ReactFlow, Background, useNodesState, useEdgesState, useReactFlow, ReactFlowProvider,
++  type NodeChange, type EdgeChange, type Edge, MarkerType,
+ } from '@xyflow/react';
+ import '@xyflow/react/dist/style.css';
+-import styles from './FlowchartEditor.module.scss';
+-import { t } from '@lingui/macro';
+-import { Button, Input, Dropdown, Option, Switch, Toast, Toaster, ToastTitle, useToastController } from '@fluentui/react-components';
+-import {
+-  AddFilled,
+-  AddRegular,
+-  SaveFilled,
+-  SaveRegular,
+-  DeleteFilled,
+-  DeleteRegular,
+-  EditFilled,
+-  EditRegular,
+-  bundleIcon
+-} from '@fluentui/react-icons';
+-import { IFlowchartNode, IFlowchartEdge, IFlowchart, IFlowchartData, IFlowchartNodeData, FlowchartType } from '@/types/flowchart';
+-import CustomNode from './CustomNode';
+-import { api } from '@/api';
++import { Button, Switch } from '@fluentui/react-components';
++import { Add16Regular, Delete16Regular, Edit16Regular, ZoomIn16Regular, ZoomOut16Regular, FullScreenMaximize16Regular } from '@fluentui/react-icons';
++import type { IFlowchart } from '@/types/flowchart';
+ import useEditorStore from '@/store/useEditorStore';
++import { getFlowchartFile } from '../ResourceDisplay/JsonResourceDisplay/jsonFile';
++import { FileToolbar } from '../SceneDocument/FileToolbar';
++import { FileReadError } from '../SceneDocument/FileReadError';
++import CustomNode, { ChartCommands, NameField, type CanvasNode } from './CustomNode';
++import { editChart, nextLabel, visibleCharts, type ChartAction } from './flowchartModel';
++import styles from './FlowchartEditor.module.scss';
+ 
+-const AddIcon = bundleIcon(AddFilled, AddRegular);
+-const SaveIcon = bundleIcon(SaveFilled, SaveRegular);
+-const DeleteIcon = bundleIcon(DeleteFilled, DeleteRegular);
+-const EditIcon = bundleIcon(EditFilled, EditRegular);
+-
+-const nodeTypes = {
+-  custom: CustomNode,
+-};
+-
+-const flowchartToasterId = 'flowchart-toaster';
+-
+-function FlowchartEditorContent() {
+-  const gameDir = useEditorStore.use.subPage();
+-  const isAutoSaveFlowchart = useEditorStore.use.isAutoSaveFlowchart();
+-  const updateIsAutoSaveFlowchart = useEditorStore.use.updateIsAutoSaveFlowchart();
+-  const [nodes, setNodes, onNodesChange] = useNodesState<Node<IFlowchartNodeData>>([]);
+-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+-  const [nextNodeId, setNextNodeId] = useState(1);
+-
+-  // 流程图管理状态
+-  const [flowcharts, setFlowcharts] = useState<IFlowchart[]>([]);
+-  const [currentFlowchartId, setCurrentFlowchartId] = useState<string>('main');
+-  const [isEditingName, setIsEditingName] = useState(false);
+-  const [tempName, setTempName] = useState('');
+-  const skipAutoSaveRef = useRef(true);
+-
+-  const reactFlowInstance = useReactFlow();
+-
+-  const { dispatchToast } = useToastController(flowchartToasterId);
+-  /** 操作被规则拒绝时的提示，说明为什么这一步没有生效 */
+-  const warn = useCallback((message: string) => {
+-    dispatchToast(<Toast><ToastTitle>{message}</ToastTitle></Toast>, { intent: 'warning' });
+-  }, [dispatchToast]);
+-
+-  // 当前流程图
+-  const currentFlowchart = flowcharts.find(f => f.id === currentFlowchartId);
+-
+-  // 加载流程图
+-  useEffect(() => {
+-    skipAutoSaveRef.current = true;
+-    loadFlowchart();
+-  }, [gameDir]);
+-
+-  const loadFlowchart = async () => {
+-    try {
+-      const response = await api.manageGameControllerGetFlowchart(encodeURIComponent(gameDir));
+-      const dataString = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+-      const data: IFlowchartData = JSON.parse(dataString);
+-
+-      if (data.flowcharts && data.flowcharts.length > 0) {
+-        // 确保所有流程图都有正确的类型，主线流程图 id 为 'main' 的类型应该是 'main'
+-        const validatedFlowcharts = data.flowcharts.map(f => ({
+-          ...f,
+-          type: f.id === 'main' ? 'main' as const : (f.type || 'character' as const)
+-        }));
+-        setFlowcharts(validatedFlowcharts);
+-
+-        // 加载当前流程图
+-        const currentFlowchart = validatedFlowcharts.find(f => f.id === currentFlowchartId) || validatedFlowcharts[0];
+-        if (currentFlowchart) {
+-          setCurrentFlowchartId(currentFlowchart.id);
+-          setNodes((currentFlowchart.nodes || []) as Node<IFlowchartNodeData>[]);
+-          setEdges((currentFlowchart.edges || []) as Edge[]);
+-
+-          // 计算下一个节点ID
+-          const maxId = (currentFlowchart.nodes || []).reduce((max, node) => {
+-            const id = parseInt(node.id.replace('node-', ''), 10);
+-            return isNaN(id) ? max : Math.max(max, id);
+-          }, 0);
+-          setNextNodeId(maxId + 1);
+-        }
+-      } else {
+-        // 初始化默认主线流程图
+-        const defaultFlowchart: IFlowchart = {
+-          id: 'main',
+-          name: '主线剧情',
+-          type: 'main',
+-          nodes: [],
+-          edges: []
+-        };
+-        setFlowcharts([defaultFlowchart]);
+-        setCurrentFlowchartId('main');
+-        setNodes([]);
+-        setEdges([]);
+-      }
+-    } catch (error) {
+-      console.error('Failed to load flowchart:', error);
+-      // 初始化默认主线流程图
+-      const defaultFlowchart: IFlowchart = {
+-        id: 'main',
+-        name: '主线剧情',
+-        type: 'main',
+-        nodes: [],
+-        edges: []
+-      };
+-      setFlowcharts([defaultFlowchart]);
+-      setCurrentFlowchartId('main');
+-      setNodes([]);
+-      setEdges([]);
+-    }
+-  };
+-
+-  // 保存流程图
+-  const saveFlowchart = async () => {
+-    // 清理节点和边的数据，只保留必要字段
+-    const cleanNodes = nodes.map(node => ({
+-      id: node.id,
+-      type: node.type,
+-      position: node.position,
+-      data: node.data
+-    })) as IFlowchartNode[];
+-
+-    const cleanEdges = edges.map(edge => ({
+-      id: edge.id,
+-      source: edge.source,
+-      target: edge.target
+-    })) as IFlowchartEdge[];
++const nodeTypes = { custom: CustomNode };
++const fitOptions = { padding: 0.18, maxZoom: 1, minZoom: 0.1 };
++type ChartFile = ReturnType<typeof getFlowchartFile>;
++const view = new WeakMap<ChartFile, string>();
+ 
+-    // 更新当前流程图
+-    const updatedFlowcharts = flowcharts.map(f =>
+-      f.id === currentFlowchartId
+-        ? { ...f, nodes: cleanNodes, edges: cleanEdges }
+-        : f
+-    );
++function displayNodes(chart: IFlowchart): CanvasNode[] {
++  return chart.nodes.map(({ id, position, data }) => ({ id, position, data, type: 'custom' }));
++}
++function displayEdges(chart: IFlowchart): Edge[] {
++  return chart.edges.map(({ id, source, target }) => ({ id, source, target,
++    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--text-weak)' } }));
++}
+ 
+-    const data: IFlowchartData = {
+-      flowcharts: updatedFlowcharts
+-    };
++interface CanvasProps {
++  chart: IFlowchart;
++  submit: (action: ChartAction, group?: string) => boolean;
++}
+ 
+-    try {
+-      await api.manageGameControllerSetFlowchart(encodeURIComponent(gameDir), {
+-        flowchartContent: JSON.stringify(data, null, 2)
++function Canvas({ chart, submit }: CanvasProps) {
++  const [nodes, setNodes, projectNodes] = useNodesState(displayNodes(chart));
++  const [edges, setEdges, projectEdges] = useEdgesState(displayEdges(chart));
++  const { fitView, zoomIn, zoomOut, setCenter, getZoom } = useReactFlow();
++  const added = useRef<string | undefined>(undefined);
++  const selectedNodes = nodes.filter(node => node.selected).map(node => node.id);
++  const selectedEdges = edges.filter(edge => edge.selected).map(edge => edge.id);
++  const selected = !!(selectedNodes.length || selectedEdges.length);
++  const hasRoot = chart.nodes.some(n => n.data.isRoot);
++
++  // The document owns all durable values. Selection and measurement events
++  // from React Flow only update the view and cannot dirty a document.
++  useLayoutEffect(() => {
++    const focus = added.current;
++    added.current = undefined;
++    setNodes(previous => {
++      const prior = new Map(previous.map(n => [n.id, n]));
++      return displayNodes(chart).map(n => ({ ...n, measured: prior.get(n.id)?.measured,
++        selected: focus ? n.id === focus : prior.get(n.id)?.selected }));
++    });
++    setEdges(previous => {
++      const prior = new Set(previous.filter(e => e.selected).map(e => e.id));
++      return displayEdges(chart).map(e => ({ ...e, selected: !focus && prior.has(e.id) }));
++    });
++    const node = chart.nodes.find(n => n.id === focus);
++    if (node) {
++      const frame = requestAnimationFrame(() => {
++        if (chart.nodes.length <= 3) void fitView(fitOptions);
++        else void setCenter(node.position.x + 106, node.position.y + 44, { zoom: Math.max(0.65, getZoom()) });
+       });
+-      console.log('Flowchart saved successfully');
+-    } catch (error) {
+-      console.error('Failed to save flowchart:', error);
+-    }
+-  };
+-
+-  useEffect(() => {
+-    if (flowcharts.length > 0 && !isAutoSaveFlowchart) {
+-      skipAutoSaveRef.current = false;
+-    }
+-  }, [flowcharts.length, isAutoSaveFlowchart]);
+-
+-  useEffect(() => {
+-    if (!isAutoSaveFlowchart || flowcharts.length === 0) {
+-      return;
+-    }
+-    if (skipAutoSaveRef.current) {
+-      skipAutoSaveRef.current = false;
+-      return;
+-    }
+-    const timer = setTimeout(() => void saveFlowchart(), 500);
+-    return () => clearTimeout(timer);
+-  }, [isAutoSaveFlowchart, nodes, edges, flowcharts, currentFlowchartId]);
+-
+-  // 切换流程图
+-  const switchFlowchart = (flowchartId: string) => {
+-    // 先保存当前流程图，清理不必要的字段
+-    const cleanNodes = nodes.map(node => ({
+-      id: node.id,
+-      type: node.type,
+-      position: node.position,
+-      data: node.data
+-    })) as IFlowchartNode[];
+-
+-    const cleanEdges = edges.map(edge => ({
+-      id: edge.id,
+-      source: edge.source,
+-      target: edge.target
+-    })) as IFlowchartEdge[];
+-
+-    const updatedFlowcharts = flowcharts.map(f =>
+-      f.id === currentFlowchartId
+-        ? { ...f, nodes: cleanNodes, edges: cleanEdges }
+-        : f
+-    );
+-    setFlowcharts(updatedFlowcharts);
+-
+-    // 切换到新流程图
+-    const targetFlowchart = updatedFlowcharts.find(f => f.id === flowchartId);
+-    if (targetFlowchart) {
+-      setCurrentFlowchartId(flowchartId);
+-      setNodes(targetFlowchart.nodes as Node<IFlowchartNodeData>[]);
+-      setEdges(targetFlowchart.edges as Edge[]);
+-
+-      // 计算下一个节点ID
+-      const maxId = targetFlowchart.nodes.reduce((max, node) => {
+-        const id = parseInt(node.id.replace('node-', ''), 10);
+-        return isNaN(id) ? max : Math.max(max, id);
+-      }, 0);
+-      setNextNodeId(maxId + 1);
++      return () => cancelAnimationFrame(frame);
+     }
+-  };
++  }, [chart, setNodes, setEdges, fitView, getZoom, setCenter]);
+ 
+-  // 创建新流程图
+-  const createFlowchart = (name: string, type: FlowchartType) => {
+-    // 先保存当前流程图，清理不必要的字段
+-    const cleanNodes = nodes.map(node => ({
+-      id: node.id,
+-      type: node.type,
+-      position: node.position,
+-      data: node.data
+-    })) as IFlowchartNode[];
+-
+-    const cleanEdges = edges.map(edge => ({
+-      id: edge.id,
+-      source: edge.source,
+-      target: edge.target
+-    })) as IFlowchartEdge[];
+-
+-    const updatedFlowcharts = flowcharts.map(f =>
+-      f.id === currentFlowchartId
+-        ? { ...f, nodes: cleanNodes, edges: cleanEdges }
+-        : f
+-    );
+-
+-    const newId = `flowchart-${Date.now()}`;
+-    const newFlowchart: IFlowchart = {
+-      id: newId,
+-      name,
+-      type,
+-      nodes: [],
+-      edges: []
+-    };
+-
+-    const newFlowchartsList = [...updatedFlowcharts, newFlowchart];
+-    setFlowcharts(newFlowchartsList);
+-
+-    // 直接切换到新流程图
+-    setCurrentFlowchartId(newId);
+-    setNodes([]);
+-    setEdges([]);
+-    setNextNodeId(1);
++  const onNodesChange = (changes: NodeChange<CanvasNode>[]) => {
++    projectNodes(changes);
++    const positions = changes.flatMap(c => c.type === 'position' && c.position && !c.dragging
++      ? [{ id: c.id, x: c.position.x, y: c.position.y }] : []);
++    if (positions.length) submit({ type: 'move', positions });
+   };
+-
+-  // 删除流程图
+-  const deleteFlowchart = (flowchartId: string) => {
+-    // 主线流程图不可删除
+-    if (flowchartId === 'main') {
+-      return;
++  const onEdgesChange = (changes: EdgeChange<Edge>[]) => projectEdges(changes); // View selection only.
++  const add = (root: boolean) => {
++    const id = 'node-' + crypto.randomUUID();
++    added.current = id;
++    if (!submit({ type: 'add', id, root, after: selectedNodes.length === 1 ? selectedNodes[0] : undefined })) {
++      added.current = undefined;
+     }
+-
+-    const updatedFlowcharts = flowcharts.filter(f => f.id !== flowchartId);
+-    setFlowcharts(updatedFlowcharts);
+-
+-    // 如果删除的是当前流程图，切换到主线
+-    if (flowchartId === currentFlowchartId) {
+-      const mainFlowchart = updatedFlowcharts.find(f => f.id === 'main');
+-      if (mainFlowchart) {
+-        setCurrentFlowchartId('main');
+-        setNodes(mainFlowchart.nodes as Node<IFlowchartNodeData>[]);
+-        setEdges(mainFlowchart.edges as Edge[]);
+-        const maxId = mainFlowchart.nodes.reduce((max, node) => {
+-          const id = parseInt(node.id.replace('node-', ''), 10);
+-          return isNaN(id) ? max : Math.max(max, id);
+-        }, 0);
+-        setNextNodeId(maxId + 1);
+-      }
+-    }
+-  };
+-
+-  // 更新流程图名称
+-  const updateFlowchartName = (flowchartId: string, newName: string) => {
+-    const updatedFlowcharts = flowcharts.map(f =>
+-      f.id === flowchartId
+-        ? { ...f, name: newName }
+-        : f
+-    );
+-    setFlowcharts(updatedFlowcharts);
+   };
++  const remove = () => submit({ type: 'delete', nodes: selectedNodes, edges: selectedEdges });
++
++  return <>
++    <div className={styles.actions}>
++      {!hasRoot && <Button size="small" appearance="primary" icon={<Add16Regular />} onClick={() => add(true)}>添加根节点</Button>}
++      {!!nodes.length && <Button size="small" appearance="primary" icon={<Add16Regular />} onClick={() => add(false)}>添加节点</Button>}
++      <Button size="small" disabled={!selected} onClick={remove} icon={<Delete16Regular />}>删除所选</Button>
++      <span className={styles.count}>{nodes.length} 个节点 · {edges.length} 条连线</span>
++    </div>
++    <div className={styles.canvas} role="region" aria-label="流程图画布" onKeyDown={event => {
++      if (!selected || !['Backspace', 'Delete'].includes(event.key) || event.isDefaultPrevented()
++        || (event.target as Element).closest('input, textarea, button, [contenteditable=true]')) return;
++      event.preventDefault();
++      remove();
++    }}>
++      <ReactFlow<CanvasNode, Edge> nodes={nodes} edges={edges} nodeTypes={nodeTypes}
++        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
++        onConnect={({ source, target }) => submit({ type: 'connect', source, target })}
++        deleteKeyCode={null} fitView fitViewOptions={fitOptions} minZoom={0.1} maxZoom={2}>
++        <Background color="var(--bg-divider)" gap={20} size={1.4} />
++      </ReactFlow>
++      <div className={styles.zoom}>
++        <Button size="small" appearance="subtle" aria-label="缩小" title="缩小" onClick={() => void zoomOut()} icon={<ZoomOut16Regular />} />
++        <Button size="small" appearance="subtle" aria-label="显示全部节点" title="显示全部节点"
++          onClick={() => void fitView(fitOptions)} icon={<FullScreenMaximize16Regular />} />
++        <Button size="small" appearance="subtle" aria-label="放大" title="放大" onClick={() => void zoomIn()} icon={<ZoomIn16Regular />} />
++      </div>
++    </div>
++  </>;
++}
+ 
+-  // 添加新节点
+-  const addNode = useCallback((isRoot = false) => {
+-    // 检查是否已有根节点
+-    if (isRoot && nodes.some(n => n.data.isRoot)) {
+-      warn(t`每个流程图只能有一个根节点`);
+-      return;
+-    }
+-
+-    const newNode: Node<IFlowchartNodeData> = {
+-      id: `node-${nextNodeId}`,
+-      type: 'custom',  // 使用 custom 类型以使用我们的 CustomNode 组件
+-      position: { x: 250, y: nodes.length * 120 },
+-      data: {
+-        label: isRoot ? t`开始` : `节点 ${nextNodeId}`,
+-        sceneName: '',
+-        isRoot: isRoot,
+-      },
+-    };
+-
+-    setNodes((nds) => [...nds, newNode]);
+-
+-    // 如果有前一个节点，自动连接
+-    if (nodes.length > 0 && !isRoot) {
+-      const lastNode = nodes[nodes.length - 1];
+-      const newEdge: Edge = {
+-        id: `e-${lastNode.id}-${newNode.id}`,
+-        source: lastNode.id,
+-        target: newNode.id,
+-      };
+-      setEdges((eds) => [...eds, newEdge]);
+-    }
+-
+-    setNextNodeId(nextNodeId + 1);
+-  }, [nodes, nextNodeId, warn]);
+-
+-  // 检查是否会形成环
+-  const wouldCreateCycle = (source: string, target: string, currentEdges: Edge[]): boolean => {
+-    const visited = new Set<string>();
+-    const stack = [target];
+-
+-    while (stack.length > 0) {
+-      const current = stack.pop()!;
+-      if (current === source) return true;
+-      if (visited.has(current)) continue;
+-      visited.add(current);
+-
+-      const outgoing = currentEdges.filter(e => e.source === current);
+-      for (const edge of outgoing) {
+-        stack.push(edge.target);
+-      }
++function ChartDocument({ file }: { file: ChartFile }) {
++  const doc = file.document;
++  const state = useSyncExternalStore(doc.subscribe, doc.getSnapshot);
++  const auto = useEditorStore.use.isAutoSaveFlowchart();
++  const toggle = useEditorStore.use.updateIsAutoSaveFlowchart();
++  const [selected, setSelected] = useState(view.get(file) ?? 'main');
++  const [rename, setRename] = useState(false);
++  const [removing, setRemoving] = useState(false);
++  const [warning, setWarning] = useState('');
++  useEffect(() => { file.setAutoSave(auto); }, [auto, file]);
++  useEffect(() => {
++    void file.open();
++    return () => { void file.flush(); };
++  }, [file]);
++
++  const { charts, error } = useMemo(() => {
++    try { return { charts: visibleCharts(state.text) }; }
++    catch (e) { return { error: (e as Error).message }; }
++  }, [state.text]);
++  const active = charts?.find(f => f.id === selected) ?? charts?.[0];
++  const activeId = active?.id;
++  useEffect(() => {
++    if (activeId) view.set(file, activeId);
++    setRemoving(false);
++    setWarning('');
++  }, [file, activeId, state.historyVersion]);
++  useEffect(() => setRename(false), [state.historyVersion]);
++  const submit = useCallback((action: ChartAction, group?: string) => {
++    if (!activeId) return false;
++    try {
++      const source = doc.getSnapshot().text;
++      file.edit(editChart(source, activeId, action), group);
++      setWarning('');
++      return true;
++    } catch (e) {
++      setWarning((e as Error).message);
++      return false;
+     }
+-
+-    return false;
+-  };
+-
+-  // 连接节点
+-  const onConnect = useCallback((params: Connection) => {
+-    if (!params.source || !params.target) return;
+-
+-    // 检查是否会形成环
+-    if (wouldCreateCycle(params.source, params.target, edges)) {
+-      warn(t`不能创建循环连接`);
+-      return;
++  }, [activeId, file, doc]);
++  const commands = useMemo(() => ({ submit, composing: file.setComposing, endGroup: doc.breakHistoryGroup }), [submit, file, doc]);
++
++  if (!state.revision) return <div className={styles.error}><FileReadError file={file} /></div>;
++  return <section className={styles.editor} data-flowchart-editor aria-label="流程图编辑器" onKeyDownCapture={event => {
++    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.nativeEvent.isComposing ||
++        (event.target as Element).closest('dialog') || !event.currentTarget.contains(event.target as Element)) return;
++    const key = event.key.toLowerCase();
++    if (key === 's') {
++      event.preventDefault();
++      void file.flush(true);
++    } else if (!(event.target as Element).closest('input,textarea,[contenteditable=true]') && ['z', 'y'].includes(key)) {
++      event.preventDefault();
++      file.history(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+     }
+-
+-    const newEdge: Edge = {
+-      id: `e-${params.source}-${params.target}`,
+-      source: params.source,
+-      target: params.target,
+-    };
+-    setEdges((eds) => addEdge(newEdge, eds));
+-  }, [edges, warn]);
+-
+-  // 更新节点数据
+-  const updateNodeData = useCallback((nodeId: string, newData: any) => {
+-    setNodes((nds) =>
+-      nds.map((node) =>
+-        node.id === nodeId
+-          ? { ...node, data: { ...node.data, ...newData } }
+-          : node
+-      )
+-    );
+-  }, []);
+-
+-  // 监听节点更新事件
+-  useEffect(() => {
+-    const handleNodeUpdate = (event: any) => {
+-      const { nodeId, data } = event.detail;
+-      updateNodeData(nodeId, data);
+-    };
+-
+-    window.addEventListener('flowchart-node-update', handleNodeUpdate);
+-    return () => {
+-      window.removeEventListener('flowchart-node-update', handleNodeUpdate);
+-    };
+-  }, [updateNodeData]);
+-
+-  return (
+-    <div className={styles.flowchartEditor}>
+-      <div className={styles.sidebar}>
+-        <div className={styles.section}>
+-          <h3>{t`流程图列表`}</h3>
+-          <div className={styles.flowchartList}>
+-            {flowcharts.map(f => (
+-              <div
+-                key={f.id}
+-                className={`${styles.flowchartItem} ${f.id === currentFlowchartId ? styles.active : ''}`}
+-              >
+-                <div className={styles.flowchartInfo} onClick={() => switchFlowchart(f.id)}>
+-                  <span className={styles.flowchartType}>
+-                    {f.type === 'main' ? '[主线]' : '[支线]'}
+-                  </span>
+-                  {isEditingName && f.id === currentFlowchartId ? (
+-                    <Input
+-                      size="small"
+-                      value={tempName}
+-                      onChange={(e) => setTempName(e.target.value)}
+-                      onBlur={() => {
+-                        if (tempName.trim()) {
+-                          updateFlowchartName(f.id, tempName);
+-                        }
+-                        setIsEditingName(false);
+-                      }}
+-                      onKeyDown={(e) => {
+-                        if (e.key === 'Enter') {
+-                          if (tempName.trim()) {
+-                            updateFlowchartName(f.id, tempName);
+-                          }
+-                          setIsEditingName(false);
+-                        }
+-                      }}
+-                      onClick={(e) => e.stopPropagation()}
+-                      autoFocus
+-                    />
+-                  ) : (
+-                    <span className={styles.flowchartName}>{f.name}</span>
+-                  )}
+-                </div>
+-                <div className={styles.flowchartActions}>
+-                  {f.id === currentFlowchartId && (
+-                    <Button
+-                      size="small"
+-                      appearance="subtle"
+-                      icon={<EditIcon />}
+-                      onClick={() => {
+-                        setTempName(f.name);
+-                        setIsEditingName(true);
+-                      }}
+-                    />
+-                  )}
+-                  {f.id !== 'main' && (
+-                    <Button
+-                      size="small"
+-                      appearance="subtle"
+-                      icon={<DeleteIcon />}
+-                      onClick={() => deleteFlowchart(f.id)}
+-                    />
+-                  )}
+-                </div>
+-              </div>
+-            ))}
+-          </div>
+-          <Button
+-            size="small"
+-            appearance="subtle"
+-            icon={<AddIcon />}
+-            onClick={() => {
+-              const characterFlowcharts = flowcharts.filter(f => f.type === 'character');
+-              const name = `支线${characterFlowcharts.length + 1}`;
+-              createFlowchart(name, 'character');
+-              // 创建后立即进入编辑状态
+-              setTimeout(() => {
+-                setTempName(name);
+-                setIsEditingName(true);
+-              }, 100);
+-            }}
+-            style={{ width: '100%', marginTop: '8px' }}
+-          >
+-            {t`新建流程图`}
+-          </Button>
+-        </div>
+-
+-        <div className={styles.section}>
+-          <h3>{t`节点操作`}</h3>
+-          {nodes.length === 0 && (
+-            <Button
+-              icon={<AddIcon />}
+-              onClick={() => addNode(true)}
+-              appearance="primary"
+-              style={{ marginBottom: '10px', width: '100%' }}
+-            >
+-              {t`添加根节点`}
+-            </Button>
+-          )}
+-          <Button
+-            icon={<AddIcon />}
+-            onClick={() => addNode(false)}
+-            appearance={nodes.length === 0 ? 'secondary' : 'primary'}
+-            style={{ marginBottom: '10px', width: '100%' }}
+-            disabled={nodes.length === 0}
+-          >
+-            {t`添加节点`}
+-          </Button>
+-          <Switch
+-            label={t`自动保存流程图`}
+-            checked={isAutoSaveFlowchart}
+-            onChange={(_, data) => updateIsAutoSaveFlowchart(data.checked)}
+-            style={{ marginBottom: '10px' }}
+-          />
+-          {!isAutoSaveFlowchart && (
+-            <Button
+-              icon={<SaveIcon />}
+-              onClick={saveFlowchart}
+-              style={{ width: '100%' }}
+-            >
+-              {t`保存流程图`}
+-            </Button>
+-          )}
+-        </div>
++  }}>
++    <FileToolbar file={file} state={state} saveLabel="保存流程图" savedLabel={error ? '无法编辑' : file.missing ? '尚未创建' : undefined}>
++      <Switch label="自动保存流程图" checked={auto} onChange={(_, data) => {
++        file.setAutoSave(data.checked);
++        toggle(data.checked);
++      }} />
++    </FileToolbar>
++    {!active || !charts ? <div className={styles.error} role="alert">
++      <span>{error} 请检查 game/flowchart.json。</span>
++      <Button size="small" onClick={() => void doc.load()}>重新读取</Button>
++    </div> : <ChartCommands.Provider value={commands}>
++      <div className={styles.actions}>
++        {rename ? <NameField label="流程图名称" autoFocus value={active.name} done={() => setRename(false)}
++          onChange={name => submit({ type: 'rename', name }, 'chart:' + active.id)} /> :
++          <select aria-label="当前流程图" title={active.name} value={active.id}
++            onChange={event => setSelected(event.target.value)}>
++            {charts.map(chart => <option key={chart.id} value={chart.id}>{chart.name}</option>)}
++          </select>}
++        <Button size="small" appearance="subtle" icon={<Edit16Regular />} title="重命名流程图" aria-label="重命名流程图"
++          onClick={() => setRename(true)} />
++        <Button size="small" icon={<Add16Regular />} onClick={() => {
++          const id = 'flowchart-' + crypto.randomUUID();
++          if (submit({ type: 'create', id, name: nextLabel(charts.map(c => c.name), '支线 ') })) {
++            setSelected(id);
++            setRename(true);
++          }
++        }}>新建流程图</Button>
++        {active.id !== 'main' && active.type !== 'main' && charts.length > 1 &&
++          <Button size="small" appearance="subtle" icon={<Delete16Regular />} title="删除流程图" aria-label="删除流程图"
++            onClick={() => setRemoving(true)} />}
+       </div>
+-      <div className={styles.canvas}>
+-        <ReactFlow
+-          nodes={nodes}
+-          edges={edges}
+-          onNodesChange={onNodesChange}
+-          onEdgesChange={onEdgesChange}
+-          onConnect={onConnect}
+-          nodeTypes={nodeTypes}
+-          deleteKeyCode={['Backspace', 'Delete']}
+-          fitView
+-          fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.1 }}
+-          defaultViewport={{ x: 100, y: 100, zoom: 0.8 }}
+-        >
+-          <Background />
+-          <Controls />
+-          <MiniMap />
+-        </ReactFlow>
+-      </div>
+-      <Toaster toasterId={flowchartToasterId} />
+-    </div>
+-  );
++      {removing && <div role="group" aria-label="删除流程图" className={styles.actions}>
++        <span>删除「{active.name}」及其 {active.nodes.length} 个节点？</span>
++        <Button size="small" onClick={() => setRemoving(false)}>取消</Button>
++        <Button size="small" onClick={() => { if (submit({ type: 'remove' })) setSelected('main'); }}>确认删除</Button>
++      </div>}
++      {warning && <div className={styles.warning} role="alert">{warning}</div>}
++      <ReactFlowProvider key={active.id}><Canvas chart={active} submit={submit} /></ReactFlowProvider>
++    </ChartCommands.Provider>}
++  </section>;
+ }
+ 
+ export default function FlowchartEditor() {
+-  return (
+-    <ReactFlowProvider>
+-      <FlowchartEditorContent />
+-    </ReactFlowProvider>
+-  );
++  const game = useEditorStore.use.subPage();
++  return <ChartDocument key={game} file={getFlowchartFile(game)} />;
+ }
+diff --git a/packages/origine2/src/pages/editor/FlowchartEditor/flowchartModel.ts b/packages/origine2/src/pages/editor/FlowchartEditor/flowchartModel.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..253b5fd4aeaecd3f24d67839639bf6349b588008
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/FlowchartEditor/flowchartModel.ts
+@@ -0,0 +1,186 @@
++import { parseTree, type Node } from 'jsonc-parser';
++import { editJsonValue } from '../../../utils/editJsonValue';
++import type { IFlowchart, IFlowchartNode, IFlowchartEdge } from '@/types/flowchart';
++
++const main = (): IFlowchart => ({ id: 'main', name: '主线', type: 'main', nodes: [], edges: [] });
++const coordinate = (value: number) => Number.isFinite(value) && Math.abs(value) <= 1e7;
++const nonempty = (value: unknown) => typeof value === 'string' && !!value.trim();
++
++function checkKeys(root: Node | undefined) {
++  if (!root) throw new Error('无法解析流程图。');
++  const stack = [root];
++  while (stack.length) {
++    const node = stack.pop()!;
++    if (node.type === 'object') {
++      const keys = node.children?.map(p => p.children?.[0].value) ?? [];
++      if (keys.length !== new Set(keys).size) throw new Error('存在重复的 JSON 字段。');
++    }
++    if (node.children) for (const child of node.children) stack.push(child);
++  }
++}
++
++function ids(items: { id: string }[], name: string) {
++  if (!Array.isArray(items)) throw new Error(name + '列表格式无效。');
++  const seen = new Set<string>();
++  for (const item of items) {
++    if (!nonempty(item?.id) || seen.has(item.id)) throw new Error(name + '标识为空或重复。');
++    seen.add(item.id);
++  }
++  return seen;
++}
++
++// An absent document has a synthetic, empty main graph for display only.
++// Never replace malformed or unfamiliar input with an empty graph.
++export function readCharts(text: string): IFlowchart[] {
++  const body = text.replace(/^\uFEFF/, '');
++  let charts: IFlowchart[];
++  try { charts = JSON.parse(body)?.flowcharts; }
++  catch { throw new Error('流程图 JSON 格式无效。'); }
++  ids(charts, '流程图');
++  checkKeys(parseTree(body));
++  const saveKeys = new Set<string>();
++  for (const chart of charts) {
++    if (!nonempty(chart.name)) throw new Error('流程图缺少名称。');
++    const nodes = ids(chart.nodes, '节点');
++    ids(chart.edges, '连线');
++    for (const node of chart.nodes) {
++      const saveKey = chart.id + '-' + node.id;
++      if (saveKeys.has(saveKey)) throw new Error('节点的存档标识重复，请修改流程图或节点标识。');
++      saveKeys.add(saveKey);
++      if (!nonempty(node.data?.label) || !coordinate(node.position?.x) || !coordinate(node.position?.y)
++        || (node.data.sceneName !== undefined && typeof node.data.sceneName !== 'string')) {
++        throw new Error('请检查节点名称、位置和场景。');
++      }
++    }
++    if (chart.edges.some(e => !nodes.has(e.source) || !nodes.has(e.target))) {
++      throw new Error('连线指向的节点不存在。');
++    }
++  }
++  return charts;
++}
++
++export function visibleCharts(text: string) {
++  const charts = readCharts(text);
++  return charts.length ? charts : [main()];
++}
++
++export type ChartAction =
++  | { type: 'create'; id: string; name: string }
++  | { type: 'rename'; name: string }
++  | { type: 'remove' }
++  | { type: 'add'; id: string; root: boolean; after?: string }
++  | { type: 'connect'; source: string; target: string }
++  | { type: 'label' | 'sceneName'; id: string; value: string }
++  | { type: 'move'; positions: { id: string; x: number; y: number }[] }
++  | { type: 'delete'; nodes: string[]; edges: string[] };
++
++function checkConnection(chart: IFlowchart, source: string, target: string) {
++  if (chart.edges.some(e => e.source === source && e.target === target)) return false;
++  if (!chart.nodes.some(n => n.id === source) || !chart.nodes.some(n => n.id === target)) {
++    throw new Error('连接的节点已变化。');
++  }
++  if (chart.nodes.find(n => n.id === target)?.data.isRoot) throw new Error('不能连入根节点。');
++  const stack = [target];
++  const visited = new Set<string>();
++  while (stack.length) {
++    const next = stack.pop()!;
++    if (next === source) throw new Error('不能创建循环连接。');
++    if (visited.has(next)) continue;
++    visited.add(next);
++    for (const edge of chart.edges) if (edge.source === next) stack.push(edge.target);
++  }
++  return true;
++}
++
++export function nextLabel(labels: string[], prefix: string) {
++  const used = new Set(labels);
++  let order = 1;
++  while (used.has(prefix + order)) order++;
++  return prefix + order;
++}
++
++// Operate on individual JSON values. Never serialize the canvas state:
++// measured sizes, selection and drag flags belong to the view, while unknown
++// properties, escaped values and large numbers belong to the author.
++export function editChart(text: string, id: string, action: ChartAction) {
++  const charts = readCharts(text);
++  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
++  let body = text.slice(bom.length);
++  const change = (path: (number | string)[], value: unknown) => {
++    body = editJsonValue(body, ['flowcharts', ...path], value);
++  };
++  if (!charts.length) {
++    charts.push(main());
++    change([-1], charts[0]);
++  }
++  const i = charts.findIndex(f => f.id === id);
++  if (i < 0) throw new Error('流程图已变化，请重新选择。');
++  const chart = charts[i];
++  const { nodes, edges } = chart;
++  const indexOf = (nodeId: string) => {
++    const n = nodes.findIndex(node => node.id === nodeId);
++    if (n < 0) throw new Error('节点已变化，请重新选择。');
++    return n;
++  };
++  const connect = (source: string, target: string) => {
++    const edge: IFlowchartEdge = { id: 'edge-' + crypto.randomUUID(), source, target };
++    change([i, 'edges', -1], edge);
++  };
++  const initial = body;
++  switch (action.type) {
++    case 'create':
++      change([-1], { id: action.id, name: action.name, type: 'character', nodes: [], edges: [] });
++      break;
++    case 'rename':
++      if (action.name !== chart.name) change([i, 'name'], action.name);
++      break;
++    case 'remove':
++      if (chart.id === 'main' || chart.type === 'main' || charts.length === 1) throw new Error('保留主线流程图。');
++      change([i], undefined);
++      break;
++    case 'add': {
++      if (action.root && nodes.some(n => n.data.isRoot)) throw new Error('已有根节点。');
++      const parent = action.root ? undefined : nodes.find(n => n.id === action.after) ?? nodes[nodes.length - 1];
++      const position = { x: parent?.position.x ?? 0, y: parent ? parent.position.y + 180 : 0 };
++      while (nodes.some(n => Math.abs(n.position.x - position.x) < 220 && Math.abs(n.position.y - position.y) < 155)) {
++        position.x += 240;
++      }
++      const label = action.root ? '开始' : nextLabel(nodes.map(n => n.data.label), '节点 ');
++      const node: IFlowchartNode = { id: action.id, type: 'custom', position,
++        data: { label, sceneName: '', isRoot: action.root } };
++      change([i, 'nodes', -1], node);
++      if (parent) connect(parent.id, node.id);
++      break;
++    }
++    case 'connect':
++      if (checkConnection(chart, action.source, action.target)) connect(action.source, action.target);
++      break;
++    case 'label':
++    case 'sceneName': {
++      const n = indexOf(action.id);
++      if (nodes[n].data[action.type] !== action.value) change([i, 'nodes', n, 'data', action.type], action.value);
++      break;
++    }
++    case 'move':
++      for (const pos of action.positions) {
++        const n = indexOf(pos.id);
++        for (const coord of ['x', 'y'] as const) {
++          if (nodes[n].position[coord] !== pos[coord]) change([i, 'nodes', n, 'position', coord], pos[coord]);
++        }
++      }
++      break;
++    case 'delete': {
++      const deleting = new Set(action.nodes);
++      const dropping = new Set(action.edges);
++      for (let e = edges.length - 1; e >= 0; e--) {
++        const edge = edges[e];
++        if (dropping.has(edge.id) || deleting.has(edge.source) || deleting.has(edge.target)) change([i, 'edges', e], undefined);
++      }
++      for (let n = nodes.length - 1; n >= 0; n--) if (deleting.has(nodes[n].id)) change([i, 'nodes', n], undefined);
++      break;
++    }
++  }
++  if (body === initial) return text;
++  readCharts(body);
++  return bom + body;
++}
+diff --git a/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx b/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx
+index a4b244e8daca60c74aded2c8bc801a6566204f59..b572a00f1dfe1cfa10aa31ff35adc73c28e8947e 100644
+--- a/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx
+@@ -2,7 +2,7 @@ import { useContext } from 'react';
+ import FileTabs from '@/components/Studio/FileTabs';
+ import useEditorStore from '@/store/useEditorStore';
+ import { GameEditorContext, useGameEditorContext } from '@/store/useGameEditorStore';
+-import { jsonTabFile } from '../ResourceDisplay/JsonResourceDisplay/jsonFile';
++import { getFlowchartFile, jsonTabFile } from '../ResourceDisplay/JsonResourceDisplay/jsonFile';
+ 
+ export default function TagsManager() {
+   const store = useContext(GameEditorContext)!;
+@@ -12,7 +12,7 @@ export default function TagsManager() {
+   const select = useGameEditorContext(state => state.updateCurrentTag);
+   return <FileTabs id="tags-container" label="作品文件" panel="game-editor-panel"
+     tabs={tabs} current={current} select={select}
+-    getFile={item => item.type === 'asset' ? jsonTabFile(game, item.path) : undefined}
++    getFile={item => item.type === 'flowchart' ? getFlowchartFile(game) : item.type === 'asset' ? jsonTabFile(game, item.path) : undefined}
+     latest={() => {
+       const { tags, currentTag, updateTags } = store.getState();
+       return { tabs: tags, currentTab: currentTag, updateTabs: updateTags };
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts
+index 0a9623916ecd713c7dceea3dc3c3181b09b3cdee..6ba657872344e11eefb26589243869911713dd67 100644
+--- a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts
+@@ -1,9 +1,13 @@
+ import axios from 'axios';
++import { readCharts } from '../../FlowchartEditor/flowchartModel';
+ import { BufferedTextFile } from '../../SceneDocument/bufferedTextFile';
+ import { documentDrafts } from '../../SceneDocument/draftVault';
+ import { TextDocument } from '../../SceneDocument/textDocument';
+ 
+ const files = new Map<string, JsonFile>();
++// The read-only asset tab shows the saved bytes. Only the flowchart editor
++// has write access, including first save when the file does not yet exist.
++const charts = new Map<string, JsonFile>();
+ const digest = /^[a-f0-9]{64}$/;
+ const messages: Record<string, string> = {
+   WORKSPACE_CHANGED: '资料库已切换。请下载草稿，重新打开作品。',
+@@ -54,22 +58,31 @@ function validate(path: string, text: string) {
+ class JsonFile extends BufferedTextFile {
+   readonly readOnlyReason: string;
+ 
+-  constructor(url: string, readonly gameName: string, path: string) {
+-    const readOnly = protection(path);
++  private missingRevision?: string;
++
++  get missing() {
++    return !!this.missingRevision && this.document.getSnapshot().revision === this.missingRevision;
++  }
++
++  constructor(readonly url: string, readonly gameName: string, path: string, flowchart = false) {
++    const readOnly = flowchart ? '' : protection(path);
+     const recovery = documentDrafts(url, 'json');
+     let scope: string | undefined;
+     const request = async (edit?: { text: string; expectedRevision: string }) => {
+       if (edit) {
+         if (readOnly) throw new Error(readOnly);
+-        validate(path, edit.text);
++        if (flowchart) readCharts(edit.text);
++        else validate(path, edit.text);
+       }
+-      const endpoint = edit ? 'saveTextSnapshot' : 'textSnapshot';
++      const endpoint = flowchart ? (edit ? 'saveFlowchartSnapshot' : 'flowchartSnapshot')
++        : (edit ? 'saveTextSnapshot' : 'textSnapshot');
+       try {
+         const { data } = await axios.post('/api/manageGame/' + endpoint, {
+           gameName, path, ...(edit ? { ...edit, expectedWorkspaceId: scope } : {}),
+         });
+         if (typeof data?.text !== 'string' || !digest.test(data.revision) || !digest.test(data.workspaceId) ||
+             (edit && data.text !== edit.text)) throw new Error('无法核对文件版本，请重新读取。');
++        if (flowchart && data.missing) this.missingRevision = data.revision;
+         if (scope && scope !== data.workspaceId) throw new Error(messages.WORKSPACE_CHANGED);
+         if (!scope) {
+           if (!readOnly) recovery.attach(document, data.workspaceId);
+@@ -88,7 +101,7 @@ class JsonFile extends BufferedTextFile {
+       read: () => request(),
+       save: (text, expectedRevision) => request({ text, expectedRevision }),
+     }, recovery.drafts, { analyze: () => ({ previewable: true }) }, gameName);
+-    super(path, document);
++    super(path, document, !flowchart);
+     this.readOnlyReason = readOnly;
+   }
+ }
+@@ -104,13 +117,26 @@ export function getJsonFile(url: string) {
+   return file;
+ }
+ 
++export function getFlowchartFile(gameName: string) {
++  const path = 'game/flowchart.json';
++  const url = 'games/' + gameName + '/' + path;
++  let file = charts.get(gameName);
++  if (!file) {
++    file = new JsonFile(url, gameName, path, true);
++    charts.set(gameName, file);
++  }
++  return file;
++}
++
++const allFiles = () => [...files.values(), ...charts.values()];
++
+ export async function flushJsonFiles(gameName: string) {
+-  await Promise.all([...files.values()].filter(file => file.gameName === gameName && file.needsAttention()).map(file => file.flush()));
++  await Promise.all(allFiles().filter(file => file.gameName === gameName && file.needsAttention()).map(file => file.flush()));
+   return pendingJsonPaths(gameName);
+ }
+ 
+ export function pendingJsonPaths(gameName?: string) {
+-  return [...files].filter(([, file]) => (!gameName || file.gameName === gameName) && file.needsAttention()).map(([url]) => url);
++  return allFiles().filter(file => (!gameName || file.gameName === gameName) && file.needsAttention()).map(file => file.url);
+ }
+ 
+ export function jsonTabFile(gameName: string, tabPath: string) {
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx b/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
+index ff516d682fb523dd896f58b9a601b3d90a57e6e2..231d9db17edec4d16a0ff7df6277c479c2ddb9c1 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
+@@ -7,10 +7,10 @@ import type { TextDocumentState } from './textDocument';
+ import type { BufferedTextFile } from './bufferedTextFile';
+ import styles from './fileToolbar.module.scss';
+ 
+-interface Props { file: BufferedTextFile; state: TextDocumentState; children?: ReactNode }
++interface Props { file: BufferedTextFile; state: TextDocumentState; children?: ReactNode; saveLabel?: string; savedLabel?: string }
+ const labels = { loading: '读取中', dirty: '未保存', saving: '保存中', saved: '已保存', conflict: '版本冲突', error: '保存失败' };
+ 
+-export function FileToolbar({ file, state, children }: Props) {
++export function FileToolbar({ file, state, children, saveLabel = '保存', savedLabel }: Props) {
+   const [versions, setVersions] = useState<'compare' | 'list'>();
+   const [recoverable, setRecoverable] = useState(false);
+   const busy = state.isComposing || state.status === 'saving';
+@@ -37,9 +37,9 @@ export function FileToolbar({ file, state, children }: Props) {
+         disabled={state.isComposing || !state.canUndo} onClick={() => file.history('undo')} />
+       <Button size="small" appearance="subtle" aria-label="重做" title="重做" icon={<ArrowRedo16Regular />}
+         disabled={state.isComposing || !state.canRedo} onClick={() => file.history('redo')} />
+-      <span className={styles.status} role="status" data-status={state.status} title={file.path}>{labels[state.status]}</span>
++      <span className={styles.status} role="status" data-status={state.status} title={file.path}>{state.status === 'saved' && savedLabel ? savedLabel : labels[state.status]}</span>
+       {conflict ? <Button size="small" appearance="primary" disabled={busy} onClick={() => void review('compare')}>比较版本</Button>
+-        : <Button size="small" disabled={busy || state.status === 'saved'} onClick={() => void file.flush(true)}>保存</Button>}
++        : <Button size="small" disabled={busy || state.status === 'saved'} onClick={() => void file.flush(true)}>{saveLabel}</Button>}
+       <Button size="small" appearance={recoverable ? 'primary' : 'subtle'} disabled={busy}
+         onClick={() => void review('list')}>{recoverable ? '本机草稿' : '版本与恢复'}</Button>
+     </div>
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts b/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts
+index 016b2e01a67044762164ea20b9da61c55d063a86..07561cea5c9cc0c36b4471c93b1f8147e2f019a8 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts
+@@ -8,7 +8,17 @@ export class BufferedTextFile {
+   private timer?: ReturnType<typeof setTimeout>;
+   private scheduled = false;
+ 
+-  constructor(readonly path: string, readonly document: TextDocument) {}
++  constructor(readonly path: string, readonly document: TextDocument, private autoSave = true) {}
++
++  setAutoSave(enabled: boolean) {
++    this.autoSave = enabled;
++    // A restored or manually edited draft is never written just by opening
++    // a tab or changing the preference. Schedule only subsequent edits.
++    if (!enabled) {
++      clearTimeout(this.timer);
++      this.scheduled = false;
++    }
++  }
+ 
+   open = () => {
+     if (this.opening) return this.opening;
+@@ -20,9 +30,9 @@ export class BufferedTextFile {
+     return Promise.resolve();
+   };
+ 
+-  edit = (text: string, typing = false) => {
++  edit = (text: string, typing: boolean | string = false) => {
+     if (this.document.getSnapshot().text === text) return;
+-    this.document.edit(text, typing ? { historyGroup: 'typing' } : {});
++    this.document.edit(text, typing ? { historyGroup: typeof typing === 'string' ? typing : 'typing' } : {});
+     this.schedule();
+   };
+ 
+@@ -33,7 +43,7 @@ export class BufferedTextFile {
+   private schedule() {
+     clearTimeout(this.timer);
+     const state = this.document.getSnapshot();
+-    this.scheduled = state.status === 'dirty' || state.status === 'saving';
++    this.scheduled = this.autoSave && (state.status === 'dirty' || state.status === 'saving');
+     if (this.scheduled && !state.isComposing) {
+       this.timer = setTimeout(() => void this.flush(), 350);
+     }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index e680432b9de9103d0d5c88e7051a48d9042b57c9..2cad9655b3c598f15794ca419aec4890e43f7507 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -33,6 +33,9 @@ export function ExportTab() {
+     dismissAllToasts();
+     try {
+       const pending = await flushJsonFiles(gameDir);
++      if (pending.some(path => path === 'games/' + gameDir + '/game/flowchart.json')) {
++        throw new Error('请先在流程图编辑器中保存或处理版本冲突。');
++      }
+       if (pending.length) throw new Error('请先处理未保存的 JSON 文件 ' + pending.map(path => path.split('/').slice(3).join('/')).join('、'));
+       if (studio) {
+         await studio('publish', format);
+diff --git a/packages/origine2/src/pages/templateEditor/templateConfig.ts b/packages/origine2/src/pages/templateEditor/templateConfig.ts
+index b259535595a2e005283247e46e8219535043df30..37c88c1fb34394d5eea50d5dd554f309a3ab6bd0 100644
+--- a/packages/origine2/src/pages/templateEditor/templateConfig.ts
++++ b/packages/origine2/src/pages/templateEditor/templateConfig.ts
+@@ -1,4 +1,5 @@
+-import { applyEdits, findNodeAtLocation, modify, parseTree, type Node } from 'jsonc-parser';
++import { findNodeAtLocation, parseTree, type Node } from 'jsonc-parser';
++import { editJsonValue } from '../../utils/editJsonValue';
+ import type { TemplateConfigDto, TemplateFontConfigDto } from '@/api/Api';
+ 
+ const editable = ['font-family', 'url', 'type'] as const;
+@@ -34,7 +35,7 @@ export function updateConfig(text: string, name: string, fonts: FontRow[]) {
+   const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+   let next = text.slice(bom.length);
+   const change = (path: (string | number)[], value: unknown) => {
+-    next = applyEdits(next, modify(next, path, value, {}));
++    next = editJsonValue(next, path, value);
+   };
+   if (name !== current.name) change(['name'], name);
+   const existing = current.fonts ?? [];
+diff --git a/packages/origine2/src/utils/editJsonValue.ts b/packages/origine2/src/utils/editJsonValue.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..25a383e116eb545234a4f4b35f07b2a2b4de4bfe
+--- /dev/null
++++ b/packages/origine2/src/utils/editJsonValue.ts
+@@ -0,0 +1,20 @@
++import { applyEdits, findNodeAtLocation, modify, parseTree } from 'jsonc-parser';
++
++// Keep unedited numbers, escapes and formatting byte-for-byte. Callers pass a
++// validated JSON document without a BOM, and delete array rows in reverse order.
++export function editJsonValue(source: string, path: (string | number)[], value: unknown) {
++  const index = path[path.length - 1];
++  if (typeof index !== 'number' || value !== undefined) {
++    return applyEdits(source, modify(source, path, value, {}));
++  }
++  // jsonc-parser 3.2.1 assumes a space before ] when deleting the last item
++  // from an array of several entries. Derive both ends from actual tokens.
++  const root = parseTree(source);
++  const array = root && findNodeAtLocation(root, path.slice(0, -1));
++  const rows = array?.children;
++  if (array?.type !== 'array' || !rows || !rows[index]) throw new Error('列表内容已变化，请重新读取。');
++  const previous = rows[index - 1], current = rows[index], next = rows[index + 1];
++  const start = !next && previous ? previous.offset + previous.length : current.offset;
++  const end = next ? next.offset : current.offset + current.length;
++  return source.slice(0, start) + source.slice(end);
++}
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 6e39d31085fd0c648d52e42d0f40c315474fd485..205003629cfac15c8150a454b9cc4ad64976d626 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -5,6 +5,7 @@ import {
+   Controller,
+   Get,
+   HttpCode,
++  HttpException,
+   Param,
+   Post,
+   Query,
+@@ -39,7 +40,6 @@ import {
+   MkDirDto,
+   RenameDto,
+   UploadFilesDto,
+-  SetFlowchartDto,
+   UpdateAnimationTableDto,
+   TrashDto,
+   ReadTextSnapshotDto,
+@@ -514,50 +514,33 @@ export class ManageGameController {
+   }
+ 
+   @Get('getFlowchart/:gameName')
+-  @ApiOperation({ summary: 'Get Game Flowchart' })
+-  @ApiResponse({ status: 200, description: 'Returned game flowchart.' })
+-  @ApiResponse({
+-    status: 404,
+-    description: 'Flowchart file not found.',
+-  })
++  @ApiOperation({ summary: 'Read the game flowchart for older clients' })
+   async getFlowchart(@Param('gameName') gameName: string) {
+-    const flowchartPath = this.webgalFs.getPathFromRoot(
+-      `/public/games/${gameName}/game/flowchart.json`,
+-    );
+-    if (await this.webgalFs.exists(flowchartPath)) {
+-      const content = await this.webgalFs.readTextFile(flowchartPath);
+-      return content;
+-    } else {
+-      // Return default empty flowchart structure
+-      return JSON.stringify({ flowcharts: [] }, null, 2);
+-    }
++    return (await this.webgalFs.readFlowchartSnapshot(gameName)).text;
+   }
+ 
+   @Post('setFlowchart/:gameName')
+-  @ApiOperation({ summary: 'Set Game Flowchart' })
+-  @ApiParam({
+-    name: 'gameName',
+-    type: String,
+-    description: 'Name of the game.',
+-  })
+-  @ApiResponse({
+-    status: 200,
+-    description: 'Game flowchart saved successfully.',
+-  })
+-  @ApiResponse({
+-    status: 400,
+-    description: 'Failed to save the game flowchart.',
+-  })
+-  async setFlowchart(
+-    @Param('gameName') gameName: string,
+-    @Body() flowchartData: SetFlowchartDto,
+-  ) {
+-    const flowchartPath = this.webgalFs.getPathFromRoot(
+-      `/public/games/${gameName}/game/flowchart.json`,
+-    );
+-    return this.webgalFs.updateTextFile(
+-      flowchartPath,
+-      flowchartData.flowchartContent,
++  @ApiOperation({ summary: 'Legacy unversioned flowchart writes are disabled', deprecated: true })
++  @ApiResponse({ status: 428, description: 'Use flowchartSnapshot and saveFlowchartSnapshot' })
++  setFlowchart() {
++    throw new HttpException({ code: 'REVISION_REQUIRED', message: '请使用新版流程图编辑器核对版本。' }, 428);
++  }
++
++  @Post('flowchartSnapshot')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Read a flowchart without creating a missing file' })
++  async flowchartSnapshot(@Body() request: ReadTextSnapshotDto) {
++    if (request?.path !== 'game/flowchart.json') throw new BadRequestException('Expected game/flowchart.json');
++    return this.webgalFs.readFlowchartSnapshot(request.gameName);
++  }
++
++  @Post('saveFlowchartSnapshot')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Save only the selected flowchart with a checked workspace and revision' })
++  async saveFlowchartSnapshot(@Body() request: SaveTextSnapshotDto) {
++    if (request?.path !== 'game/flowchart.json') throw new BadRequestException('Expected game/flowchart.json');
++    return this.webgalFs.saveFlowchartSnapshot(
++      request.gameName, request.text, request.expectedRevision, request.expectedWorkspaceId,
+     );
+   }
+ }
+diff --git a/packages/terre2/src/Modules/webgal-fs/flowchart-document.ts b/packages/terre2/src/Modules/webgal-fs/flowchart-document.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f608920150e044c581fdd0ad6c4d07e7c11556f9
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/flowchart-document.ts
+@@ -0,0 +1,56 @@
++import { HttpException } from '@nestjs/common';
++import { createHash } from 'crypto';
++
++export const FLOWCHART = 'game/flowchart.json';
++// A real text file cannot have this revision: text snapshots reject NUL.
++// In particular, an existing empty graph is distinct from an absent file.
++export const absentChart = {
++  text: '{\n  "flowcharts": []\n}\n',
++  revision: createHash('sha256').update('\0missing:game/flowchart.json').digest('hex'),
++};
++
++const invalid = (message: string): never => {
++  throw new HttpException({ code: 'INVALID_FLOWCHART', message }, 422);
++};
++const coordinate = (value: number) => Number.isFinite(value) && Math.abs(value) <= 1e7;
++const nonempty = (value: unknown) => typeof value === 'string' && !!value.trim();
++
++function checkIds(items: unknown[], kind: string) {
++  const ids = new Set<string>();
++  if (!Array.isArray(items)) invalid(kind + '列表格式无效。');
++  for (const item of items) {
++    const key = (item as { id?: string })?.id;
++    if (!nonempty(key) || ids.has(key)) invalid(kind + '标识为空或重复。');
++    ids.add(key);
++  }
++  return ids;
++}
++
++// Validate the projection used by the engine. Keep the submitted bytes, not
++// the parsed values: extensions can contain identifiers larger than 2^53.
++export function checkFlowchartText(text: string) {
++  if (typeof text !== 'string') invalid('请提供流程图文件内容。');
++  let data;
++  try { data = JSON.parse(text.replace(/^\uFEFF/, '')); }
++  catch { invalid('流程图 JSON 格式无效。'); }
++  checkIds(data?.flowcharts, '流程图');
++  const saveKeys = new Set<string>();
++  for (const chart of data.flowcharts) {
++    if (!nonempty(chart.name)) invalid('请输入流程图名称。');
++    const nodes = checkIds(chart.nodes, '节点');
++    checkIds(chart.edges, '连线');
++    for (const node of chart.nodes) {
++      const saveKey = chart.id + '-' + node.id;
++      if (saveKeys.has(saveKey)) invalid('节点的存档标识重复，请修改流程图或节点标识。');
++      saveKeys.add(saveKey);
++      if (!coordinate(node.position?.x) || !coordinate(node.position?.y) ||
++          !nonempty(node.data?.label) ||
++          (node.data.sceneName !== undefined && typeof node.data.sceneName !== 'string')) {
++        invalid('请检查节点名称、位置和场景。');
++      }
++    }
++    for (const edge of chart.edges) {
++      if (!nodes.has(edge.source) || !nodes.has(edge.target)) invalid('连线指向的节点不存在。');
++    }
++  }
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts b/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts
+index f1a5cce4e9f9dd2fa68d04e37ece6b2e3b19befb..34acfd2fb771bcfedf3f28235206ea707d479471 100644
+--- a/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts
+@@ -223,4 +223,99 @@ describe('Studio JSON documents', () => {
+     expect(await fs.readFile(join(theme, 'template.json'), 'utf8')).toBe('{"name":"副本"}');
+     expect(await fs.readFile(join(theme, 'theme.scss'), 'utf8')).toBe('.A {}');
+   });
++
++  describe('flowchart documents', () => {
++    const path = 'game/flowchart.json';
++    const requestFile = () => post('flowchartSnapshot', { gameName, path });
++    const save = (basis: any, text: string, patch = {}) => post('saveFlowchartSnapshot', {
++      gameName, path, text, expectedRevision: basis.revision, expectedWorkspaceId: basis.workspaceId, ...patch,
++    });
++    const source = '\uFEFF{\r\n  "id": 9223372036854775807, "flowcharts": [' +
++      '{"name":"主线","id":"main","type":"main","nodes":[],"edges":[]}]\r\n}\r\n';
++
++    it('does not create when opened and refuses unversioned, generic or misdirected writes', async () => {
++      const before = (await requestFile().expect(200)).body;
++      expect(before.missing).toBe(true);
++      expect(JSON.parse(before.text)).toEqual({ flowcharts: [] });
++      const legacy = encodeURIComponent(gameName);
++      await request(app.getHttpServer()).get('/api/manageGame/getFlowchart/' + legacy).expect(200);
++      await post('setFlowchart/' + legacy, { flowchartContent: source }).expect(428);
++      await save(before, source, { expectedRevision: undefined }).expect(428);
++      await save(before, source, { expectedWorkspaceId: undefined }).expect(428);
++      await save(before, source, { expectedWorkspaceId: '0'.repeat(64) }).expect(409);
++      await save(before, source, { path: 'game/config.txt' }).expect(400);
++      await update(before, source, path).expect(409);
++      await expect(fs.stat(target(path))).rejects.toMatchObject({ code: 'ENOENT' });
++      const saved = (await save(before, source).expect(200)).body;
++      expect(saved.missing).toBe(false);
++      expect((await requestFile()).body).toEqual(saved);
++      expect(await fs.readFile(target(path), 'utf8')).toBe(source);
++      await update(saved, before.text, path).expect(409);
++      await save(before, before.text).expect(409);
++      expect(await fs.readFile(target(path), 'utf8')).toBe(source);
++    });
++
++    it('makes first save exclusive, even if an empty document appeared on disk', async () => {
++      const first = (await requestFile()).body;
++      await create(path, first.text);
++      expect((await requestFile()).body.revision).not.toBe(first.revision);
++      await save(first, source).expect(409);
++      expect(await fs.readFile(target(path), 'utf8')).toBe(first.text);
++      await fs.unlink(target(path));
++      const both = await Promise.all([save(first, source), save(first, first.text)]);
++      expect(both.map(reply => reply.status).sort()).toEqual([200, 409]);
++      expect(await fs.readFile(target(path), 'utf8')).toBe(both.find(reply => reply.status === 200).body.text);
++      expect((await fs.readdir(dirname(target(path)))).filter(name => name.startsWith('.makenovel-'))).toEqual([]);
++    });
++
++    it('honours competing edits, external deletion, explicit recreation and the project scope', async () => {
++      await create(path, source);
++      const original = (await requestFile()).body;
++      const changed = source.replace('主线', '已修改');
++      const update = (await save(original, changed).expect(200)).body;
++      await save(original, source).expect(409);
++      expect(await fs.readFile(target(path), 'utf8')).toBe(changed);
++      await fs.unlink(target(path));
++      await save(update, source).expect(409).expect(res => expect(res.body.code).toBe('REVISION_CONFLICT'));
++      await expect(fs.lstat(target(path))).rejects.toMatchObject({ code: 'ENOENT' });
++      await save((await requestFile()).body, source).expect(200);
++      expect(await fs.readFile(target(path), 'utf8')).toBe(source);
++      await post('flowchartSnapshot', { gameName: '../other', path }).expect(400);
++      await post('flowchartSnapshot', { gameName: '未创建', path }).expect(404);
++      await save(original, changed, { gameName: '../other' }).expect(400);
++    });
++
++    it('never treats unknown, damaged or incomplete contents as an empty graph', async () => {
++      await create(path, '{');
++      const snapshot = (await requestFile().expect(200)).body;
++      expect(snapshot).toMatchObject({ missing: false, text: '{' });
++      for (const text of ['{', '{}', 'null', '{"flowcharts":[null]}',
++        source.replace('"nodes":[]', '"nodes":[{"id":"a"}]'),
++        source.replace('"nodes":[]', '"nodes":[{"id":"a","position":{"x":1e308,"y":1e308},"data":{"label":"a"}}]'),
++        source.replace('"edges":[]', '"edges":[{"id":"e","source":"a","target":"b"}]'),
++        source.replace('"name":"主线"', '"name":""'),
++        JSON.stringify({ flowcharts: [['main', 'a-b'], ['main-a', 'b']].map(([id, key]) => ({
++          id, name: id, edges: [], nodes: [{ id: key, data: { label: key }, position: { x: 0, y: 0 } }],
++        })) })]) {
++        await save(snapshot, text).expect(422);
++      }
++      expect(await fs.readFile(target(path), 'utf8')).toBe('{');
++      await fs.writeFile(target(path), Buffer.from([0xff, 0xfe, 0x7b]));
++      await requestFile().expect(422);
++    });
++
++    it('does not follow a junction or replace a directory when preparing an optional document', async () => {
++      const missing = (await requestFile()).body;
++      await fs.mkdir(target(path));
++      await requestFile().expect(400);
++      await save(missing, source).expect(400);
++      const elsewhere = join(root, 'other');
++      await fs.mkdir(elsewhere);
++      await fs.rename(target('game'), target('old'));
++      await fs.symlink(elsewhere, target('game'), 'junction');
++      await requestFile().expect(403);
++      await save(missing, source).expect(403);
++      expect(await fs.readdir(elsewhere)).toEqual([]);
++    });
++  });
+ });
+diff --git a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+index 73191a62d02651f4ec91bbfe20154123153d920d..c1f8862a4a453925e5242719c518415830d4129d 100644
+--- a/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
++++ b/packages/terre2/src/Modules/webgal-fs/text-file-transaction.ts
+@@ -67,16 +67,55 @@ export class TextFileTransactions {
+     });
+   }
+ 
+-  async read(gameName: string, path: string): Promise<TextFileSnapshot> {
++  async read(gameName: string, path: string, missing?: TextFileSnapshot): Promise<TextFileSnapshot> {
+     try {
+-      const target = await this.resolveTarget(gameName, path);
++      const target = await this.resolveTarget(gameName, path, !!missing);
+       // Cooperating replacements are atomic, so cross-process reads see a whole
+       // old or new file. Do not let an orphaned write lock prevent recovery reads.
+       return await this.serial(target, async () => {
+-        await this.ensureSameTarget(gameName, path, target);
+-        return this.snapshot(await fs.readFile(target));
++        await this.ensureSameTarget(gameName, path, target, !!missing);
++        try {
++          return this.snapshot(await fs.readFile(target));
++        } catch (error) {
++          if (!missing || error.code !== 'ENOENT') throw error;
++          await this.ensureSameTarget(gameName, path, target, true);
++          return missing;
++        }
++      });
++    } catch (error) {
++      throw this.fileError(error);
++    }
++  }
++
++  /** First save of an optional document. Never expose a partial file or
++   * replace a file another writer created after the editor read the directory. */
++  async create(gameName: string, path: string, text: string): Promise<TextFileSnapshot> {
++    const bytes = Buffer.from(text, 'utf8');
++    const snapshot = this.snapshot(bytes);
++    if (snapshot.text !== text) throw this.failure(422, 'INVALID_UTF8', 'Invalid UTF-8 text.');
++    try {
++      const target = await this.resolveTarget(gameName, path, true);
++      return await this.serial(target, async () => {
++        await this.ensureSameTarget(gameName, path, target, true);
++        const temporary = join(dirname(target), `.makenovel-create-${randomUUID()}.tmp`);
++        const file = await fs.open(temporary, 'wx');
++        let committed = false;
++        try {
++          try { await file.writeFile(bytes); await file.sync(); } finally { await file.close(); }
++          await this.ensureSameTarget(gameName, path, target, true);
++          await fs.link(temporary, target);
++          committed = true;
++          return snapshot;
++        } finally {
++          // Never chmod a published hard link, or unlink the destination.
++          try { await fs.unlink(temporary); }
++          catch (error) { if (error.code !== 'ENOENT') throw this.fileError(error, committed); }
++        }
+       });
+     } catch (error) {
++      if (error.code === 'EEXIST') {
++        throw this.failure(409, 'REVISION_CONFLICT', 'A different file was created at this location.');
++      }
+       throw this.fileError(error);
+     }
+   }
+@@ -177,8 +216,9 @@ export class TextFileTransactions {
+     gameName: string,
+     path: string,
+     target: string,
++    allowMissing = false,
+   ) {
+-    if ((await this.resolveTarget(gameName, path)) !== target) {
++    if ((await this.resolveTarget(gameName, path, allowMissing)) !== target) {
+       throw this.failure(
+         409,
+         'EDIT_TARGET_CHANGED',
+@@ -187,7 +227,7 @@ export class TextFileTransactions {
+     }
+   }
+ 
+-  private async resolveTarget(gameName: string, path: string): Promise<string> {
++  private async resolveTarget(gameName: string, path: string, allowMissing = false): Promise<string> {
+     if (
+       typeof gameName !== 'string' ||
+       typeof path !== 'string' ||
+@@ -234,7 +274,17 @@ export class TextFileTransactions {
+     let target = root;
+     for (let i = 0; i < segments.length; i++) {
+       target = join(target, segments[i]);
+-      const stat = await fs.lstat(target);
++      const stat = await fs.lstat(target).catch((error) => {
++        if (allowMissing && i === segments.length - 1 && error.code === 'ENOENT') return null;
++        throw error;
++      });
++      if (!stat) {
++        const parent = await fs.realpath(dirname(target));
++        if (parent !== join(canonicalRoot, ...segments.slice(0, -1))) {
++          throw this.failure(403, 'FORBIDDEN_PATH', 'An ordinary game directory is required.');
++        }
++        return join(parent, segments[i]);
++      }
+       if (stat.isSymbolicLink()) {
+         throw this.failure(
+           403,
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index d9d43c91ba4f998c7d8775ba4fe1100f49a8db42..f26f59a07022f0bdbeefe047a39128431fc2fbb1 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -5,9 +5,10 @@ import AdmZip = require('adm-zip');
+ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'path';
+ import { execFile } from 'child_process';
+ import { promisify } from 'util';
+-import { gzip, Z_BEST_COMPRESSION } from 'zlib';
++import { gzip, constants as zlib } from 'zlib';
+ import { UserDataService } from '../user-data/user-data.service';
+ import trash from 'trash';
++import { FLOWCHART, absentChart, checkFlowchartText } from './flowchart-document';
+ import { validateProjectJson } from './project-json';
+ import { TextFileTransactions } from './text-file-transaction';
+ import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/scene-analysis';
+@@ -141,6 +142,36 @@ export class WebgalFsService {
+     return { ...snapshot, workspaceId: context.workspaceId };
+   }
+ 
++  async readFlowchartSnapshot(gameName: string) {
++    const context = await this.textContext();
++    const snapshot = await context.transactions.read(gameName, FLOWCHART, absentChart);
++    context.assertSelected();
++    return { ...snapshot, workspaceId: context.workspaceId, missing: snapshot.revision === absentChart.revision };
++  }
++
++  async saveFlowchartSnapshot(gameName: string, text: string, expectedRevision: string, expectedWorkspaceId?: string) {
++    if (!expectedWorkspaceId || !expectedRevision) {
++      throw new HttpException({ code: 'REVISION_REQUIRED', message: '请重新打开流程图以核对版本。' }, 428);
++    }
++    checkFlowchartText(text);
++    const context = await this.textContext(expectedWorkspaceId);
++    const { transactions } = context;
++    return transactions.withProjectWrite(gameName, async () => {
++      context.assertSelected();
++      try {
++        const snapshot = expectedRevision === absentChart.revision
++          ? await transactions.create(gameName, FLOWCHART, text)
++          : await transactions.save(gameName, FLOWCHART, text, expectedRevision);
++        return { ...snapshot, workspaceId: context.workspaceId, missing: false };
++      } catch (error) {
++        if (error instanceof HttpException && error.getStatus() === 404) {
++          throw new HttpException({ code: 'REVISION_CONFLICT', message: '原流程图已移走。请比较版本，再决定是否重新创建。' }, 409);
++        }
++        throw error;
++      }
++    });
++  }
++
+   validateSceneSnapshot(text: string) {
+     if (typeof text !== 'string') {
+       throw new BadRequestException({ code: 'INVALID_REQUEST', message: 'Scene text is required.' });
+@@ -749,7 +780,7 @@ export class WebgalFsService {
+         await fs.writeFile(
+           `${filePath}.gz`,
+           await pGzip(await fs.readFile(filePath), {
+-            level: Z_BEST_COMPRESSION,
++            level: zlib.Z_BEST_COMPRESSION,
+           }),
+         );
+       }),

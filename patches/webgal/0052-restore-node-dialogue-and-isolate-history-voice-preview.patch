@@ -1,0 +1,1309 @@
+diff --git a/packages/webgal/src/Core/controller/storage/loadGame.ts b/packages/webgal/src/Core/controller/storage/loadGame.ts
+index 1d9fbd0595c56896a45661d377484949163c0634..3a8eebce221e64498353fc717e0c618d6f66d418 100644
+--- a/packages/webgal/src/Core/controller/storage/loadGame.ts
++++ b/packages/webgal/src/Core/controller/storage/loadGame.ts
+@@ -1,5 +1,7 @@
+ import { preflightSnapshotScenes } from './saveSnapshotPreflight';
+ import { ISaveData } from '@/store/userDataInterface';
++import { commandType } from '@/Core/controller/scene/sceneInterface';
++import { getBooleanArgByKey } from '@/Core/util/getSentenceArg';
+ import { logger } from '../../util/logger';
+ import { webgalStore } from '@/store/store';
+ import { setVisibility } from '@/store/GUIReducer';
+@@ -30,6 +32,17 @@ export async function loadGameFromStageData(
+     const { rawScene, sceneSources } = await assertCompatibleSnapshot(loadFile);
+     if (!manager.isSessionCurrent(epoch)) return false;
+     const parsedScene = preflightSnapshotScenes(loadFile, rawScene, sceneSources);
++    // A chart checkpoint deliberately omits the route that led to it. Restore
++    // only the line on screen, including when reopening a slot saved there.
++    // Use the verified native pointer and the captured text, never a text search
++    // or a second execution of a script with variables or concatenation.
++    const line = parsedScene.sentenceList[loadFile.sceneData.currentSentenceId - 1];
++    if (!loadFile.backlog.length && line?.command === commandType.say && !line.isLineBreakHolder &&
++      !getBooleanArgByKey(line, 'notend') && !loadFile.nowStageState.isDialogNotend && loadFile.nowStageState.showText?.trim()) {
++      loadFile.backlog.push(cloneDeep({
++        makenovel: loadFile.makenovel, currentStageState: loadFile.nowStageState, saveScene: loadFile.sceneData,
++      }));
++    }
+     // No await after this point. All asynchronous failures above preserve the active game.
+     const previousScene = cloneDeep(manager.sceneData);
+     const previousStage = cloneDeep(stageStateManager.getCalculationStageState());
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+index f02740d7ce26f33e1404df70c2442a66a26d28b7..982d6c2ff217b4a6906bea82308672d9df662601 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelFavorites.ts
+@@ -129,7 +129,7 @@ function boundedString(value: unknown, max: number): value is string {
+   return typeof value === 'string' && value.length <= max && !/[\u0000\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(value);
+ }
+ function gamePath(value: string, kind: 'scene' | 'vocal'): string {
+-  if (!value || value.includes('\\')) throw new Error('收藏引用的作品路径无效。');
++  if (!value || value.includes('\\') || /%2f/i.test(value)) throw new Error('收藏引用的作品路径无效。');
+   const root = new URL('.', document.baseURI);
+   const url = new URL(value, root);
+   if (url.protocol !== root.protocol || url.origin !== root.origin || url.host !== root.host || url.search || url.hash ||
+@@ -324,7 +324,17 @@ export async function verifyFavoriteVoice(entry: FavoriteEntry): Promise<string>
+   const snapshot = cloneDeep(entry);
+   validateEnvelope({ format: 'makenovel-favorites', schemaVersion: 1, namespace: context.namespace, entries: [snapshot] }, context);
+   if (!snapshot.voice) throw new Error(snapshot.voiceUnavailable ?? '这条收藏没有语音。');
+-  const path = decodeURIComponent(gamePath(snapshot.voice, 'vocal'));
++  return previewVoice(snapshot.voice, context);
++}
++
++export async function verifyHistoryVoice(item: IBacklogItem): Promise<string> {
++  const context = captureContext();
++  if (!sameMeta(item.makenovel, context.meta)) throw new Error('当前版本无法试听这条记录。');
++  return previewVoice(item.currentStageState.vocal, context);
++}
++
++async function previewVoice(reference: string, context: Context) {
++  const path = decodeURIComponent(gamePath(reference, 'vocal'));
+   const bytes = await readVerifiedVocalAsset(path);
+   assertContext(context);
+   const type: Record<string, string> = {
+diff --git a/packages/webgal/src/UI/Backlog/Backlog.tsx b/packages/webgal/src/UI/Backlog/Backlog.tsx
+index 60e345ae9cb9627eebf37d4c2d88c56ea7dc1139..b8efaa9aa1de2d0887930ff464bd4373420fd8d7 100644
+--- a/packages/webgal/src/UI/Backlog/Backlog.tsx
++++ b/packages/webgal/src/UI/Backlog/Backlog.tsx
+@@ -2,272 +2,199 @@ import styles from './backlog.module.scss';
+ import { CloseSmall, Return, VolumeNotice } from '@icon-park/react';
+ import { jumpFromBacklog } from '@/Core/controller/storage/jumpFromBacklog';
+ import { useDispatch, useSelector } from 'react-redux';
+-import { RootState, webgalStore } from '@/store/store';
++import { RootState } from '@/store/store';
+ import { setVisibility } from '@/store/GUIReducer';
+ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+ import useTrans from '@/hooks/useTrans';
+-import { compileSentence, EnhancedNode } from '@/Stage/TextBox/TextBox';
++import { compileSentence } from '@/Stage/TextBox/TextBox';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ import { WebGAL } from '@/Core/WebGAL';
+ import { stopAuto } from '@/Core/controller/gamePlay/autoPlay';
+ import { Favorites } from '@/UI/Favorites/Favorites';
+ import { useFavorites } from '@/UI/Favorites/useFavorites';
+-import { favoriteIdForBacklog } from '@/Core/controller/storage/makenovelFavorites';
++import { favoriteIdForBacklog, verifyHistoryVoice } from '@/Core/controller/storage/makenovelFavorites';
++import { useVoicePreview } from '@/UI/Favorites/useVoicePreview';
++import type { IBacklogItem } from '@/Core/Modules/backlog';
++
++function renderLines(value: string, name = false) {
++  const lines = compileSentence(value, 3, true, name).map(line => line.map(c => c.reactNode));
++  return mergeStringsAndKeepObjects(lines).map((line, i) => (
++    <div key={i}>{line.map((part, j) => part === '<br />' ? <br key={j} /> : part)}</div>
++  ));
++}
++
++export function historyResults(entries: IBacklogItem[], query: string) {
++  const needle = query.trim().toLocaleLowerCase();
++  const rows: Array<{ index: number; item: IBacklogItem; id: string }> = [];
++  for (let index = entries.length - 1; index >= 0; index--) {
++    const item = entries[index];
++    const stage = item.currentStageState;
++    if (needle && ![stage.showName, stage.showText, item.saveScene.sceneName].some(
++      value => value?.toLocaleLowerCase().includes(needle),
++    )) continue;
++    rows.push({ index, item, id: String(index) });
++  }
++  return rows;
++}
++
++const PAGE = 20;
+ 
+ export const Backlog = () => {
+   const t = useTrans('gaming.');
+   const { playSeEnter, playSeClick } = useSoundEffect();
+-  const GUIStore = useSelector((state: RootState) => state.GUI);
+-  const isBacklogOpen = GUIStore.showBacklog;
++  const gui = useSelector((state: RootState) => state.GUI);
++  const open = gui.showBacklog;
++  const active = open && !gui.showTitle && !gui.showMenuPanel && !gui.showFlowchart &&
++    !gui.showGlobalDialog && !gui.showPanicOverlay && !gui.showExtra;
+   const [favoritesOpen, setFavoritesOpen] = useState(false);
+-  const favorites = useFavorites(isBacklogOpen);
++  const favorites = useFavorites(open);
+   const dispatch = useDispatch();
+-  const iconSize = '0.8em';
+-  const [indexHide, setIndexHide] = useState(false);
+-  const [isDisableScroll, setIsDisableScroll] = useState(false);
+-  const [limit, setLimit] = useState(20);
+-  useEffect(() => {
+-    if (!isBacklogOpen || favoritesOpen) return;
+-    const observeTarget = document.querySelector(`#backlog_item_${limit - 5}`);
+-    if (!observeTarget) return;
+-    let active = true;
+-    const observer = new IntersectionObserver(([entry]) => {
+-      if (active && entry?.isIntersecting) setLimit(limit + 20);
+-    });
+-    observer.observe(observeTarget);
+-
+-    return () => {
+-      active = false;
+-      observer.disconnect();
+-    };
+-  }, [limit, isBacklogOpen, favoritesOpen]);
++  const [query, setQuery] = useState('');
++  const [limit, setLimit] = useState(PAGE);
++  const [jumping, setJumping] = useState(false);
++  const list = useRef<HTMLDivElement>(null);
++  const tabs = useRef<HTMLElement>(null);
++  const history = WebGAL.backlogManager.getBacklog();
++  const rows = useMemo(() => open && !favoritesOpen ? historyResults(history, query) : [],
++    [open, favoritesOpen, query, history, history.length, history[history.length - 1]]);
++  const visible = rows.slice(0, limit);
++  const voice = useVoicePreview(active && !favoritesOpen && visible.some(row => !!row.item.currentStageState.vocal),
++    visible.map(row => row.id));
+ 
+   useEffect(() => {
+-    if (!isBacklogOpen) {
+-      setLimit(20);
++    if (!open) {
++      setLimit(PAGE);
++      setQuery('');
++      return;
+     }
+-  }, [isBacklogOpen]);
++    stopAuto();
++    const previous = document.activeElement as HTMLElement | null;
++    tabs.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true });
++    return () => { if (previous?.isConnected) previous.focus({ preventScroll: true }); };
++  }, [open]);
+ 
+-  let timeRef = useRef<ReturnType<typeof setTimeout>>();
+-  // 缓存一下vdom
+-  const backlogList = useMemo<any>(() => {
+-    if (!isBacklogOpen || favoritesOpen) return [];
+-    let backlogs = [];
+-    const current_backlog_len = WebGAL.backlogManager.getBacklog().length;
+-    for (let i = 0; i < Math.min(current_backlog_len, limit); i++) {
+-      const indexOfBacklog = current_backlog_len - i - 1;
+-      const backlogItem = WebGAL.backlogManager.getBacklog()[indexOfBacklog];
+-      const favoriteId = favoriteIdForBacklog(backlogItem, favorites.entries);
+-      const showTextArray = compileSentence(backlogItem.currentStageState.showText, 3, true, false);
+-      const showTextArray2 = showTextArray.map((line) => {
+-        return line.map((c) => {
+-          return c.reactNode;
+-        });
+-      });
+-      const showTextArrayReduced = mergeStringsAndKeepObjects(showTextArray2);
+-      const showTextElementList = showTextArrayReduced.map((line, index) => {
+-        return (
+-          <div key={`backlog-line-${index}`}>
+-            {line.map((e, index) => {
+-              if (e === '<br />') {
+-                return <br key={`br${index}`} />;
+-              } else {
+-                return e;
+-              }
+-            })}
+-          </div>
+-        );
+-      });
+-      const showNameArray = compileSentence(backlogItem.currentStageState.showName, 3, true);
+-      const showNameArray2 = showNameArray.map((line) => {
+-        return line.map((c) => {
+-          return c.reactNode;
+-        });
+-      });
+-      const showNameArrayReduced = mergeStringsAndKeepObjects(showNameArray2);
+-      const nameElementList = showNameArrayReduced.map((line, index) => {
+-        return (
+-          <div key={`backlog-line-${index}`}>
+-            {line.map((e, index) => {
+-              if (e === '<br />') {
+-                return <br key={`br${index}`} />;
+-              } else {
+-                return e;
+-              }
+-            })}
+-          </div>
+-        );
+-      });
+-      const singleBacklogView = (
+-        <div
+-          className={styles.backlog_item}
+-          id={`backlog_item_${i}`}
+-          style={{ animationDelay: `${20 * ((i - 1) % 20)}ms` }}
+-          key={indexOfBacklog}
+-        >
+-          <div className={styles.backlog_func_area}>
+-            <div className={styles.backlog_item_button_list}>
+-              <button type="button" className={styles.favorite_button}
+-                aria-pressed={!!favoriteId} disabled={!favorites.available || favorites.busy || favorites.loading}
+-                onClick={(event) => { event.stopPropagation(); void favorites.toggle(backlogItem); }}>
+-                {favoriteId ? '已收藏' : '收藏'}
+-              </button>
+-              <div
+-                onClick={(e) => {
+-                  playSeClick();
+-                  jumpFromBacklog(indexOfBacklog);
+-                  e.preventDefault();
+-                  e.stopPropagation();
+-                }}
+-                onMouseEnter={playSeEnter}
+-                className={styles.backlog_item_button_element}
+-              >
+-                <Return theme="outline" size={iconSize} fill="#ffffff" strokeWidth={3} />
+-              </div>
+-              {backlogItem.currentStageState.vocal ? (
+-                <div
+-                  onClick={() => {
+-                    playSeClick();
+-                    // 暂停所有 backlog 语音（包括当前；后续会重置并播放当前）
+-                    document.querySelectorAll('[id^="backlog_audio_play_element_"]').forEach((audio: any) => {
+-                      audio.pause();
+-                      audio.currentTime = 0;
+-                    });
+-                    // 暂停游戏内正在播放的语音，避免与 backlog 语音混合
+-                    const currentVocal = document.getElementById('currentVocal') as HTMLAudioElement | null;
+-                    if (currentVocal) {
+-                      currentVocal.pause();
+-                      currentVocal.currentTime = 0;
+-                    }
+-                    // 卸载 vocal-play perform，避免其 blockingAuto 阻塞自动播放
+-                    WebGAL.gameplay.performController.unmountPerform('vocal-play', true);
+-                    // 获取到播放 backlog 语音的元素
+-                    const backlog_audio_element: any = document.getElementById(
+-                      'backlog_audio_play_element_' + indexOfBacklog,
+-                    );
+-                    if (backlog_audio_element) {
+-                      backlog_audio_element.currentTime = 0;
+-                      const userDataStore = webgalStore.getState().userData;
+-                      const mainVol = userDataStore.optionData.volumeMain;
+-                      backlog_audio_element.volume = mainVol * 0.01 * userDataStore.optionData.vocalVolume * 0.01;
+-                      backlog_audio_element?.play();
+-                    }
+-                  }}
+-                  onMouseEnter={playSeEnter}
+-                  className={styles.backlog_item_button_element}
+-                >
+-                  <VolumeNotice theme="outline" size={iconSize} fill="#ffffff" strokeWidth={3} />
+-                </div>
+-              ) : null}
+-            </div>
+-            <div className={styles.backlog_item_content_name}>{nameElementList}</div>
+-          </div>
+-          <div className={styles.backlog_item_content}>
+-            <span className={styles.backlog_item_content_text}>{showTextElementList}</span>
+-          </div>
+-          <audio id={'backlog_audio_play_element_' + indexOfBacklog} src={backlogItem.currentStageState.vocal} />
+-        </div>
+-      );
+-      backlogs.push(singleBacklogView);
+-    }
+-    return backlogs;
+-  }, [
+-    WebGAL.backlogManager.getBacklog()[WebGAL.backlogManager.getBacklog().length - 1]?.saveScene?.currentSentenceId ??
+-      0,
+-    isBacklogOpen, favoritesOpen, limit, favorites.entries, favorites.available, favorites.busy, favorites.loading,
+-  ]);
+   useEffect(() => {
+-    /* 切换为展示历史记录时触发 */
+-    if (GUIStore.showBacklog) {
+-      stopAuto();
+-      // 立即清除 防止来回滚动时可能导致的错乱
+-      if (timeRef.current) {
+-        clearTimeout(timeRef.current);
+-      }
+-      // setIsDisableScroll(false);
+-      // 重新把index调回正数
+-      setIndexHide(false);
+-      // 向上滑动触发回想时会带着backlog一起滑一下 我也不知道为什么，可能是我的鼠标问题 所以先ban掉滚动
+-      setIsDisableScroll(true);
+-      // nextTick开启滚动
+-      setTimeout(() => {
+-        setIsDisableScroll(false);
+-      }, 0);
+-    } else {
+-      /* 隐藏历史记录触发 */
+-      // 这里是为了让backlog的z-index降低
+-      timeRef.current = setTimeout(() => {
+-        setIndexHide(true);
+-        // setIsDisableScroll(false);
+-        // setIsDisableScroll(true);
+-        timeRef.current = undefined;
+-        // 700是和动画一样的延时 保险起见多个80ms
+-        // 不加也没啥 问题不大
+-      }, 700 + 80);
+-    }
+-  }, [GUIStore.showBacklog]);
++    if (!open || favoritesOpen || rows.length <= limit || typeof IntersectionObserver === 'undefined') return;
++    const target = document.querySelector('#backlog_item_' + (limit - 5));
++    if (!target) return;
++    let live = true;
++    const observer = new IntersectionObserver(([entry]) => {
++      if (live && entry?.isIntersecting) setLimit(limit + PAGE);
++    });
++    observer.observe(target);
++    return () => { live = false; observer.disconnect(); };
++  }, [open, favoritesOpen, rows, limit]);
++
++  function close() {
++    if (jumping) return;
++    dispatch(setVisibility({ component: 'showBacklog', visibility: false }));
++    dispatch(setVisibility({ component: 'showTextBox', visibility: true }));
++  }
++  async function jump(index: number, entry: IBacklogItem) {
++    if (jumping || !active || WebGAL.backlogManager.getBacklog()[index] !== entry) return;
++    playSeClick();
++    setJumping(true);
++    try { await jumpFromBacklog(index); }
++    finally { setJumping(false); }
++  }
++
++  if (!open) return null;
+   return (
+-    <>
+-      {
+-        // ${indexHide ? styles.Backlog_main_out_IndexHide : ''}
+-        <div
+-          className={`
+-          ${GUIStore.showBacklog ? styles.Backlog_main : styles.Backlog_main_out}
+-          ${indexHide ? styles.Backlog_main_out_IndexHide : ''}
+-          `}
+-          onClick={(event) => event.stopPropagation()}
+-          onPointerDown={(event) => event.stopPropagation()}
+-          onDoubleClick={(event) => event.stopPropagation()}
+-          onKeyDown={(event) => {
+-            event.stopPropagation();
+-            if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+-            const target = event.target as HTMLElement;
+-            if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
++    <div className={styles.Backlog_main} role="dialog" aria-modal="true" aria-label={t('buttons.backlog')}
++      onClick={event => event.stopPropagation()}
++      onPointerDown={event => event.stopPropagation()}
++      onDoubleClick={event => event.stopPropagation()}
++      onKeyDown={event => {
++        event.stopPropagation();
++        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
++        if (event.key === 'Tab') {
++          const items = [...event.currentTarget.querySelectorAll<HTMLElement>(
++            'button:enabled, input:enabled, select:enabled, summary, [tabindex="0"]',
++          )].filter(el => el.getClientRects().length);
++          const first = items[0], last = items[items.length - 1];
++          if (first && last && (event.shiftKey ? first : last) === event.target) {
+             event.preventDefault();
+-            dispatch(setVisibility({ component: 'showBacklog', visibility: false }));
+-            dispatch(setVisibility({ component: 'showTextBox', visibility: true }));
+-          }}
+-          onKeyUp={(event) => event.stopPropagation()}
+-        >
+-          <div className={styles.backlog_top} aria-hidden={!isBacklogOpen}>
+-            <button type="button" aria-label="关闭回想" disabled={!isBacklogOpen}
+-              className={styles.backlog_top_icon}
+-              onClick={() => {
+-                playSeClick();
+-                dispatch(setVisibility({ component: 'showBacklog', visibility: false }));
+-                dispatch(setVisibility({ component: 'showTextBox', visibility: true }));
+-              }}
+-              onMouseEnter={playSeEnter}
+-            >
+-              <CloseSmall theme="outline" size="2.85em" fill="currentColor" strokeWidth={3} />
+-            </button>
+-            <div className={styles.backlog_title}>
+-              {favoritesOpen ? '收藏' : t('buttons.backlog')}
+-            </div>
+-            <nav className={styles.backlog_tabs} aria-label="历史与收藏">
+-              <button type="button" disabled={!isBacklogOpen || favorites.busy} aria-pressed={!favoritesOpen} onClick={() => setFavoritesOpen(false)}>历史记录</button>
+-              <button type="button" disabled={!isBacklogOpen || favorites.busy} aria-pressed={favoritesOpen} onClick={() => setFavoritesOpen(true)}>收藏列表</button>
+-            </nav>
+-          </div>
+-          {isBacklogOpen && !favoritesOpen && <div className={styles.favorite_status}>
+-            <span role="status">{favorites.loading ? '正在读取收藏…' : favorites.busy ? '正在保存收藏…' : favorites.notice}</span>
+-            {favorites.limitNotice && <span role="alert">{favorites.limitNotice}
+-              <button type="button" autoFocus onClick={() => setFavoritesOpen(true)}>整理收藏</button>
+-            </span>}
+-            {favorites.error && <span role="alert">{favorites.error}
+-              <button type="button" disabled={favorites.busy || favorites.loading} onClick={() => void favorites.refresh()}>重新读取</button>
+-            </span>}
+-          </div>}
+-          {isBacklogOpen && favoritesOpen && <Favorites controller={favorites}
+-            active={isBacklogOpen && !GUIStore.showTitle && !GUIStore.showMenuPanel && !GUIStore.showFlowchart && !GUIStore.showGlobalDialog && !GUIStore.showPanicOverlay && !GUIStore.showExtra} />}
+-          {GUIStore.showBacklog && !favoritesOpen && (
+-            <div className={`${styles.backlog_content} ${isDisableScroll ? styles.Backlog_main_DisableScroll : ''}`}>
+-              {backlogList}
+-            </div>
+-          )}
++            (event.shiftKey ? last : first).focus();
++          }
++        }
++        if (event.key !== 'Escape') return;
++        const target = event.target as HTMLElement;
++        if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
++        event.preventDefault();
++        close();
++      }} onKeyUp={event => event.stopPropagation()}>
++      <header className={styles.top}>
++        <h1>{t('buttons.backlog')}</h1>
++        <nav ref={tabs} aria-label="历史与收藏">
++          <button type="button" disabled={favorites.busy || jumping} aria-pressed={!favoritesOpen}
++            onClick={() => setFavoritesOpen(false)}>历史记录</button>
++          <button type="button" disabled={favorites.busy || jumping} aria-pressed={favoritesOpen}
++            onClick={() => setFavoritesOpen(true)}>收藏列表</button>
++        </nav>
++        <button type="button" className={styles.close} aria-label="关闭回想" disabled={jumping}
++          onClick={() => { playSeClick(); close(); }} onMouseEnter={playSeEnter}>
++          <CloseSmall theme="outline" size="1.45em" fill="currentColor" strokeWidth={3} />
++        </button>
++      </header>
++      {favoritesOpen ? <Favorites controller={favorites} active={active} /> : <>
++        <div className={styles.filters}>
++          <input type="search" value={query} aria-label="搜索历史记录" placeholder="搜索台词、角色或场景"
++            onChange={event => {
++              setQuery(event.target.value);
++              setLimit(PAGE);
++              if (list.current) list.current.scrollTop = 0;
++            }} />
++          <span role="status" aria-live="polite">
++            {query ? `${rows.length} / ${history.length} 条` : `共 ${rows.length} 条`}
++          </span>
++          <span role="status">{favorites.loading ? '正在读取收藏…' : favorites.busy ? '正在保存收藏…' : favorites.notice}</span>
+         </div>
+-      }
+-    </>
++        {favorites.limitNotice && <div role="alert" className={styles.warning}>{favorites.limitNotice}
++          <button type="button" autoFocus onClick={() => setFavoritesOpen(true)}>整理收藏</button>
++        </div>}
++        {favorites.error && <div role="alert" className={styles.warning}>{favorites.error}
++          <button type="button" disabled={favorites.busy || favorites.loading} onClick={() => void favorites.refresh()}>重新读取</button>
++        </div>}
++        <div className={styles.list} ref={list} role="region" aria-label="历史记录">
++          {visible.length === 0 && <p className={styles.empty}>{query ? '无匹配台词' : '暂无历史记录'}</p>}
++          {visible.map(({ index, item, id }, i) => {
++            const stage = item.currentStageState;
++            const favorite = !!favoriteIdForBacklog(item, favorites.entries);
++            return (
++              <article className={styles.row} key={id} id={'backlog_item_' + i}
++                data-playing={voice.playing === id}>
++                <div className={styles.label}>
++                  {stage.showName && <strong>{renderLines(stage.showName, true)}</strong>}
++                  <span>{item.saveScene.sceneName}</span>
++                </div>
++                <div className={styles.text}>{renderLines(stage.showText)}</div>
++                <div className={styles.actions}>
++                  <button type="button" aria-pressed={favorite}
++                    disabled={!favorites.available || favorites.busy || favorites.loading || jumping}
++                    onClick={event => { event.stopPropagation(); void favorites.toggle(item); }}>
++                    {favorite ? '已收藏' : '收藏'}
++                  </button>
++                  {stage.vocal && <button type="button" disabled={!active || jumping}
++                    aria-pressed={voice.playing === id} onClick={() => void voice.audition(id, () => verifyHistoryVoice(item))}>
++                    <VolumeNotice theme="outline" size="1.15em" fill="currentColor" strokeWidth={3} />
++                    {voice.playing === id ? '停止试听' : voice.checking === id ? '取消载入' : '试听语音'}
++                  </button>}
++                  <button type="button" disabled={!active || jumping} onClick={() => void jump(index, item)}
++                    onMouseEnter={playSeEnter}>
++                    <Return theme="outline" size="1.15em" fill="currentColor" strokeWidth={3} />回到此句
++                  </button>
++                </div>
++                {voice.voiceError?.id === id &&
++                  <div className={styles.warning} role="alert" ref={voice.voiceAlert}>{voice.voiceError.message}</div>}
++              </article>
++            );
++          })}
++          {visible.length < rows.length && <button className={styles.more} type="button" onClick={() => setLimit(limit + PAGE)}>
++            加载更早记录
++          </button>}
++        </div>
++      </>}
++    </div>
+   );
+ };
+ 
+diff --git a/packages/webgal/src/UI/Backlog/backlog.module.scss b/packages/webgal/src/UI/Backlog/backlog.module.scss
+index ad1ae3cf85df32c8f42afac622d314ebc41c63c7..540292a3aa3406b580994edf47520bd97d3e3341 100644
+--- a/packages/webgal/src/UI/Backlog/backlog.module.scss
++++ b/packages/webgal/src/UI/Backlog/backlog.module.scss
+@@ -1,252 +1,109 @@
+ .Backlog_main {
+-  font-family: "思源宋体", serif;
+   position: absolute;
+-  top: 0;
+-  width: 100%;
+-  height: 100%;
+-  z-index: 10;
+-  background: rgba(0, 0, 0, 0.7);
+-  padding: 2em 0 2em 0;
+-  animation: backlog_soft_in 0.7s ease-out forwards;
+-  box-sizing: border-box;
+-}
+-
+-.Backlog_main_out {
+-  font-family: "思源宋体", serif;
+-  position: absolute;
+-  top: 0;
+-  width: 100%;
+-  height: 100%;
+-  z-index: 10;
+-  background: rgba(0, 0, 0, 0.7);
+-  padding: 2em 0 2em 0;
+-  animation: backlog_soft_out 0.7s ease-out forwards;
+-  box-sizing: border-box;
+-}
+-
+-// 把z-index置为负数 不然会挡住点击层
+-.Backlog_main_out_IndexHide {
+-  z-index: -10;
+-}
+-
+-// 暂时禁用滚动
+-.Backlog_main_DisableScroll {
+-  overflow: hidden !important;
+-}
+-
+-
+-.backlog_top {
+-  padding: 0 0 0 5.5%;
++  inset: 0;
++  z-index: 15;
+   display: flex;
+-  align-items: center;
+-  color: #edf0f6;
+-  font-family: "资源圆体", "Microsoft YaHei UI", sans-serif;
+-  height: 10%;
+-}
+-
+-.backlog_top_icon {
+-  display: grid;
+-  place-items: center;
+-  color: inherit;
+-  font: inherit;
+-  padding: .45em;
+-  margin-right: .65em;
+-  border: 0;
+-  background: transparent;
+-  border-radius: .5em;
+-  line-height: 0;
+-  cursor: pointer;
+-}
+-
+-.backlog_top_icon:hover {
+-  background: rgba(255, 255, 255, 0.25);
+-  animation: backlog_icon_softin 0.25s ease-out forwards;
+-}
+-
+-@keyframes backlog_icon_softin {
+-  0% {
+-    background: rgba(255, 255, 255, 0);
++  flex-direction: column;
++  box-sizing: border-box;
++  padding: 1.35em 3.5% 1.25em;
++  gap: .95em;
++  background: #f0f3f8;
++  color: #19273e;
++  color-scheme: light;
++  font: 130%/1.45 "资源圆体", "Microsoft YaHei UI", sans-serif;
++  user-select: text;
++  :where(button, input, select) {
++    box-sizing: border-box;
++    font: inherit;
++    background: #fff;
++    color: #34455e;
++    border: 2px solid #bbcce4;
++    border-radius: .36em;
++    padding: .37em .75em;
+   }
+-  100% {
+-    background: rgba(255, 255, 255, 0.25);
++  :where(button) {
++    cursor: pointer;
++    user-select: none;
++    white-space: nowrap;
++    &:enabled:hover { color: #174799; background: #f7faff; border-color: #779eda; }
++    &:disabled { opacity: .6; cursor: default; }
++    &[aria-pressed=true] { background: #e4edff; border-color: #9dbdf2; color: #194499; }
+   }
++  :where(input, select, button, summary):focus-visible { outline: 4px solid #2455b7; outline-offset: 3px; }
+ }
+-
+-
+-.backlog_title {
+-  line-height: 1.2;
+-  font-size: 270%;
+-  font-weight: bold;
+-}
+-
+-.backlog_content {
+-  font-family: "资源圆体", serif;
+-  position: absolute;
+-  height: 80%;
+-  padding: 1em 10em 1em 10em;
+-  overflow: auto;
+-  display: flex;
+-  flex-flow: column-reverse;
+-  font-weight: normal;
+-  width: 100%;
+-  box-sizing: border-box;
+-}
+-
+-
+-.backlog_item {
++.top {
+   display: flex;
+-  color: white;
+-  font-size: 165%;
+-  opacity: 0;
+-  animation: backlog_item_in 0.5s ease-out forwards;
+-  margin: 1.25em 0 0 0;
+-  width: 100%;
++  align-items: center;
++  gap: 1em;
++  h1 { flex: 0 0 19%; margin: 0; font-size: 1.44em; font-weight: 600; }
++  nav { display: flex; gap: .45em; }
+ }
+-
+-.backlog_item_out {
++.close {
+   display: flex;
+-  color: white;
+-  font-size: 165%;
+-  opacity: 0;
+-  animation: backlog_item_out 0.5s ease-out forwards;
+-  margin: 1.25em 0 0 0;
+-  width: 100%;
++  align-items: center;
++  padding: .42em;
++  margin-left: auto;
++  background: transparent;
++  border-color: transparent;
++  line-height: 0;
+ }
+-
+-.backlog_func_area {
++.filters {
+   display: flex;
+-  flex-flow: row;
+-  align-items: flex-start;
+-  width: 30%;
+-  max-width: 30%;
+-  min-width: 30%;
+-}
+-
+-.backlog_item_content_name {
+-  font-weight: bold;
+-  color: transparent;
+-  //background: linear-gradient(150deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 55%, rgb(210, 243, 255) 100%);
+-  background: linear-gradient(150deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 35%, rgba(165, 212, 228, 1) 100%);
+-  -webkit-background-clip: text;
+-  //width: 20%;
+-  margin: 0 0 0 auto;
+-  overflow-wrap: break-word;
+-  box-sizing: border-box;
+-  //background: rgba(255, 255, 255, 0.175);
+-  border-radius: 7px;
+-  padding: 0.2em 0.5em 0.2em 0.5em;
+-  font-size: 115%;
+-  width: 50%;
+-  text-align: left;
+-  //font-family: WebgalUI, serif;
+-  letter-spacing: 0.1em;
++  align-items: center;
++  gap: 1em;
++  color: #485b74;
++  input { width: 38%; }
++  input::placeholder { color: #647791; }
++  span { font-size: .94em; font-variant-numeric: tabular-nums; }
+ }
+-
+-.backlog_item_content {
+-  //display: flex;
+-  font-size: 115%;
+-  width: 82.5%;
++.list {
+   box-sizing: border-box;
+-  padding: 0.2em 0 0 1em;
+-  //font-family: WebgalUI, serif;
+-  letter-spacing: 0.05em;
+-}
+-
+-.backlog_item_button_list {
+-  display: flex;
+-  //padding: 0 2em 0 0.3em;
+-  flex-flow: row;
+-  align-items: flex-start;
+-  margin: 0.35em 0 0 0;
+-}
+-
+-.backlog_item_button_element {
+-  cursor: pointer;
+-  padding: 0.01em 0.75em 0 0.75em;
+-  margin: 0 0 0 0.5em;
+-  background: rgba(255, 255, 255, 0.075);
+-  border-radius: 7px;
++  min-height: 0;
++  flex: 1;
++  padding: 8px .45em 8px 8px;
++  margin: -8px;
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  scrollbar-color: #a4b4cb #f6f8fc;
++}
++.row {
++  background: white;
++  border: 2px solid #d1dbea;
++  border-radius: .48em;
++  margin-bottom: .58em;
++  padding: .85em .95em;
++  display: grid;
++  align-items: center;
++  grid-template-columns: minmax(0, 17%) minmax(0, 1fr) auto;
++  gap: .65em 1.2em;
++  overflow-wrap: anywhere;
++  &[data-playing=true] { box-shadow: inset .3em 0 #275abd; }
++}
++.text { font-size: 1.15em; line-height: 1.6; }
++.label {
++  color: #526583;
++  strong { display: block; margin-bottom: .12em; color: #244a8c; font-weight: 600; }
++  span { font-size: .86em; }
++}
++.actions {
+   display: flex;
+-  //border: 1px solid rgba(255, 255, 255, 0.15);
+-  //box-shadow: 0 0 15px rgba(255, 255, 255, 0.25);
+-}
+-
+-.backlog_item_button_element:hover {
+-  background: rgba(255, 255, 255, 0.25);
+-  //border: 1px solid rgba(255, 255, 255, 0);
+-  //box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+-}
+-
+-
+-.backlog_item_content_text {
+-  //width: 80%;
+-  box-sizing: border-box;
+-}
+-
+-
+-@keyframes backlog_soft_in {
+-  0% {
+-    opacity: 0;
+-  }
+-  100% {
+-    opacity: 1;
+-  }
+-}
+-
+-@keyframes backlog_soft_out {
+-  0% {
+-    opacity: 1;
+-  }
+-  100% {
+-    opacity: 0;
+-  }
+-}
+-
+-@keyframes backlog_item_in {
+-  0% {
+-    opacity: 0;
+-    transform: scale(1.05, 1.05) translate(-15px, 10px) rotateX(-5deg) rotateY(-5deg);
+-    //background-color: rgba(255, 255, 255, 0.2);
+-  }
+-  100% {
+-    opacity: 1;
+-    transform: scale(1, 1) translate(0, 0);
+-  }
+-}
+-
+-@keyframes backlog_item_out {
+-  0% {
+-    opacity: 1;
+-    transform: scale(1, 1) translate(0, 0);
+-  }
+-  100% {
+-    opacity: 0;
+-    transform: scale(1.05, 1.05) translate(-15px, 10px) rotateX(-5deg) rotateY(-5deg);
+-    background-color: rgba(255, 255, 255, 0.2);
+-  }
+-}
+-
+-// Collection controls share the native history overlay and never replace its
+-// restore action. The status row leaves room above the scrollable history.
+-.backlog_tabs { display: flex; align-items: center; gap: .6em; margin: 0 6% 0 auto; }
+-.backlog_tabs button, .favorite_button, .favorite_status button {
+-  border: 1px solid #7c889c; background: #22252b; color: #edf0f6;
+-  border-radius: .35em; cursor: pointer; font: inherit; padding: .35em .65em;
+-}
+-.backlog_tabs button { font-size: 140%; }
+-.backlog_tabs button[aria-pressed="true"], .favorite_button[aria-pressed="true"] {
+-  color: #fafbff; background: #2b3854; border-color: #a2bfff;
+-}
+-.backlog_tabs button:hover, .favorite_button:hover, .favorite_status button:hover { background: #343b47; }
+-.favorite_button { font-size: .65em; white-space: nowrap; }
+-.favorite_button:disabled, .favorite_status button:disabled { opacity: .5; cursor: wait; }
+-.backlog_top_icon:focus-visible, .backlog_tabs button:focus-visible, .favorite_button:focus-visible, .favorite_status button:focus-visible {
+-  outline: 3px solid #a9c5ff; outline-offset: 3px;
++  align-items: center;
++  gap: .55em;
++  font-size: .94em;
++  button { display: flex; align-items: center; gap: .33em; }
++  button > span { display: inline-flex; }
++}
++.empty { text-align: center; color: #526583; padding: 3em 1em; }
++.warning {
++  grid-column: 1/-1;
++  border-radius: .36em;
++  padding: .56em .86em;
++  background: #fff4de;
++  border: 2px solid #e5c788;
++  color: #6e4110;
++  button { margin-left: .8em; }
++}
++.more { display: block; margin: .6em auto; }
++@media (forced-colors: active) {
++  .row[data-playing=true], .Backlog_main button[aria-pressed=true] { outline: 2px solid Highlight; }
+ }
+-.favorite_status { margin: .45em 6%; color: #d5dcea; min-height: 1.5em; font: 125%/1.35 "资源圆体", "Microsoft YaHei UI", sans-serif; }
+-.favorite_status [role="alert"] { color: #ffd6bd; }
+-.favorite_status button { margin-left: .6em; }
+-.backlog_content { top: 21%; height: 75%; padding-inline: 5%; }
+-.backlog_func_area { width: 35%; max-width: 35%; min-width: 35%; }
+-.backlog_item_content { width: 65%; }
+-.backlog_item_button_element { padding-inline: .45em; margin-left: .3em; }
+diff --git a/packages/webgal/src/UI/Favorites/Favorites.tsx b/packages/webgal/src/UI/Favorites/Favorites.tsx
+index f525f8dbd7cbc69274ac3483b2fd3fd176a47f1b..322dda3194b3006d4efd9b6e5d72312240c020b6 100644
+--- a/packages/webgal/src/UI/Favorites/Favorites.tsx
++++ b/packages/webgal/src/UI/Favorites/Favorites.tsx
+@@ -1,12 +1,8 @@
+ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+-import { webgalStore } from '@/store/store';
+-import { subscribeSaveStatus } from '@/Core/controller/storage/makenovelCompatibility';
+ import { verifyFavoriteVoice, type FavoriteEntry } from '@/Core/controller/storage/makenovelFavorites';
+-import { WebGAL } from '@/Core/WebGAL';
+-import { subscribeVisualReadiness } from '@/Core/Modules/visualReadiness';
+ import { compileSentence } from '@/Stage/TextBox/TextBox';
+-import { FavoriteVoicePlayer } from './favoriteVoice';
+-import { favoriteContext, type FavoritesController } from './useFavorites';
++import { useVoicePreview } from './useVoicePreview';
++import { type FavoritesController } from './useFavorites';
+ import styles from './favorites.module.scss';
+ 
+ export function selectFavorites(entries: FavoriteEntry[], query: string, voiced: boolean, oldest: boolean) {
+@@ -28,19 +24,10 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+   const [limit, setLimit] = useState(40);
+   const [selection, setSelection] = useState<Set<string> | null>(() => controller.limitNotice ? new Set() : null);
+   const [confirming, setConfirming] = useState(false);
+-  const [playing, setPlaying] = useState('');
+-  const [checking, setChecking] = useState('');
+-  const [voiceError, setVoiceError] = useState<{ id: string; message: string } | null>(null);
+-  const voiceAlert = useRef<HTMLDivElement>(null);
+-  const player = useRef<FavoriteVoicePlayer>();
+-  const auditionRequest = useRef(0);
+-  const alive = useRef(false);
+-  const isActive = useRef(active);
+-  isActive.current = active;
+-  const voiceContext = useRef<() => string>(() => '');
+   const shown = useMemo(() => selectFavorites(controller.entries, query, voiced, oldest),
+     [controller.entries, query, voiced, oldest]);
+   const visible = useMemo(() => controller.available ? shown.slice(0, limit) : [], [controller.available, shown, limit]);
++  const { playing, checking, voiceError, voiceAlert, audition } = useVoicePreview(active, visible.map(entry => entry.id));
+   const selected = selection ? shown.filter(entry => selection.has(entry.id)) : [];
+   const busy = controller.loading || controller.busy;
+   const filterActive = !!query || voiced;
+@@ -63,82 +50,6 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+     else setConfirming(false);
+   };
+ 
+-  useEffect(() => {
+-    let mounted = true;
+-    alive.current = true;
+-    let scene = WebGAL.sceneManager.sceneData.currentScene;
+-    let sceneRevision = 0;
+-    voiceContext.current = () => {
+-      const current = WebGAL.sceneManager.sceneData.currentScene;
+-      if (scene !== current) { scene = current; ++sceneRevision; }
+-      return `${favoriteContext()}:${WebGAL.sceneManager.getSessionEpoch()}:${sceneRevision}:${WebGAL.sceneManager.lockSceneWrite}`;
+-    };
+-    const voice = new FavoriteVoicePlayer({
+-      createAudio: (url) => new Audio(url),
+-      releaseAudioUrl: (url) => URL.revokeObjectURL(url),
+-      currentVoice: () => document.getElementById('currentVocal') as HTMLAudioElement | null,
+-      stopHistory: () => document.querySelectorAll<HTMLAudioElement>('[id^="backlog_audio_play_element_"]').forEach((audio) => {
+-        audio.pause();
+-        audio.currentTime = 0;
+-      }),
+-      volume: () => {
+-        const options = webgalStore.getState().userData.optionData;
+-        return options.volumeMain * options.vocalVolume / 10000;
+-      },
+-      context: () => voiceContext.current(),
+-      onState: (id, error) => {
+-        if (!mounted) return;
+-        setPlaying(error ? '' : id);
+-        setVoiceError(error ? { id, message: error } : null);
+-      },
+-    });
+-    player.current = voice;
+-    let context = voiceContext.current();
+-    const checkContext = () => {
+-      if (context === voiceContext.current()) return;
+-      context = voiceContext.current();
+-      ++auditionRequest.current;
+-      voice.dispose();
+-      setPlaying('');
+-      setChecking('');
+-      setVoiceError(null);
+-    };
+-    const unsubscribe = subscribeSaveStatus(checkContext);
+-    const unsubscribeReadiness = subscribeVisualReadiness(checkContext);
+-    const stopOnBlur = () => { ++auditionRequest.current; setChecking(''); voice.stop(); };
+-    const stopOnHidden = () => { if (document.hidden) stopOnBlur(); };
+-    const stopOnNativeVoice = (event: Event) => {
+-      if ((event.target as HTMLElement | null)?.id === 'currentVocal') stopOnBlur();
+-    };
+-    document.addEventListener('visibilitychange', stopOnHidden);
+-    document.addEventListener('play', stopOnNativeVoice, true);
+-    window.addEventListener('blur', stopOnBlur);
+-    return () => {
+-      mounted = false;
+-      alive.current = false;
+-      ++auditionRequest.current;
+-      unsubscribe();
+-      unsubscribeReadiness();
+-      document.removeEventListener('visibilitychange', stopOnHidden);
+-      document.removeEventListener('play', stopOnNativeVoice, true);
+-      window.removeEventListener('blur', stopOnBlur);
+-      voice.dispose();
+-      player.current = undefined;
+-    };
+-  }, []);
+-
+-  useEffect(() => { if (!active) { ++auditionRequest.current; setChecking(''); player.current?.stop(); } }, [active]);
+-  useEffect(() => {
+-    if ((playing && !visible.some(entry => entry.id === playing)) || (checking && !visible.some(entry => entry.id === checking))) {
+-      ++auditionRequest.current; setChecking(''); player.current?.stop();
+-    }
+-  }, [visible, playing, checking]);
+-  useEffect(() => {
+-    if (voiceError && !visible.some(entry => entry.id === voiceError.id)) setVoiceError(null);
+-  }, [visible, voiceError]);
+-  useEffect(() => {
+-    if (voiceError) voiceAlert.current?.scrollIntoView({ block: 'nearest' });
+-  }, [voiceError]);
+   useEffect(() => {
+     setLimit(40);
+     if (list.current) list.current.scrollTop = 0;
+@@ -153,26 +64,6 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+     if (!active || !controller.available) endSelection();
+   }, [active, controller.available]);
+ 
+-  const audition = async (entry: FavoriteEntry) => {
+-    const request = ++auditionRequest.current;
+-    player.current?.stop();
+-    if (playing === entry.id || checking === entry.id) { setChecking(''); return; }
+-    const context = voiceContext.current();
+-    const current = () => alive.current && isActive.current && request === auditionRequest.current && context === voiceContext.current();
+-    setChecking(entry.id);
+-    setVoiceError(null);
+-    try {
+-      const url = await verifyFavoriteVoice(entry);
+-      if (!current()) { URL.revokeObjectURL(url); return; }
+-      await player.current?.play(entry.id, url);
+-    } catch (cause) {
+-      if (current()) setVoiceError({
+-        id: entry.id,
+-        message: cause instanceof Error ? cause.message : '语音核验失败，文本收藏仍保留。',
+-      });
+-    } finally { if (current()) setChecking(''); }
+-  };
+-
+   return <section className={styles.panel} aria-label="收藏列表"
+     onKeyDown={(event) => {
+       // Let the parent history overlay handle Escape outside an editable control.
+@@ -237,7 +128,7 @@ export function Favorites({ controller, active }: { controller: FavoritesControl
+         {entry.voiceUnavailable && <div className={styles.description}>{entry.voiceUnavailable}</div>}
+         <footer className={styles.actions}>
+             {entry.voice && <button type="button" disabled={!active || (busy && playing !== entry.id && checking !== entry.id)}
+-              aria-pressed={playing === entry.id} onClick={() => void audition(entry)}>
++              aria-pressed={playing === entry.id} onClick={() => void audition(entry.id, () => verifyFavoriteVoice(entry))}>
+               {playing === entry.id ? '停止试听' : checking === entry.id ? '取消载入' : '试听语音'}</button>}
+             {!selection && <button type="button" disabled={controller.busy || controller.loading}
+               onClick={() => void controller.remove(entry.id)} aria-label={`取消收藏：${entry.speaker || '旁白'}`}>取消收藏</button>}
+diff --git a/packages/webgal/src/UI/Favorites/favoriteVoice.ts b/packages/webgal/src/UI/Favorites/favoriteVoice.ts
+index 0e2d53bfddc6a59037a34db36e6be5c1840e2212..68600c248d99724151154d4dc9e903c3fe884814 100644
+--- a/packages/webgal/src/UI/Favorites/favoriteVoice.ts
++++ b/packages/webgal/src/UI/Favorites/favoriteVoice.ts
+@@ -2,7 +2,6 @@ type VoiceEnvironment = {
+   createAudio: (url: string) => HTMLAudioElement;
+   releaseAudioUrl: (url: string) => void;
+   currentVoice: () => HTMLAudioElement | null;
+-  stopHistory: () => void;
+   volume: () => number;
+   context: () => string;
+   // Both playback and failure identify their entry. An empty id means idle.
+@@ -28,13 +27,12 @@ export class FavoriteVoicePlayer {
+       this.releaseMute();
+       if (media) { this.muted = { media, original: media.muted }; media.muted = true; }
+     }
+-    this.env.stopHistory();
+     this.activeUrl = url;
+     let audio: HTMLAudioElement;
+     try { audio = this.env.createAudio(url); }
+     catch {
+       this.stop();
+-      this.env.onState(id, '语音无法载入。文本收藏仍保留。');
++      this.env.onState(id, '语音无法载入。');
+       return;
+     }
+     this.active = audio;
+@@ -44,7 +42,7 @@ export class FavoriteVoicePlayer {
+     audio.onerror = () => {
+       if (!current()) return;
+       this.stop();
+-      this.env.onState(id, '语音无法播放，请检查文件或格式。文本收藏仍保留。');
++      this.env.onState(id, '语音无法播放，请检查文件或格式。');
+     };
+     this.env.onState(id, '');
+     try {
+@@ -53,7 +51,7 @@ export class FavoriteVoicePlayer {
+     } catch {
+       if (!current()) return;
+       this.stop();
+-      this.env.onState(id, '语音播放失败，请重试。文本收藏仍保留。');
++      this.env.onState(id, '语音播放失败，请重试。');
+     }
+   }
+ 
+diff --git a/packages/webgal/src/UI/Favorites/favorites.module.scss b/packages/webgal/src/UI/Favorites/favorites.module.scss
+index cb519bfc0d28120cc746b80118ba89c4f7f10f60..898f48178222eb75940731988e00fbc5c8e7c587 100644
+--- a/packages/webgal/src/UI/Favorites/favorites.module.scss
++++ b/packages/webgal/src/UI/Favorites/favorites.module.scss
+@@ -1,28 +1,27 @@
+ .panel {
+-  position: absolute;
+-  inset: calc(10% + 2em) 6% 3%;
++  flex: 1;
+   display: flex;
+   flex-direction: column;
+   gap: .65em;
+   min-height: 0;
+-  color: #edf0f6;
+-  color-scheme: dark;
+-  font: 145%/1.45 "资源圆体", "Microsoft YaHei UI", sans-serif;
++  color: #24334c;
++  color-scheme: light;
++  font: 100%/1.45 "资源圆体", "Microsoft YaHei UI", sans-serif;
+   button, input, select { font: inherit; }
+   button, select, input[type="search"] {
+-    color: #edf0f6;
+-    border: 1px solid #7c889c;
+-    background: #22252b;
++    color: #24334c;
++    border: 2px solid #bbcce4;
++    background: #fff;
+     border-radius: .32em;
+     padding: .4em .75em;
+   }
+-  input::placeholder { color: #b0b9c9; }
++  input::placeholder { color: #62738a; }
+   button, select, summary { cursor: pointer; white-space: nowrap; }
+-  button:hover:not(:disabled), select:hover:not(:disabled) { background: #343b47; }
+-  button[aria-pressed="true"] { color: #fff; border-color: #a2bfff; background: #2b3854; }
++  button:hover:not(:disabled), select:hover:not(:disabled) { background: #eff4ff; }
++  button[aria-pressed="true"] { color: #194499; border-color: #9dbdf2; background: #e4edff; }
+   button:disabled { opacity: .55; cursor: default; }
+-  button.remove { color: #ffb6ad; border-color: #dc8e86; }
+-  :focus-visible { outline: 3px solid #a9c5ff; outline-offset: 2px; }
++  button.remove { color: #9c231d; border-color: #d08a82; }
++  :focus-visible { outline: 3px solid #2455b7; outline-offset: 2px; }
+ }
+ .tools, .manage, .filter, .actions, .pick {
+   display: flex;
+@@ -32,54 +31,50 @@
+ .tools, .manage { flex-wrap: wrap; }
+ .search { flex: 1 0 12em; min-width: 0; }
+ .filter, .pick { gap: .4em; white-space: nowrap; cursor: pointer; }
+-.filter input, .pick input { width: 1.05em; height: 1.05em; margin: 0; accent-color: #a2bfff; }
++.filter input, .pick input { width: 1.05em; height: 1.05em; margin: 0; accent-color: #2b5dc2; }
+ .manage { gap: .5em; min-height: 2.4em; font-size: .87em; }
+-.status { color: #d5dcea; margin-right: auto; font-variant-numeric: tabular-nums; }
+-.status span { margin-left: 1em; color: #b0cbff; }
++.status { color: #485b74; margin-right: auto; font-variant-numeric: tabular-nums; }
++.status span { margin-left: 1em; color: #194499; }
+ .help {
+   padding: .35em .4em;
+-  color: #d5dcea;
++  color: #485b74;
+   &[open] { flex-basis: 100%; }
+   div { margin-top: .3em; }
+ }
+-.error { color: #ffcfba; padding: .55em .7em; background: #55291f; border-radius: .3em; }
++.error { color: #8f2c1f; padding: .55em .7em; background: #fff0e8; border-radius: .3em; }
+ .error button { margin-left: .7em; }
+-.list { overflow: auto; min-height: 0; padding: .2em .55em .5em .2em; }
+-.empty { padding: 3em 1em; text-align: center; color: #d5dcea; }
++.list { flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-color: #a4b4cb #f6f8fc; min-height: 0; padding: .2em .55em .5em .2em; }
++.empty { padding: 3em 1em; text-align: center; color: #485b74; }
+ .card {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) auto;
+   gap: .35em 1.2em;
+-  border: 1px solid #404550;
+-  background: #1d2026f7;
++  border: 2px solid #d1dbea;
++  background: #fff;
+   border-radius: .4em;
+   padding: .8em 1em;
+   margin-bottom: .5em;
+   overflow-wrap: anywhere;
+   .error { grid-column: 1 / -1; font-size: .88em; }
+-  &[data-selected="true"] { background: #2b3854; border-color: #a2bfff; }
+-  &[data-playing="true"] { box-shadow: inset .25em 0 #a2bfff; }
++  &[data-selected="true"] { background: #e4edff; border-color: #2b5dc2; }
++  &[data-playing="true"] { box-shadow: inset .25em 0 #2b5dc2; }
+   header {
+     grid-column: 1;
+     display: flex;
+     flex-wrap: wrap;
+     align-items: baseline;
+     gap: .2em .8em;
+-    color: #b7ceff;
++    color: #244a8c;
+   }
+-  header > span, time, .description { font-size: .82em; color: #c0c8d8; }
++  header > span, time, .description { font-size: .82em; color: #526583; }
+   time { white-space: nowrap; }
+ }
+ .text, .description { grid-column: 1; }
+-.text { line-height: 1.55; }
+-.actions { grid-column: 2; grid-row: 1 / span 2; justify-self: end; gap: .55em; font-size: .84em; }
++.text { line-height: 1.55; font-size: 1.15em; }
++.actions { grid-column: 2; grid-row: 1 / span 2; justify-self: end; gap: .55em; font-size: .94em; }
+ .pick { grid-column: 2; grid-row: 1; justify-self: end; font-size: .85em; }
+ .pick ~ .actions { grid-row: 2; }
+ .more { display: block; margin: .6em auto; }
+-@media (max-width: 800px) {
+-  .panel { inset-inline: 3%; font-size: 125%; }
+-  .tools { gap: .6em; }
+-}
+ @media (forced-colors: active) {
+   .card[data-selected="true"] { outline: 2px solid Highlight; }
+ }
+diff --git a/packages/webgal/src/UI/Favorites/useVoicePreview.ts b/packages/webgal/src/UI/Favorites/useVoicePreview.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ede139a6ee047a00ce20f5e372f6ea2d11e9fecf
+--- /dev/null
++++ b/packages/webgal/src/UI/Favorites/useVoicePreview.ts
+@@ -0,0 +1,123 @@
++import { useEffect, useRef, useState } from 'react';
++import { webgalStore } from '@/store/store';
++import { subscribeSaveStatus } from '@/Core/controller/storage/makenovelCompatibility';
++import { WebGAL } from '@/Core/WebGAL';
++import { subscribeVisualReadiness } from '@/Core/Modules/visualReadiness';
++import { FavoriteVoicePlayer } from './favoriteVoice';
++import { favoriteContext } from './useFavorites';
++
++/** The visible tab owns one preview. Revocation, session changes and native
++ * voice playback invalidate pending asset loads as well as running audio. */
++export function useVoicePreview(active: boolean, visible: string[]) {
++  const [playing, setPlaying] = useState('');
++  const [checking, setChecking] = useState('');
++  const [voiceError, setVoiceError] = useState<{ id: string; message: string } | null>(null);
++  const voiceAlert = useRef<HTMLDivElement>(null);
++  const player = useRef<FavoriteVoicePlayer>();
++  const auditionRequest = useRef(0);
++  const alive = useRef(false);
++  const isActive = useRef(active);
++  isActive.current = active;
++  const voiceContext = useRef<() => string>(() => '');
++
++  useEffect(() => {
++    if (!active) {
++      setPlaying('');
++      setChecking('');
++      setVoiceError(null);
++      return;
++    }
++    let mounted = true;
++    alive.current = true;
++    let scene = WebGAL.sceneManager.sceneData.currentScene;
++    let sceneRevision = 0;
++    voiceContext.current = () => {
++      const current = WebGAL.sceneManager.sceneData.currentScene;
++      if (scene !== current) { scene = current; ++sceneRevision; }
++      return `${favoriteContext()}:${WebGAL.sceneManager.getSessionEpoch()}:${sceneRevision}:${WebGAL.sceneManager.lockSceneWrite}`;
++    };
++    const voice = new FavoriteVoicePlayer({
++      createAudio: (url) => new Audio(url),
++      releaseAudioUrl: (url) => URL.revokeObjectURL(url),
++      currentVoice: () => document.getElementById('currentVocal') as HTMLAudioElement | null,
++      volume: () => {
++        const options = webgalStore.getState().userData.optionData;
++        return options.volumeMain * options.vocalVolume / 10000;
++      },
++      context: () => voiceContext.current(),
++      onState: (id, error) => {
++        if (!mounted) return;
++        setPlaying(error ? '' : id);
++        setVoiceError(error ? { id, message: error } : null);
++      },
++    });
++    player.current = voice;
++    let context = voiceContext.current();
++    const checkContext = () => {
++      if (context === voiceContext.current()) return;
++      context = voiceContext.current();
++      ++auditionRequest.current;
++      voice.dispose();
++      setPlaying('');
++      setChecking('');
++      setVoiceError(null);
++    };
++    const unsubscribe = subscribeSaveStatus(checkContext);
++    const unsubscribeReadiness = subscribeVisualReadiness(checkContext);
++    const stopOnBlur = () => { ++auditionRequest.current; setChecking(''); voice.stop(); };
++    const stopOnHidden = () => { if (document.hidden) stopOnBlur(); };
++    const stopOnNativeVoice = (event: Event) => {
++      if ((event.target as HTMLElement | null)?.id === 'currentVocal') stopOnBlur();
++    };
++    document.addEventListener('visibilitychange', stopOnHidden);
++    document.addEventListener('play', stopOnNativeVoice, true);
++    window.addEventListener('blur', stopOnBlur);
++    return () => {
++      mounted = false;
++      alive.current = false;
++      ++auditionRequest.current;
++      unsubscribe();
++      unsubscribeReadiness();
++      document.removeEventListener('visibilitychange', stopOnHidden);
++      document.removeEventListener('play', stopOnNativeVoice, true);
++      window.removeEventListener('blur', stopOnBlur);
++      voice.dispose();
++      player.current = undefined;
++    };
++  }, [active]);
++
++  useEffect(() => {
++    if ((playing && !visible.includes(playing)) || (checking && !visible.includes(checking))) {
++      ++auditionRequest.current; setChecking(''); player.current?.stop();
++    }
++  }, [visible, playing, checking]);
++  useEffect(() => {
++    if (voiceError && !visible.includes(voiceError.id)) setVoiceError(null);
++  }, [visible, voiceError]);
++  useEffect(() => {
++    if (voiceError) voiceAlert.current?.scrollIntoView({ block: 'nearest' });
++  }, [voiceError]);
++
++  const audition = async (id: string, load: () => Promise<string>) => {
++    if (!alive.current || !isActive.current) return;
++    const request = ++auditionRequest.current;
++    player.current?.stop();
++    if (playing === id || checking === id) { setChecking(''); return; }
++    const context = voiceContext.current();
++    const current = () => alive.current && isActive.current && request === auditionRequest.current && context === voiceContext.current();
++    setChecking(id);
++    setVoiceError(null);
++    try {
++      const url = await load();
++      if (!current()) { URL.revokeObjectURL(url); return; }
++      await player.current?.play(id, url);
++    } catch (cause) {
++      if (current()) setVoiceError({
++        id,
++        message: cause instanceof Error ? cause.message : '语音核验失败。',
++      });
++    } finally { if (current()) setChecking(''); }
++  };
++
++  return { playing, checking, voiceError, voiceAlert, audition };
++}

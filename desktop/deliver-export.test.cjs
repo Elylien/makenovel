@@ -220,11 +220,21 @@ test('copy permission failure leaves diagnostics and never changes source', asyn
   const f = await fixture(t); const verified = await findLatestExport(f.options);
   const originalCopy = fs.copyFile;
   fs.copyFile = async () => { throw Object.assign(new Error('EPERM controlled fixture'), { code: 'EPERM' }); };
-  try { await assert.rejects(deliverExport({ verified, parent: f.parent, logRoot: f.logRoot }),
-    /Windows 拒绝复制“[^”]+”（EPERM）。请检查写入权限和防护记录。\nEPERM controlled fixture/); }
+  let denial;
+  try { await assert.rejects(deliverExport({ verified, parent: f.parent, logRoot: f.logRoot }), error => {
+    assert.match(error.message, /Windows 拒绝复制“[^”]+”（EPERM）。请检查写入权限和防护记录。\nEPERM controlled fixture/);
+    denial = error.copyDenial;
+    assert.equal(denial.stage, 'delivery');
+    assert.equal(denial.code, 'EPERM');
+    assert.equal(denial.file, path.basename(denial.file));
+    assert.equal(denial.at, new Date(denial.at).toISOString());
+    return true;
+  }); }
   finally { fs.copyFile = originalCopy; }
   const [name] = await fs.readdir(f.parent);
-  assert.ok((await fs.readFile(path.join(f.parent, name, INCOMPLETE), 'utf8')).includes('EPERM'));
+  const marker = await fs.readFile(path.join(f.parent, name, INCOMPLETE), 'utf8');
+  assert.ok(marker.includes('EPERM') && marker.includes(denial.at));
+  assert.doesNotMatch(marker, /controlled fixture/);
   assert.deepEqual(await snapshot(f.source), verified.hashes);
 });
 

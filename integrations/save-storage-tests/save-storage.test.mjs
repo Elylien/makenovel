@@ -76,6 +76,22 @@ for (const [command, collection] of [['bgm', 'bgm'], ['changeBg', 'cg'], ['unloc
   });
 }
 
+test('a video unlock and a motion background with the same filename keep independent records', async () => {
+  const { ctx, unlocks } = await unlockFixture();
+  const same = './game/background/片段/a%23b.webm';
+  for (const value of [false, true, true]) {
+    const sentence = { content: same, args: [{key:'video', value}] };
+    unlocks.unlockCg(sentence);
+    assert.equal(sentence.content, same);
+    await tick();
+  }
+  const rows = ctx.db.get(A).appreciationData.cg;
+  assert.deepEqual(rows.map(row => row.url), [same, './game/video/片段/a%23b.webm']);
+  assert.deepEqual(rows, ctx.state.userData.appreciationData.cg);
+  unlocks.unlockCg({ content:'./game/background/a.png', args:[{key:'video',value:true}] });
+  await tick();
+  assert.equal(ctx.db.get(A).appreciationData.cg.at(-1).url, './game/background/a.png');
+});
 test('normal slot failure reports UI error and does not claim a new saved value', async () => {
   const { ctx, saves } = await fixture();
   ctx.state.saveData.saveData[1] = { previous: true };

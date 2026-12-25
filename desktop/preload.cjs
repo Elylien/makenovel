@@ -14,12 +14,19 @@ if (process.isMainFrame) {
   // The library may still be loading its project list when the menu asks to
   // show the tutorial. Only its own subscriber can consume that request.
   let pendingWelcome = false;
-  if (gameName) ipcRenderer.on('makenovel-context-help', () => {
-    const topic = document.querySelector('[data-makenovel-director-panel]') ? 'stage'
+  ipcRenderer.on('makenovel-context-help', () => {
+    const topic = document.querySelector('[data-template-change]') ? 'templates'
+      : document.querySelector('[data-makenovel-director-panel]') ? 'stage'
       : document.querySelector('[data-scene-versions]') ? 'recovery'
       : document.querySelector('[data-dialogue-editor]') ? 'dialogue'
       : document.querySelector('[data-makenovel-branch-wizard]') ? 'branches'
       : document.querySelector('[data-makenovel-ai-branch-editor]') ? 'ai'
+      : document.querySelector('[data-flowchart-editor]') ? 'flowchart'
+      : document.activeElement?.closest('[data-source-start-line]')?.querySelector('[aria-label="替换鉴赏文件"]') ? 'gallery'
+      : document.querySelector('#game-editor-panel iframe[title="JSON 源码"]') ? 'json-files'
+      // The main process resolves the current library route. The old tab or
+      // preview may still be visible during a switch.
+      : !gameName ? 'library'
       : 'writing';
     void ipcRenderer.invoke('makenovel-studio', 'help', topic).catch(error => console.warn(error.message));
   });

@@ -288,6 +288,38 @@
     {
       "file": "0072-mark-published-shared-runtime-pages.patch",
       "sha256": "643e0952045ea975fd0bc771bdb639bb9ada8ef62d65d438a38a6a8c96b066f8"
+    },
+    {
+      "file": "0073-safe-template-switch-and-readable-dialogue.patch",
+      "sha256": "0ef49a6c2bbc28d6449f15ac787a89213df0e6bfed81455abb60ba962d58c4fd"
+    },
+    {
+      "file": "0074-guarded-template-documents-and-lossless-styles.patch",
+      "sha256": "08ab093d1186191c02ec5118b24067715a121a50e76e305d3ecf30f44784369f"
+    },
+    {
+      "file": "0075-protect-project-json-and-unify-file-tabs.patch",
+      "sha256": "78604cb77b25ead11f8f5590d7063653b6a5fa46a8d5d0df5a4f3f6192534d99"
+    },
+    {
+      "file": "0076-protect-flowchart-drafts-and-preserve-project-data.patch",
+      "sha256": "01fe8d68434c3fe1967ec9ced539b6099a7e98fda8a3598edef1c5d1fc2baabe"
+    },
+    {
+      "file": "0077-choose-gallery-images-music-and-video-without-clearing-unlocks.patch",
+      "sha256": "e0ccd16d0812c581a4c094c8edf09fa1e126e5b3bccdac9d1cbfc17b72daf8d0"
+    },
+    {
+      "file": "0078-choose-and-restore-earlier-template-backups.patch",
+      "sha256": "0280a85167340993dde30c619178269a7f4acac5073ae81baab55a08be3fe67e"
+    },
+    {
+      "file": "0079-mark-incomplete-windows-exports-and-report-copy-failures.patch",
+      "sha256": "c443f8616b69825445384da98e7b19f17150b8275efa8965a7b1c2211d22427e"
+    },
+    {
+      "file": "0080-fit-editor-commands-and-navigate-wide-toolbars.patch",
+      "sha256": "6641ad6866c946b5854ab620e90ce08f708414e18c3a23ceb49aa02dc3ba3b9a"
     }
   ]
 }

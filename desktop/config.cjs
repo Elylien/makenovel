@@ -51,6 +51,14 @@ function classifyNavigation(rawUrl, origin) {
   } catch { return 'blocked'; }
 }
 
+// The hash changes before the dashboard renders its new tab. Use the route
+// for both the dashboard toolbar and F1, including while the view is loading.
+function libraryHelpTopic(rawUrl, origin) {
+  if (classifyNavigation(rawUrl, origin) !== 'editor') return 'library';
+  const hash = new URL(rawUrl).hash;
+  return hash === '#/dashboard/template' || /^#\/template\/[^/]+$/.test(hash) ? 'templates' : 'library';
+}
+
 function currentGameUrl(editorUrl, origin) {
   if (classifyNavigation(editorUrl, origin) !== 'editor') return null;
   const match = new URL(editorUrl).hash.match(/^#\/game\/([^/?#]+)/);
@@ -100,4 +108,4 @@ function withPreviewSession(rawUrl, sessionId) {
   return url.href;
 }
 
-module.exports = { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, validAssetSegment, projectNamePrefix, projectEditorUrl, withPreviewSession };
+module.exports = { resolveConfig, classifyNavigation, libraryHelpTopic, currentGameUrl, validProjectName, validAssetSegment, projectNamePrefix, projectEditorUrl, withPreviewSession };

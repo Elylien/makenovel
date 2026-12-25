@@ -11,11 +11,33 @@ const out = path.join(root, '.scratch/template-preview-tests');
 await mkdir(out, { recursive: true });
 await build({
   entryPoints: {
+    styleParser: path.join(root, 'vendor/WebGAL/packages/parser/src/styleParser/index.ts'),
     session: path.join(root, 'vendor/WebGAL_Terre/packages/origine2/src/pages/templateEditor/templatePreviewSession.ts'),
     mode: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/util/coreInitialFunction/templatePreviewMode.ts'),
     host: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/util/previewHost.ts'),
     compatibility: path.join(root, 'vendor/WebGAL/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts'),
   }, outdir: out, outExtension: { '.js': '.cjs' }, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
+});
+const editorSource = path.join(root, 'vendor/WebGAL_Terre/packages/origine2/src');
+await build({
+  stdin: {
+    contents: `
+      export { api } from './api';
+      export { followTemplate } from './utils/templateUpdates';
+      export { checkOrApply, getTemplateBackups } from './pages/templateEditor/TemplateEditorSidebar/templateChange';
+      export { TemplateFiles, relativeTemplatePath } from './pages/templateEditor/templateFiles';
+      export { readConfig, updateConfig, sourceRow } from './pages/templateEditor/templateConfig';
+      export * from './pages/templateEditor/templateAssets';
+      export { listRecoveryDrafts } from './pages/editor/SceneDocument/draftVault';
+      export { extractCss } from './pages/templateEditor/TemplateGraphicalEditor/utils/extractCss';
+      export { updateScssFile } from './pages/templateEditor/TemplateGraphicalEditor/utils/updateScssFile';
+    `,
+    loader: 'ts', resolveDir: editorSource,
+  },
+  outfile: path.join(out, 'change.cjs'), alias: { '@': editorSource },
+  // Use the same ESM entry as Studio. The UMD parser resolves imports at runtime.
+  mainFields: ['module', 'main'],
+  bundle: true, platform: 'node', format: 'cjs', target: 'node22',
 });
 // Exercise the real startup language effect without mounting unrelated engine UI.
 const languageStubs = {
@@ -41,7 +63,8 @@ await build({
     build.onLoad({ filter: /.*/, namespace: 'boundary' }, args => ({ contents: languageStubs[args.path], loader: 'ts' }));
   } }],
 });
-const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./template-preview.test.mjs', import.meta.url))], {
+const tests = ['template-preview.test.mjs', 'template-files.test.mjs'].map(file => fileURLToPath(new URL(file, import.meta.url)));
+const result = spawnSync(process.execPath, ['--test', ...tests], {
   stdio: 'inherit', env: { ...process.env, TEMPLATE_PREVIEW_TEST_BUNDLE: out },
 });
 if (result.error) throw result.error;

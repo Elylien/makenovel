@@ -38,6 +38,24 @@ test('file commands insert a single selected path before end and remain readable
     assert.match(source, /^.*@makenovel-node .*\nend;/);
   }
 });
+test('a gallery insertion keeps the selected library and the original escaped name', () => {
+  const picture = getFileCommand('unlockCg:;');
+  const movie = getFileCommand('unlockCg:;', true);
+  const music = getFileCommand('unlockBgm:;', true);
+  assert.deepEqual([picture.folder, movie.folder, music.folder], ['background', 'video', 'bgm']);
+  assert([picture, movie, music].every(choice => choice.assetUrl));
+  assert(picture.extensions.includes('.png') && picture.extensions.includes('.webm'));
+  assert(movie.extensions.includes('.mp4') && !movie.extensions.includes('.png'));
+  assert(music.extensions.includes('.wav'));
+  const file = '短片/画面 %23%2520.webm';
+  for (const source of [picture, movie, music]) {
+    const statement = source.statement(file);
+    const [parsed] = runtimeParse(statement);
+    assert.equal(parsed.content, file);
+    assert.equal(parsed.args.some(arg => arg.key === 'video' && arg.value === true), source === movie);
+  }
+  assert.equal(getFileCommand('changeBg:;', true).statement('图.png'), 'changeBg:图.png;');
+});
 test('new dialogue remains empty, choices require a title and six stop commands work without media', () => {
   const { source } = insertGraphicalStatement('end;\n', 'say:;', null);
   assert.equal(runtimeParse(source)[0].content, '');

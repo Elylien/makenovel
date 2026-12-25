@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { sealSavedGame, prepareGamePack } = require('./game-pack.cjs');
 const { checkEditorSaved } = require('./editor-state.cjs');
-const { resolveConfig, classifyNavigation, currentGameUrl, validProjectName, projectEditorUrl, withPreviewSession } = require('./config.cjs');
+const { resolveConfig, classifyNavigation, libraryHelpTopic, currentGameUrl, validProjectName, projectEditorUrl, withPreviewSession } = require('./config.cjs');
 const { randomUUID } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { isRoutePreview } = require('./route-preview.cjs');
@@ -75,7 +75,7 @@ const handbook = createHandbook({ BrowserWindow, host: 'studio', theme: () => ex
 const gamesRoot = () => path.join(authorDataRoot(), 'games');
 function helpTopic(win) {
   if (isRoutePreview(win)) return 'routes';
-  if (win === windows.library) return 'library';
+  if (win === windows.library) return libraryHelpTopic(win.webContents.getURL(), config.origin);
   if ([...gameWindows.values()].includes(win)) return 'preview';
   return tools.get(win?.webContents.getURL()) || 'writing';
 }
@@ -87,7 +87,7 @@ async function openHandbook(win = activeWindow(), topic) {
     // Only the trusted preloads know which dialog or tab is currently active.
     // Game windows never take part in this exchange.
     if (!win.webContents.isLoadingMainFrame() && (tools.get(url) === 'workbench' ||
-      (windows.ownerOf(win)?.window === win && classifyNavigation(url, config.origin) === 'editor'))) {
+      ((win === windows.library || windows.ownerOf(win)?.window === win) && classifyNavigation(url, config.origin) === 'editor'))) {
       win.webContents.send('makenovel-context-help');
       return;
     }
@@ -599,7 +599,7 @@ if (config && app.requestSingleInstanceLock()) {
     if (action === 'state') return experience.describe(root, game);
     if (action === 'theme') return experience.theme(value);
     if (action === 'initialTheme') return experience.theme(value, true);
-    if (action === 'help') return openHandbook(win, value);
+    if (action === 'help') return openHandbook(win, win === windows.library && value === 'library' ? helpTopic(win) : value);
     if (game) {
       if (action === 'stagePlans' || action === 'stageMarks' || action === 'alignment') {
         const current = getCurrentGame(win);

@@ -1,0 +1,1394 @@
+diff --git a/packages/webgal/src/Core/Modules/flowchart.ts b/packages/webgal/src/Core/Modules/flowchart.ts
+index 88115cfd5ed739b3d8e5be4f87f3db10a53170e8..c80ce2a27cf4b250c43f9bbac0498a8eab3951b7 100644
+--- a/packages/webgal/src/Core/Modules/flowchart.ts
++++ b/packages/webgal/src/Core/Modules/flowchart.ts
+@@ -127,6 +127,7 @@ export class FlowchartManager {
+       if (!this.isStorageScopeCurrent(scope)) return;
+       this.data = data;
+       this.unlocked = unlocked;
++      window.dispatchEvent(new Event(FLOWCHART_UPDATED_EVENT));
+       this.unlockPendingCurrentScene();
+     } catch {
+       if (this.isStorageScopeCurrent(scope)) this.data = { flowcharts: [] };
+@@ -149,6 +150,23 @@ export class FlowchartManager {
+     );
+   }
+ 
++  // The marker and the unlock gate must agree, even when chapters share
++  // a basename or the menu is opened immediately after loading a save.
++  public currentNode(flowchartId: string) {
++    const scene = this.currentSceneName();
++    if (!scene) return undefined;
++    return this.data.flowcharts.find(chart => chart.id === flowchartId)?.nodes.find(
++      node => this.isUnlocked(flowchartId, node.id) && normalizeSceneName(node.data.sceneName) === scene,
++    );
++  }
++
++  private currentSceneName() {
++    const { currentScene } = this.sceneManager.sceneData;
++    // A display name or basename can identify a different file. Only legacy
++    // scenes without a URL should fall back to their name.
++    return normalizeSceneName(currentScene?.sceneUrl) || normalizeSceneName(currentScene?.sceneName);
++  }
++
+   public getEventName() {
+     return FLOWCHART_UPDATED_EVENT;
+   }
+@@ -283,11 +301,7 @@ export class FlowchartManager {
+ 
+   private async persistCurrentScene(refreshSnapshot: boolean) {
+     if (!this.hasFlowchart()) return;
+-    const { currentScene } = this.sceneManager.sceneData;
+-    // callScene/changeScene use a basename as sceneName; choose may use a display
+-    // label. Only the URL identifies the visited file when it is available.
+-    // Older scene states without a URL retain their name-based matching.
+-    const sceneName = normalizeSceneName(currentScene.sceneUrl) || normalizeSceneName(currentScene.sceneName);
++    const sceneName = this.currentSceneName();
+     if (!sceneName) return;
+     const matched = this.data.flowcharts.flatMap((flowchart) =>
+       flowchart.nodes
+@@ -360,8 +374,30 @@ export class FlowchartManager {
+ }
+ 
+ function normalizeFlowchartData(raw: string | IFlowchartData): IFlowchartData {
+-  const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
++  const data = typeof raw === 'string' ? JSON.parse(raw.replace(/^\uFEFF/, '')) : raw;
+   const flowcharts: IFlowchart[] = Array.isArray(data?.flowcharts) ? data.flowcharts : [];
++  const charts = new Set<string>();
++  const keys = new Set<string>();
++  const named = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
++  // Keep the existing save format. Two distinct (chart, node) pairs must
++  // never address the same snapshot or reveal a route the reader didn't visit.
++  for (const chart of flowcharts) {
++    if (!named(chart?.id) || !named(chart.name) || charts.has(chart.id)) throw new Error('无效的流程图');
++    charts.add(chart.id);
++    const nodes = new Set<string>();
++    for (const node of Array.isArray(chart.nodes) ? chart.nodes : []) {
++      if (!named(node?.id) || !named(node.data?.label) ||
++          (node.data.sceneName !== undefined && typeof node.data.sceneName !== 'string')) {
++        throw new Error('无效的流程图节点');
++      }
++      const key = `${chart.id}-${node.id}`;
++      if (keys.has(key)) throw new Error('流程图节点的存档标识重复');
++      keys.add(key);
++      nodes.add(node.id);
++    }
++    if (Array.isArray(chart.edges) && chart.edges.some(edge =>
++      !named(edge?.id) || !nodes.has(edge.source) || !nodes.has(edge.target))) throw new Error('无效的流程图连线');
++  }
+   return {
+     flowcharts: flowcharts.map((flowchart) => ({
+       ...flowchart,
+@@ -373,8 +409,10 @@ function normalizeFlowchartData(raw: string | IFlowchartData): IFlowchartData {
+ }
+ 
+ function normalizeSceneName(sceneName = '') {
+-  return decodeURI(sceneName)
+-    .replace(/\\/g, '/')
+-    .replace(/^\.?\/?game\/scene\//, '')
+-    .replace(/^\.?\//, '');
++  if (typeof sceneName !== 'string') return '';
++  let name = sceneName;
++  // A literal percent sign in a legacy filename must not throw during
++  // dialogue display, nor block an unrelated matching node.
++  try { name = decodeURI(sceneName); } catch { /* keep the physical spelling */ }
++  return name.replace(/\\/g, '/').replace(/^\.?\/?game\/scene\//, '').replace(/^\.?\//, '');
+ }
+diff --git a/packages/webgal/src/UI/Flowchart/Flowchart.tsx b/packages/webgal/src/UI/Flowchart/Flowchart.tsx
+index b4b07772d1a458b536f781a1674a26c341532879..dcb60c228e374d278e114274355b52ebf3e12e07 100644
+--- a/packages/webgal/src/UI/Flowchart/Flowchart.tsx
++++ b/packages/webgal/src/UI/Flowchart/Flowchart.tsx
+@@ -4,18 +4,17 @@ import { IFlowchart, IFlowchartEdge, IFlowchartNode } from '@/Core/Modules/flowc
+ import { WebGAL } from '@/Core/WebGAL';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ import useTrans from '@/hooks/useTrans';
+-import { setVisibility } from '@/store/GUIReducer';
+ import { RootState } from '@/store/store';
+-import { MouseEvent as ReactMouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+-import { useDispatch, useSelector } from 'react-redux';
++import { PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
++import { useSelector } from 'react-redux';
+ import styles from './flowchart.module.scss';
+ 
+-const NODE_MIN_WIDTH = 190;
+-const NODE_HEIGHT = 78;
+-const NODE_GAP = 80;
+-const ROW_GAP = 170;
+-const MARGIN_X = 90;
+-const MARGIN_Y = 45;
++const NODE_MIN_WIDTH = 372;
++const NODE_HEIGHT = 126;
++const NODE_GAP = 68;
++const ROW_GAP = 232;
++const MARGIN_X = 64;
++const MARGIN_Y = 52;
+ const CONNECTOR_GAP = 12;
+ 
+ interface LayoutNode extends IFlowchartNode {
+@@ -42,226 +41,238 @@ type LockedNodeVisibility = 'all' | 'node' | 'none';
+ export const Flowchart = () => {
+   const t = useTrans('gaming.flowchart.');
+   const { playSeClick, playSeEnter } = useSoundEffect();
+-  const dispatch = useDispatch();
+   const lockedNodeVisibility = useSelector((state: RootState) =>
+     normalizeLockedNodeVisibility(state.userData.globalGameVar.Flowchart_Locked_Node_Visibility),
+   );
+-  const [currentFlowchartId, setCurrentFlowchartId] = useState('');
++  const fromTitle = useSelector((state: RootState) => state.GUI.showTitle);
++  const [selected, setSelected] = useState('');
+   const [version, setVersion] = useState(0);
+-  const [isDragging, setIsDragging] = useState(false);
+-  const dragStateRef = useRef({ moved: false, scrollLeft: 0, scrollTop: 0, startX: 0, startY: 0 });
+-  const blockClickRef = useRef(false);
+-  // 每次渲染重新取，解锁事件触发的重渲染会让新解锁的个人线立刻出现在侧边栏
+-  const flowcharts = WebGAL.flowchartManager.getVisibleFlowcharts();
+-  const currentFlowchart = flowcharts.find((e) => e.id === currentFlowchartId) ?? flowcharts[0];
+-  const layout = useMemo(
+-    () => layoutFlowchart(currentFlowchart, lockedNodeVisibility),
+-    [currentFlowchart?.id, lockedNodeVisibility, version],
+-  );
++  const [list, setList] = useState(false);
++  const [query, setQuery] = useState('');
++  const [zoom, setZoom] = useState(1);
++  const [locate, setLocate] = useState(0);
++  const [dragging, setDragging] = useState(false);
++  const moving = useRef(false);
++  const restoring = useRef(false);
++  const scroll = useRef<HTMLDivElement>(null);
++  const drag = useRef<{ id: number; x: number; y: number; left: number; top: number; scale: number } | undefined>(undefined);
++  const focusPoint = useRef<{ x: number; y: number } | undefined>(undefined);
++  const manager = WebGAL.flowchartManager;
+ 
+   useEffect(() => {
+-    const update = () => setVersion((v) => v + 1);
+-    window.addEventListener(WebGAL.flowchartManager.getEventName(), update);
+-    return () => window.removeEventListener(WebGAL.flowchartManager.getEventName(), update);
+-  }, []);
++    const update = () => setVersion(v => v + 1);
++    window.addEventListener(manager.getEventName(), update);
++    return () => window.removeEventListener(manager.getEventName(), update);
++  }, [manager]);
+ 
+-  useEffect(() => {
+-    if (!currentFlowchartId && flowcharts[0]) setCurrentFlowchartId(flowcharts[0].id);
+-  }, [flowcharts[0]?.id, currentFlowchartId]);
++  const charts = useMemo(() => manager.getVisibleFlowcharts(), [manager, version]);
++  const active = fromTitle ? undefined : charts.find(chart => manager.currentNode(chart.id));
++  const chart = charts.find(c => c.id === selected) ?? active ?? charts[0];
++  const current = chart && !fromTitle ? manager.currentNode(chart.id) : undefined;
++  const layout = useMemo(() => layoutFlowchart(chart, lockedNodeVisibility), [chart, lockedNodeVisibility, version]);
++  const lines = useMemo(() => chart ? getConnectorSegments(layout.edges, chart.id) : [], [chart, layout]);
++  // Search never examines the labels of locked nodes, even when the author
++  // allows their names on the map. Counts cannot reveal hidden branches.
++  const available = useMemo(() => chart ? layout.nodes.filter(node => manager.isUnlocked(chart.id, node.id)) : [],
++    [chart, layout, manager]);
++  const needle = query.trim().toLocaleLowerCase();
++  const matches = available.filter(node => !needle || node.data.label.toLocaleLowerCase().includes(needle));
+ 
+-  const jumpToNode = async (node: IFlowchartNode) => {
+-    if (blockClickRef.current) {
+-      blockClickRef.current = false;
+-      return;
+-    }
+-    if (!currentFlowchart || !WebGAL.flowchartManager.isUnlocked(currentFlowchart.id, node.id)) return;
++  useLayoutEffect(() => {
++    const el = scroll.current;
++    if (!el || list) return;
++    const focus = focusPoint.current;
++    focusPoint.current = undefined;
++    const target = current && layout.nodes.find(n => n.id === current.id);
++    const x = focus?.x ?? (target ? target.x + target.width / 2 : layout.width / 2);
++    const y = focus?.y ?? (target ? target.y + NODE_HEIGHT / 2 : 0);
++    el.scrollLeft = x * zoom - el.clientWidth / 2;
++    el.scrollTop = y * zoom - el.clientHeight / 2;
++  }, [chart, current, layout, zoom, list, locate]);
++
++  const changeZoom = (level: number) => {
++    const el = scroll.current;
++    if (!el || zoom === level) return;
++    focusPoint.current = {
++      x: Math.min(el.clientWidth / zoom, layout.width) / 2 + el.scrollLeft / zoom,
++      y: Math.min(el.clientHeight / zoom, layout.height) / 2 + el.scrollTop / zoom,
++    };
++    setZoom(level);
++  };
++
++  const jump = async (node: IFlowchartNode) => {
++    if (!chart || !manager.isUnlocked(chart.id, node.id) || restoring.current) return;
++    restoring.current = true;
+     playSeClick();
+     let epoch: number | undefined;
+     try {
+       epoch = WebGAL.sceneManager.beginRestoreRequest();
+-      const snapshot = await WebGAL.flowchartManager.loadSnapshot(currentFlowchart.id, node.id);
++      const snapshot = await manager.loadSnapshot(chart.id, node.id);
+       if (!WebGAL.sceneManager.isSessionCurrent(epoch)) return;
+       if (!snapshot) throw new Error('这个流程节点没有可读取的快照。');
+       await loadGameFromStageData(snapshot, epoch);
+     } catch (error) {
+       if (epoch === undefined || WebGAL.sceneManager.isSessionCurrent(epoch)) reportSaveError(error);
+     } finally {
++      restoring.current = false;
+       if (epoch !== undefined) WebGAL.sceneManager.finishSessionOperation(epoch);
+     }
+   };
+ 
+-  const dragFlowchart = (event: ReactMouseEvent<HTMLDivElement>) => {
+-    if (event.button !== 0) return;
+-    const target = event.currentTarget;
+-    dragStateRef.current = {
+-      moved: false,
+-      scrollLeft: target.scrollLeft,
+-      scrollTop: target.scrollTop,
+-      startX: event.clientX,
+-      startY: event.clientY,
+-    };
+-    const onMouseMove = (moveEvent: MouseEvent) => {
+-      const dx = moveEvent.clientX - dragStateRef.current.startX;
+-      const dy = moveEvent.clientY - dragStateRef.current.startY;
+-      if (!dragStateRef.current.moved && Math.abs(dx) + Math.abs(dy) > 3) {
+-        dragStateRef.current.moved = true;
+-        blockClickRef.current = true;
+-        setIsDragging(true);
+-      }
+-      target.scrollLeft = dragStateRef.current.scrollLeft - dx;
+-      target.scrollTop = dragStateRef.current.scrollTop - dy;
+-    };
+-    const onMouseUp = () => {
+-      window.removeEventListener('mousemove', onMouseMove);
+-      window.removeEventListener('mouseup', onMouseUp);
+-      setIsDragging(false);
+-      if (dragStateRef.current.moved) {
+-        window.setTimeout(() => {
+-          blockClickRef.current = false;
+-        }, 0);
+-      }
+-    };
+-    window.addEventListener('mousemove', onMouseMove);
+-    window.addEventListener('mouseup', onMouseUp);
+-    event.preventDefault();
++  const beginPan = (event: ReactPointerEvent<HTMLDivElement>) => {
++    if (event.button !== 0 || !event.isPrimary) return;
++    const el = event.currentTarget;
++    moving.current = false;
++    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY,
++      left: el.scrollLeft, top: el.scrollTop, scale: el.offsetWidth / el.getBoundingClientRect().width };
+   };
++  const pan = (event: ReactPointerEvent<HTMLDivElement>) => {
++    const first = drag.current;
++    if (!first || first.id !== event.pointerId || !event.buttons) return;
++    const dx = event.clientX - first.x;
++    const dy = event.clientY - first.y;
++    const el = event.currentTarget;
++    if (!moving.current) {
++      if (Math.abs(dx) + Math.abs(dy) < 5) return;
++      moving.current = true;
++      setDragging(true);
++      el.setPointerCapture(event.pointerId);
++    }
++    el.scrollLeft = first.left - dx * first.scale;
++    el.scrollTop = first.top - dy * first.scale;
++  };
++  const endPan = () => { drag.current = undefined; setDragging(false); };
+ 
+   return (
+-    <div className={styles.Flowchart_main}>
+-      <div className={styles.flowchart_top}>
+-        <div className={styles.flowchart_title}>
+-          <div className={styles.flowchart_title_text}>{t('title')}</div>
++    <section className={styles.Flowchart_main} aria-label={t('title')}>
++      <div className={styles.heading}>
++        <h1>{t('title')}</h1>
++        <div className={styles.views}>
++          <button type="button" aria-pressed={!list} onClick={() => setList(false)}>{t('map')}</button>
++          <button type="button" aria-pressed={list} onClick={() => setList(true)}>{t('unlocked')} <span>{available.length}</span></button>
+         </div>
++        {list ? (
++          <input className={styles.search} type="search" value={query} onChange={e => setQuery(e.currentTarget.value)}
++            aria-label={t('searchNodes')} placeholder={t('searchNodes')} />
++        ) : (
++          <div className={styles.tools}>
++            {active && <button type="button" title={t('locate')} onClick={() => {
++              setSelected(active.id);
++              setLocate(value => value + 1);
++            }}>{t('locate')}</button>}
++            <div className={styles.scale}>
++              <button type="button" aria-label={t('zoomOut')} title={t('zoomOut')} disabled={zoom <= 0.5}
++                onClick={() => changeZoom(zoom - 0.25)}>−</button>
++              <button type="button" aria-label={t('resetZoom')} title={t('resetZoom')} onClick={() => changeZoom(1)}>{zoom * 100}%</button>
++              <button type="button" aria-label={t('zoomIn')} title={t('zoomIn')} disabled={zoom >= 2}
++                onClick={() => changeZoom(zoom + 0.25)}>+</button>
++            </div>
++          </div>
++        )}
+       </div>
+-      <div className={styles.flowchart_body}>
+-        <div className={styles.flowchart_sidebar}>
+-          {flowcharts.map((flowchart) => (
+-            <button
+-              type="button"
+-              key={flowchart.id}
+-              className={`${styles.flowchart_tab} ${
+-                currentFlowchart?.id === flowchart.id ? styles.flowchart_tab_active : ''
+-              }`}
+-              onClick={() => {
++
++      <div className={styles.body}>
++        <div className={styles.routes}>
++          {charts.map(c => (
++            <button type="button" key={c.id} aria-pressed={c.id === chart.id} title={c.name}
++              onMouseEnter={playSeEnter} onClick={() => {
+                 playSeClick();
+-                setCurrentFlowchartId(flowchart.id);
+-              }}
+-              onMouseEnter={playSeEnter}
+-            >
+-              {flowchart.name}
++                setSelected(c.id);
++                setQuery('');
++                setLocate(v => v + 1);
++              }}>
++              <span>{c.name}</span>
++              {c.id === active?.id && <i title={t('currentScene')} />}
+             </button>
+           ))}
+         </div>
+-        <div
+-          className={`${styles.flowchart_content} ${isDragging ? styles.flowchart_content_dragging : ''}`}
+-          onMouseDown={dragFlowchart}
+-        >
+-          {!currentFlowchart ? (
+-            <div className={styles.flowchart_empty}>{t('empty')}</div>
+-          ) : (
+-            <svg
+-              className={styles.flowchart_canvas}
+-              width={layout.width}
+-              height={layout.height}
+-              viewBox={`0 0 ${layout.width} ${layout.height}`}
+-            >
++        {!layout.nodes.length || !chart ? (
++          <div className={styles.empty}>{chart ? t('noNodes') : t('empty')}</div>
++        ) : list ? (
++          <div className={styles.list} key={chart.id}>
++            {matches.length === 0 && <div role="status" className={styles.empty}>{needle ? t('noMatches') : t('noNodes')}</div>}
++            {matches.map(node => (
++              <button type="button" key={node.id} aria-current={node.id === current?.id ? 'location' : undefined}
++                onMouseEnter={playSeEnter} onClick={() => void jump(node)}>
++                <span>{node.data.label}</span>
++                {node.id === current?.id && <small>{t('currentScene')}</small>}
++                <span aria-hidden="true">›</span>
++              </button>
++            ))}
++          </div>
++        ) : (
++          <div className={styles.canvas} data-dragging={dragging} ref={scroll} tabIndex={0} role="region" aria-label={t('map')}
++            onPointerDown={beginPan} onPointerMove={pan} onPointerUp={endPan} onPointerCancel={endPan}
++            onLostPointerCapture={endPan} onPointerLeave={() => { if (!moving.current) endPan(); }}>
++            <svg className={styles.graph} width={layout.width * zoom} height={layout.height * zoom}
++              viewBox={`0 0 ${layout.width} ${layout.height}`}>
+               <defs>
+-                <linearGradient id="flowchart-node-unlocked" x1="0%" y1="0%" x2="100%" y2="100%">
+-                  <stop offset="0%" stopColor="#ffffff" />
+-                  <stop offset="58%" stopColor="#f8fbfc" />
+-                  <stop offset="100%" stopColor="#e4f0f5" />
+-                </linearGradient>
+-                <linearGradient id="flowchart-node-locked" x1="0%" y1="0%" x2="100%" y2="100%">
+-                  <stop offset="0%" stopColor="#ffffff" />
+-                  <stop offset="100%" stopColor="#f0f5f7" />
+-                </linearGradient>
+-                <filter id="flowchart-node-glow" x="-20%" y="-35%" width="140%" height="170%">
+-                  <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor="#2B5F75" floodOpacity="0.28" />
+-                </filter>
+-                <marker
+-                  id="flowchart-arrow-unlocked"
+-                  viewBox="0 0 10 10"
+-                  refX="8"
+-                  refY="5"
+-                  markerWidth="5"
+-                  markerHeight="5"
+-                  orient="auto-start-reverse"
+-                >
+-                  <path className={styles.flowchart_arrow_unlocked} d="M 0 0 L 10 5 L 0 10 z" />
+-                </marker>
+-                <marker
+-                  id="flowchart-arrow-locked"
+-                  viewBox="0 0 10 10"
+-                  refX="8"
+-                  refY="5"
+-                  markerWidth="5"
+-                  markerHeight="5"
+-                  orient="auto-start-reverse"
+-                >
+-                  <path className={styles.flowchart_arrow_locked} d="M 0 0 L 10 5 L 0 10 z" />
+-                </marker>
+-              </defs>
+-              {getConnectorSegments(layout.edges, currentFlowchart.id)
+-                .sort((a, b) => b.layerY - a.layerY)
+-                .map((segment) => (
+-                  <path
+-                    key={segment.id}
+-                    className={segment.unlocked ? styles.flowchart_line_unlocked : styles.flowchart_line_locked}
+-                    d={segment.d}
+-                    markerEnd={
+-                      segment.arrow
+-                        ? `url(#${segment.unlocked ? 'flowchart-arrow-unlocked' : 'flowchart-arrow-locked'})`
+-                        : undefined
+-                    }
+-                  />
++                {['open', 'locked'].map(type => (
++                  <marker key={type} id={'flowchart-' + type} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5"
++                    markerHeight="5" orient="auto-start-reverse">
++                    <path fill={type === 'open' ? '#4167b2' : '#8394ae'} d="M 0 0 L 10 5 L 0 10 z" />
++                  </marker>
+                 ))}
+-              {layout.nodes.map((node) => {
+-                const unlocked = WebGAL.flowchartManager.isUnlocked(currentFlowchart.id, node.id);
+-                const labelText = unlocked || lockedNodeVisibility === 'all' ? node.data?.label || node.id : '';
++              </defs>
++              {lines.map((line, index) => (
++                <path key={index} className={line.unlocked ? styles.visited : styles.pending}
++                  d={line.d} markerEnd={line.arrow ? `url(#flowchart-${line.unlocked ? 'open' : 'locked'})` : undefined} />
++              ))}
++              {layout.nodes.map(node => {
++                const unlocked = manager.isUnlocked(chart.id, node.id);
++                const here = node.id === current?.id;
++                const label = unlocked || lockedNodeVisibility === 'all' ? node.data.label : t('locked');
+                 return (
+-                  <g
+-                    key={node.id}
+-                    className={`${styles.flowchart_node} ${
+-                      unlocked ? styles.flowchart_node_unlocked : styles.flowchart_node_locked
+-                    }`}
+-                    role={unlocked ? 'button' : undefined}
+-                    tabIndex={unlocked ? 0 : -1}
+-                    onClick={() => unlocked && jumpToNode(node)}
+-                    onKeyDown={(event) => {
+-                      if (unlocked && (event.key === 'Enter' || event.key === ' ')) jumpToNode(node);
++                  <g key={node.id} className={styles.node} data-unlocked={unlocked}
++                    transform={`translate(${node.x}, ${node.y})`}
++                    role={unlocked ? 'button' : 'img'} aria-label={unlocked || label === t('locked') ? label : label + ' · ' + t('locked')}
++                    aria-current={here ? 'location' : undefined} tabIndex={unlocked ? 0 : undefined}
++                    onClick={event => { if (unlocked && (!event.detail || !moving.current)) void jump(node); }}
++                    onKeyDown={event => {
++                      if (unlocked && (event.key === 'Enter' || event.key === ' ')) {
++                        event.preventDefault();
++                        event.stopPropagation();
++                        if (!event.repeat) void jump(node);
++                      }
+                     }}
+                     onMouseEnter={unlocked ? playSeEnter : undefined}
+                   >
+-                    <title>{labelText || t('locked')}</title>
+-                    <rect
+-                      className={`${styles.flowchart_node_rect} ${
+-                        unlocked ? styles.flowchart_node_rect_unlocked : styles.flowchart_node_rect_locked
+-                      }`}
+-                      x={node.x}
+-                      y={node.y}
+-                      width={node.width}
+-                      height={NODE_HEIGHT}
+-                      rx="8"
+-                    />
+-                    <text
+-                      className={styles.flowchart_node_label}
+-                      x={node.x + 12}
+-                      y={node.y + NODE_HEIGHT / 2}
+-                      dominantBaseline="middle"
+-                    >
+-                      {labelText}
+-                    </text>
++                    <title>{label}</title>
++                    <rect width={node.width} height={NODE_HEIGHT} rx="15" />
++                    <g transform={`translate(52, ${NODE_HEIGHT / 2})`} fill="none" stroke="currentColor"
++                      strokeLinecap="round" strokeLinejoin="round" strokeWidth="4" aria-hidden="true">
++                      {unlocked ? <>
++                        <circle r="20" />
++                        <path d="M-9 0l6 6L10 -7" />
++                      </> : <path d="M-15 -3h30v20h-30zM-10 -3v-7a10 10 0 0 1 20 0v7M0 5v5" />}
++                    </g>
++                    <text x={92} y={NODE_HEIGHT / 2 + (here ? -17 : 0)} dominantBaseline="central">{shortLabel(label)}</text>
++                    {here && <text className={styles.here} x={92} y={NODE_HEIGHT / 2 + 24} dominantBaseline="central">{t('currentScene')}</text>}
+                   </g>
+                 );
+               })}
+             </svg>
+-          )}
+-        </div>
++          </div>
++        )}
+       </div>
+-    </div>
++    </section>
+   );
+ };
+ 
++function labelWidth(char: string) {
++  return char.charCodeAt(0) > 255 || /[WM@]/.test(char) ? 35 : 22;
++}
++
++function shortLabel(label: string) {
++  let width = 0, result = '';
++  for (const char of label) {
++    width += labelWidth(char);
++    if (width > 610) return result + '…';
++    result += char;
++  }
++  return result;
++}
++
+ function layoutFlowchart(flowchart?: IFlowchart, lockedNodeVisibility: LockedNodeVisibility = 'node') {
+   if (!flowchart) return { nodes: [] as LayoutNode[], edges: [] as LayoutEdge[], width: 0, height: 0 };
+   const flowchartNodes =
+@@ -284,8 +295,8 @@ function layoutFlowchart(flowchart?: IFlowchart, lockedNodeVisibility: LockedNod
+   const restIncomingCount = new Map(incomingCount);
+   const depthMap = new Map(flowchartNodes.map((node) => [node.id, 0]));
+   const visited = new Set<string>();
+-  while (queue.length > 0) {
+-    const sourceId = queue.shift()!;
++  for (let head = 0; head < queue.length; head++) {
++    const sourceId = queue[head];
+     if (visited.has(sourceId)) continue;
+     visited.add(sourceId);
+     (adjacency.get(sourceId) ?? []).forEach((edge) => {
+@@ -294,14 +305,16 @@ function layoutFlowchart(flowchart?: IFlowchart, lockedNodeVisibility: LockedNod
+       if ((restIncomingCount.get(edge.target) ?? 0) <= 0) queue.push(edge.target);
+     });
+   }
+-  const maxDepth = Math.max(0, ...depthMap.values());
++  const maxDepth = Array.from(depthMap.values()).reduce((a, b) => Math.max(a, b), 0);
+   flowchartNodes
+     .filter((node) => !visited.has(node.id))
+     .forEach((node, index) => depthMap.set(node.id, Math.max(depthMap.get(node.id) ?? 0, maxDepth + index + 1)));
+   const layerMap = new Map<number, IFlowchartNode[]>();
+   flowchartNodes.forEach((node) => {
+     const depth = depthMap.get(node.id) ?? 0;
+-    layerMap.set(depth, [...(layerMap.get(depth) ?? []), node]);
++    const layer = layerMap.get(depth);
++    if (layer) layer.push(node);
++    else layerMap.set(depth, [node]);
+   });
+   const layers = [...layerMap.entries()].sort(([a], [b]) => a - b).map(([, layer]) => layer);
+   const nodeWidthMap = new Map(
+@@ -312,7 +325,7 @@ function layoutFlowchart(flowchart?: IFlowchart, lockedNodeVisibility: LockedNod
+       layer.reduce((sum, node) => sum + (nodeWidthMap.get(node.id) ?? NODE_MIN_WIDTH), 0) +
+       (layer.length - 1) * NODE_GAP,
+   );
+-  const width = MARGIN_X * 2 + Math.max(NODE_MIN_WIDTH, ...layerWidths);
++  const width = MARGIN_X * 2 + layerWidths.reduce((a, b) => Math.max(a, b), NODE_MIN_WIDTH);
+   const layoutNodeMap = new Map<string, LayoutNode>();
+   layers.forEach((layer, depth) => {
+     const layerWidth = layerWidths[depth];
+@@ -330,7 +343,8 @@ function layoutFlowchart(flowchart?: IFlowchart, lockedNodeVisibility: LockedNod
+         width: nodeWidth,
+         x:
+           layer.length === 1 && parentXs.length > 0
+-            ? parentXs.reduce((sum, parentX) => sum + parentX, 0) / parentXs.length - nodeWidth / 2
++            ? Math.min(width - nodeWidth - MARGIN_X, Math.max(MARGIN_X,
++              parentXs.reduce((sum, parentX) => sum + parentX, 0) / parentXs.length - nodeWidth / 2))
+             : x,
+         y: MARGIN_Y + depth * ROW_GAP,
+       });
+@@ -351,9 +365,9 @@ function layoutFlowchart(flowchart?: IFlowchart, lockedNodeVisibility: LockedNod
+ function getNodeWidth(node: IFlowchartNode, flowchartId: string, lockedNodeVisibility: LockedNodeVisibility) {
+   if (lockedNodeVisibility === 'node' && !WebGAL.flowchartManager.isUnlocked(flowchartId, node.id))
+     return NODE_MIN_WIDTH;
+-  const label = node.data?.label || node.id;
+-  const textWidth = Array.from(label).reduce((sum, char) => sum + (char.charCodeAt(0) > 255 ? 24 : 14), 0);
+-  return Math.max(NODE_MIN_WIDTH, textWidth + 36);
++  const label = shortLabel(node.data.label);
++  const textWidth = Array.from(label).reduce((sum, char) => sum + labelWidth(char), 0);
++  return Math.max(NODE_MIN_WIDTH, textWidth + 130);
+ }
+ 
+ function normalizeLockedNodeVisibility(value: unknown): LockedNodeVisibility {
+diff --git a/packages/webgal/src/UI/Flowchart/flowchart.module.scss b/packages/webgal/src/UI/Flowchart/flowchart.module.scss
+index 292f68c92a95c0be25fb5496e01c759ffa90fdf6..5f63fabac268a2c9837260baa5e46d548d0694b2 100644
+--- a/packages/webgal/src/UI/Flowchart/flowchart.module.scss
++++ b/packages/webgal/src/UI/Flowchart/flowchart.module.scss
+@@ -1,206 +1,180 @@
+ .Flowchart_main {
+-  font-family: "思源宋体", serif;
+-  position: absolute;
+-  width: 100%;
+-  height: 90%;
++  height: 100%;
++  padding: 1.35em 3.5% 1.25em;
++  box-sizing: border-box;
++  display: flex;
++  flex-direction: column;
++  gap: 1em;
++  color: #19273e;
++  font: 130%/1.4 "资源圆体", "Microsoft YaHei UI", sans-serif;
+   cursor: default;
++  --reader-muted: #51637e;
++  --reader-line: #cbd5e4;
++  --reader-accent: #214fb0;
++  button, input {
++    border-radius: .35em;
++    font: inherit;
++    box-sizing: border-box;
++    padding: .43em .73em;
++    color: #34455e;
++    border: 2px solid var(--reader-line);
++    background: white;
++    cursor: pointer;
++    &:focus-visible { outline: 4px solid var(--reader-accent); outline-offset: 2px; z-index: 1; }
++  }
++  button:disabled { color: #7d8da7; cursor: default; }
++  button:enabled:hover { color: #153f97; background: #f1f5ff; }
++  button[aria-pressed=true] { background: #e4edff; color: #194499; border-color: #b7cdf8; }
++  .search {
++    min-width: 0;
++    width: 46%;
++    margin-left: auto;
++    cursor: text;
++    &::placeholder { color: var(--reader-muted); }
++  }
+ }
+ 
+-.flowchart_top {
+-  height: 10%;
+-  width: 100%;
++.heading, .body {
+   display: flex;
+-  justify-content: center;
+-  position: relative;
+-  animation: flowchart_soft_in 0.7s ease-out forwards;
++  gap: .95em;
++  min-width: 0;
+ }
+-
+-.flowchart_title {
+-  font-size: 500%;
+-  min-width: 350px;
+-  display: flex;
++.heading {
+   align-items: center;
+-  position: absolute;
+-  left: 20px;
+-  top: 0;
+-  opacity: 0.22;
+-  transform: translateY(-10px);
+-  pointer-events: none;
++  h1 {
++    width: 19%;
++    font-size: 1.44em;
++    margin: 0;
++    font-weight: 600;
++    overflow-wrap: anywhere;
++  }
+ }
+-
+-.flowchart_title_text {
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(135deg, #2B5F75 0%, #7ba8bc 100%);
+-  text-shadow: 2px 2px 15px rgba(255, 255, 255, 0.5);
+-  -webkit-background-clip: text;
++.views, .scale, .tools { display: flex; align-items: center; }
++.views, .scale {
++  button {
++    display: flex;
++    gap: .32em;
++    align-items: center;
++    justify-content: center;
++    position: relative;
++    border-radius: 0;
++    white-space: nowrap;
++    &:first-child { border-radius: .35em 0 0 .35em; }
++    &:last-child { border-radius: 0 .35em .35em 0; }
++    & + button { margin-left: -2px; }
++    span { font-variant-numeric: tabular-nums; }
++  }
+ }
+-
+-.flowchart_body {
+-  display: flex;
+-  gap: 2.5em;
+-  height: 90%;
+-  padding: 0.5em 5em 1em 5em;
+-  box-sizing: border-box;
+-  animation: flowchart_soft_in 0.7s ease-out forwards;
++.tools { margin-left: auto; gap: .55em; }
++.scale button {
++  min-width: 2.35em;
++  padding-inline: .45em;
++  &:nth-child(2) { min-width: 4.25em; font-variant-numeric: tabular-nums; }
+ }
+-
+-.flowchart_sidebar {
+-  width: 18em;
+-  flex-shrink: 0;
++.body { flex: 1; min-height: 0; }
++.routes {
++  flex: 0 0 19%;
++  min-width: 0;
+   overflow: auto;
+-  padding: 0.5em 0;
+-}
+-
+-.flowchart_tab {
+-  font-family: "资源圆体", serif;
+-  display: block;
+-  width: 100%;
+-  margin: 0 0 0.75em 0;
+-  padding: 0.65em 0.8em;
+-  border: 1px solid rgba(255, 255, 255, 0.55);
+-  border-radius: 4px;
+-  color: rgba(52, 80, 92, 0.78);
+-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.78), rgba(239, 247, 250, 0.72));
+-  text-align: left;
+-  font-size: 135%;
+-  cursor: pointer;
+-  transition: border-color 0.25s, background-color 0.25s, color 0.25s;
+-}
+-
+-.flowchart_tab:hover,
+-.flowchart_tab_active {
+-  color: #2B5F75;
+-  border-color: rgba(43, 95, 117, 0.36);
+-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(226, 240, 246, 0.85));
++  padding: 8px;
++  margin: -8px;
++  button {
++    display: flex;
++    width: 100%;
++    margin-bottom: .32em;
++    gap: .35em;
++    min-height: 2.5em;
++    align-items: center;
++    text-align: left;
++    background: transparent;
++    border-color: transparent;
++    span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
++    i { width: .44em; height: .44em; border-radius: 50%; background: var(--reader-accent); }
++  }
+ }
+ 
+-.flowchart_content {
++.canvas, .list, .empty {
+   flex: 1;
+-  overflow-x: hidden;
+-  overflow-y: auto;
+-  padding: 1em;
++  min-width: 0;
++  border: 2px solid var(--reader-line);
++  border-radius: .55em;
++  background: white;
++  overflow: auto;
++  overscroll-behavior: contain;
+   box-sizing: border-box;
++  scrollbar-color: #a4b4cb #f6f8fc;
++}
++.canvas {
+   display: flex;
+   cursor: grab;
+-  background: linear-gradient(-45deg, rgba(255, 255, 255, 0.32), rgba(226, 240, 246, 0.2));
+-  border: 1px solid rgba(255, 255, 255, 0.65);
+-  border-radius: 4px;
+-  box-shadow: inset 0 0 24px rgba(255, 255, 255, 0.38), 0 10px 28px rgba(43, 95, 117, 0.06);
+-  overscroll-behavior: contain;
+-  user-select: none;
+-}
+-
+-.flowchart_content_dragging {
+-  cursor: grabbing;
+-}
+-
+-.flowchart_content_dragging .flowchart_node_unlocked {
+-  cursor: grabbing;
++  touch-action: none;
++  background-image: radial-gradient(#c9d3df 1.5px, transparent 2px);
++  background-position: center;
++  background-size: 36px 36px;
++  &:focus-visible { outline: 4px solid var(--reader-accent); outline-offset: 1px; }
++  &[data-dragging=true], &[data-dragging=true] .node { cursor: grabbing; }
+ }
+ 
+-.flowchart_empty {
++.empty {
+   height: 100%;
+-  width: 100%;
+-  display: flex;
+-  align-items: center;
+-  justify-content: center;
+-  color: rgba(52, 80, 92, 0.72);
+-  font-size: 180%;
++  display: grid;
++  place-items: center;
++  color: var(--reader-muted);
++}
++.list {
++  padding: .48em;
++  .empty { border: none; }
++  button {
++    width: 100%;
++    display: flex;
++    text-align: left;
++    align-items: center;
++    gap: 1em;
++    padding: .78em .95em;
++    border-color: transparent;
++    border-bottom-color: #e2e7f0;
++    span:first-child { flex: 1; overflow-wrap: anywhere; }
++    span:last-child { font-size: 1.4em; color: #506689; }
++    small { font-size: .87em; color: var(--reader-accent); }
++    &[aria-current] { color: #18469e; background: #edf3ff; }
++  }
+ }
+ 
+-.flowchart_canvas {
++.graph {
+   display: block;
++  max-width: none;
+   flex: 0 0 auto;
+-  margin: 0 auto;
+-  overflow: visible;
+-}
+-
+-.flowchart_arrow_unlocked {
+-  fill: #2B5F75;
+-  fill-opacity: 1;
+-}
+-
+-.flowchart_arrow_locked {
+-  fill: #a9b7c4;
+-  fill-opacity: 1;
++  margin: auto;
++  user-select: none;
+ }
+-
+-.flowchart_line_unlocked,
+-.flowchart_line_locked {
++.visited, .pending {
++  pointer-events: none;
+   fill: none;
+-  stroke-width: 3;
+   stroke-linecap: round;
+   stroke-linejoin: round;
+-  stroke-opacity: 1;
+-  pointer-events: none;
++  stroke-width: 4;
+ }
++.visited { stroke: #4167b2; }
++.pending { stroke: #8394ae; stroke-dasharray: 9 11; }
+ 
+-.flowchart_line_unlocked {
+-  stroke: #2B5F75;
+-  filter: drop-shadow(0 0 6px rgba(43, 95, 117, 0.28));
+-}
+-
+-.flowchart_line_locked {
+-  stroke: #a9b7c4;
+-  stroke-dasharray: 7 8;
+-}
+-
+-.flowchart_node {
+-  font-family: "资源圆体", serif;
++.node {
+   outline: none;
+-}
+-
+-.flowchart_node_unlocked {
+-  cursor: pointer;
+-}
+-
+-.flowchart_node_locked {
+-  opacity: 0.62;
+-  cursor: default;
+-}
+-
+-.flowchart_node_rect {
+-  transition: fill 0.25s, stroke 0.25s, filter 0.25s;
+-}
+-
+-.flowchart_node_rect_unlocked {
+-  fill: url(#flowchart-node-unlocked);
+-  stroke: #2B5F75;
+-  stroke-width: 2;
+-  filter: url(#flowchart-node-glow);
+-}
+-
+-.flowchart_node_rect_locked {
+-  fill: url(#flowchart-node-locked);
+-  stroke: rgba(154, 174, 194, 0.8);
+-  stroke-width: 1.5;
+-}
+-
+-.flowchart_node_unlocked:hover .flowchart_node_rect_unlocked {
+-  stroke: #1f4e63;
+-  filter: drop-shadow(0 0 10px rgba(43, 95, 117, 0.42));
+-}
+-
+-.flowchart_node_label {
+-  fill: #243f4b;
+-  stroke: rgba(255, 255, 255, 0.85);
+-  stroke-width: 3px;
+-  paint-order: stroke;
+-  font-size: 22px;
+-  font-weight: bold;
+-  pointer-events: none;
+-}
+-
+-.flowchart_node_locked .flowchart_node_label {
+-  fill: rgba(97, 115, 133, 0.72);
+-}
+-
+-@keyframes flowchart_soft_in {
+-  0% {
+-    opacity: 0;
++  color: #52647d;
++  > rect { fill: #f0f3f8; stroke: #b8c4d6; stroke-width: 2.5; }
++  text {
++    fill: currentColor;
++    font-size: 32px;
++    font-weight: 500;
++    pointer-events: none;
+   }
+-  100% {
+-    opacity: 1;
++  &[data-unlocked=true] {
++    cursor: pointer;
++    color: #233853;
++    > g { color: #2861bf; }
++    > rect { fill: #fff; stroke: #7193ca; stroke-width: 3; }
++    &:hover > rect { fill: #eef4ff; stroke: var(--reader-accent); }
++    &[aria-current] > rect { fill: #e5efff; stroke: #2a5eb6; stroke-width: 4; }
++    &:focus-visible > rect { fill: #dcebff; stroke: #163f94; stroke-width: 7; }
+   }
++  .here { font-size: 26px; fill: var(--reader-accent); }
+ }
+diff --git a/packages/webgal/src/UI/Menu/Menu.tsx b/packages/webgal/src/UI/Menu/Menu.tsx
+index 29fe7efc2672fe9262823c8da7f3274316626c0a..0cda63dde02a43087f483ec3f4d9fa32e7f5712e 100644
+--- a/packages/webgal/src/UI/Menu/Menu.tsx
++++ b/packages/webgal/src/UI/Menu/Menu.tsx
+@@ -16,19 +16,15 @@ import { Flowchart } from '@/UI/Flowchart/Flowchart';
+ const Menu: FC = () => {
+   const GUIState = useSelector((state: RootState) => state.GUI);
+   let currentTag;
+-  // let menuBgColor = 'linear-gradient(135deg, rgba(253,251,251,0.95) 0%, rgba(235,237,238,1) 100%)';
+   switch (GUIState.currentMenuTag) {
+     case MenuPanelTag.Save:
+       currentTag = <Save />;
+-      // menuBgColor = 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)';
+       break;
+     case MenuPanelTag.Load:
+       currentTag = <Load />;
+-      // menuBgColor = 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)';
+       break;
+     case MenuPanelTag.Option:
+       currentTag = <Options />;
+-      // menuBgColor = 'linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%)';
+       break;
+     case MenuPanelTag.Flowchart:
+       currentTag = <Flowchart />;
+diff --git a/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx b/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx
+index 1987d07504d057a38946026be16e2dc83f7651b9..62268f317d6b09ba0aa4c2fcbbc915547d87f999 100644
+--- a/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx
++++ b/packages/webgal/src/UI/Menu/MenuPanel/MenuPanel.tsx
+@@ -28,29 +28,12 @@ export const MenuPanel = () => {
+   const OptionTagOn = GUIState.currentMenuTag === MenuPanelTag.Option ? ` ${styles.MenuPanel_button_hl}` : ``;
+   const FlowchartTagOn = GUIState.currentMenuTag === MenuPanelTag.Flowchart ? ` ${styles.MenuPanel_button_hl}` : ``;
+ 
+-  // 设置Menu按钮的颜色
+-  const SaveTagColor = GUIState.currentMenuTag === MenuPanelTag.Save ? `rgba(74, 34, 93, 0.9)` : `rgba(123,144,169,1)`;
+-  const LoadTagColor = GUIState.currentMenuTag === MenuPanelTag.Load ? `rgba(11, 52, 110, 0.9)` : `rgba(123,144,169,1)`;
+-  const OptionTagColor =
+-    GUIState.currentMenuTag === MenuPanelTag.Option ? `rgba(81, 110, 65, 0.9)` : `rgba(123,144,169,1)`;
+-  const FlowchartTagColor = GUIState.currentMenuTag === MenuPanelTag.Flowchart ? `#2B5F75` : `rgba(123,144,169,1)`;
+-
+-  // 设置Menu图标的颜色
+-  const SaveIconColor = GUIState.currentMenuTag === MenuPanelTag.Save ? `rgba(74, 34, 93, 0.9)` : `rgba(123,144,169,1)`;
+-  const LoadIconColor =
+-    GUIState.currentMenuTag === MenuPanelTag.Load ? `rgba(11, 52, 110, 0.9)` : `rgba(123,144,169,1)`;
+-  const OptionIconColor =
+-    GUIState.currentMenuTag === MenuPanelTag.Option ? `rgba(81, 110, 65, 0.9)` : `rgba(123,144,169,1)`;
+-  const FlowchartIconColor = GUIState.currentMenuTag === MenuPanelTag.Flowchart ? `#2B5F75` : `rgba(123,144,169,1)`;
+-
+   return (
+     <div className={styles.MenuPanel_main}>
+       {enableFlowchart && (
+         <MenuPanelButton
+           iconName="flowchart"
+           buttonOnClassName={FlowchartTagOn}
+-          iconColor={FlowchartIconColor}
+-          tagColor={FlowchartTagColor}
+           clickFunc={() => {
+             playSePageChange();
+             dispatch(setMenuPanelTag(MenuPanelTag.Flowchart));
+@@ -62,9 +45,8 @@ export const MenuPanel = () => {
+       {!routeHost() && (<>
+         <MenuPanelButton
+           iconName="save"
++          disabled={GUIState.showTitle}
+           buttonOnClassName={SaveTagOn}
+-          iconColor={SaveIconColor}
+-          tagColor={SaveTagColor}
+           clickFunc={() => {
+             playSePageChange();
+             if (GUIState.showTitle) return;
+@@ -76,8 +58,6 @@ export const MenuPanel = () => {
+         <MenuPanelButton
+           iconName="load"
+           buttonOnClassName={LoadTagOn}
+-          iconColor={LoadIconColor}
+-          tagColor={LoadTagColor}
+           clickFunc={() => {
+             playSePageChange();
+             dispatch(setMenuPanelTag(MenuPanelTag.Load));
+@@ -88,8 +68,6 @@ export const MenuPanel = () => {
+       </>)}
+       <MenuPanelButton
+         iconName="title"
+-        iconColor="rgba(123,144,169,1)"
+-        tagColor="rgba(123,144,169,1)"
+         clickFunc={() => {
+           playSeDialogOpen();
+           showGlogalDialog({
+@@ -110,8 +88,6 @@ export const MenuPanel = () => {
+         iconName="option"
+         style={{ marginLeft: 'auto' }}
+         buttonOnClassName={OptionTagOn}
+-        iconColor={OptionIconColor}
+-        tagColor={OptionTagColor}
+         clickFunc={() => {
+           playSePageChange();
+           dispatch(setMenuPanelTag(MenuPanelTag.Option));
+@@ -122,8 +98,6 @@ export const MenuPanel = () => {
+ 
+       <MenuPanelButton
+         iconName="exit"
+-        iconColor="rgba(123,144,169,1)"
+-        tagColor="rgba(123,144,169,1)"
+         clickFunc={() => {
+           playSeClick();
+           dispatch(setVisibility({ component: 'showMenuPanel', visibility: false }));
+diff --git a/packages/webgal/src/UI/Menu/MenuPanel/MenuPanelButton.tsx b/packages/webgal/src/UI/Menu/MenuPanel/MenuPanelButton.tsx
+index a8d47c11c1ffd9a1f53e8b3da0c6d7ce41de22d2..617d448951190beb6bb72fa659603f0b0732952a 100644
+--- a/packages/webgal/src/UI/Menu/MenuPanel/MenuPanelButton.tsx
++++ b/packages/webgal/src/UI/Menu/MenuPanel/MenuPanelButton.tsx
+@@ -3,31 +3,22 @@ import { MenuIconMap } from './MenuIconMap';
+ import { IMenuPanel } from '@/UI/Menu/MenuPanel/menuPanelInterface';
+ import useSoundEffect from '@/hooks/useSoundEffect';
+ 
+-/**
+- * 菜单标签页切换按钮
+- * @param props
+- * @constructor
+- */
+-export const MenuPanelButton = (props: IMenuPanel) => {
+-  const { playSePageChange, playSeEnter } = useSoundEffect();
+-  let buttonClassName = styles.MenuPanel_button;
+-  if (props.hasOwnProperty('buttonOnClassName')) {
+-    buttonClassName = buttonClassName + props.buttonOnClassName;
+-  }
++export function MenuPanelButton(props: IMenuPanel & { disabled?: boolean }) {
++  const { playSeEnter } = useSoundEffect();
+   return (
+-    <div
+-      className={buttonClassName}
+-      onClick={() => {
+-        props.clickFunc();
+-        // playSePageChange();
+-      }}
+-      onMouseEnter={playSeEnter}
+-      style={{ ...props.style, color: props.tagColor }}
++    <button
++      type="button"
++      className={styles.MenuPanel_button + (props.buttonOnClassName ?? '')}
++      aria-current={props.buttonOnClassName ? 'page' : undefined}
++      onClick={props.clickFunc}
++      disabled={props.disabled}
++      onMouseEnter={props.disabled ? undefined : playSeEnter}
++      style={props.style}
+     >
+-      <div className={styles.MenuPanel_button_icon}>
+-        <MenuIconMap iconName={props.iconName} iconColor={props.iconColor} />
+-      </div>
++      <span className={styles.MenuPanel_button_icon} aria-hidden="true">
++        <MenuIconMap iconName={props.iconName} iconColor="currentColor" />
++      </span>
+       {props.tagName}
+-    </div>
++    </button>
+   );
+-};
++}
+diff --git a/packages/webgal/src/UI/Menu/MenuPanel/menuPanel.module.scss b/packages/webgal/src/UI/Menu/MenuPanel/menuPanel.module.scss
+index fc879cbc04e21c7ea03c554d6c37a329ace7a3d7..cc503103d3ffb6353d2e7aa206fd2e9690d76206 100644
+--- a/packages/webgal/src/UI/Menu/MenuPanel/menuPanel.module.scss
++++ b/packages/webgal/src/UI/Menu/MenuPanel/menuPanel.module.scss
+@@ -2,50 +2,41 @@
+   width: 100%;
+   height: 10%;
+   display: flex;
+-  justify-content: center;
++  gap: 0.55em;
+   align-items: center;
+-  //background-color: rgba(255, 255, 255, 1);
+-  //box-shadow: 0 0 45px 15px rgba(0, 0, 0, 0.05);
+-  padding: 0 55px;
++  padding: 0 3.5%;
++  box-sizing: border-box;
++  background: #fff;
++  border-top: 2px solid #d4dce7;
++  font-family: "资源圆体", "Microsoft YaHei UI", sans-serif;
+ }
+ 
+ .MenuPanel_button {
+-  padding: 0.25em 15px 0 15px;
+-  margin-right: 15px;
++  padding: 0.3em 0.66em;
++  min-height: 2.15em;
++  min-width: 0;
+   display: flex;
++  align-items: center;
+   justify-content: center;
+-  font-size: 200%;
+-  text-align: center;
+-  //font-weight: bold;
+-  border-radius: 6px;
+-  //width: 20%;
+-  min-width: 12.5%;
++  gap: 0.45em;
++  border: 2px solid transparent;
++  border-radius: 0.32em;
++  font: 500 139%/1.2 "资源圆体", "Microsoft YaHei UI", sans-serif;
++  color: #3e4f68;
++  background: transparent;
+   cursor: pointer;
+-  color: rgba(123,144,169, 1);
+-  background: rgba(0, 0, 0, 0);
+-  overflow: hidden;
+-  //border-right: 1.5px solid rgba(0, 0, 0, 0.15);
+-  transition: text-shadow 0.7s, background-color 0.7s;
+-}
+-
+-.MenuPanel_button:last-child{
+-  margin-right: 0;
+-}
+-
+-.MenuPanel_button:hover {
+-  background-color: rgba(245, 246, 247, 0.15);
+-}
+-
+-.MenuPanel_button:last-child {
+-  border-right: none;
++  &:enabled:hover { color: #1e4ca5; background: #edf3ff; }
++  &:focus-visible { outline: 4px solid #2556b7; outline-offset: 1px; }
++  &:disabled { cursor: default; color: #798397; }
+ }
+ 
+ .MenuPanel_button_icon {
+-  transform: translate(0, 0.125em);
+-  padding: 0 0.15em 0 0;
+-  margin: 0 0.15em 0 0;
++  display: flex;
++  align-items: center;
++  line-height: 0;
+ }
+-
+-.MenuPanel_button_hl{
+-  background-color: rgba(245, 246, 247, 0.35) !important;
++.MenuPanel_button_hl, .MenuPanel_button_hl:enabled:hover {
++  background: #e4edff;
++  color: #1846a0;
++  border-color: #bcd0f8;
+ }
+diff --git a/packages/webgal/src/UI/Menu/menu.module.scss b/packages/webgal/src/UI/Menu/menu.module.scss
+index 143af6a8716f27e13e01e834145b25f0c35dacc2..8232f19afa47885b772d239adb6ce6a2978d7646 100644
+--- a/packages/webgal/src/UI/Menu/menu.module.scss
++++ b/packages/webgal/src/UI/Menu/menu.module.scss
+@@ -3,22 +3,11 @@
+   height: 100%;
+   position: absolute;
+   z-index: 16;
+-  //backdrop-filter: blur(1px);
+-  animation: Menu_ShowSoftly 0.5s forwards;
+-  background-image: linear-gradient(to top, #accbee 0%, #e7f0fd 100%);
++  color-scheme: light;
++  background: #f0f3f8;
+ }
+ 
+ .Menu_TagContent {
+   width: 100%;
+   height: 90%;
+ }
+-
+-
+-@keyframes Menu_ShowSoftly {
+-  0% {
+-    opacity: 0;
+-  }
+-  100% {
+-    opacity: 1;
+-  }
+-}
+diff --git a/packages/webgal/src/translations/de.ts b/packages/webgal/src/translations/de.ts
+index ab770c55e60faffe579070d677954d398b378dcc..0f2f619ca826e6c8b81457e48de0e30d2dd8acf9 100644
+--- a/packages/webgal/src/translations/de.ts
++++ b/packages/webgal/src/translations/de.ts
+@@ -188,6 +188,16 @@ const de = {
+       title: 'Ablauf',
+       empty: 'Kein Ablauf',
+       locked: 'Gesperrt',
++      map: 'Karte',
++      unlocked: 'Freigeschaltet',
++      searchNodes: 'Freigeschaltete Knoten suchen',
++      noMatches: 'Keine Treffer',
++      currentScene: 'Aktuelle Szene',
++      locate: 'Aktuelle Szene anzeigen',
++      zoomIn: 'Vergrößern',
++      zoomOut: 'Verkleinern',
++      resetZoom: 'Zoom zurücksetzen',
++      noNodes: 'Noch keine Knoten freigeschaltet',
+       main: 'Haupt',
+       character: 'Route',
+       root: 'Start',
+diff --git a/packages/webgal/src/translations/en.ts b/packages/webgal/src/translations/en.ts
+index 16d4009c8e264c302803f5c60dcce5f8c82d35c8..cf7207a758b55390f4f31a933291997c1527826a 100644
+--- a/packages/webgal/src/translations/en.ts
++++ b/packages/webgal/src/translations/en.ts
+@@ -196,6 +196,16 @@ const en = {
+       title: 'Flowchart',
+       empty: 'No flowchart',
+       locked: 'Locked',
++      map: 'Map',
++      unlocked: 'Unlocked',
++      searchNodes: 'Search unlocked nodes',
++      noMatches: 'No matches',
++      currentScene: 'Current scene',
++      locate: 'Locate current scene',
++      zoomIn: 'Zoom in',
++      zoomOut: 'Zoom out',
++      resetZoom: 'Reset zoom',
++      noNodes: 'No unlocked nodes yet',
+       main: 'Main',
+       character: 'Route',
+       root: 'Start',
+diff --git a/packages/webgal/src/translations/fr.ts b/packages/webgal/src/translations/fr.ts
+index ffd31e583088bd557fc45e530bf7a44a6f48d2a4..1ac221cbbff6b7b87f2bf8bc00e57e3f8be410f3 100644
+--- a/packages/webgal/src/translations/fr.ts
++++ b/packages/webgal/src/translations/fr.ts
+@@ -189,6 +189,16 @@ const fr = {
+       title: 'Parcours',
+       empty: 'Aucun parcours',
+       locked: 'Verrouillé',
++      map: 'Carte',
++      unlocked: 'Débloqués',
++      searchNodes: 'Chercher parmi les nœuds débloqués',
++      noMatches: 'Aucun résultat',
++      currentScene: 'Scène actuelle',
++      locate: 'Localiser la scène actuelle',
++      zoomIn: 'Agrandir',
++      zoomOut: 'Réduire',
++      resetZoom: 'Réinitialiser le zoom',
++      noNodes: 'Aucun nœud débloqué',
+       main: 'Principal',
+       character: 'Route',
+       root: 'Début',
+diff --git a/packages/webgal/src/translations/jp.ts b/packages/webgal/src/translations/jp.ts
+index 45b14b97f83c60c2d2a60474511225c7abdf9c2d..db34309e01765c830462c07847a244d2008db012 100644
+--- a/packages/webgal/src/translations/jp.ts
++++ b/packages/webgal/src/translations/jp.ts
+@@ -199,6 +199,16 @@ const jp = {
+       title: 'Flowchart',
+       empty: 'フローチャートなし',
+       locked: '未解放',
++      map: 'マップ',
++      unlocked: '解放済み',
++      searchNodes: '解放済みのノードを検索',
++      noMatches: '一致するノードがありません',
++      currentScene: '現在のシーン',
++      locate: '現在のシーンを表示',
++      zoomIn: '拡大',
++      zoomOut: '縮小',
++      resetZoom: '倍率をリセット',
++      noNodes: '解放済みのノードがありません',
+       main: 'メイン',
+       character: 'ルート',
+       root: '開始',
+diff --git a/packages/webgal/src/translations/ko.ts b/packages/webgal/src/translations/ko.ts
+index e7595ecd99a53a9db9df7f91d8b64b94fc152ad1..bf32fca2773ff808a9599f3cfa8227e4405fe139 100644
+--- a/packages/webgal/src/translations/ko.ts
++++ b/packages/webgal/src/translations/ko.ts
+@@ -203,6 +203,16 @@ const ko = {
+       title: '플로차트',
+       empty: '플로차트 없음',
+       locked: '잠김',
++      map: '지도',
++      unlocked: '잠금 해제',
++      searchNodes: '잠금 해제된 노드 검색',
++      noMatches: '검색 결과 없음',
++      currentScene: '현재 장면',
++      locate: '현재 장면으로 이동',
++      zoomIn: '확대',
++      zoomOut: '축소',
++      resetZoom: '확대 초기화',
++      noNodes: '아직 잠금 해제된 노드가 없습니다',
+       main: '메인',
+       character: '루트',
+       root: '시작',
+diff --git a/packages/webgal/src/translations/pt-br.ts b/packages/webgal/src/translations/pt-br.ts
+index e2c8138ce49b36537ae1c27316178d11075157e0..529a613bd7cd476c2f00a45cfdc5ec8e861cac10 100644
+--- a/packages/webgal/src/translations/pt-br.ts
++++ b/packages/webgal/src/translations/pt-br.ts
+@@ -196,6 +196,16 @@ const ptBr = {
+       title: 'Fluxo',
+       empty: 'Nenhum fluxo',
+       locked: 'Bloqueado',
++      map: 'Mapa',
++      unlocked: 'Liberados',
++      searchNodes: 'Buscar nós liberados',
++      noMatches: 'Nenhum resultado',
++      currentScene: 'Cena atual',
++      locate: 'Localizar cena atual',
++      zoomIn: 'Ampliar',
++      zoomOut: 'Reduzir',
++      resetZoom: 'Redefinir zoom',
++      noNodes: 'Nenhum nó liberado ainda',
+       main: 'Principal',
+       character: 'Rota',
+       root: 'Início',
+diff --git a/packages/webgal/src/translations/zh-cn.ts b/packages/webgal/src/translations/zh-cn.ts
+index 3c84f26129db1fb82368f5d4ba3fb34cc85c97a4..de5d346414e36c05b66c60ec60c109c0d787ebc1 100644
+--- a/packages/webgal/src/translations/zh-cn.ts
++++ b/packages/webgal/src/translations/zh-cn.ts
+@@ -203,6 +203,16 @@ const zhCn = {
+       title: '流程图',
+       empty: '暂无流程图',
+       locked: '未解锁',
++      map: '节点图',
++      unlocked: '已解锁',
++      searchNodes: '搜索已解锁节点',
++      noMatches: '无匹配节点',
++      currentScene: '当前场景',
++      locate: '定位当前场景',
++      zoomIn: '放大',
++      zoomOut: '缩小',
++      resetZoom: '重置缩放',
++      noNodes: '尚未解锁节点',
+       main: '主线',
+       character: '个人线',
+       root: '开始',
+diff --git a/packages/webgal/src/translations/zh-tw.ts b/packages/webgal/src/translations/zh-tw.ts
+index 7ad9b8427fd646389930a31091191b6f72f46bc8..05297e26054afd74836c8b070b5462a868fd6ba1 100644
+--- a/packages/webgal/src/translations/zh-tw.ts
++++ b/packages/webgal/src/translations/zh-tw.ts
+@@ -203,6 +203,16 @@ const zhTw = {
+       title: '流程圖',
+       empty: '暫無流程圖',
+       locked: '未解鎖',
++      map: '節點圖',
++      unlocked: '已解鎖',
++      searchNodes: '搜尋已解鎖節點',
++      noMatches: '沒有符合的節點',
++      currentScene: '目前場景',
++      locate: '定位目前場景',
++      zoomIn: '放大',
++      zoomOut: '縮小',
++      resetZoom: '重設縮放',
++      noNodes: '尚未解鎖節點',
+       main: '主線',
+       character: '個人線',
+       root: '開始',

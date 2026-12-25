@@ -94,6 +94,23 @@ test('preview status is visible without an error and explains isolation and reco
   h.hooks.unmount();
 });
 
+test('only the embedded template sample removes the overlay, preserving playback errors and author notices', t => {
+  const old = globalThis.window;
+  t.after(() => { if (old === undefined) delete globalThis.window; else globalThis.window = old; });
+  globalThis.window = { parent: {} };
+  const h = harness({ preview: true, templatePreview: true });
+  assert.equal(h.render(), null);
+  h.store.publish({ error: '读取失败' });
+  assert.match(text(error(h.render())), /读取失败/);
+  assert.equal(preview(h.render()), undefined);
+  window.parent = window;
+  assert.match(text(preview(h.render())), /模板样例/);
+  window.parent = {};
+  h.store.publish({ templatePreview: false, error: '' });
+  assert.match(text(preview(h.render())), /存读档已隔离/);
+  h.hooks.unmount();
+});
+
 test('entering preview after mounting updates the notice through its subscription', () => {
   const h = harness();
   h.store.publish({ preview: true });

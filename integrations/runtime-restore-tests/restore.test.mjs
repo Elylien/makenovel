@@ -104,6 +104,118 @@ test('immediate title close waits for validation; retry uses the pre-title snaps
   assert.deepEqual(await runtime.flushPlayerProgressOnClose(), { status: 'skipped', reason: 'title' });
 });
 
+function returnDuringValidation(previous = true) {
+  const check = deferred();
+  h.validateSave = () => check.promise;
+  Object.assign(h.storeState.GUI, { showMenuPanel: false, showBacklog: false });
+  if (previous) h.storeState.saveData.quickSaveData = snapshot('previous');
+  h.currentStage.showText = 'before returning';
+  runtime.backToTitle();
+  h.currentStage.showText = 'empty title';
+  assert.equal(runtime.titleCheckpointState(), 'saving');
+  return check;
+}
+
+for (const previous of [false, true]) {
+  test('continue joins a return checkpoint before reading ' + (previous ? 'over an older save' : 'its first save'), async () => {
+    const states = [];
+    const unsubscribe = runtime.subscribeTitleCheckpoint(() => states.push(runtime.titleCheckpointState()));
+    try {
+      const check = returnDuringValidation(previous);
+      let reads = 0;
+      h.readFast = async () => { reads++; return h.storeState.saveData.quickSaveData; };
+      const epoch = h.WebGAL.sceneManager.getSessionEpoch();
+      const first = runtime.loadFastSaveGame();
+      const second = runtime.loadFastSaveGame();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(h.WebGAL.sceneManager.getSessionEpoch(), epoch);
+      assert.equal(reads, 0);
+      assert.deepEqual(h.writes, []);
+      check.resolve(metadata);
+      assert.deepEqual((await Promise.all([first, second])).sort(), [false, true]);
+      assert.deepEqual(h.writes, [['fast']]);
+      assert.equal(reads, 1);
+      assert.equal(h.currentStage.showText, 'before returning');
+      assert.deepEqual(states, ['saving', 'idle']);
+      assert.equal(h.storeState.GUI.showTitle, false);
+    } finally { unsubscribe(); }
+  });
+}
+
+test('failed returns retain their snapshot across repeated quota errors and never read the previous line', async () => {
+  const check = returnDuringValidation();
+  let reads = 0;
+  h.readFast = async () => { reads++; return h.storeState.saveData.quickSaveData; };
+  const attempts = [];
+  h.dumpFast = async save => {
+    attempts.push(save.nowStageState.showText);
+    if (attempts.length < 3) throw Object.assign(new Error('no space'), { name: 'QuotaExceededError' });
+  };
+  const first = runtime.loadFastSaveGame();
+  check.resolve(metadata);
+  assert.equal(await first, false);
+  assert.equal(runtime.titleCheckpointState(), 'retry');
+  assert.equal(runtime.titleCheckpointIssue(), 'quota');
+  assert.deepEqual(h.errors, []);
+  assert.equal(await runtime.loadFastSaveGame(), false);
+  assert.equal(runtime.titleCheckpointState(), 'retry');
+  assert.equal(reads, 0);
+  assert.equal(h.storeState.GUI.showTitle, true);
+  assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'previous');
+  assert.equal(await runtime.loadFastSaveGame(), true);
+  assert.deepEqual(attempts, Array(3).fill('before returning'));
+  assert.equal(reads, 1);
+  assert.equal(runtime.titleCheckpointState(), 'idle');
+  assert.equal(runtime.titleCheckpointIssue(), undefined);
+  assert.equal(h.currentStage.showText, 'before returning');
+});
+
+test('closing during continue joins the writer once and keeps the title visible', async () => {
+  const check = returnDuringValidation();
+  const resume = runtime.loadFastSaveGame();
+  const closing = runtime.flushPlayerProgressOnClose(42);
+  check.resolve(metadata);
+  assert.equal(await resume, false);
+  assert.deepEqual(await closing, { status: 'saved' });
+  assert.equal(h.storeState.GUI.showTitle, true);
+  assert.deepEqual(h.writes, [['fast']]);
+  assert.equal(h.storeState.saveData.quickSaveData.nowStageState.showText, 'before returning');
+});
+
+test('cancelling a close leaves the title writer available for continue', async () => {
+  const check = returnDuringValidation();
+  const closing = runtime.flushPlayerProgressOnClose(12);
+  runtime.cancelPlayerProgressClose(12);
+  const resume = runtime.loadFastSaveGame();
+  check.resolve(metadata);
+  await closing;
+  assert.equal(await resume, true);
+  assert.deepEqual(h.writes, [['fast']]);
+  assert.equal(h.currentStage.showText, 'before returning');
+});
+
+for (const choice of ['showMenuPanel', 'showExtra', 'showGlobalDialog', 'new game', 'different slot', 'storage change']) {
+  test('a delayed continue yields to ' + choice, async () => {
+    const check = returnDuringValidation();
+    const resume = runtime.loadFastSaveGame();
+    if (choice === 'new game') await runtime.startGame();
+    else if (choice === 'different slot') assert.equal(await runtime.loadGameFromStageData(snapshot('chosen slot')), true);
+    else if (choice === 'storage change') h.storageEpoch++;
+    else h.storeState.GUI[choice] = true;
+    check.resolve(metadata);
+    assert.equal(await resume, false);
+    assert.equal(runtime.titleCheckpointState(), 'idle');
+    if (choice.startsWith('show')) {
+      assert.equal(h.storeState.GUI[choice], true);
+      assert.deepEqual(h.writes, [['fast']]);
+      assert.equal(h.storeState.GUI.showTitle, true);
+    } else {
+      assert.deepEqual(h.writes, []);
+      if (choice === 'different slot') assert.equal(h.currentStage.showText, 'chosen slot');
+    }
+  });
+}
+
 test('exit also waits for manual saves that have not yet entered the write queue', async () => {
   const check = deferred();
   h.validateSave = () => check.promise;
@@ -405,6 +517,40 @@ test("successful restore commits native parent frame and child locals only after
   assert.equal(h.WebGAL.sceneManager.lockSceneWrite, false);
   save.sceneData.currentLocals.child = 99;
   assert.equal(h.WebGAL.sceneManager.sceneData.currentLocals.child, 7);
+});
+test("an empty chart history regains exactly one independent snapshot of the displayed line", async () => {
+  const save = snapshot("rendered with variables");
+  assert.equal(await runtime.loadGameFromStageData(save), true);
+  const history = h.WebGAL.backlogManager.getBacklog();
+  assert.deepEqual(history, [{
+    makenovel: save.makenovel, currentStageState: save.nowStageState, saveScene: save.sceneData,
+  }]);
+  assert.deepEqual(save.backlog, []);
+  h.currentStage.GameVar.score = 15;
+  save.sceneData.currentLocals.child = 11;
+  assert.equal(history[0].currentStageState.GameVar.score, 1);
+  assert.equal(history[0].saveScene.currentLocals.child, 7);
+  save.backlog = clone(history);
+  save.nowStageState.showText = "different";
+  assert.equal(await runtime.loadGameFromStageData(save), true);
+  assert.deepEqual(h.WebGAL.backlogManager.getBacklog(), save.backlog);
+});
+test("a partial dialogue, holder, control instruction or blank stage cannot create a history entry", async () => {
+  for (const [action, text, partial] of [
+    ["say:two -notend;", "partial", false], ["say:two;", "partial", true],
+    ["", "previous", false], ["label:before;", "previous", false], ["say:two;", " ", false],
+  ]) {
+    const save = snapshot(text);
+    save.nowStageState.isDialogNotend = partial;
+    h.validateLoad = async () => {
+      const data = preflight();
+      data.rawScene = raw.replace("say:two;", action);
+      data.sceneSources.set(save.sceneData.sceneUrl, data.rawScene);
+      return data;
+    };
+    assert.equal(await runtime.loadGameFromStageData(save), true, action);
+    assert.deepEqual(h.WebGAL.backlogManager.getBacklog(), [], action);
+  }
 });
 test("failed preflight leaves playing scene, stage, backlog, visibility and performances intact", async () => {
   const before = state();

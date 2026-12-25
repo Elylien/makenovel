@@ -1,0 +1,2084 @@
+diff --git a/packages/webgal/src/Core/gameScripts/unlockCg.ts b/packages/webgal/src/Core/gameScripts/unlockCg.ts
+index 1ea7ff27937d65038ed104cbdb8d6d074c8a68b3..65f1503cc1af010a1a786246f0abe44da45421e2 100644
+--- a/packages/webgal/src/Core/gameScripts/unlockCg.ts
++++ b/packages/webgal/src/Core/gameScripts/unlockCg.ts
+@@ -5,15 +5,19 @@ import { unlockCgInUserData } from '@/store/userDataReducer';
+ import { logger } from '@/Core/util/logger';
+ import { dumpToStorageFast } from '@/Core/controller/storage/storageController';
+ 
+-import { getStringArgByKey, getNumberArgByKey } from '../util/getSentenceArg';
++import { getBooleanArgByKey, getStringArgByKey, getNumberArgByKey } from '../util/getSentenceArg';
+ 
+ /**
+  * 解锁cg
+  * @param sentence
+  */
+ export const unlockCg = (sentence: ISentence): IPerform => {
+-  const url = sentence.content;
+-  const name = getStringArgByKey(sentence, 'name') ?? sentence.content;
++  // Legacy unlockCg entries, including motion backgrounds, belong to
++  // game/background. A clip explicitly picked in the video library belongs to
++  // game/video. Do not change parser output, mutate the sentence or use ../.
++  const video = getBooleanArgByKey(sentence, 'video') && /\.(mp4|webm|m4v|ogv|mov|mkv)$/i.test(sentence.content);
++  const url = video ? sentence.content.replace(/^\.\/game\/background\//, './game/video/') : sentence.content;
++  const name = getStringArgByKey(sentence, 'name') ?? url;
+   const series = getStringArgByKey(sentence, 'series') ?? 'default';
+   const order = getNumberArgByKey(sentence, 'order') ?? 0;
+   logger.info(`解锁CG：${name}，路径：${url}，所属系列：${series}，排序：${order}`);
+diff --git a/packages/webgal/src/UI/Backlog/backlog.module.scss b/packages/webgal/src/UI/Backlog/backlog.module.scss
+index 540292a3aa3406b580994edf47520bd97d3e3341..033e47aedf65b7a1de5c5cfac56ebdd8c77f51c1 100644
+--- a/packages/webgal/src/UI/Backlog/backlog.module.scss
++++ b/packages/webgal/src/UI/Backlog/backlog.module.scss
+@@ -1,61 +1,8 @@
+-.Backlog_main {
+-  position: absolute;
+-  inset: 0;
+-  z-index: 15;
+-  display: flex;
+-  flex-direction: column;
+-  box-sizing: border-box;
+-  padding: 1.35em 3.5% 1.25em;
+-  gap: .95em;
+-  background: #f0f3f8;
+-  color: #19273e;
+-  color-scheme: light;
+-  font: 130%/1.45 "资源圆体", "Microsoft YaHei UI", sans-serif;
+-  user-select: text;
+-  :where(button, input, select) {
+-    box-sizing: border-box;
+-    font: inherit;
+-    background: #fff;
+-    color: #34455e;
+-    border: 2px solid #bbcce4;
+-    border-radius: .36em;
+-    padding: .37em .75em;
+-  }
+-  :where(button) {
+-    cursor: pointer;
+-    user-select: none;
+-    white-space: nowrap;
+-    &:enabled:hover { color: #174799; background: #f7faff; border-color: #779eda; }
+-    &:disabled { opacity: .6; cursor: default; }
+-    &[aria-pressed=true] { background: #e4edff; border-color: #9dbdf2; color: #194499; }
+-  }
+-  :where(input, select, button, summary):focus-visible { outline: 4px solid #2455b7; outline-offset: 3px; }
+-}
+-.top {
+-  display: flex;
+-  align-items: center;
+-  gap: 1em;
+-  h1 { flex: 0 0 19%; margin: 0; font-size: 1.44em; font-weight: 600; }
+-  nav { display: flex; gap: .45em; }
+-}
+-.close {
+-  display: flex;
+-  align-items: center;
+-  padding: .42em;
+-  margin-left: auto;
+-  background: transparent;
+-  border-color: transparent;
+-  line-height: 0;
+-}
+-.filters {
+-  display: flex;
+-  align-items: center;
+-  gap: 1em;
+-  color: #485b74;
+-  input { width: 38%; }
+-  input::placeholder { color: #647791; }
+-  span { font-size: .94em; font-variant-numeric: tabular-nums; }
+-}
++@use '../collections';
++
++.Backlog_main { @include collections.surface(15); }
++@include collections.toolbar;
++
+ .list {
+   box-sizing: border-box;
+   min-height: 0;
+diff --git a/packages/webgal/src/UI/Extra/Extra.tsx b/packages/webgal/src/UI/Extra/Extra.tsx
+index 8a544eb3be28b1d95ed133fae9534fe05fbdd770..e7888dd7e41e3cae3e2afa2c69a83f81f73dc2b3 100644
+--- a/packages/webgal/src/UI/Extra/Extra.tsx
++++ b/packages/webgal/src/UI/Extra/Extra.tsx
+@@ -1,44 +1,88 @@
+ import styles from './extra.module.scss';
++import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+ import { useDispatch, useSelector } from 'react-redux';
+ import { RootState } from '@/store/store';
+ import { setVisibility } from '@/store/GUIReducer';
+ import { CloseSmall } from '@icon-park/react';
+-import { ExtraBgm } from '@/UI/Extra/ExtraBgm';
+-import { ExtraCg } from './ExtraCg';
+ import useTrans from '@/hooks/useTrans';
+ import useSoundEffect from '@/hooks/useSoundEffect';
++import { hasVerifiedFile } from '@/Core/controller/storage/makenovelCompatibility';
++import { Category, filterResources, galleryItems } from './appreciation';
++import { ExtraBgm } from './ExtraBgm';
++import { ExtraCg } from './ExtraCg';
++
++const categories: Category[] = ['art', 'music', 'movies'];
+ 
+ export function Extra() {
+-  const { playSeClick } = useSoundEffect();
+-  const showExtra = useSelector((state: RootState) => state.GUI.showExtra);
+-  const dispatch = useDispatch();
++  const open = useSelector((state: RootState) => state.GUI.showExtra);
++  return open ? <Gallery /> : null;
++}
+ 
++function Gallery() {
+   const t = useTrans('extra.');
++  const dispatch = useDispatch();
++  const { playSeClick } = useSoundEffect();
++  const records = useSelector((state: RootState) => state.userData.appreciationData);
++  const groups = useMemo(() => galleryItems(records, hasVerifiedFile), [records]);
++  const [tab, setTab] = useState<Category>(() => categories.find(id => groups[id].length) ?? 'art');
++  const [query, setQuery] = useState('');
++  const tabs = useRef<HTMLElement>(null);
++  const shown = useMemo(() => filterResources(groups[tab], query), [groups, tab, query]);
++  const close = () => {
++    playSeClick();
++    dispatch(setVisibility({ component: 'showExtra', visibility: false }));
++  };
++  useLayoutEffect(() => {
++    const previous = document.activeElement as HTMLElement | null;
++    tabs.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({ preventScroll: true });
++    return () => { if (previous?.isConnected) previous.focus({ preventScroll: true }); };
++  }, []);
++
+   return (
+-    <>
+-      {showExtra && (
+-        <div className={styles.extra}>
+-          <div className={styles.extra_top}>
+-            <CloseSmall
+-              className={styles.extra_top_icon}
+-              onClick={() => {
+-                dispatch(setVisibility({ component: 'showExtra', visibility: false }));
+-                playSeClick();
+-              }}
+-              onMouseEnter={playSeClick}
+-              theme="outline"
+-              size="4em"
+-              fill="#fff"
+-              strokeWidth={3}
+-            />
+-            <div className={styles.extra_title}>{t('title')}</div>
+-          </div>
+-          <div className={styles.mainContainer}>
+-            <ExtraCg />
+-            <ExtraBgm />
+-          </div>
+-        </div>
+-      )}
+-    </>
++    <div className={styles.extra} role="dialog" aria-modal="true" aria-label={t('title')}
++      onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
++      onPointerDown={event => event.stopPropagation()}
++      onKeyUp={event => event.stopPropagation()}
++      onKeyDown={event => {
++        event.stopPropagation();
++        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
++        if (event.key === 'Escape') {
++          event.preventDefault();
++          if (query && (event.target as HTMLElement).matches('input[type="search"]')) setQuery('');
++          else close();
++        }
++        if (event.key === 'Tab') {
++          const panel = event.currentTarget.querySelector('[role="dialog"]') ?? event.currentTarget;
++          const items = [...panel.querySelectorAll<HTMLElement>('button:enabled, input:enabled, video[controls], [tabindex="0"]')]
++            .filter(el => el.getClientRects().length && !el.closest('[hidden]'));
++          const first = items[0], last = items[items.length - 1];
++          if (first && last && (event.shiftKey ? first : last) === event.target) {
++            event.preventDefault();
++            (event.shiftKey ? last : first).focus();
++          }
++        }
++      }}>
++      <header className={styles.top}>
++        <h1>{t('title')}</h1>
++        <nav ref={tabs} aria-label={t('category')}>
++          {categories.map(id => (
++            <button key={id} type="button" aria-pressed={tab === id} onClick={() => {
++              if (tab !== id) { setTab(id); setQuery(''); }
++            }}>{t(id)} <span>{groups[id].length}</span></button>
++          ))}
++        </nav>
++        <button type="button" className={styles.close} aria-label={t('close')} onClick={close}>
++          <CloseSmall theme="outline" size="1.45em" fill="currentColor" strokeWidth={3} />
++        </button>
++      </header>
++      <div className={styles.filters}>
++        <input type="search" aria-label={t('search')} placeholder={t('search')} value={query}
++          onChange={event => setQuery(event.target.value)} />
++        <span role="status">{query.trim() && shown.length + ' / ' + groups[tab].length}</span>
++      </div>
++      {shown.length === 0 ? <p className={styles.empty}>{t(groups[tab].length ? 'noResults' : 'empty')}</p>
++        : tab === 'music' ? <ExtraBgm items={shown} />
++          : <ExtraCg key={tab} items={shown} movies={tab === 'movies'} />}
++    </div>
+   );
+ }
+diff --git a/packages/webgal/src/UI/Extra/ExtraBgm.tsx b/packages/webgal/src/UI/Extra/ExtraBgm.tsx
+index 7115a18427691b65c24491bc06ddcad2c73c0d4c..85b5c902270115ca5d08ff67b6ec44536ca6ba4c 100644
+--- a/packages/webgal/src/UI/Extra/ExtraBgm.tsx
++++ b/packages/webgal/src/UI/Extra/ExtraBgm.tsx
+@@ -1,139 +1,79 @@
+-import { useDispatch, useSelector } from 'react-redux';
+-import { RootState } from '@/store/store';
+-import React from 'react';
+-import styles from '@/UI/Extra/extra.module.scss';
+-import { useValue } from '@/hooks/useValue';
+-import { GoEnd, GoStart, MusicList, PlayOne, SquareSmall } from '@icon-park/react';
+-import useSoundEffect from '@/hooks/useSoundEffect';
+-import { setGuiAsset } from '@/store/GUIReducer';
++import { useLayoutEffect, useRef, useState } from 'react';
++import { MusicList } from '@icon-park/react';
++import useTrans from '@/hooks/useTrans';
++import { SeekBar } from './SeekBar';
++import { Resource } from './appreciation';
++import { useMediaPreview } from './useMediaPreview';
++import styles from './extra.module.scss';
+ 
+-export function ExtraBgm() {
+-  const { playSeClick, playSeEnter } = useSoundEffect();
+-  // 检查当前正在播放的bgm是否在bgm列表内
+-  const currentBgmSrc = useSelector((state: RootState) => state.GUI.titleBgm);
+-  const extraState = useSelector((state: RootState) => state.userData.appreciationData);
+-  const initName = 'Title_BGM';
+-  // 是否展示 bgm 列表
+-  const isShowBgmList = useValue(false);
+-  let foundCurrentBgmName = initName;
+-  let foundCurrentBgmIndex = -1;
+-  const iconSize = 39;
+-  const bgmPlayerHeight = isShowBgmList.value ? '80%' : '10%';
+-  const bgmListLen = extraState.bgm.length;
+-  extraState.bgm.forEach((e, i) => {
+-    if (e.url === currentBgmSrc) {
+-      foundCurrentBgmName = e.name;
+-      foundCurrentBgmIndex = i;
+-    }
+-  });
+-  const currentPlayingBgmName = useValue('');
+-  if (foundCurrentBgmName !== initName && foundCurrentBgmName !== currentPlayingBgmName.value) {
+-    currentPlayingBgmName.set(foundCurrentBgmName);
+-  }
+-  const dispatch = useDispatch();
+-
+-  function setBgmByIndex(index: number) {
+-    const e = extraState.bgm[index];
+-    currentPlayingBgmName.set(e.name);
+-    dispatch(setGuiAsset({ asset: 'titleBgm', value: e.url }));
+-  }
+-
+-  const showBgmList = extraState.bgm.map((e, i) => {
+-    let className = styles.bgmElement;
+-    if (e.name === currentPlayingBgmName.value) {
+-      className = className + ' ' + styles.bgmElement_active;
+-    }
+-    return (
+-      <div
+-        onClick={() => {
+-          playSeClick();
+-          currentPlayingBgmName.set(e.name);
+-          dispatch(setGuiAsset({ asset: 'titleBgm', value: e.url }));
+-        }}
+-        key={e.name}
+-        className={className}
+-        style={{
+-          animationDelay: `${i * 150}ms`,
+-        }}
+-        onMouseEnter={playSeEnter}
+-      >
+-        {e.name}
++function Transport({ current, change, stop, single }: {
++  current: Resource; change: (step: number) => void; stop: () => void; single: boolean;
++}) {
++  const t = useTrans('extra.');
++  const player = useMediaPreview<HTMLAudioElement>(current.src, 'audio');
++  const [loop, setLoop] = useState(false);
++  return (
++    <section className={styles.transport} aria-label={t('preview')}>
++      <audio ref={player.media} loop={loop} />
++      <MusicList theme="outline" size="3em" fill="#4069af" strokeWidth={3} />
++      <strong>{current.name}</strong>
++      {current.series && <small>{current.series}</small>}
++      {current.problem ? <p role="alert">{t(current.problem)}</p> : player.failed ? (
++        <div className={styles.issue} role="alert">
++          {t('unreadable')}
++          <button type="button" onClick={player.retry}>{t('retry')}</button>
++        </div>
++      ) : <>
++        <SeekBar {...player} />
++        <div className={styles.controls}>
++          <button type="button" disabled={single} onClick={() => change(-1)}>{t('prevSong')}</button>
++          <button type="button" className={styles.primary} onClick={player.toggle}>
++            {t(player.playing ? 'pause' : 'play')}
++          </button>
++          <button type="button" disabled={single} onClick={() => change(1)}>{t('nextSong')}</button>
++        </div>
++      </>}
++      <div className={styles.controls}>
++        {!current.problem && <button type="button" aria-pressed={loop} onClick={() => setLoop(!loop)}>{t('loop')}</button>}
++        <button type="button" onClick={stop}>{t('stop')}</button>
+       </div>
+-    );
+-  });
++    </section>
++  );
++}
+ 
+-  // If there are no BGM tracks available, don't render the player controls
+-  if (bgmListLen === 0) {
+-    return null;
+-  }
++export function ExtraBgm({ items }: { items: Resource[] }) {
++  const t = useTrans('extra.');
++  const [selected, select] = useState<string>();
++  const at = items.findIndex(item => item.id === selected);
++  const current = items[at];
++  const list = useRef<HTMLDivElement>(null);
++  useLayoutEffect(() => {
++    if (!current) select(undefined);
++    else list.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
++  }, [current]);
++  const stop = () => {
++    list.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
++    select(undefined);
++  };
+ 
+   return (
+-    <div className={styles.bgmContainer} style={{ maxHeight: bgmPlayerHeight }}>
+-      <div className={styles.bgmPlayerMain}>
+-        <div
+-          onClick={() => {
+-            playSeClick();
+-            if (foundCurrentBgmIndex <= 0) {
+-              setBgmByIndex(bgmListLen - 1);
+-            } else {
+-              setBgmByIndex(foundCurrentBgmIndex - 1);
+-            }
+-          }}
+-          onMouseEnter={playSeEnter}
+-          className={styles.bgmControlButton}
+-        >
+-          <GoStart theme="filled" size={iconSize} fill="#fff" strokeWidth={3} strokeLinejoin="miter" />
+-        </div>
+-        <div
+-          onClick={() => {
+-            playSeClick();
+-            const bgmControl: HTMLAudioElement = document.getElementById('currentBgm') as HTMLAudioElement;
+-            bgmControl?.play().then();
+-          }}
+-          onMouseEnter={playSeEnter}
+-          className={styles.bgmControlButton}
+-        >
+-          <PlayOne theme="filled" size={iconSize} fill="#fff" strokeWidth={3} strokeLinejoin="miter" />
+-        </div>
+-        <div
+-          onClick={() => {
+-            playSeClick();
+-            if (foundCurrentBgmIndex >= bgmListLen - 1) {
+-              setBgmByIndex(0);
+-            } else {
+-              setBgmByIndex(foundCurrentBgmIndex + 1);
+-            }
+-          }}
+-          onMouseEnter={playSeEnter}
+-          className={styles.bgmControlButton}
+-        >
+-          <GoEnd theme="filled" size={iconSize} fill="#fff" strokeWidth={3} strokeLinejoin="miter" />
+-        </div>
+-        <div
+-          onClick={() => {
+-            playSeClick();
+-            const bgmControl: HTMLAudioElement = document.getElementById('currentBgm') as HTMLAudioElement;
+-            bgmControl.pause();
+-          }}
+-          onMouseEnter={playSeEnter}
+-          className={styles.bgmControlButton}
+-        >
+-          <SquareSmall theme="filled" size={iconSize} fill="#fff" strokeWidth={3} strokeLinejoin="miter" />
+-        </div>
+-        <div className={styles.bgmName}>{foundCurrentBgmName}</div>
+-        <div
+-          onClick={() => {
+-            playSeClick();
+-            isShowBgmList.set(!isShowBgmList.value);
+-          }}
+-          onMouseEnter={playSeEnter}
+-          className={styles.bgmControlButton}
+-          style={{ marginLeft: 'auto' }}
+-        >
+-          <MusicList theme="filled" size={iconSize} fill="#fff" strokeWidth={3} strokeLinejoin="miter" />
+-        </div>
++    <div className={styles.music}>
++      <div ref={list} role="region" aria-label={t('music')} className={styles.tracks}>
++        {items.map((item, index) => (
++          <button key={item.id} type="button" onClick={() => select(item.id)}
++            aria-pressed={item.id === selected} aria-label={item.name} title={item.name}>
++            <span>{String(index + 1).padStart(2, '0')}</span>
++            <span className={styles.truncated}>{item.name}</span>
++            <small className={styles.truncated}>{item.problem ? t(item.problem) : item.series}</small>
++          </button>
++        ))}
+       </div>
+-      {isShowBgmList.value && <div className={styles.bgmListContainer}> {showBgmList}</div>}
++      {current ? <Transport current={current} single={items.length === 1} stop={stop}
++        change={step => select(items[(at + step + items.length) % items.length].id)} /> :
++        <div className={styles.transport}>
++          <MusicList theme="outline" size="3em" fill="#4069af" strokeWidth={3} />
++          <span>{t('selectSong')}</span>
++        </div>}
+     </div>
+   );
+ }
+diff --git a/packages/webgal/src/UI/Extra/ExtraCg.tsx b/packages/webgal/src/UI/Extra/ExtraCg.tsx
+index 698f920fa85d73a6cc75af20ff3d3eb59e9e79ec..166434a399768d23c9627039bffef3139b03b88f 100644
+--- a/packages/webgal/src/UI/Extra/ExtraCg.tsx
++++ b/packages/webgal/src/UI/Extra/ExtraCg.tsx
+@@ -1,121 +1,70 @@
+-import styles from '@/UI/Extra/extra.module.scss';
+-import React, { useMemo } from 'react';
+-import { useSelector } from 'react-redux';
+-import { RootState } from '@/store/store';
+-import { useValue } from '@/hooks/useValue';
+-import './extraCG_animation_List.scss';
+-import { ExtraCgElement, isVideoFile } from '@/UI/Extra/ExtraCgElement';
+-import useSoundEffect from '@/hooks/useSoundEffect';
+-import { IAppreciationAsset } from '@/store/userDataInterface';
++import { useLayoutEffect, useMemo, useRef, useState } from 'react';
++import useTrans from '@/hooks/useTrans';
++import { groupResources, Resource } from './appreciation';
++import { Artwork, ExtraCgElement } from './ExtraCgElement';
++import styles from './extra.module.scss';
+ 
+-interface IExtraCgDisplayItem {
+-  key: string;
+-  name: string;
+-  resources: IAppreciationAsset[];
+-}
++const perPage = 8;
+ 
+-export function ExtraCg() {
+-  const cgPerPage = 8;
+-  const extraState = useSelector((state: RootState) => state.userData.appreciationData);
+-  const groupedCgList = useMemo(() => buildGroupedCgList(extraState.cg), [extraState.cg]);
+-  const pageNumber = Math.ceil(groupedCgList.length / cgPerPage);
+-  const currentPage = useValue(1);
+-  const { playSeEnter, playSeClick } = useSoundEffect();
++export function ExtraCg({ items, movies }: { items: Resource[]; movies: boolean }) {
++  const t = useTrans('extra.');
++  const groups = useMemo(() => groupResources(items, !movies), [items, movies]);
++  const [page, setPage] = useState(0);
++  const [selected, select] = useState<string>();
++  const index = useMemo(() => groups.flat(), [groups]);
++  const at = index.findIndex(item => item.id === selected);
++  const pages = Math.ceil(groups.length / perPage);
++  const current = Math.min(page, pages - 1);
++  const grid = useRef<HTMLDivElement>(null);
++  const restore = useRef<number>();
++  const range = groups.slice(current * perPage, (current + 1) * perPage);
+ 
+-  // 开始生成立绘鉴赏的图片
+-  const showCgList = [];
+-  const len = groupedCgList.length;
+-  for (
+-    let i = (currentPage.value - 1) * cgPerPage;
+-    i < Math.min(len, (currentPage.value - 1) * cgPerPage + cgPerPage);
+-    i++
+-  ) {
+-    const index = i - (currentPage.value - 1) * cgPerPage;
+-    const deg = Random(-5, 5);
+-    const temp = (
+-      <ExtraCgElement
+-        name={groupedCgList[i].name}
+-        resources={groupedCgList[i].resources}
+-        transformDeg={deg}
+-        index={index}
+-        key={groupedCgList[i].key}
+-      />
+-    );
+-    showCgList.push(temp);
+-  }
++  useLayoutEffect(() => { setPage(0); select(undefined); }, [items]);
++  useLayoutEffect(() => {
++    if (at >= 0 || restore.current === undefined) return;
++    const button = grid.current?.querySelectorAll('button')[restore.current];
++    restore.current = undefined;
++    button?.focus({ preventScroll: true });
++  }, [at]);
++  const back = () => {
++    const group = groups.findIndex(rows => rows.some(row => row.id === selected));
++    restore.current = Math.max(0, group) % perPage;
++    setPage(Math.max(0, Math.floor(group / perPage)));
++    select(undefined);
++  };
+ 
+-  // 生成cg鉴赏的导航
+-  const showNav = [];
+-  for (let i = 1; i <= pageNumber; i++) {
+-    let className = styles.cgNav;
+-    if (currentPage.value === i) {
+-      className = className + ' ' + styles.cgNav_active;
+-    }
+-    const temp = (
+-      <div
+-        onClick={() => {
+-          currentPage.set(i);
+-          playSeClick();
+-        }}
+-        key={'nav' + i}
+-        onMouseEnter={playSeEnter}
+-        className={className}
+-      >
+-        {i}
+-      </div>
+-    );
+-    showNav.push(temp);
+-  }
++  if (at >= 0) return (
++    <ExtraCgElement item={index[at]} movies={movies} position={at} count={index.length}
++      move={value => select(index[value].id)} back={back} />
++  );
+ 
+   return (
+-    <div className={styles.cgMain}>
+-      <div className={styles.cgShowDiv}>
+-        <div className={styles.cgShowDivWarpper}>{showNav}</div>
++    <>
++      <div className={styles.grid} role="region" aria-label={t(movies ? 'movies' : 'art')} ref={grid}>
++        {range.map(group => {
++          const first = group[0];
++          const label = group.length > 1 ? first.series : first.name;
++          return (
++            <button type="button" className={styles.tile} key={first.id} title={label} aria-label={label}
++              onClick={() => select(first.id)}>
++              <span className={styles.thumb}>
++                {first.problem ? <span>{t(first.problem)}</span> : movies ?
++                  <span className={styles.movieIcon} aria-hidden="true">▶</span> :
++                  <Artwork key={first.src} item={first} />}
++              </span>
++              <span className={styles.caption}>
++                <span className={styles.truncated}>{label}</span>
++                {group.length > 1 && <span className={styles.badge}>{group.length}</span>}
++              </span>
++            </button>
++          );
++        })}
+       </div>
+-      <div className={styles.cgContainer}>{showCgList}</div>
+-    </div>
++      {pages > 1 && <footer className={styles.pages}>
++        <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>{t('prevPage')}</button>
++        <span aria-live="polite">{current + 1} / {pages}</span>
++        <button type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>{t('nextPage')}</button>
++      </footer>}
++    </>
+   );
+ }
+-
+-function Random(min: number, max: number) {
+-  return Math.round(Math.random() * (max - min)) + min;
+-}
+-
+-function buildGroupedCgList(cgList: IAppreciationAsset[]): IExtraCgDisplayItem[] {
+-  const groupedCgList: IExtraCgDisplayItem[] = [];
+-  const seriesIndexMap = new Map<string, number>();
+-
+-  cgList.forEach((cg, index) => {
+-    // 视频不进行分组
+-    if (cg.series !== 'default' && !isVideoFile(cg.url)) {
+-      const groupedIndex = seriesIndexMap.get(cg.series);
+-      if (groupedIndex !== undefined) {
+-        groupedCgList[groupedIndex].resources.push(cg);
+-        return;
+-      }
+-
+-      seriesIndexMap.set(cg.series, groupedCgList.length);
+-      groupedCgList.push({
+-        key: `series:${cg.series}`,
+-        name: cg.name,
+-        resources: [cg],
+-      });
+-      return;
+-    }
+-
+-    groupedCgList.push({
+-      key: `default:${index}:${cg.url}`,
+-      name: cg.name,
+-      resources: [cg],
+-    });
+-  });
+-
+-  return groupedCgList.map((groupedCg) => ({
+-    ...groupedCg,
+-    resources: groupedCg.resources.length > 1 ? [...groupedCg.resources].sort(sortCgByOrder) : groupedCg.resources,
+-  }));
+-}
+-
+-function sortCgByOrder(prev: IAppreciationAsset, next: IAppreciationAsset) {
+-  return (prev.order ?? 0) - (next.order ?? 0);
+-}
+diff --git a/packages/webgal/src/UI/Extra/ExtraCgElement.tsx b/packages/webgal/src/UI/Extra/ExtraCgElement.tsx
+index 7ad92ebb429272b1b8ce278b2e605518449845c4..9dd0ad50eee9f6b1772ee4038bb2b7f517393f0b 100644
+--- a/packages/webgal/src/UI/Extra/ExtraCgElement.tsx
++++ b/packages/webgal/src/UI/Extra/ExtraCgElement.tsx
+@@ -1,155 +1,150 @@
+-import { useValue } from '@/hooks/useValue';
+-import styles from '@/UI/Extra/extra.module.scss';
+-import React, { useMemo, useState } from 'react';
+-import useSoundEffect from '@/hooks/useSoundEffect';
+-import { IAppreciationAsset } from '@/store/userDataInterface';
++import { useLayoutEffect, useRef, useState } from 'react';
++import useTrans from '@/hooks/useTrans';
++import type { Resource } from './appreciation';
++import { SeekBar } from './SeekBar';
++import { useMediaPreview } from './useMediaPreview';
++import styles from './extra.module.scss';
+ 
+-export const isVideoFile = (url: string) => {
+-  const extension = url.split('.').pop()?.toLowerCase() || '';
+-  return ['mp4', 'webm', 'mkv'].includes(extension);
+-};
+-
+-interface IProps {
+-  name: string;
+-  resources: IAppreciationAsset[];
+-  transformDeg: number;
+-  index: number;
++export function Artwork({ item }: { item: Resource }) {
++  const t = useTrans('extra.');
++  const [failed, setFailed] = useState(false);
++  return failed ? <span>{t('unreadable')}</span>
++    : <img src={item.src} alt="" draggable={false} onError={() => setFailed(true)} />;
+ }
+ 
+-export function ExtraCgElement(props: IProps) {
+-  const showFull = useValue(false);
+-  const [currentResourceIndex, setCurrentResourceIndex] = useState(0);
+-  const { playSeEnter, playSeClick } = useSoundEffect();
+-  const previewResource = props.resources[0];
+-  const currentResource = props.resources[currentResourceIndex] ?? previewResource;
+-
+-  // Determine if the resource is a video based on file extension
+-  const isVideo = useMemo(() => {
+-    return isVideoFile(previewResource.url);
+-  }, [previewResource.url]);
+-
+-  // Determine if the resource is an image based on file extension
+-  const isImage = useMemo(() => {
+-    const extension = previewResource.url.split('.').pop()?.toLowerCase() || '';
+-    return ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp'].includes(extension);
+-  }, [previewResource.url]);
+-  const isStackPreview = props.resources.length > 1 && isImage;
+-  const animationDelay = 100 + props.index * 100;
+-  const stackResources = isStackPreview ? [...props.resources].reverse() : [];
+-
+-  const getStackItemStyle = (index: number, length: number) => {
+-    const offset = index - (length - 1) / 2;
+-    return {
+-      zIndex: index,
+-      animationDelay: `${animationDelay + index * 140}ms`,
+-      '--cg-stack-start-transform': `translate(${offset * 1.5}%, ${offset * -0.8}%) rotate(${offset * 2}deg)`,
+-      '--cg-stack-end-transform': `translate(${offset * 6}%, ${offset * -3}%) rotate(${offset * 6}deg)`,
+-    } as React.CSSProperties;
+-  };
++interface MovieProps {
++  item: Resource;
++  hidden: boolean;
++  show: () => void;
++}
+ 
+-  // Render media content based on resource type
+-  const renderMedia = (resourceUrl: string) => {
+-    if (isVideo) {
+-      return (
+-        <video
+-          src={resourceUrl}
+-          autoPlay
+-          loop
+-          muted
+-          playsInline
+-          style={{
+-            width: '100%',
+-            height: '100%',
+-            objectFit: 'cover',
+-          }}
+-        />
+-      );
+-    } else if (isImage) {
+-      return (
+-        <div
+-          style={{
+-            backgroundImage: `url('${resourceUrl}')`,
+-            backgroundSize: 'cover',
+-            backgroundPosition: 'center',
+-            width: '100%',
+-            height: '100%',
+-          }}
+-        />
+-      );
+-    } else {
+-      // Fallback for unsupported file types
+-      return (
+-        <div
+-          style={{
+-            backgroundImage: `url('${resourceUrl}')`,
+-            backgroundSize: 'cover',
+-            backgroundPosition: 'center',
+-            width: '100%',
+-            height: '100%',
+-          }}
+-        />
+-      );
+-    }
+-  };
++function Movie({ item, hidden, show }: MovieProps) {
++  const t = useTrans('extra.');
++  const player = useMediaPreview<HTMLVideoElement>(item.src, 'video');
++  const [muted, setMuted] = useState(false);
++  const screen = useRef<HTMLButtonElement>(null);
++  useLayoutEffect(() => {
++    if (hidden && player.failed) show();
++    else if (hidden) screen.current?.focus({ preventScroll: true });
++  }, [hidden, player.failed, show]);
++  return (
++    <div className={styles.cinema}>
++      <button ref={screen} type="button" className={styles.screen} hidden={player.failed}
++        aria-label={hidden ? t('showControls') : item.name}
++        onClick={hidden ? show : player.toggle}>
++        <video ref={player.media} muted={muted} preload="metadata" playsInline aria-label={item.name}
++          disablePictureInPicture />
++      </button>
++      {player.failed ? <div className={styles.issue} role="alert">
++        {t('unreadable')}
++        <button type="button" onClick={player.retry}>{t('retry')}</button>
++      </div> : !hidden && (
++        <div className={styles.movieControls}>
++          <button type="button" onClick={player.toggle}>{t(player.playing ? 'pause' : 'play')}</button>
++          <SeekBar {...player} />
++          <button type="button" aria-pressed={muted} onClick={() => setMuted(value => !value)}>{t('mute')}</button>
++        </div>
++      )}
++    </div>
++  );
++}
+ 
+-  const openFullPreview = () => {
+-    setCurrentResourceIndex(0);
+-    showFull.set(true);
+-    playSeClick();
+-  };
++interface ViewerProps {
++  item: Resource;
++  movies: boolean;
++  position: number;
++  count: number;
++  move: (index: number) => void;
++  back: () => void;
++}
+ 
+-  const closeFullPreview = () => {
+-    setCurrentResourceIndex(0);
+-    showFull.set(false);
+-    playSeClick();
++export function ExtraCgElement({ item, movies, position, count, move, back }: ViewerProps) {
++  const t = useTrans('extra.');
++  const [zoom, setZoom] = useState(1);
++  const [hidden, setHidden] = useState(false);
++  const [failed, setFailed] = useState(false);
++  const [attempt, setAttempt] = useState(0);
++  const frame = useRef<HTMLDivElement>(null);
++  const picture = useRef<HTMLButtonElement>(null);
++  const close = useRef<HTMLButtonElement>(null);
++  const name = item.series ? item.series + ' · ' + item.name : item.name;
++  const available = !item.problem && !failed && !movies;
++  const change = (to: number) => {
++    if (to < 0 || to >= count) return;
++    setFailed(false);
++    setHidden(false);
++    setZoom(1);
++    move(to);
+   };
+ 
+-  const handleFullPreviewClick = (e: React.MouseEvent<HTMLDivElement>) => {
+-    e.stopPropagation();
+-
+-    if (currentResourceIndex >= props.resources.length - 1) {
+-      closeFullPreview();
+-      return;
++  useLayoutEffect(() => {
++    if (hidden && !failed) picture.current?.focus({ preventScroll: true });
++    else close.current?.focus({ preventScroll: true });
++  }, [item, hidden, failed]);
++  useLayoutEffect(() => {
++    const area = frame.current;
++    if (area) {
++      area.scrollTop = (area.scrollHeight - area.clientHeight) / 2;
++      area.scrollLeft = (area.scrollWidth - area.clientWidth) / 2;
+     }
+-
+-    playSeClick();
+-    setCurrentResourceIndex((currentIndex) => currentIndex + 1);
+-  };
++  }, [zoom, item]);
+ 
+   return (
+-    <>
+-      {showFull.value && (
+-        <div onClick={closeFullPreview} className={styles.showFullContainer} onMouseEnter={playSeEnter}>
+-          <div className={styles.showFullCgMain} onClick={(e) => handleFullPreviewClick(e)}>
+-            {renderMedia(currentResource.url)}
+-          </div>
++    <div role="dialog" aria-modal="true" aria-label={name} className={styles.viewer}
++      onKeyDown={event => {
++        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || document.fullscreenElement) {
++          event.stopPropagation(); return;
++        }
++        if (event.key === 'Escape') {
++          event.stopPropagation(); event.preventDefault();
++          if (hidden) setHidden(false);
++          else back();
++          return;
++        }
++        if (event.target instanceof HTMLInputElement || event.altKey || event.ctrlKey || event.metaKey) return;
++        if (event.key === 'ArrowLeft') change(position - 1);
++        else if (event.key === 'ArrowRight') change(position + 1);
++        else if (available && (event.key === '+' || event.key === '=')) setZoom(Math.min(3, zoom + 0.5));
++        else if (available && event.key === '-') setZoom(Math.max(1, zoom - 0.5));
++        else if (available && event.key === '0') setZoom(1);
++        else return;
++        event.preventDefault();
++      }}>
++      {item.problem ? <div className={styles.issue} role="alert">{t(item.problem)}</div> :
++        movies ? <Movie key={item.id} item={item} hidden={hidden} show={() => setHidden(false)} /> :
++          failed ? (
++            <div className={styles.issue} role="alert">
++              {t('unreadable')}
++              <button type="button" onClick={() => { setAttempt(n => n + 1); setFailed(false); }}>{t('retry')}</button>
++            </div>
++          ) : (
++            <div className={styles.frame} ref={frame}>
++              <button type="button" className={styles.picture} ref={picture}
++                style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
++                aria-label={t(hidden ? 'showControls' : 'hideControls')} onClick={() => setHidden(!hidden)}>
++                <img key={item.id + ':' + attempt} src={item.src} alt={name} draggable={false}
++                  onError={() => { setFailed(true); setHidden(false); }} />
++              </button>
++            </div>
++          )}
++      {!hidden && <>
++        <div className={styles.viewerTop}>
++          <strong className={styles.truncated} title={name} aria-live="polite">{name}</strong>
++          {available && <>
++            <button type="button" aria-label={t('zoomOut')} disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.5)}>−</button>
++            <button type="button" title={t('fit')} aria-label={t('fit')} onClick={() => setZoom(1)}>{zoom * 100}%</button>
++            <button type="button" aria-label={t('zoomIn')} disabled={zoom >= 3} onClick={() => setZoom(zoom + 0.5)}>+</button>
++          </>}
++          {(available || (movies && !item.problem)) &&
++            <button type="button" onClick={() => setHidden(true)}>{t('hideControls')}</button>}
++          <button type="button" ref={close} onClick={back}>{t('back')}</button>
+         </div>
+-      )}
+-      <div
+-        onClick={openFullPreview}
+-        onMouseEnter={playSeEnter}
+-        style={{
+-          animation: `cg_softIn_${isStackPreview ? 0 : props.transformDeg} 1.5s ease-out ${animationDelay}ms forwards`,
+-        }}
+-        key={props.name}
+-        className={`${styles.cgElement} ${isStackPreview ? styles.cgElementStack : ''}`}
+-      >
+-        {isStackPreview ? (
+-          <>
+-            {stackResources.map((resource, index) => (
+-              <div
+-                className={styles.cgStackItem}
+-                style={getStackItemStyle(index, stackResources.length)}
+-                key={`${resource.url}_${index}`}
+-              >
+-                {renderMedia(resource.url)}
+-              </div>
+-            ))}
+-          </>
+-        ) : (
+-          renderMedia(previewResource.url)
+-        )}
+-      </div>
+-    </>
++        {count > 1 && <div className={styles.viewerBottom}>
++          <button type="button" disabled={!position} onClick={() => change(position - 1)}>{t('previous')}</button>
++          <span>{position + 1} / {count}</span>
++          <button type="button" disabled={position + 1 === count} onClick={() => change(position + 1)}>{t('next')}</button>
++        </div>}
++      </>}
++    </div>
+   );
+ }
+diff --git a/packages/webgal/src/UI/Extra/SeekBar.tsx b/packages/webgal/src/UI/Extra/SeekBar.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..17acd8f89caa7a987be5e878e5f34fb55b6ca8f0
+--- /dev/null
++++ b/packages/webgal/src/UI/Extra/SeekBar.tsx
+@@ -0,0 +1,23 @@
++import useTrans from '@/hooks/useTrans';
++import { elapsed } from './appreciation';
++import styles from './extra.module.scss';
++
++interface Timeline {
++  time: number;
++  duration: number;
++  loading: boolean;
++  seek: (time: number) => void;
++}
++
++export function SeekBar({ time, duration, loading, seek }: Timeline) {
++  const t = useTrans('extra.');
++  return (
++    <div className={styles.progress} aria-busy={loading}>
++      <span>{elapsed(time)}</span>
++      <input type="range" aria-label={t('seek')} aria-valuetext={elapsed(time)} min={0} max={duration || 1}
++        step={0.1} value={Math.min(time, duration)} disabled={!duration}
++        onChange={event => seek(event.currentTarget.valueAsNumber)} />
++      <span>{elapsed(duration)}</span>
++    </div>
++  );
++}
+diff --git a/packages/webgal/src/UI/Extra/appreciation.ts b/packages/webgal/src/UI/Extra/appreciation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..41f6f447a92b23e5b2db2f7d0ed4fadbd7c64957
+--- /dev/null
++++ b/packages/webgal/src/UI/Extra/appreciation.ts
+@@ -0,0 +1,89 @@
++import type { IAppreciation, IAppreciationAsset } from '@/store/userDataInterface';
++
++export type Category = 'art' | 'movies' | 'music';
++export type SourceError = 'missing' | 'invalid' | 'unsupported';
++export interface Resource {
++  id: string;
++  name: string;
++  series: string;
++  order: number;
++  src?: string;
++  problem?: SourceError;
++}
++export type Gallery = Record<Category, Resource[]>;
++export type KnownFile = (path: string) => boolean | undefined;
++
++const movie = /\.(?:mp4|webm|m4v|ogv|mov|mkv)$/i;
++const image = /\.(?:apng|png|webp|avif|jpe?g|gif|bmp|svg)$/i;
++const audio = /\.(?:wav|mp3|ogg|oga|opus|m4a|aac|flac|webm)$/i;
++const types = { art: image, movies: movie, music: audio };
++const roots = { art: /^game\/background\//, movies: /^game\/(?:background|video)\//, music: /^game\/bgm\// };
++
++function localPath(value: string, type: Category) {
++  return roots[type].test(value) && value.split('/').every(part =>
++    part && !/[<>:"/\\|?*\u0000-\u001f\u007f]/u.test(part) && !/[. ]$/u.test(part));
++}
++
++/** Records are data, never fetchable URLs. The parser stores physical names,
++ * while some older works store percent escapes. Prefer an exact inventory hit
++ * and encode each segment once. Fragments, schemes and dot segments are not
++ * allowed to redirect a preview to another file. */
++export function gallerySource(reference: string, type: Category, known: KnownFile): Pick<Resource, 'src' | 'problem'> {
++  const raw = reference.replace(/^\.\//, '');
++  if (!localPath(raw, type)) return { problem: 'invalid' };
++  let path = raw;
++  let found = known(path);
++  if (found !== true && raw.includes('%')) {
++    if (/%2f/i.test(raw)) return { problem: 'invalid' };
++    try {
++      const decoded = raw.split('/').map(decodeURIComponent).join('/');
++      if (!localPath(decoded, type)) return { problem: 'invalid' };
++      if (known(decoded) === true) { path = decoded; found = true; }
++    } catch { /* A literal percent is valid in a filename. */ }
++  }
++  if (!types[type].test(path)) return { problem: 'unsupported' };
++  if (found === false) return { problem: 'missing' };
++  try {
++    return { src: './' + path.split('/').map(encodeURIComponent).join('/') };
++  } catch { return { problem: 'invalid' }; }
++}
++
++export function galleryItems(data: IAppreciation, known: KnownFile): Gallery {
++  const result: Gallery = { art: [], movies: [], music: [] };
++  function add(item: IAppreciationAsset, index: number, music: boolean) {
++    const url = typeof item?.url === 'string' ? item.url : '';
++    const category = music ? 'music' : movie.test(url) ? 'movies' : 'art';
++    const series = typeof item?.series === 'string' && item.series !== 'default' ? item.series : '';
++    const name = typeof item?.name === 'string' && item.name.trim() && item.name !== url
++      ? item.name : url.split('/').pop() || '—';
++    result[category].push({
++      id: category + '-' + index, name, series, order: Number.isFinite(item?.order) ? item.order! : 0,
++      ...gallerySource(url, category, known),
++    });
++  }
++  if (Array.isArray(data?.cg)) data.cg.forEach((item, i) => add(item, i, false));
++  if (Array.isArray(data?.bgm)) data.bgm.forEach((item, i) => add(item, i, true));
++  return result;
++}
++
++export function filterResources(resources: Resource[], search: string) {
++  const needle = search.trim().toLocaleLowerCase();
++  return needle ? resources.filter(item =>
++    item.name.toLocaleLowerCase().includes(needle) || item.series.toLocaleLowerCase().includes(needle)) : resources;
++}
++
++export function groupResources(items: Resource[], groupSeries: boolean): Resource[][] {
++  const groups = new Map<string, Resource[]>();
++  for (const item of items) {
++    const key = groupSeries && item.series ? 'series:' + item.series : item.id;
++    const group = groups.get(key);
++    if (group) group.push(item);
++    else groups.set(key, [item]);
++  }
++  return [...groups.values()].map(group => group.sort((a, b) => a.order - b.order));
++}
++
++export function elapsed(seconds: number) {
++  const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
++  return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
++}
+diff --git a/packages/webgal/src/UI/Extra/extra.module.scss b/packages/webgal/src/UI/Extra/extra.module.scss
+index 02fa0864043cfa9ab9c9a2843dd7c9b2311ad82c..d1e5fd9e786959085e9c83087da4a7dab8af1e46 100644
+--- a/packages/webgal/src/UI/Extra/extra.module.scss
++++ b/packages/webgal/src/UI/Extra/extra.module.scss
+@@ -1,317 +1,188 @@
+-.extra {
+-  width: 100%;
+-  height: 100%;
+-  position: absolute;
+-  top: 0;
+-  left: 0;
+-  z-index: 14;
+-  background-image: linear-gradient(135deg, #93a5cf 0%, #e4efe9 100%);;
+-  padding: 2em 2em 2em 2em;
+-  box-sizing: border-box;
+-}
+-
+-.extra_top {
+-  padding: 0 0 0 0;
+-  display: flex;
+-  height: 10%;
+-}
+-
+-.extra_top_icon {
+-  padding: 0.6em 0.6em 0 0.6em;
+-  border-radius: 1000px;
+-  transform: translate(0, -13px);
+-  cursor: pointer;
+-}
+-
+-.extra_top_icon:hover {
+-  background: rgba(255, 255, 255, 0.25);
+-  animation: extra_icon_softin 0.25s ease-out forwards;
+-}
+-
+-@keyframes extra_icon_softin {
+-  0% {
+-    background: rgba(255, 255, 255, 0);
+-  }
+-  100% {
+-    background: rgba(0, 0, 0, 0.25);
+-  }
+-}
+-
+-
+-.extra_title {
+-  font-family: "思源宋体", serif;
+-  height: 100%;
+-  line-height: 100%;
+-  font-size: 325%;
+-  font-weight: bold;
+-  color: transparent;
+-  background: linear-gradient(150deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 1) 75%, #51A8DD 100%);
+-  -webkit-background-clip: text;
+-}
+-
+-.mainContainer {
+-  box-sizing: border-box;
+-  padding: 0 2em 0 2em;
+-  display: flex;
+-  height: 92%;
+-  flex-flow: column;
+-}
+-
+-.bgmContainer {
+-  left: 50px;
+-  right: 50px;
+-  bottom: 30px;
+-  position: absolute;
+-  overflow: auto;
+-  //width: 100%;
+-  //height: 70%;
+-  box-sizing: border-box;
+-  display: flex;
+-  flex-flow: column-reverse;
+-  align-content: center;
+-  background-image: linear-gradient(315deg, rgba(163, 189, 237, 0.95) 0%, rgba(105, 145, 199, 0.95) 100%);
+-  padding: 1em 2em 1em 2em;
+-  border-radius: 4px;
+-  transition: max-height 0.5s;
+-  z-index: 2;
+-}
++@use '../collections';
++@use 'extraCG_animation_List' as motion;
+ 
+-.bgmListContainer {
+-  z-index: 2;
+-  bottom: 0;
+-  //overflow: hidden;
+-  width: 100%;
+-  box-sizing: border-box;
+-  display: flex;
++.extra {
++  @include collections.surface(14);
++  :where(button) { @include motion.interactive; }
++  :where([hidden]) { display: none; }
++  &:has(.viewer) > :not(.viewer) { visibility: hidden; }
++}
++@include collections.toolbar;
++.top nav span { margin-left: .38em; font-size: .88em; opacity: .84; font-variant-numeric: tabular-nums; }
++.truncated { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.empty { flex: 1; display: grid; place-content: center; color: #566984; }
++.grid {
+   flex: 1;
+-  flex-flow: row;
+-  justify-content: flex-start;
+-  align-items: flex-start;
+-  margin: 0 0 15px 0;
+-  flex-wrap: wrap;
+-  overflow: auto;
+-}
+-
+-.bgmPlayerMain {
+-  display: flex;
+-}
+-
+-.bgmControlButton {
+-  padding: 0.6em 1.2em 0.2em 1.2em;
+-  margin: 0 5px 0 5px;
+-  box-sizing: border-box;
+-  border-radius: 4px;
+-  border: 1px solid rgba(255, 255, 255, 0.5);
+-  cursor: pointer;
+-  transition: background-color 0.33s, color 0.33s;
+-  flex-shrink: 0;
+-}
+-
+-.bgmControlButton:hover {
+-  box-shadow: 0 0 10px 5px rgba(255, 255, 255, 0.35);
+-}
+-
+-.bgmName {
+-  color: rgba(255, 255, 255, 0.8);
+-  font-family: "资源圆体", serif;
+-  font-size: 155%;
+-  margin: 5px 5px 0 15px;
++  min-height: 0;
++  display: grid;
++  grid-template: repeat(2, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
++  gap: .95em;
++}
++.tile {
++  display: grid;
++  grid-template-rows: minmax(0, 1fr) auto;
++  border-radius: .52em;
++  border-color: #ced9ea;
+   overflow: hidden;
++  padding: 0;
++  text-align: start;
++  &:hover { box-shadow: 0 .15em .6em #1e396a14; }
++}
++.thumb {
++  display: grid;
++  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
++  place-items: center;
++  background: #e3eaf4;
++  color: #52657e;
++  white-space: normal;
++  text-align: center;
++  img { width: 100%; height: 100%; object-fit: contain; }
+ }
+-
+-.bgmElement {
+-  font-family: "资源圆体", serif;
+-  padding: 0.5em 1em 0.5em 1em;
+-  overflow: hidden;
+-  background-color: rgba(0, 0, 0, 0.1);
+-  border-radius: 5px;
++.movieIcon {
++  display: grid;
++  place-content: center;
++  background: #36588f;
++  border-radius: 100%;
+   color: white;
+-  font-size: 125%;
+-  margin: 0.5em 1em 0.5em 0.5em;
+-  transition: background-color 1s, color 1s;
+-  opacity: 1;
+-  //animation: bgmElement_In 0.5s forwards ease-out;
+-  cursor: pointer;
+-  width: 28%;
+-  flex-shrink: 0;
+-}
+-
+-@keyframes bgmElement_In {
+-  0% {
+-    opacity: 0.95;
+-    //transform: translate(-50px, 0);
+-  }
+-  100% {
+-    opacity: 1;
+-  }
+-}
+-
+-.bgmElement:hover {
+-  background-color: rgba(255, 255, 255, 0.65);
+-  color: #666;
+-  transition: background-color 0.5s, color 0.5s;
+-}
+-
+-.bgmElement_active {
+-  background-color: rgba(255, 255, 255, 0.85) !important;
+-  color: #666;
+-}
+-
+-.cgMain {
+-  width: 100%;
+-  height: 88%;
+-}
+-
+-.cgContainer {
+-  width: 100%;
+-  display: flex;
+-  flex-wrap: wrap;
+-  justify-content: flex-start;
+-  align-items: flex-start;
+-  align-content: flex-start;
+-  height: 90%;
+-  box-sizing: border-box;
+-  padding: 4em 0 0 2em;
+-}
+-
+-.cgElement {
+-  width: 22.5%;
+-  height: 37.5%;
+-  background-color: rgba(255, 255, 255, 0.75);
+-  box-shadow: 0 0 15px 5px rgba(0, 0, 0, 0.35);
++  width: 2.4em;
++  height: 2.4em;
++  padding-left: .13em;
+   box-sizing: border-box;
+-  padding: 0.75em 0.75em 0.75em 0.75em;
+-  opacity: 0;
+-  margin: 1em 1em 1em 1em;
+-  animation-delay: 100ms;
+-  z-index: 1;
+-  position: relative;
+-  cursor: pointer;
++  font-size: 1.4em;
+ }
+-
+-.cgElementStack {
+-  background-color: transparent;
+-  box-shadow: none;
++.caption {
++  min-width: 0;
++  min-height: 1.6em;
++  display: flex;
++  align-items: center;
++  gap: .6em;
++  padding: .68em .84em;
++}
++.badge {
++  margin-left: auto;
++  background-color: #e4edff;
++  color: #194499;
++  font-size: .84em;
++  border-radius: .3em;
++  padding: .1em .55em;
++}
++.pages, .viewerBottom, .controls, .progress, .issue {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: .7em;
++  font-variant-numeric: tabular-nums;
+ }
+-
+-.cgStackItem {
++.pages, .viewerBottom { gap: 1.3em; }
++.viewer {
++  display: grid;
+   position: absolute;
+-  inset: 0.6em;
+-  box-sizing: border-box;
+-  padding: 0.75em;
+-  background-color: rgba(255, 255, 255, 0.85);
+-  box-shadow: 0 0 15px 5px rgba(0, 0, 0, 0.28);
+-  transform-origin: center 70%;
+-  opacity: 0;
+-  animation: cgStackItemIn 1.5s ease-out both;
+-}
+-
+-@keyframes cgStackItemIn {
+-  0% {
+-    opacity: 0;
+-    transform: var(--cg-stack-start-transform);
++  inset: 0;
++  z-index: 1;
++  color: #edf4ff;
++  background-color: #101724;
++  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
++  .viewerTop, .viewerBottom {
++    background-color: #1b273a;
++    padding: .7em 2.5%;
+   }
+-  20% {
+-    opacity: 1;
++  .viewerTop {
++    grid-row: 1;
++    display: flex;
++    align-items: center;
++    gap: .6em;
++    strong { margin-right: auto; font-size: 1.1em; }
+   }
+-  100% {
+-    opacity: 1;
+-    transform: var(--cg-stack-end-transform);
++  .viewerBottom { grid-row: 3; }
++  :where(button) { color: #ecf2ff; background: #283953; border-color: #526886; }
++  :where(button, video):focus-visible { outline-color: #9ec5ff; }
++  > :is(.issue, .cinema, .frame) { grid-row: 2; }
++  .picture, .picture:hover:enabled {
++    display: block;
++    border: 0;
++    padding: 0;
++    border-radius: 0;
++    background: transparent;
++    outline-offset: -4px;
++    img { display: block; width: 100%; height: 100%; object-fit: contain; }
+   }
+ }
+-
+-.cgShowDiv {
+-  height: 8%;
+-  width: 100%;
++.frame { overflow: auto; overscroll-behavior: contain; }
++.cinema {
++  min-height: 0;
+   display: flex;
+-  flex-flow: row;
++  flex-direction: column;
+   justify-content: center;
+-  align-items: flex-end;
++  .screen, .screen:hover:enabled {
++    min-height: 0;
++    flex: 1;
++    padding: 0;
++    border: 0;
++    background-color: transparent;
++    outline-offset: -4px;
++    video { display: block; width: 100%; height: 100%; object-fit: contain; }
++  }
+ }
+-
+-.cgShowDivWarpper {
++.movieControls {
+   display: flex;
+-  flex-flow: row;
+-  justify-content: flex-start;
+-  align-items: flex-end;
+-  //background: rgba(255, 255, 255, 0.35);
+-  border-radius: 7px;
+-  padding: 12px 15px;
+-  width: 100%;
+-  max-width: 100%;
+-  overflow-x: auto;
+-  overflow-y: hidden;
+-  flex-wrap: nowrap;
+-  -webkit-overflow-scrolling: touch;
++  gap: 1em;
++  padding: .7em 2.5%;
++  background-color: #1b273a;
++  .progress input { accent-color: #a6c6ff; height: 1.8em; }
++  button[aria-pressed=true] { background-color: #cfe1ff; color: #102951; }
+ }
+-
+-.cgNav {
+-  font-size: 170%;
+-  background-color: rgba(255,255,255,0.5);
+-  color: #666;
+-  padding: 0.12em 1em 0.12em 1em;
+-  margin: 0 0.25em 0 0.25em;
+-  //width: 20px;
+-  text-align: center;
+-  cursor: pointer;
+-  transition: background-color 0.5s, color 0.5s, font-weight 0.5s;
+-  border-radius: 7px;
+-  flex-shrink: 0;
+-}
+-
+-.cgNav:first-child {
+-  margin-left: 0;
+-}
+-
+-.cgNav:last-child {
+-  margin-right: 0;
+-}
+-
+-.cgNav_active {
+-  background-color: rgba(255,255,255,0.7) !important;
+-  color: #005CAF;
+-}
+-
+-.cgNav:hover {
+-  color: #005CAF;
+-  background-color: rgba(255,255,255,0.6);
++.music {
++  flex: 1;
++  min-height: 0;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) 40%;
++  gap: 1em;
++}
++.tracks, .transport {
++  border: 2px solid #ced9ea;
++  background: white;
++  border-radius: .52em;
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  scrollbar-color: #a4b4cb #f6f8fc;
++  min-height: 0;
++}
++.tracks {
++  padding: .5em;
++  button {
++    display: grid;
++    width: 100%;
++    grid-template-columns: 3em minmax(0, 1fr) minmax(0, 33%);
++    align-items: center;
++    gap: .6em;
++    font-size: 1.05em;
++    padding: .8em;
++    text-align: left;
++    border-color: transparent;
++    scroll-margin: .6em;
++    span:first-child, small { color: #546883; font-size: .88em; }
++    small { text-align: right; }
++  }
+ }
+-
+-
+-.showFullContainer {
+-  z-index: 13;
+-  position: absolute;
+-  top: 0;
+-  left: 0;
+-  width: 100%;
+-  height: 100%;
+-  background: rgba(0, 0, 0, 0.1);
++.transport {
+   display: flex;
+-  justify-content: center;
++  flex-direction: column;
+   align-items: center;
++  gap: 1em;
++  padding: 1.45em;
++  color: #4b5e78;
++  overflow-wrap: anywhere;
++  text-align: center;
++  > :first-child, audio + span { margin-top: auto; }
++  > :last-child { margin-bottom: auto; }
++  strong { font-size: 1.28em; color: #19273e; }
++  small { margin-top: -.8em; }
++  p, [role="alert"] { color: #9d3e27; }
++}
++.controls, .issue { flex-wrap: wrap; }
++.progress {
++  width: 100%;
++  font-size: .94em;
++  input { min-width: 1em; flex: 1; accent-color: #285ac0; padding: 0; cursor: pointer; }
+ }
+-
+-.showFullCgMain {
+-  cursor: pointer;
+-  width: 80%;
+-  height: 80%;
+-  box-sizing: border-box;
+-  padding: 2em 2em 2em 2em;
+-  background: rgba(255, 255, 255, 0.95);
+-  animation: fullCgIn 0.5s ease-out forwards;
+-  opacity: 0;
+-}
+-
+-$initialTransform: scale(1.05, 1.05) translate(-25px, -50px) rotateX(-10deg) rotateY(10deg);
+-$endTransform: scale(1, 1) translate3d(0, 0, 0);
+-
+-@keyframes fullCgIn {
+-  0% {
+-    opacity: 0;
+-    transform: $initialTransform;
+-  }
+-  100% {
+-    opacity: 1;
+-    transform: $endTransform;
+-  }
+-}
++.primary { background-color: #285ac0; border-color: #285ac0; color: white; }
+diff --git a/packages/webgal/src/UI/Extra/extraCG_animation_List.scss b/packages/webgal/src/UI/Extra/extraCG_animation_List.scss
+index 090fbdb23fc6b2520f4c2e575dce43f5df19ff62..64f06d59697be13b7360fb2be61066e062456255 100644
+--- a/packages/webgal/src/UI/Extra/extraCG_animation_List.scss
++++ b/packages/webgal/src/UI/Extra/extraCG_animation_List.scss
+@@ -1,19 +1,5 @@
+-$initialTransform: scale(1.15, 1.15) translate(-50px, -125px) rotateX(-25deg) rotateY(25deg);
+-$endTransform: scale(1, 1) translate3d(0, 0, 0);
+-
+-@for $deg from -5 through 5 {
+-  @keyframes cg_softIn_#{$deg} {
+-    0% {
+-      opacity: 0;
+-      transform: $initialTransform rotate($deg * -2deg);
+-    }
+-    70% {
+-      opacity: 1;
+-      transform: $endTransform rotate($deg * 1.4deg);
+-    }
+-    100% {
+-      opacity: 1;
+-      transform: $endTransform rotate($deg * 1deg);
+-    }
++@mixin interactive {
++  @media (prefers-reduced-motion: no-preference) {
++    transition: background-color 120ms ease, border-color 120ms ease;
+   }
+ }
+diff --git a/packages/webgal/src/UI/Extra/useMediaPreview.ts b/packages/webgal/src/UI/Extra/useMediaPreview.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c636ad4d8c2d8a03084d36fb2420dc8f0352cca5
+--- /dev/null
++++ b/packages/webgal/src/UI/Extra/useMediaPreview.ts
+@@ -0,0 +1,102 @@
++import { useLayoutEffect, useRef, useState } from 'react';
++import { useSelector } from 'react-redux';
++import type { RootState } from '@/store/store';
++
++const initial = { playing: false, loading: false, failed: false, time: 0, duration: 0 };
++
++/** Gallery elements never share a source, currentTime or playback commands with
++ * the title. Only the live preview owns its temporary mute. */
++export function useMediaPreview<T extends HTMLMediaElement>(src: string | undefined, kind: 'audio' | 'video') {
++  const media = useRef<T>(null);
++  const [attempt, setAttempt] = useState(0);
++  const [status, setStatus] = useState(initial);
++  const toggle = useRef(() => {});
++  const volume = useSelector((state: RootState) => {
++    const { volumeMain, bgmVolume } = state.userData.optionData;
++    const factor = kind === 'video' ? 100 : bgmVolume;
++    const value = volumeMain * factor / 10000;
++    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
++  });
++
++  useLayoutEffect(() => {
++    if (media.current) media.current.volume = volume;
++  }, [volume]);
++
++  useLayoutEffect(() => {
++    const el = media.current;
++    setStatus(initial);
++    if (!src || !el) return;
++    let active = true;
++    let revision = 0;
++    let title: HTMLAudioElement | null = null;
++    let muted = false;
++    const release = () => {
++      if (title) title.muted = muted;
++      title = null;
++    };
++    const update = (patch: Partial<typeof initial>) => {
++      if (active) setStatus(previous => ({ ...previous, ...patch }));
++    };
++    function play() {
++      if (!active || !el || el.paused) return;
++      if (document.hidden) { pause(); return; }
++      if (!title) {
++        title = document.getElementById('currentBgm') as HTMLAudioElement | null;
++        if (title) {
++          muted = title.muted;
++          title.muted = true;
++        }
++      }
++      update({ playing: true, failed: false });
++    }
++    function pause() {
++      ++revision;
++      el?.pause();
++      release();
++      update({ playing: false, loading: false });
++    }
++    const fail = () => { pause(); update({ failed: true }); };
++    function start() {
++      if (!active || !el || document.hidden) return;
++      const request = ++revision;
++      update({ loading: true });
++      void el.play().catch(() => { if (active && request === revision) fail(); });
++    }
++    const time = () => update({ time: el.currentTime, duration: Number.isFinite(el.duration) ? el.duration : 0 });
++    const waiting = () => update({ loading: true });
++    const ready = () => update({ loading: false });
++    const hide = () => { if (document.hidden) pause(); };
++    const paused = () => { if (el.paused) pause(); };
++    const handlers = {
++      play, playing: ready, waiting, canplay: ready, timeupdate: time, durationchange: time,
++      pause: paused, ended: paused, error: fail,
++    };
++    for (const [event, listener] of Object.entries(handlers)) el.addEventListener(event, listener);
++    window.addEventListener('blur', pause);
++    document.addEventListener('visibilitychange', hide);
++    toggle.current = () => { if (!el.paused) pause(); else start(); };
++    el.src = src;
++    if (kind === 'audio') start();
++    return () => {
++      active = false;
++      ++revision;
++      toggle.current = () => {};
++      for (const [event, listener] of Object.entries(handlers)) el.removeEventListener(event, listener);
++      window.removeEventListener('blur', pause);
++      document.removeEventListener('visibilitychange', hide);
++      pause();
++      el.removeAttribute('src');
++      el.load();
++    };
++  }, [src, kind, attempt]);
++
++  return {
++    media, ...status,
++    retry: () => setAttempt(n => n + 1),
++    toggle: () => toggle.current(),
++    seek: (time: number) => {
++      const el = media.current;
++      if (el && Number.isFinite(time) && status.duration > 0) el.currentTime = Math.max(0, Math.min(status.duration, time));
++    },
++  };
++}
+diff --git a/packages/webgal/src/UI/_collections.scss b/packages/webgal/src/UI/_collections.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..89aa59a47d919d90381c0e0dcc47f0b8d56fc9fc
+--- /dev/null
++++ b/packages/webgal/src/UI/_collections.scss
+@@ -0,0 +1,61 @@
++@mixin surface($layer) {
++  position: absolute;
++  inset: 0;
++  z-index: $layer;
++  display: flex;
++  flex-direction: column;
++  box-sizing: border-box;
++  padding: 1.35em 3.5% 1.25em;
++  gap: .95em;
++  background: #f0f3f8;
++  color: #19273e;
++  color-scheme: light;
++  font: 130%/1.45 "资源圆体", "Microsoft YaHei UI", sans-serif;
++  user-select: text;
++  :where(button, input, select) {
++    box-sizing: border-box;
++    font: inherit;
++    background: #fff;
++    color: #34455e;
++    border: 2px solid #bbcce4;
++    border-radius: .36em;
++    padding: .37em .75em;
++  }
++  :where(button) {
++    cursor: pointer;
++    user-select: none;
++    white-space: nowrap;
++    &:enabled:hover { color: #174799; background: #f7faff; border-color: #779eda; }
++    &:disabled { opacity: .6; cursor: default; }
++    &[aria-pressed=true] { background: #e4edff; border-color: #9dbdf2; color: #194499; }
++  }
++  :where(input, select, button, summary):focus-visible { outline: 4px solid #2455b7; outline-offset: 3px; }
++}
++
++@mixin toolbar {
++  .top {
++    display: flex;
++    align-items: center;
++    gap: 1em;
++    h1 { flex: 0 0 19%; margin: 0; font-size: 1.44em; font-weight: 600; }
++    nav { display: flex; gap: .45em; }
++  }
++  .close {
++    display: flex;
++    align-items: center;
++    padding: .42em;
++    margin-left: auto;
++    background: transparent;
++    border-color: transparent;
++    line-height: 0;
++  }
++  .filters {
++    display: flex;
++    align-items: center;
++    gap: 1em;
++    color: #485b74;
++    input { width: 38%; }
++    input::placeholder { color: #647791; }
++    span { font-size: .94em; font-variant-numeric: tabular-nums; }
++  }
++}
+diff --git a/packages/webgal/src/translations/de.ts b/packages/webgal/src/translations/de.ts
+index 484f5c071a35aa3fb1461daf9b793048e5cde6a6..7613860bed8bfd2fe3384daaca4e65447a9ae9fe 100644
+--- a/packages/webgal/src/translations/de.ts
++++ b/packages/webgal/src/translations/de.ts
+@@ -219,6 +219,39 @@ const de = {
+ 
+   extra: {
+     title: 'EXTRA',
++    category: 'Kategorien',
++    art: 'Bilder',
++    music: 'Musik',
++    movies: 'Videos',
++    close: 'Galerie schließen',
++    search: 'Name oder Serie suchen',
++    empty: 'Noch nichts freigeschaltet',
++    noResults: 'Keine Treffer',
++    missing: 'Datei in dieser Version nicht vorhanden',
++    invalid: 'Ungültiger Pfad',
++    unsupported: 'Nicht unterstütztes Format',
++    unreadable: 'Mediendatei nicht lesbar',
++    retry: 'Erneut versuchen',
++    prevPage: 'Vorige Seite',
++    nextPage: 'Nächste Seite',
++    showControls: 'Bedienung anzeigen',
++    hideControls: 'Bedienung ausblenden',
++    fit: 'In Fenster einpassen',
++    zoomIn: 'Vergrößern',
++    zoomOut: 'Verkleinern',
++    back: 'Zur Liste',
++    previous: 'Zurück',
++    next: 'Weiter',
++    preview: 'Musikvorschau',
++    seek: 'Position',
++    prevSong: 'Zurück',
++    nextSong: 'Weiter',
++    play: 'Abspielen',
++    pause: 'Pause',
++    loop: 'Titel wiederholen',
++    stop: 'Stopp',
++    selectSong: 'Titel auswählen',
++    mute: 'Stumm',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/en.ts b/packages/webgal/src/translations/en.ts
+index 81570fee6ef12a622101b1a91cd532d5886daec8..e8494884180c19f8f71fda9c59eef80387277106 100644
+--- a/packages/webgal/src/translations/en.ts
++++ b/packages/webgal/src/translations/en.ts
+@@ -227,6 +227,39 @@ const en = {
+ 
+   extra: {
+     title: 'EXTRA',
++    category: 'Gallery sections',
++    art: 'Artwork',
++    music: 'Music',
++    movies: 'Videos',
++    close: 'Close gallery',
++    search: 'Search by name or series',
++    empty: 'Nothing unlocked yet',
++    noResults: 'No matches',
++    missing: 'Missing from this version',
++    invalid: 'Invalid file path',
++    unsupported: 'Unsupported format',
++    unreadable: 'Cannot read this media file',
++    retry: 'Retry',
++    prevPage: 'Previous page',
++    nextPage: 'Next page',
++    showControls: 'Show controls',
++    hideControls: 'Hide controls',
++    fit: 'Fit to window',
++    zoomIn: 'Zoom in',
++    zoomOut: 'Zoom out',
++    back: 'Back to list',
++    previous: 'Previous',
++    next: 'Next',
++    preview: 'Music preview',
++    seek: 'Playback position',
++    prevSong: 'Previous',
++    nextSong: 'Next',
++    play: 'Play',
++    pause: 'Pause',
++    loop: 'Repeat track',
++    stop: 'Stop',
++    selectSong: 'Select a track to listen',
++    mute: 'Mute',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/fr.ts b/packages/webgal/src/translations/fr.ts
+index 543136d3fd9752c0c2c3d631523cf97cf7d1f204..a640564d8a284f1944e7a2ea7a9a6157f6011b6f 100644
+--- a/packages/webgal/src/translations/fr.ts
++++ b/packages/webgal/src/translations/fr.ts
+@@ -220,6 +220,39 @@ const fr = {
+ 
+   extra: {
+     title: 'EXTRA',
++    category: 'Catégories',
++    art: 'Images',
++    music: 'Musique',
++    movies: 'Vidéos',
++    close: 'Fermer la galerie',
++    search: 'Rechercher un nom ou une série',
++    empty: 'Aucun contenu débloqué',
++    noResults: 'Aucun résultat',
++    missing: 'Fichier absent de cette version',
++    invalid: 'Chemin invalide',
++    unsupported: 'Format non pris en charge',
++    unreadable: 'Lecture du fichier impossible',
++    retry: 'Réessayer',
++    prevPage: 'Page précédente',
++    nextPage: 'Page suivante',
++    showControls: 'Afficher les commandes',
++    hideControls: 'Masquer les commandes',
++    fit: 'Ajuster à la fenêtre',
++    zoomIn: 'Agrandir',
++    zoomOut: 'Réduire',
++    back: 'Retour à la liste',
++    previous: 'Précédent',
++    next: 'Suivant',
++    preview: 'Aperçu musical',
++    seek: 'Position de lecture',
++    prevSong: 'Précédent',
++    nextSong: 'Suivant',
++    play: 'Lire',
++    pause: 'Pause',
++    loop: 'Répéter le titre',
++    stop: 'Arrêter',
++    selectSong: 'Sélectionnez un titre',
++    mute: 'Couper le son',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/jp.ts b/packages/webgal/src/translations/jp.ts
+index 544dfc2d8c251b0281bfee4c5ebcfacb0c3fee52..e61110c9a022cce89fe2be4764ecd6b074a023b0 100644
+--- a/packages/webgal/src/translations/jp.ts
++++ b/packages/webgal/src/translations/jp.ts
+@@ -230,6 +230,39 @@ const jp = {
+ 
+   extra: {
+     title: '鑑賞モード',
++    category: '鑑賞カテゴリ',
++    art: 'イラスト',
++    music: '音楽',
++    movies: '動画',
++    close: '鑑賞を閉じる',
++    search: '名前やシリーズで検索',
++    empty: '未解放です',
++    noResults: '該当なし',
++    missing: 'このバージョンにファイルがありません',
++    invalid: 'パスが無効です',
++    unsupported: '未対応の形式です',
++    unreadable: 'メディアを読み込めません',
++    retry: '再試行',
++    prevPage: '前のページ',
++    nextPage: '次のページ',
++    showControls: '操作を表示',
++    hideControls: '操作を隠す',
++    fit: '画面に合わせる',
++    zoomIn: '拡大',
++    zoomOut: '縮小',
++    back: '一覧に戻る',
++    previous: '前へ',
++    next: '次へ',
++    preview: '音楽試聴',
++    seek: '再生位置',
++    prevSong: '前の曲',
++    nextSong: '次の曲',
++    play: '再生',
++    pause: '一時停止',
++    loop: '1曲リピート',
++    stop: '停止',
++    selectSong: '試聴する曲を選択',
++    mute: '消音',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/ko.ts b/packages/webgal/src/translations/ko.ts
+index 6f95e4c05bc1d2c1d318ee4b866af0e8bda827f1..16e2e61b27a89efa1c0510ea9278eb38f4a7dcfb 100644
+--- a/packages/webgal/src/translations/ko.ts
++++ b/packages/webgal/src/translations/ko.ts
+@@ -234,6 +234,39 @@ const ko = {
+ 
+   extra: {
+     title: '갤러리',
++    category: '감상 분류',
++    art: '그림',
++    music: '음악',
++    movies: '동영상',
++    close: '갤러리 닫기',
++    search: '이름 또는 시리즈로 검색',
++    empty: '해금된 항목 없음',
++    noResults: '검색 결과 없음',
++    missing: '현재 버전에 없는 파일',
++    invalid: '잘못된 파일 경로',
++    unsupported: '지원하지 않는 형식',
++    unreadable: '미디어를 읽을 수 없습니다',
++    retry: '다시 시도',
++    prevPage: '이전 페이지',
++    nextPage: '다음 페이지',
++    showControls: '컨트롤 표시',
++    hideControls: '컨트롤 숨기기',
++    fit: '창에 맞춤',
++    zoomIn: '확대',
++    zoomOut: '축소',
++    back: '목록으로',
++    previous: '이전',
++    next: '다음',
++    preview: '음악 미리 듣기',
++    seek: '재생 위치',
++    prevSong: '이전 곡',
++    nextSong: '다음 곡',
++    play: '재생',
++    pause: '일시 정지',
++    loop: '한 곡 반복',
++    stop: '정지',
++    selectSong: '들을 곡을 선택하세요',
++    mute: '음소거',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/pt-br.ts b/packages/webgal/src/translations/pt-br.ts
+index 0cf91312b364df150fd2908ed61c940025bdbeed..d478c40f88ace4ac44b6c1711926be9293373ce6 100644
+--- a/packages/webgal/src/translations/pt-br.ts
++++ b/packages/webgal/src/translations/pt-br.ts
+@@ -227,6 +227,39 @@ const ptBr = {
+ 
+   extra: {
+     title: 'EXTRA',
++    category: 'Categorias',
++    art: 'Imagens',
++    music: 'Música',
++    movies: 'Vídeos',
++    close: 'Fechar galeria',
++    search: 'Pesquisar por nome ou série',
++    empty: 'Nada desbloqueado',
++    noResults: 'Nenhum resultado',
++    missing: 'Arquivo ausente nesta versão',
++    invalid: 'Caminho inválido',
++    unsupported: 'Formato incompatível',
++    unreadable: 'Erro ao ler o arquivo de mídia',
++    retry: 'Tentar novamente',
++    prevPage: 'Página anterior',
++    nextPage: 'Próxima página',
++    showControls: 'Mostrar controles',
++    hideControls: 'Ocultar controles',
++    fit: 'Ajustar à janela',
++    zoomIn: 'Ampliar',
++    zoomOut: 'Reduzir',
++    back: 'Voltar à lista',
++    previous: 'Anterior',
++    next: 'Próximo',
++    preview: 'Ouvir música',
++    seek: 'Posição de reprodução',
++    prevSong: 'Anterior',
++    nextSong: 'Próxima',
++    play: 'Reproduzir',
++    pause: 'Pausar',
++    loop: 'Repetir faixa',
++    stop: 'Parar',
++    selectSong: 'Selecione uma faixa',
++    mute: 'Silenciar',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/zh-cn.ts b/packages/webgal/src/translations/zh-cn.ts
+index 0f57a393069dd7f3a1d2f1e8d7efd488d7c0aa00..abfa81f49982e39b7232403964cc9a1b07a486f9 100644
+--- a/packages/webgal/src/translations/zh-cn.ts
++++ b/packages/webgal/src/translations/zh-cn.ts
+@@ -234,6 +234,39 @@ const zhCn = {
+ 
+   extra: {
+     title: '鉴赏模式',
++    category: '鉴赏分类',
++    art: '画面',
++    music: '音乐',
++    movies: '影片',
++    close: '关闭鉴赏',
++    search: '搜索名称或系列',
++    empty: '尚未解锁',
++    noResults: '无匹配项',
++    missing: '当前版本缺少此文件',
++    invalid: '资源路径无效',
++    unsupported: '不支持此格式',
++    unreadable: '无法读取媒体文件',
++    retry: '重试',
++    prevPage: '上一页',
++    nextPage: '下一页',
++    showControls: '显示控件',
++    hideControls: '隐藏控件',
++    fit: '适应窗口',
++    zoomIn: '放大',
++    zoomOut: '缩小',
++    back: '返回列表',
++    previous: '上一个',
++    next: '下一个',
++    preview: '音乐试听',
++    seek: '播放进度',
++    prevSong: '上一首',
++    nextSong: '下一首',
++    play: '播放',
++    pause: '暂停',
++    loop: '单曲循环',
++    stop: '停止试听',
++    selectSong: '选择曲目试听',
++    mute: '静音',
+   },
+ };
+ 
+diff --git a/packages/webgal/src/translations/zh-tw.ts b/packages/webgal/src/translations/zh-tw.ts
+index 3f09d2a4494b5e61099382e5d82a4d60f9849f55..090ee26203da946b59c6e604b65c667fc4c097ad 100644
+--- a/packages/webgal/src/translations/zh-tw.ts
++++ b/packages/webgal/src/translations/zh-tw.ts
+@@ -234,6 +234,39 @@ const zhTw = {
+ 
+   extra: {
+     title: 'CG模式',
++    category: '鑑賞分類',
++    art: '畫面',
++    music: '音樂',
++    movies: '影片',
++    close: '關閉鑑賞',
++    search: '搜尋名稱或系列',
++    empty: '尚未解鎖',
++    noResults: '沒有相符的項目',
++    missing: '目前版本缺少此檔案',
++    invalid: '資源路徑無效',
++    unsupported: '不支援此格式',
++    unreadable: '無法讀取媒體檔案',
++    retry: '重試',
++    prevPage: '上一頁',
++    nextPage: '下一頁',
++    showControls: '顯示控制項',
++    hideControls: '隱藏控制項',
++    fit: '符合視窗',
++    zoomIn: '放大',
++    zoomOut: '縮小',
++    back: '返回清單',
++    previous: '上一個',
++    next: '下一個',
++    preview: '音樂試聽',
++    seek: '播放進度',
++    prevSong: '上一首',
++    nextSong: '下一首',
++    play: '播放',
++    pause: '暫停',
++    loop: '單曲循環',
++    stop: '停止試聽',
++    selectSong: '選擇曲目試聽',
++    mute: '靜音',
+   },
+ };
+ 

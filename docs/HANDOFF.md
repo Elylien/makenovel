@@ -1,28 +1,28 @@
 # 交接与恢复
 
-2026-12-19，开发版本 **0.0.35**。本机主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 72 份补丁，WebGAL 已登记 46 份。[本版验收](evidence/STUDIO_PLAYER_0035.md) · [离线重建](integrations/MAINTENANCE_REHEARSAL.md)
+2026-12-25，开发版本 **0.0.35**。本机主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 80 份补丁，WebGAL 已登记 55 份。[本版验收](evidence/TEMPLATES_0035.md) · [离线重建](integrations/MAINTENANCE_REHEARSAL.md)
 
-**本机交付 · 0.0.35 RC18**　先打开 `.local/releases-0035/开始使用.html`。完整自动回归 70 组、2,494 项通过，Windows 自动检查 18 组、46 项可计数用例通过。另有六类人工验收。测试使用独立资料库。完整报告和未覆盖项见[验收记录](evidence/STUDIO_PLAYER_0035.md)。
+**本机交付 · 0.0.35 RC26**　打开 `.local/releases-0035/开始使用.html`。完整回归 70 组、2,653 项通过。Windows 自动检查 21 组、46 项可计数用例通过。另有六类人工验证。测试使用独立资料库。[本轮验收](evidence/TEMPLATES_0035.md#本机结果) · [前期记录](evidence/STUDIO_PLAYER_0035.md)
 
-**模板操作提醒**　请先阅读[模板替换与样式编辑](KNOWN_ISSUES.md#模板替换与样式编辑)，暂时只在备份副本中操作。
+**模板兼容性**　RC18 及更早版本在替换模板或编辑样式前请备份工程。新版可核对文件差异、选择旧版本并撤回恢复。历史备份保存在资料库，迁移前请一并备份。[已知风险](KNOWN_ISSUES.md#模板替换与样式编辑)
 
 本机程序目录如下。请保留完整目录，首次打开可新建空白作品，也可单独创建练习工程。
 
 | 工具 | 本机启动 | ZIP、使用说明及 SHA-256 |
 | --- | --- | --- |
-| 免安装套件 | 解压后运行 `Studio/MakeNovel.exe`，保留同级 `Player` | `.local/suite-delivery/0.0.35-20261219-130914-3a9a9542/` |
-| Studio | `.local/desktop-packages/MakeNovel Studio 0.0.35 RC18 20261219-130323-aa0e99/MakeNovel.exe` | `.local/studio-delivery/0.0.35-20261219-130626-bd9942b6/` |
-| Player | `.local/player-packages/MakeNovel Player 20261219-102956-b1d510/MakeNovel Player.exe` | `.local/player-delivery/0.0.35-20261219-103355-a58e866d/` |
+| 免安装套件 | 解压后运行 `Studio/MakeNovel.exe`，保留同级 `Player` | `.local/suite-delivery/0.0.35-20261223-013705-0c8722a5/` |
+| Studio | `.local/desktop-packages/MakeNovel Studio 0.0.35 RC26 20261223-012815-9b0fc8/MakeNovel.exe` | `.local/studio-delivery/0.0.35-20261223-013248-7544a27c/` |
+| Player | `.local/player-packages/MakeNovel Player 20261223-012158-2db694/MakeNovel Player.exe` | `.local/player-delivery/0.0.35-20261223-012605-c9c5f34d/` |
 
-推荐完整解压免安装套件。发布后点击「打开作品包」，Studio 会核对配套播放器并打开新作品。单独的 Player 下载目录另有当前用户 MSI。开发包未经签名，内附构建来源和第三方声明。每个交付目录的 `核对文件.html` 可离线核对同批 ZIP 或 MSI。总览页的「核对文件」可离线核对十项交付文件。`.local/releases-0035/第八次日出-Windows/0.0.35-RC18/核对游戏演示.mp4` 用约 25 秒展示如何核对 ZIP、查看缺少的 DLL 和复查完整的解压目录。
+推荐完整解压免安装套件。发布后点击「打开作品包」，Studio 会核对配套播放器并打开新作品。单独的 Player 下载目录另有当前用户 MSI。开发包未经签名，内附构建来源和第三方声明。每个交付目录的 `核对文件.html` 可离线核对同批 ZIP 或 MSI。总览页的「核对文件」可离线核对十项交付文件。`.local/releases-0035/第八次日出-Windows/0.0.35-RC26/核对游戏演示.mp4` 用约 25 秒展示如何核对 ZIP、查看缺少的 DLL 和复查完整的解压目录。
 
 ## 本机演示
 
 用浏览器打开 `.local/releases-0035/开始使用.html`。在 Player 中直接选择 `.local/releases-0035/第八次日出/第八次日出.mnpkg`。要编辑，请解压旁边的 `第八次日出-可编辑工程.zip`，从 Studio 的「作品 → 导入作品文件夹…」选择内含 `game` 的文件夹。[跨目录实测](evidence/AUTHOR_HANDOFF_0035.md)
 
-独立试玩包为 `.local/releases-0035/第八次日出-Windows/0.0.35-RC18/第八次日出-离线试玩.zip`。打开旁边的 `核对游戏.html` 可先检查 ZIP，再选择直接包含 `WebGAL.exe` 的解压目录，核对全部 84 个文件。试玩包与 `第八次日出-作品包与说明.zip` 都附带使用说明、署名和许可。独立游戏与 Player 的进度各自保存。
+独立试玩包为 `.local/releases-0035/第八次日出-Windows/0.0.35-RC26/第八次日出-离线试玩.zip`。打开旁边的 `核对游戏.html` 可先检查 ZIP，再选择直接包含 `WebGAL.exe` 的解压目录，核对全部 84 个文件。试玩包与 `第八次日出-作品包与说明.zip` 都附带使用说明、署名和许可。独立游戏与 Player 的进度各自保存。
 
-115 张截图（含两张复制被拒的模拟结果）与两段本版早期静音录屏位于 `docs/evidence/local/delivery-0035/preview-rc18/`。在 `界面预览.html` 中按左右方向键切换，点击图片查看原尺寸。上版预览保留在 `docs/evidence/local/production-0034/preview/`。早期作品包仍在 `.local/player-delivery/0.0.32/雾线以北/雾线以北.mnpkg`，可用原版续玩。
+170 张截图（含两张复制被拒的模拟结果）与两段本版早期静音录屏位于 `docs/evidence/local/delivery-0035/preview-rc26/`。在 `界面预览.html` 中可按主题或操作搜索，按左右方向键切换，点击图片查看原尺寸。上版预览保留在 `docs/evidence/local/production-0034/preview/`。早期作品包仍在 `.local/player-delivery/0.0.32/雾线以北/雾线以北.mnpkg`，可用原版续玩。
 
 [试用说明](evidence/AT50_TRIAL.md)与[离线计时页](evidence/AT50_OBSERVER.html)可单独使用。本机 `.local/releases-0035/MakeNovel-新人试用材料-0.0.35.zip` 含两张任务卡、练习图和空白记录表。观察员按角色拆分材料，不向参与者展示记录表。
 
@@ -30,16 +30,20 @@
 
 ## 待验证的发行场景
 
-干净 Windows 仍需验证普通用户安装 MSI、双击作品包、升级、卸载和重装续玩。本机未安装 MSI，未更改文件关联或防护设置。此前目录导出遇到 DLL 复制被拒绝。用户反馈已关闭 360 后，原版复测与本版共享引擎、自带引擎的目录和 ZIP 均通过。没有查到具体拦截规则，原因尚未确定。[复测记录](evidence/STUDIO_PLAYER_0035.md) · [备用办法](KNOWN_ISSUES.md#windows-导出的安全软件兼容性)
+干净 Windows 仍需验证普通用户安装 MSI、双击作品包、升级、卸载和重装续玩。本机未安装 MSI，未更改文件关联或防护设置。12 月 22 日，RC23 在三次目录发布中遇到 DLL 复制被拒，RC24、RC25 和 RC26 随后通过了共享引擎和自带引擎的目录、ZIP 及续玩检查。拦截原因未确定。遇到拒绝可复制诊断摘要，单独检查 ZIP 后再决定是否发布。[复测记录](evidence/TEMPLATES_0035.md#实际-windows-导出) · [备用办法](KNOWN_ISSUES.md#windows-导出的安全软件兼容性)
 
-可单独解压 `.local/releases-0035/接收机验收/0.0.35-RC18/MakeNovel-接收机验收-0.0.35.zip`，先用同级 `核对接收机材料.html` 核对压缩包。材料不含 Studio，含免安装 Player、当前 MSI、单独放置的升级对照 MSI、试玩作品和[Windows 验收记录页](evidence/AT49_WINDOWS.html)。记录页可离线填写、保存为 JSON 并导出文本。体验作品无需安装。
+可单独解压 `.local/releases-0035/接收机验收/0.0.35-RC26/MakeNovel-接收机验收-0.0.35.zip`，先用同级 `核对接收机材料.html` 核对压缩包。材料不含 Studio，含免安装 Player、当前 MSI、单独放置的升级对照 MSI、试玩作品和[Windows 验收记录页](evidence/AT49_WINDOWS.html)。记录页可离线填写、保存为 JSON 并导出文本。体验作品无需安装。
 
 ## 按任务选择入口
 
 | 要做什么 | 从哪里开始 | 已有记录 |
 | --- | --- | --- |
 | 首次使用与查阅帮助 | 在作品库选择练习或新建。编辑、检查和游玩时可按 F1。 | [初次打开](ONBOARDING_AND_HELP.md#初次打开-studio) · [外观](DESIGN_SYSTEM.md) |
-| [发布作品](DESKTOP_GUIDE.md#发布作品) | 「创作工具 → 发布作品…」检查剧本、路线记录和交付清单，生成轻量包、Windows 目录、ZIP 或静态网页。确认后可定位、试开并复制交付说明。 | [本版核对](evidence/STUDIO_PLAYER_0035.md) |
+| 应用模板或找回旧版 | 在作品「配置」中检查模板改动。要回退时从「更多 → 恢复模板」选择时间与编号，展开差异后确认。 | [模板备份](DESKTOP_GUIDE.md#给作品应用或恢复模板) · [样式和字体](DESKTOP_GUIDE.md#编辑模板样式和字体) |
+| 编辑动画和 JSON | 在「资源 → animation」或对应文件夹打开文件。遇到外部修改先对照版本。 | [动画与 JSON](DESKTOP_GUIDE.md#编辑动画与-json-文件) |
+| 让玩家回看场景或鉴赏素材 | 在「配置」启用流程图或鉴赏。将节点关联到场景，在对应剧本位置插入解锁语句。 | [流程图](DESKTOP_GUIDE.md#编辑流程图) · [鉴赏](DESKTOP_GUIDE.md#设置与浏览鉴赏内容) |
+| 核对玩家存档与设置 | 从菜单进入存档或选项。覆盖、清除或恢复前先核对范围和备份。 | [存档与选项](DESKTOP_GUIDE.md#存读档与玩家选项) · [恢复](DESKTOP_GUIDE.md#从玩家备份恢复相同版本) |
+| [发布作品](DESKTOP_GUIDE.md#发布作品) | 「创作工具 → 发布作品…」检查剧本、路线记录和交付清单，生成轻量包、Windows 目录、ZIP 或静态网页。确认后可定位、试开并复制交付说明。 | [发布与复测](evidence/TEMPLATES_0035.md#实际-windows-导出) |
 | 制作离线作品包 | 在编辑器保存后，选「创作工具 → 制作当前作品的轻量作品包…」。玩家安装或解压一次播放器后，即可从书架打开多个作品。 | [打包和续玩](DESKTOP_GUIDE.md#制作轻量作品包) · [构建和复验](TESTING.md#作品包与-makenovel-player) |
 | 从整个作品的旧稿继续创作 | 在作品编辑器进入「作品 → 作品恢复仓…」创建还原点；从作品库窗口可以找回已经移走的作品。 | [恢复操作](DESKTOP_GUIDE.md#给整个作品建立还原点) |
 | 给立绘差分对齐或为发行整理署名 | 打开作品，从「创作工具」选择「立绘差分对齐…」生成同画布 PNG，或进入「素材署名与发行清单…」整理来源并导出片尾文字。 | [立绘操作](DESKTOP_GUIDE.md#对齐同一角色的立绘差分) · [署名操作](DESKTOP_GUIDE.md#准备素材署名与发行清单) |

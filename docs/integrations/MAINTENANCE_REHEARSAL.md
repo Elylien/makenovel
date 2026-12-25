@@ -59,6 +59,50 @@ if ($LASTEXITCODE -ne 0) { throw '查看本次 attempt 目录的日志和 build.
 
 ## 0.0.35 的本机记录
 
+### 2026-12-23 · RC26
+
+第 55 份引擎补丁修复了[音视频定位](../evidence/TEMPLATES_0035.md#暂停后定位与连续按键)。`1940-rehearse` 从上游重放 WebGAL 55 份、Terre 80 份补丁，核对独立克隆，反向撤销后均回到上游基线。WebGAL 末端源码树为 `d2ff9ee6460739d7cead4ced857e3f52bc844ab2`，Terre 仍是 `7d212d539390c706fea004454771a2dececbc685`。存档兼容标识未变。
+
+`1941-clone` 和 `1942-link` 复用本机的 201,283 份依赖文件，重建 7 个工作区链接。`1943-strict` 使用 `--require-match` 离线构建。解析器输出 51 份，引擎 26 份全部逐字节一致。共享模板的作品文件未变。编辑器 512 项输入中 15 项仅差换行，其余完全一致。345 份输出中 342 份完全一致，差异仅涉及构建时间、引用和归档。
+
+`1944-compare` 核对打包版 Studio 的 337 个前后端文件，均与开发目录构建一致。独立重建的主脚本比较 3,661,093 个词法单元，仅构建时间不同。归一化后的 SHA-256 为 `d85294104cc4931bf914c9f1aeae5706043b60eec052f05e88b8d2a57e77c8e9`。
+
+本机报告为 `.scratch/fork-rehearsal-AMrm3o/rehearsal.json`、`.scratch/clone-build-6L8PUx/clone-inputs.json`、`.scratch/clone-build-6L8PUx/attempt-DhtnQE/build.json`。日志在 `docs/evidence/local/delivery-0035/`。
+
+### 2026-12-23 · RC25
+
+补丁 `0080` 更新编辑器功能区、键盘导航、系统对比色和多语言文案。`1838-rehearse` 用锁定的上游提交重新应用全部补丁，核对开发目录、最后提交与独立克隆，再逐份倒序撤销。两边均回到上游原始树。没有修改子模块指针或存档兼容标识。
+
+| 对象 | 补丁 | 末端源码树 | 离线依赖文件 | 受管产物逐字节一致 |
+| --- | ---: | --- | ---: | ---: |
+| WebGAL | 54 | `3e0ed2435c4fa46783e87c4ab0ae1a6f3e272734` | 47,251 | 26 / 26 |
+| WebGAL_Terre | 80 | `7d212d539390c706fea004454771a2dececbc685` | 154,032 | 342 / 345 |
+
+在 Windows x64 上使用 Node.js 22.17.0、Yarn 1.22.22。`1839-clone` 和 `1840-link` 核对并复用本机依赖副本，随后执行 `1841-strict` 的 `--require-match`。引擎模板中的 `game/` 保持原样。解析器另有 51 个文件。编辑器输入中 497 个逐字节一致，另 15 个只差换行。输出差异限于构建时间及其关联的压缩包与首页引用。
+
+`1842-compare` 核对 Studio 内的收据和 337 个前后端文件，均与开发目录构建一致。独立构建的主脚本经 Acorn 8.15.0 比对 3,661,093 个词法单元，唯一差异为构建时间。归一化后的 SHA-256 为 `d85294104cc4931bf914c9f1aeae5706043b60eec052f05e88b8d2a57e77c8e9`。完整桌面打包和实机验证使用开发目录的构建。
+
+本机报告为 `.scratch/fork-rehearsal-TpgUJl/rehearsal.json`、`.scratch/clone-build-FyxcsL/clone-inputs.json`、`.scratch/clone-build-FyxcsL/attempt-A6XghU/build.json`。日志在 `docs/evidence/local/delivery-0035/`。
+
+### 2026-12-22 · RC24
+
+Windows x64，Node.js 22.17.0，Yarn 1.22.22。两次独立克隆都回到预期源码树。倒序撤销时，每一步均还原到上一个树，最终回到锁定的上游版本。项目中的子模块指针和存档兼容标识未变。
+
+| 对象 | 补丁 | 末端源码树 | 复制的依赖文件 | 受管产物逐字节一致 |
+| --- | ---: | --- | ---: | ---: |
+| WebGAL | 54 | `3e0ed2435c4fa46783e87c4ab0ae1a6f3e272734` | 47,251 | 26 / 26 |
+| WebGAL_Terre | 79 | `7ec442604c63bd37d260bcfa5d68303eb466a7c8` | 154,032 | 342 / 345 |
+
+先前的 `1711-clone` 检出旧依赖副本与本版工作区清单不一致。重新复制依赖后，`1716-strict` 拒绝了前端构建时间以外的差异。直接运行 Nest 时跳过了上游 `prebuild`，旧的增量缓存改变了五份类型声明中联合类型的顺序和一份编译缓存。受控构建现先运行后端 `prebuild`，再同步预览协议并编译，仍由 `Sync-Runtime` 负责引擎模板。没有放宽对比规则。修复后 `1723-strict` 通过。
+
+加入第 79 份编辑器补丁后，`1731-rehearse` 至 `1734-strict` 重做重放、准备、联接和 `--require-match`。复用经核对的本版离线依赖副本，共 7 个工作区联接。引擎 26 个文件全部匹配，解析器另有 51 个文件，模板中的 `game/` 不变。编辑器 512 个输入中，497 个逐字节一致，15 个只有换行差异。输出只有脚本内构建时间、相应 gzip 和首页引用不同。归一化时间后，主脚本 SHA-256 为 `c76de7a77a5fe63abc14e4d6c60bd7fd48694a2789b40df2247ddf5e755663f2`。
+
+`1742-compare` 对照 Studio 内的构建收据和 337 个前后端文件，均与主工作树的构建一致。Acorn 8.15.0 比较两次构建的主脚本，共 3,660,067 个词法单元，只有时间数值不同。未在独立克隆中制作桌面包。
+
+本机报告为 `.scratch/fork-rehearsal-rtNZfc/rehearsal.json`、`.scratch/clone-build-x6ore5/clone-inputs.json` 和 `.scratch/clone-build-x6ore5/attempt-DVXs3h/build.json`。原始日志在 `docs/evidence/local/delivery-0035/`。
+
+### 2026-12-19 · 早期构建
+
 2026-12-19 在 Windows x64、Node.js 22.17.0 和 Yarn 1.22.22 下，分别在两个临时仓库逐条应用补丁，再逐条倒序回退。新克隆的树与补丁链末端一致，两个回退结果均回到锁定的起始树。实际工程的子模块指针和存档兼容标识未变。
 
 | 对象 | 份数 | 末端源码树 | 依赖副本文件数 | 受管产物逐字节一致 |

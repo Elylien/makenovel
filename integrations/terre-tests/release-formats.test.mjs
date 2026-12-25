@@ -121,6 +121,39 @@ test('web delivery has independent review, custom icons, no Windows dependencies
   await assert.rejects(playDelivery(result, { openPath: assert.fail }, assert.fail), /网页目录/);
 });
 
+test('a refused shell copy marks only the new export and preserves the original failure if marking is denied', async t => {
+  const f = await windowsProject(t);
+  f.context.kind = 'directory';
+  const marker = 'MAKENOVEL_EXPORT_INCOMPLETE.txt';
+  const cp = fs.cp;
+  for (const collision of [false, true]) {
+    const plan = await f.check();
+    let output;
+    fs.cp = async (src, dest, opts) => {
+      if (src !== f.shell || path.dirname(dest) !== f.exportRoot) return cp(src, dest, opts);
+      output = dest;
+      if (collision) await fs.writeFile(path.join(dest, marker), 'keep', { flag: 'wx' });
+      throw Object.assign(new Error('private path ' + dest), {
+        syscall: 'copyfile', code: 'EACCES', path: path.join(f.shell, 'WebGAL.exe'),
+      });
+    };
+    let denial;
+    try {
+      await assert.rejects(f.submit(plan), error => {
+        denial = error.copyDenial;
+        assert.deepEqual(denial, { stage: 'export', code: 'EACCES', file: 'WebGAL.exe', at: new Date(denial.at).toISOString() });
+        assert(error.message.includes(output));
+        return true;
+      });
+    } finally { fs.cp = cp; }
+    assert.deepEqual(await fs.readdir(output), [marker]);
+    assert.equal(await fs.readFile(path.join(output, marker), 'utf8'), collision ? 'keep'
+      : `导出未完成，请勿运行或分发此目录。\n${denial.at} EACCES\n`);
+    assert.deepEqual(await fs.readdir(f.target), []);
+  }
+  assert.equal((await fs.readdir(f.exportRoot)).length, 2);
+});
+
 test('one reviewed work produces a ZIP only, a directory or a ZIP with a playable copy', async t => {
   const f = await windowsProject(t);
   const asar = require('@electron/asar');

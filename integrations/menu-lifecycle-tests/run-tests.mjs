@@ -32,8 +32,14 @@ await build({
     api.onLoad({ filter: /.*/, namespace: 'boundary' }, args => ({ loader: 'js', contents: mocks[args.path] }));
   } }],
 });
-const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./menu.test.mjs', import.meta.url))], {
-  stdio: 'inherit', env: { ...process.env, MENU_TEST_BUNDLE: path.join(out, 'runtime.mjs') },
+const gallery = path.join(out, 'appreciation.mjs');
+await build({
+  entryPoints: [path.join(source, 'UI/Extra/appreciation.ts')], outfile: gallery,
+  bundle: true, format: 'esm', platform: 'node', target: 'node22',
+});
+const tests = ['menu', 'gallery'].map(file => fileURLToPath(new URL('./' + file + '.test.mjs', import.meta.url)));
+const result = spawnSync(process.execPath, ['--test', ...tests], {
+  stdio: 'inherit', env: { ...process.env, MENU_TEST_BUNDLE: path.join(out, 'runtime.mjs'), GALLERY_TEST_BUNDLE: gallery },
 });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

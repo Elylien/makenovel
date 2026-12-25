@@ -197,6 +197,16 @@ $gameRoot = Join-Path $templateRoot 'game'
 $gameHashes = Get-TreeHashes $gameRoot
 $managedEntries = @(Get-ChildItem -LiteralPath $distRoot -Force | Where-Object Name -NE 'game')
 $managedNames = @($managedEntries | ForEach-Object Name)
+# An editor-only rebuild should not replace a live directory or produce a
+# duplicate backup. Compare the exact managed file set, including stale assets.
+$activeEngine = [ordered]@{}
+foreach ($key in $beforeHashes.Keys) {
+    if (($key -split '/', 2)[0] -in $managedNames) { $activeEngine[$key] = $beforeHashes[$key] }
+}
+if ((Get-Signature $activeEngine) -eq $receipt.engineSha256) {
+    Write-Output "Shared template already matches all $($engineHashes.Count) runtime files. No switch needed."
+    return
+}
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N')
 $runRoot = Join-Path $stateRoot $runId
 $stagingRoot = Join-Path $runRoot 'staged-template'

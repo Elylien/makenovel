@@ -1,0 +1,297 @@
+diff --git a/packages/webgal/src/Core/controller/gamePlay/backToTitle.ts b/packages/webgal/src/Core/controller/gamePlay/backToTitle.ts
+index bda286f11b4cd8ccc834b0e0a22f32db10f033f9..bde3aa9e1e0d516a79532a541a561ab23960245f 100644
+--- a/packages/webgal/src/Core/controller/gamePlay/backToTitle.ts
++++ b/packages/webgal/src/Core/controller/gamePlay/backToTitle.ts
+@@ -6,13 +6,13 @@ import { stopAuto } from '@/Core/controller/gamePlay/autoPlay';
+ import { stopFast } from '@/Core/controller/gamePlay/fastSkip';
+ import { setEbg } from '@/Core/gameScripts/changeBg/setEbg';
+ import { stageStateManager } from '@/Core/Modules/stage/stageStateManager';
+-import { fastSaveGame } from '../storage/fastSaveLoad';
++import { captureBeforeTitle } from '../storage/fastSaveLoad';
+ 
+ export const backToTitle = () => {
+   if (webgalStore.getState().GUI.showTitle) return;
+   const wasChangingScene = WebGAL.sceneManager.lockSceneWrite;
+   WebGAL.sceneManager.invalidateSession();
+-  if (!wasChangingScene) void fastSaveGame();
++  if (!wasChangingScene) captureBeforeTitle();
+   const dispatch = webgalStore.dispatch;
+   stopAllPerform();
+   stopAuto();
+diff --git a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+index b0e714a22a75ef1f223ccee446b23140143f2adb..5eff8fe6251495f1ea4561a1a260a00ce6bcc897 100644
+--- a/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
++++ b/packages/webgal/src/Core/controller/storage/fastSaveLoad.ts
+@@ -1,4 +1,4 @@
+-import { captureSaveCompatibility, validateForSave, reportSaveError, getSaveUnavailableMessage, getSaveStatus } from './makenovelCompatibility';
++import { captureSaveCompatibility, validateForSave, reportSaveError, getSaveUnavailableMessage, getSaveStatus, getSaveStorageEpoch } from './makenovelCompatibility';
+ import { webgalStore } from '@/store/store';
+ import { loadGameFromStageData } from '@/Core/controller/storage/loadGame';
+ import { generateCurrentStageData, getVisualSnapshotReadiness } from '@/Core/controller/storage/saveGame';
+@@ -30,7 +30,68 @@ export type CloseProgress =
+ type ExitAttempt = { id: number; result: Promise<CloseProgress> };
+ let closing: ExitAttempt | undefined;
+ let lastCheckpoint: Promise<CloseProgress> | undefined;
+-let retryTitle: (() => Promise<CloseProgress>) | undefined;
++// Capturing a return checkpoint happens synchronously before the title clears
++// the stage. Continue, a close, or a retry must join that same operation.
++interface TitleCheckpoint {
++  current: () => boolean;
++  pending?: Promise<CloseProgress>;
++  retry?: () => Promise<CloseProgress>;
++  reason?: Extract<CloseProgress, { status: 'failed' }>['reason'];
++}
++let titleCheckpoint: TitleCheckpoint | undefined;
++const listeners = new Set<() => void>();
++function currentTitle() {
++  return titleCheckpoint?.current() ? titleCheckpoint : undefined;
++}
++export function titleCheckpointState() {
++  const item = currentTitle();
++  if (item?.pending) return 'saving';
++  return item?.retry ? 'retry' : 'idle';
++}
++export function titleCheckpointIssue() {
++  return currentTitle()?.reason;
++}
++export function subscribeTitleCheckpoint(listener: () => void) {
++  listeners.add(listener);
++  return () => { listeners.delete(listener); };
++}
++function notifyTitle() {
++  for (const listener of listeners) {
++    try { listener(); } catch { /* A subscriber cannot change a storage receipt. */ }
++  }
++}
++
++function saveTitle(item: TitleCheckpoint, action = item.retry): Promise<CloseProgress> {
++  if (item.pending) return item.pending;
++  if (!item.current() || !action) return Promise.resolve(changed);
++  const result = action().then(receipt => {
++    if (titleCheckpoint === item) {
++      item.pending = undefined;
++      if (receipt.status !== 'failed' || !item.retry || !item.current()) titleCheckpoint = undefined;
++      else item.reason = receipt.reason;
++      notifyTitle();
++    }
++    return receipt;
++  });
++  item.pending = result;
++  notifyTitle();
++  return result;
++}
++
++export function captureBeforeTitle() {
++  autoFastSaveGame.cancel();
++  lastCheckpoint = undefined;
++  const manager = WebGAL.sceneManager;
++  const epoch = manager.getSessionEpoch();
++  const namespace = WebGAL.gameKey;
++  const storage = getSaveStorageEpoch();
++  const item: TitleCheckpoint = {
++    current: () => manager === WebGAL.sceneManager && manager.isSessionCurrent(epoch) &&
++      WebGAL.gameKey === namespace && getSaveStorageEpoch() === storage,
++  };
++  titleCheckpoint = item;
++  void saveTitle(item, () => checkpoint(false, false, item));
++}
+ 
+ const changed: CloseProgress = { status: 'blocked', reason: 'changed' };
+ function writeFailure(error: unknown): CloseProgress {
+@@ -42,7 +103,7 @@ function writeFailure(error: unknown): CloseProgress {
+   return { status: 'failed', reason: 'write' };
+ }
+ 
+-async function checkpoint(silent: boolean, exit = false): Promise<CloseProgress> {
++async function checkpoint(silent: boolean, exit = false, title?: TitleCheckpoint): Promise<CloseProgress> {
+   const manager = WebGAL.sceneManager;
+   if (exit) {
+     const status = getSaveStatus();
+@@ -51,7 +112,7 @@ async function checkpoint(silent: boolean, exit = false): Promise<CloseProgress>
+     if (status.preview || status.templatePreview) return { status: 'skipped', reason: 'preview' };
+   }
+   if (webgalStore.getState().GUI.showTitle) return { status: 'skipped', reason: 'title' };
+-  retryTitle = undefined;
++  if (!title && !currentTitle()) titleCheckpoint = undefined;
+   if (manager.lockSceneWrite) return { status: 'blocked', reason: 'scene' };
+   const { currentSentenceId, currentScene } = manager.sceneData;
+   if (currentSentenceId === 0) return { status: 'skipped', reason: 'not-started' };
+@@ -76,7 +137,7 @@ async function checkpoint(silent: boolean, exit = false): Promise<CloseProgress>
+     const snapshot = generateCurrentStageData(-1, false);
+     const namespace = WebGAL.gameKey;
+     const persist = async (retry = false): Promise<CloseProgress> => {
+-      const stillCurrent = () => current() && WebGAL.gameKey === namespace &&
++      const stillCurrent = () => current() && WebGAL.gameKey === namespace && (!title || title.current()) &&
+         (!retry || (webgalStore.getState().GUI.showTitle && !!captureSaveCompatibility()));
+       let writing = false;
+       try {
+@@ -86,15 +147,14 @@ async function checkpoint(silent: boolean, exit = false): Promise<CloseProgress>
+         writing = true;
+         await writeFastSave(snapshot);
+         if (!stillCurrent()) return changed;
+-        retryTitle = undefined;
+         return { status: 'saved' };
+       } catch (error) {
+-        if (!silent && !retry) reportSaveError(error);
++        // The title owns its retry notice. Sending the same failure to the
++        // global banner would leave it over the next scene after a retry.
++        if (!silent && !title && stillCurrent()) reportSaveError(error);
+         // Returning to the title clears the stage. Retry only its captured
+         // snapshot, never a fresh snapshot of the now empty title screen.
+-        if (!exit && !silent && stillCurrent() && webgalStore.getState().GUI.showTitle) {
+-          retryTitle = () => persist(true);
+-        }
++        if (title && stillCurrent()) title.retry = () => persist(true);
+         return writing ? writeFailure(error) : { status: 'failed', reason: 'verification' };
+       }
+     };
+@@ -116,7 +176,7 @@ export async function fastSaveGame(silent = false): Promise<boolean> {
+ }
+ 
+ export const autoFastSaveGame = throttle(() => {
+-  if (!closing) void fastSaveGame(true);
++  if (!closing && !currentTitle()) void fastSaveGame(true);
+ }, 1000);
+ 
+ async function finishClose(): Promise<CloseProgress> {
+@@ -126,16 +186,13 @@ async function finishClose(): Promise<CloseProgress> {
+   const manager = WebGAL.sceneManager;
+   const epoch = manager.getSessionEpoch();
+   const { currentScene, currentSentenceId } = manager.sceneData;
+-  const pending = lastCheckpoint;
++  const title = currentTitle();
++  const pending = title?.pending ?? lastCheckpoint;
+   let result = await checkpoint(true, true);
+   // A return-to-title save may still be validating files, before slot enqueue.
+   if (result.status === 'skipped' && result.reason === 'title') {
+     if (pending) result = await pending;
+-    else if (retryTitle) {
+-      const retry = retryTitle;
+-      retryTitle = undefined;
+-      result = await retry();
+-    }
++    else if (title) result = await saveTitle(title);
+   }
+   await settlePlayerStorageWrites();
+   // Import confirmation can also arrive while an earlier write is draining.
+@@ -161,7 +218,8 @@ export function flushPlayerProgressOnClose(id = 0): Promise<CloseProgress> {
+ 
+ export function cancelPlayerProgressClose(id: number) {
+   if (closing?.id !== id) return;
+-  latestFastSave++;
++  // A cancelled window close does not own a return already in progress.
++  if (!currentTitle()) latestFastSave++;
+   autoFastSaveGame.cancel();
+   closing = undefined;
+ }
+@@ -182,6 +240,17 @@ export async function loadFastSaveGame(): Promise<boolean> {
+   let epoch: number | undefined;
+   try {
+     if (!captureSaveCompatibility()) throw new Error(getSaveUnavailableMessage('作品版本或玩家备份尚未就绪，暂不能继续游戏。'));
++    if (closing) return false;
++    const title = webgalStore.getState().GUI.showTitle && currentTitle();
++    if (title) {
++      // Beginning a restore invalidates the writer's epoch. Reserve the new
++      // epoch only after the title checkpoint has committed. A different
++      // selection made during this wait owns the game from then on.
++      const receipt = await saveTitle(title);
++      const gui = webgalStore.getState().GUI;
++      if (receipt.status !== 'saved' || !title.current() || closing || !gui.showTitle ||
++          gui.showMenuPanel || gui.showExtra || gui.showGlobalDialog || !captureSaveCompatibility()) return false;
++    }
+     epoch = manager.beginRestoreRequest();
+     const snapshot = await getFastSaveFromStorage();
+     if (!manager.isSessionCurrent(epoch)) return false;
+@@ -200,6 +269,8 @@ export async function loadFastSaveGame(): Promise<boolean> {
+  */
+ export async function removeFastSaveGameRecord() {
+   latestFastSave += 1;
++  titleCheckpoint = undefined;
++  notifyTitle();
+   autoFastSaveGame.cancel();
+   await writeFastSave(null);
+ }
+diff --git a/packages/webgal/src/UI/Title/Title.tsx b/packages/webgal/src/UI/Title/Title.tsx
+index f2e63f5bd2301dbd2b23c996420d041d53104990..56215839ef18917cda64c39ce91a8fce20fec839 100644
+--- a/packages/webgal/src/UI/Title/Title.tsx
++++ b/packages/webgal/src/UI/Title/Title.tsx
+@@ -11,6 +11,7 @@ import useApplyStyle from '@/hooks/useApplyStyle';
+ import useFullScreen from '@/hooks/useFullScreen';
+ import useConfigData from '@/hooks/useConfigData';
+ import { playBgm } from '@/Core/controller/stage/playBgm';
++import { subscribeTitleCheckpoint, titleCheckpointIssue, titleCheckpointState } from '@/Core/controller/storage/fastSaveLoad';
+ import { continueGame, startGame } from '@/Core/controller/gamePlay/startContinueGame';
+ import { captureSaveCompatibility, getSaveStatus, waitForRuntimeReady } from '@/Core/controller/storage/makenovelCompatibility';
+ import { showGlogalDialog } from '../GlobalDialog/GlobalDialog';
+@@ -29,6 +30,15 @@ function control(label: string, enabled = true) {
+   };
+ }
+ 
++function checkpointMessage() {
++  switch (titleCheckpointIssue()) {
++    case 'quota': return '存储空间不足';
++    case 'permission': return '没有写入权限';
++    case 'verification': return '作品核验失败';
++    default: return '写入失败';
++  }
++}
++
+ /** 标题页 */
+ export default function Title() {
+   const [ready, setReady] = useState(false);
+@@ -50,7 +60,19 @@ export default function Title() {
+   const tCommon = useTrans('common.');
+   const { playSeEnter, playSeClick } = useSoundEffect();
+   const saveReady = ready && !!captureSaveCompatibility();
+-  const fastSaveData = saveReady && userSaveData.quickSaveData;
++  const [, refreshCheckpoint] = useState(0);
++  useEffect(() => subscribeTitleCheckpoint(() => refreshCheckpoint(n => n + 1)), []);
++  const checkpoint = titleCheckpointState();
++  const [slowSave, setSlowSave] = useState(false);
++  useEffect(() => {
++    if (checkpoint !== 'saving') {
++      setSlowSave(false);
++      return;
++    }
++    const timer = window.setTimeout(() => setSlowSave(true), 500);
++    return () => window.clearTimeout(timer);
++  }, [checkpoint]);
++  const fastSaveData = saveReady && (userSaveData.quickSaveData || checkpoint !== 'idle');
+   const enableContinue = userDataState.globalGameVar.Enable_Continue !== false;
+ 
+   const applyStyle = useApplyStyle('title');
+@@ -86,6 +108,11 @@ export default function Title() {
+             backgroundSize: 'cover',
+           }}
+         >
++          {saveReady && checkpoint === 'saving' && slowSave &&
++            <div role="status" className={styles.loading}>正在保存进度…</div>}
++          {saveReady && checkpoint === 'retry' && <div role="alert" className={styles.loading}>
++            {checkpointMessage()}，续玩点未保存。{enableContinue && !routeHost() ? '点「继续游戏」重试。' : '关闭游戏时会重试。'}
++          </div>}
+           {!ready && <div role="status" className={styles.loading}>正在核对作品与存档…</div>}
+           {ready && !saveReady && !getSaveStatus().preview && !getSaveStatus().restartRequired &&
+             <div role="status" className={styles.loading}>本次无法保存或续玩。请在游戏选项中查看作品版本与玩家数据。</div>}
+@@ -104,6 +131,7 @@ export default function Title() {
+             {enableContinue && !routeHost() && (
+               <div
+                 {...control(t('continue.title'), !!fastSaveData)}
++                aria-busy={checkpoint === 'saving'}
+                 className={`${applyStyle('Title_button', styles.Title_button)} ${
+                   !fastSaveData ? applyStyle('Title_button_disabled', styles.Title_button_disabled) : ''
+                 }`}
+diff --git a/packages/webgal/src/UI/Title/title.module.scss b/packages/webgal/src/UI/Title/title.module.scss
+index b348fe7beca30bff24e1b646392a7a5ebe671ccc..6c615704bf8101a5f7370a191d1856ae7d14960e 100644
+--- a/packages/webgal/src/UI/Title/title.module.scss
++++ b/packages/webgal/src/UI/Title/title.module.scss
+@@ -91,8 +91,8 @@
+   padding: 14px 22px;
+   background: #1c2333;
+   color: #ffffff;
+-  font-size: 23px;
+-  line-height: 1.6;
++  font-size: 28px;
++  line-height: 1.5;
+   border-radius: 10px;
+ }
+ 

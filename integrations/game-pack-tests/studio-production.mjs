@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createLessonProject } from '../../desktop/lesson-project.cjs';
+import { restoreTestWindow } from './browser-state.mjs';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const { PNG } = createRequire(import.meta.url)('../../vendor/WebGAL_Terre/node_modules/pngjs');
@@ -335,10 +336,12 @@ export async function checkProduction(context) {
     await title.waitFor({ timeout:25000 });
     const win = await focus(page);
     const describe = async phase => {
+      await restoreTestWindow(page, win, result, prefix + ' ' + phase);
       const display = await win.evaluate(w => ({ fullscreen:w.isFullScreen(), maximized:w.isMaximized(), bounds:w.getContentBounds() }));
       const html = await page.evaluate(() => Boolean(document.fullscreenElement));
       (result.startup ??= []).push({ prefix, phase, ...display, html });
       assert(!display.fullscreen && !html, prefix+' unexpectedly full screen during '+phase);
+      return display.bounds;
     };
     await describe('entry');
     await title.click();
@@ -357,8 +360,19 @@ export async function checkProduction(context) {
     await page.getByText(/^(开始游戏|Start Game)$/i).first().locator('..').click();
     await stageText(page,'第一句对白').waitFor({ timeout:18000 });
     await delay(900);
-    await describe('first line');
+    const first = await describe('first line');
+    if (prefix === 'production') {
+      // Exercise the same F6 preview after minimize/restore on every DPI run.
+      await win.evaluate(w => w.minimize());
+      await until(() => win.evaluate(w => w.isMinimized()), 'minimize preview', 5000);
+    }
     await snap(page,prefix+'-first');
+    if (prefix === 'production') {
+      const after = await win.evaluate(w => w.getContentBounds());
+      assert(Object.keys(first).every(key => Math.abs(first[key] - after[key]) <= 2), 'F6 content bounds changed after minimizing');
+      assert(result.restoredWindows?.some(r => r.name === 'production-first.png' && r.before.minimized));
+      await stageText(page,'第一句对白').waitFor();
+    }
     await advance(page,stageText(page,'第二句对白'));
     await delay(900);
     await snap(page,prefix+'-exit');

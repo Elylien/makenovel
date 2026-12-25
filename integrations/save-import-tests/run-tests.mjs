@@ -37,6 +37,7 @@ const stubs = {
     export const readVerifiedVocalAsset=async()=>new Blob();`,
   './playerStorageSession': ctx + `export const hasPlayerStorageSession=n=>h.hasLease&&n===h.WebGAL.gameKey;
     export const trackPlayerWrite=p=>p;
+    export const waitForBackupWrites=async()=>{await h.writes;if(h.writeError)throw h.writeError;};
     export const withExclusivePlayerImport=async(n,fn)=>{h.exclusiveCalls++;if(h.lockError)throw h.lockError;return fn();};
     export const setPlayerStorage=()=>{throw Error('preflight must not write');};`,
   '../../parser/sceneParser': `export const SCRIPT_CONFIG=[{scriptString:'say',scriptType:0,scriptFunction(){}}];

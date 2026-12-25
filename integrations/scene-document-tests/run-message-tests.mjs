@@ -22,16 +22,11 @@ const mocks = {
     export default { createElement: (...args) => args };
   `,
   'react/jsx-runtime': `export const jsx=(...args)=>args; export const jsxs=jsx; export const Fragment='fragment';`,
-  swr: `export default () => ({data:'initial',mutate:async()=>{}}); export const useSWRConfig = () => ({mutate:async()=>{}});`,
-  axios: `export default {get: async()=>({data:'initial'})};`,
-  '@/api': `const record=async data=>{globalThis.__messageHarness.writes.push(data);}; export const api={assetsControllerEditTextFile:record,manageGameControllerEditTextFile:record};`,
   '@/store/useEditorStore': `export default {use:{isDarkMode:()=>false}};`,
-  '@/utils/editorPreviewClient': `export const EditorPreviewClient={reloadTemplates:()=>{}};`,
 };
 await build({
   entryPoints: {
-    jsonResource: path.join(sourceRoot, 'pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx'),
-    templateEditor: path.join(sourceRoot, 'pages/templateEditor/TextEditor/TextEditor.tsx'),
+    sourceEditor: path.join(sourceRoot, 'pages/editor/SceneDocument/SourceEditor.tsx'),
   },
   outdir: bundleRoot,
   outExtension: { '.js': '.mjs' },

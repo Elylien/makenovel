@@ -90,6 +90,109 @@ test('a scoped backup can be reviewed, committed and undone using the same impor
   await other.api.commitSaveImport(await other.api.prepareSaveImport(undo));
   assert.deepEqual(other.current, before);
 });
+function resetRecords() {
+  return [
+    ...records(),
+    { key: namespace + '-favorites', value: { format: 'makenovel-favorites', schemaVersion: 1, namespace, entries: [] } },
+    { key: namespace + '-flowchart', value: ['node-saves1'] },
+    { key: namespace + '-flowchart-node-saves1', value: snapshot(-1) },
+    { key: namespace + '-saves-fast', value: snapshot(-1) },
+    { key: namespace + '-saves1', value: snapshot(1) },
+    { key: namespace + '-saves199', value: null },
+    { key: namespace + '-saves200', value: snapshot(200) },
+  ];
+}
+
+for (const kind of ['saves', 'all']) {
+  test(kind + ' reset preserves a validated, restorable, same-version undo archive', async () => {
+    const h = await harness();
+    h.current = resetRecords();
+    const before = structuredClone(h.current);
+    const plan = await h.api.preparePlayerReset(kind);
+    assert(Object.isFrozen(plan));
+    assert.equal(plan.reset, kind);
+    assert.equal(plan.saveSlotCount, 4);
+    assert.deepEqual(plan.slots, { numbered: 2, quick: 1, resume: 1 });
+    assert(Object.isFrozen(plan.slots));
+    assert.equal(plan.removedRecordCount, kind === 'all' ? before.length : 5);
+    assert.equal(h.commitArgs, undefined);
+    assert.equal(h.restart, false);
+    assert.equal(h.checked.length, 5);
+    await assert.rejects(h.api.commitSaveImport({ ...plan, reset: 'all' }), /过期/);
+    const result = await h.api.commitSaveImport(plan);
+    assert.equal(result.reset, kind);
+    assert.equal(result.restartRequired, true);
+    assert.equal(h.exclusiveCalls, 1);
+    assert.deepEqual(h.current, kind === 'all' ? [] : before.filter(row => !row.key.startsWith(namespace + '-saves')));
+    await assert.rejects(h.api.commitSaveImport(plan), /过期/);
+    const archive = h.commitArgs[6];
+    await backup.verifySaveBackup(archive, scope, true);
+    const fresh = await harness();
+    fresh.current = structuredClone(h.current);
+    await fresh.api.commitSaveImport(await fresh.api.prepareSaveImport(archive));
+    const ordered = rows => rows.slice().sort((a, b) => a.key.localeCompare(b.key));
+    assert.deepEqual(ordered(fresh.current), ordered(before));
+  });
+}
+test('unknown, incomplete, broken or unverified data never authorizes a reset', async () => {
+  for (const rows of [
+    [...records(), { key: namespace + '-new-data', value: 1 }],
+    [...records(), { key: namespace + '-saves2', value: snapshot(3) }],
+    [...records(), { key: namespace + '-favorites', value: { damaged: true } }],
+    [...records(), { key: namespace + '-flowchart', value: ['missing'] }],
+    [{ key: namespace + '-saves1', value: snapshot(1) }],
+    [...records(), { key: older, value: user() }],
+  ]) {
+    const h = await harness();
+    h.current = structuredClone(rows);
+    for (const kind of ['all', 'saves']) await assert.rejects(h.api.preparePlayerReset(kind));
+    assert.deepEqual(h.current, rows);
+    assert.equal(h.commitArgs, undefined);
+    assert.equal(h.enabled, true);
+  }
+  const h = await harness();
+  await assert.rejects(h.api.preparePlayerReset('other'), /清除范围/);
+  h.current = [{ key: namespace, value: user() }, { key: namespace + '-saves0', value: null }];
+  await assert.rejects(h.api.preparePlayerReset('saves'), /没有可清除/);
+  h.hasLease = false;
+  await assert.rejects(h.api.preparePlayerReset('all'), /窗口锁/);
+  assert.equal(h.commitArgs, undefined);
+});
+test('reset drains writes before review and confirmation, and checks the session twice', async () => {
+  const h = await harness();
+  let release;
+  h.writes = new Promise(resolve => { release = resolve; });
+  const reviewing = h.api.preparePlayerReset('all');
+  assert.equal(h.closeCount, 0);
+  h.current = resetRecords();
+  release();
+  const plan = await reviewing;
+  assert.equal(plan.saveSlotCount, 4);
+  h.writeError = Error('pending slot failed');
+  await assert.rejects(h.api.commitSaveImport(plan), /pending slot failed/);
+  assert.equal(h.restart, false);
+  assert.equal(h.checking, false);
+  assert.equal(h.commitArgs, undefined);
+  h.writeError = undefined;
+  const second = await h.api.preparePlayerReset('all');
+  h.epoch++;
+  await assert.rejects(h.api.commitSaveImport(second), /会话已改变/);
+  assert.equal(h.commitArgs, undefined);
+});
+test('failed transaction or exclusive lock never clears an in-memory subset', async () => {
+  for (const stage of ['lockError', 'commitError']) {
+    const h = await harness();
+    h.current = resetRecords();
+    const plan = await h.api.preparePlayerReset('saves');
+    h[stage] = stage === 'lockError' ? Error('another player') : new DOMException('quota', 'QuotaExceededError');
+    await assert.rejects(h.api.commitSaveImport(plan), stage === 'lockError' ? /another player/ : /存储空间不足/);
+    assert.deepEqual(h.current, resetRecords());
+    assert.equal(h.restart, true);
+    assert.equal(h.finished, false);
+    assert.equal(h.api.getCompletedSaveImport(), undefined);
+  }
+});
+
 test('copied and forged plan summaries cannot authorize writes',async()=>{
   const h=await harness();const plan=await h.api.prepareSaveImport(await archiveOf());
   await assert.rejects(h.api.commitSaveImport({...plan}),/过期/);

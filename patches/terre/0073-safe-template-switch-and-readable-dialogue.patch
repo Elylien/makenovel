@@ -1,0 +1,4157 @@
+diff --git a/packages/origine2/src/api/Api.ts b/packages/origine2/src/api/Api.ts
+index 70e8905882ca0be7e68ed9a047b36f959d89f826..66314151617afe6a1fe7c841d6d2593c925f89c6 100644
+--- a/packages/origine2/src/api/Api.ts
++++ b/packages/origine2/src/api/Api.ts
+@@ -162,6 +162,8 @@ export interface GameInfoDto {
+   cover: string;
+   /** The template config of the game */
+   template: TemplateConfigDto | null;
++  /** An interrupted template change can be recovered */
++  templateRecoveryPending?: boolean;
+ }
+ 
+ export interface CreateGameDto {
+@@ -274,6 +276,8 @@ export interface CreateTemplateDto {
+   templateName: string;
+   /** The dir of the template */
+   templateDir: string;
++  /** Optional template directory to copy */
++  sourceDir?: string;
+ }
+ 
+ export interface UpdateTemplateConfigDto {
+@@ -284,10 +288,28 @@ export interface UpdateTemplateConfigDto {
+ }
+ 
+ export interface ApplyTemplateToGameDto {
+-  /** The template name to apply */
+-  templateDir: string;
+-  /** The game name to be applied. */
+   gameDir: string;
++  templateDir?: string;
++  operation: "apply" | "restore";
++  mode: "preview" | "commit";
++  expectedPlanHash?: string;
++}
++
++export interface TemplateFileChanges {
++  added: string[];
++  modified: string[];
++  removed: string[];
++}
++
++export interface TemplateChangeResult {
++  gameDir: string;
++  action: "apply" | "restore" | "recover";
++  planHash: string;
++  current: string | null;
++  replacement: string | null;
++  changed: boolean;
++  committed: boolean;
++  changes: TemplateFileChanges;
+ }
+ 
+ export interface GetStyleByClassNameDto {
+@@ -1339,7 +1361,7 @@ export class Api<
+       params: RequestParams = {},
+     ) =>
+       this.request<TemplateConfigDto, void>({
+-        path: `/api/manageTemplate/getTemplateConfig/${templateDir}`,
++        path: `/api/manageTemplate/getTemplateConfig/${encodeURIComponent(templateDir)}`,
+         method: "GET",
+         format: "json",
+         ...params,
+@@ -1378,7 +1400,7 @@ export class Api<
+       params: RequestParams = {},
+     ) =>
+       this.request<void, void>({
+-        path: `/api/manageTemplate/delete/${templateDir}`,
++        path: `/api/manageTemplate/delete/${encodeURIComponent(templateDir)}`,
+         method: "DELETE",
+         ...params,
+       }),
+@@ -1396,7 +1418,7 @@ export class Api<
+       params: RequestParams = {},
+     ) =>
+       this.request<void, void>({
+-        path: `/api/manageTemplate/trash/${templateDir}`,
++        path: `/api/manageTemplate/trash/${encodeURIComponent(templateDir)}`,
+         method: "DELETE",
+         ...params,
+       }),
+@@ -1406,14 +1428,14 @@ export class Api<
+      *
+      * @tags Manage Template
+      * @name ManageTemplateControllerApplyTemplateToGame
+-     * @summary Apply template to a game
++     * @summary Review or apply a template change to one game
+      * @request POST:/api/manageTemplate/applyTemplateToGame
+      */
+     manageTemplateControllerApplyTemplateToGame: (
+       data: ApplyTemplateToGameDto,
+       params: RequestParams = {},
+     ) =>
+-      this.request<void, void>({
++      this.request<TemplateChangeResult, void>({
+         path: `/api/manageTemplate/applyTemplateToGame`,
+         method: "POST",
+         body: data,
+diff --git a/packages/origine2/src/components/_compactDialog.scss b/packages/origine2/src/components/_compactDialog.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e3a219fa1b41f29ff8da0d45706c9b886e930fc
+--- /dev/null
++++ b/packages/origine2/src/components/_compactDialog.scss
+@@ -0,0 +1,36 @@
++@mixin fit($width) {
++  --space: clamp(12px, 3vh, 20px);
++  --limit: calc(100dvh - 32px);
++  box-sizing: border-box;
++  width: min($width, calc(100vw - 32px));
++  max-width: none;
++  max-height: var(--limit);
++  overflow: hidden;
++  padding: var(--space);
++  border-width: 1px;
++
++  // Keep the title and actions outside the scrolling file list, including short screens.
++  .body {
++    display: flex;
++    flex-direction: column;
++    max-height: calc(var(--limit) - 2 * var(--space) - 2px);
++    min-width: 0;
++    gap: 12px;
++  }
++
++  .content { min-height: 0; overflow-y: auto; }
++  .actions {
++    display: flex;
++    flex-flow: row wrap;
++    align-items: center;
++    justify-content: flex-end;
++    flex-shrink: 0;
++    gap: 8px;
++  }
++  .actions > button {
++    flex: 0 0 auto;
++    width: auto;
++    min-width: 64px;
++    white-space: nowrap;
++  }
++}
+diff --git a/packages/origine2/src/config/swagger.json b/packages/origine2/src/config/swagger.json
+index ea0e4d04d631d749216fa49414dcf4cd25b3fd07..c69906e282dc2e1638742a880325ba5d5dccd56c 100644
+--- a/packages/origine2/src/config/swagger.json
++++ b/packages/origine2/src/config/swagger.json
+@@ -1352,7 +1352,7 @@
+     "/api/manageTemplate/applyTemplateToGame": {
+       "post": {
+         "operationId": "ManageTemplateController_applyTemplateToGame",
+-        "summary": "Apply template to a game",
++        "summary": "Review or apply a template change to one game",
+         "parameters": [],
+         "requestBody": {
+           "required": true,
+@@ -1366,14 +1366,33 @@
+         },
+         "responses": {
+           "200": {
+-            "description": "Template applied successfully."
++            "description": "File changes and review token, or the committed result.",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/TemplateChangeResult"
++                }
++              }
++            }
+           },
+           "400": {
+             "description": "Invalid input data or failed to apply template."
+           },
++          "403": {
++            "description": "Unsafe file or directory."
++          },
+           "404": {
+             "description": "Template or game directory not found."
+           },
++          "409": {
++            "description": "Outdated review, changed template or recovery required."
++          },
++          "413": {
++            "description": "Template exceeds the file count or size limit."
++          },
++          "422": {
++            "description": "Invalid template metadata."
++          },
+           "500": {
+             "description": "Internal server error."
+           }
+@@ -1880,6 +1899,10 @@
+                 "$ref": "#/components/schemas/TemplateConfigDto"
+               }
+             ]
++          },
++          "templateRecoveryPending": {
++            "type": "boolean",
++            "description": "An interrupted template change can be recovered"
+           }
+         },
+         "required": [
+@@ -2149,6 +2172,10 @@
+           "templateDir": {
+             "type": "string",
+             "description": "The dir of the template"
++          },
++          "sourceDir": {
++            "type": "string",
++            "description": "Optional template directory to copy"
+           }
+         },
+         "required": [
+@@ -2180,18 +2207,111 @@
+       "ApplyTemplateToGameDto": {
+         "type": "object",
+         "properties": {
++          "gameDir": {
++            "type": "string",
++            "description": "Directory of an existing project"
++          },
+           "templateDir": {
+             "type": "string",
+-            "description": "The template name to apply"
++            "description": "Source template directory. Not needed when restoring."
+           },
++          "operation": {
++            "type": "string",
++            "enum": [
++              "apply",
++              "restore"
++            ]
++          },
++          "mode": {
++            "type": "string",
++            "enum": [
++              "preview",
++              "commit"
++            ]
++          },
++          "expectedPlanHash": {
++            "type": "string",
++            "description": "Required for commit. Returned by preview."
++          }
++        },
++        "required": [
++          "gameDir",
++          "operation",
++          "mode"
++        ]
++      },
++      "TemplateFileChanges": {
++        "type": "object",
++        "properties": {
++          "added": {
++            "type": "array",
++            "items": {
++              "type": "string"
++            }
++          },
++          "modified": {
++            "type": "array",
++            "items": {
++              "type": "string"
++            }
++          },
++          "removed": {
++            "type": "array",
++            "items": {
++              "type": "string"
++            }
++          }
++        },
++        "required": [
++          "added",
++          "modified",
++          "removed"
++        ]
++      },
++      "TemplateChangeResult": {
++        "type": "object",
++        "properties": {
+           "gameDir": {
++            "type": "string"
++          },
++          "action": {
++            "type": "string",
++            "enum": [
++              "apply",
++              "restore",
++              "recover"
++            ]
++          },
++          "planHash": {
++            "type": "string"
++          },
++          "current": {
++            "type": "string",
++            "nullable": true
++          },
++          "replacement": {
+             "type": "string",
+-            "description": "The game name to be applied."
++            "nullable": true
++          },
++          "changed": {
++            "type": "boolean"
++          },
++          "committed": {
++            "type": "boolean"
++          },
++          "changes": {
++            "$ref": "#/components/schemas/TemplateFileChanges"
+           }
+         },
+         "required": [
+-          "templateDir",
+-          "gameDir"
++          "gameDir",
++          "action",
++          "planHash",
++          "current",
++          "replacement",
++          "changed",
++          "committed",
++          "changes"
+         ]
+       },
+       "GetStyleByClassNameDto": {
+@@ -2238,4 +2358,4 @@
+       }
+     }
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index c2733d9825fbd94da6f1ad2089462bebe34b924f..3b3ebdd80640bb3f8cd149947682954a2c41c8bc 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -23,11 +23,8 @@ msgstr "*Click this button to save changes after setting color picker"
+ msgid "%"
+ msgstr "%"
+ 
+-msgid "<0>应用新的模板</0>"
+-msgstr "<0>Apply a new template</0>"
+-
+-msgid "<0>当前应用的模板：{currentTemplateName}</0>"
+-msgstr "<0>Current template: {currentTemplateName}</0>"
++msgid "<0>当前模板　{currentTemplateName}</0>"
++msgstr ""
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -278,9 +275,6 @@ msgstr "Gamma"
+ msgid "使用 clear 参数清除"
+ msgstr "Clear with the clear parameter"
+ 
+-msgid "使用中的模板："
+-msgstr "Template in use: "
+-
+ msgid "使用左、中、右立绘或背景目标"
+ msgstr ""
+ 
+@@ -506,9 +500,6 @@ msgstr "Create"
+ msgid "创建副本"
+ msgstr "Create a copy"
+ 
+-msgid "创建新模板"
+-msgstr "Create new template"
+-
+ msgid "创建新游戏"
+ msgstr "Create new game"
+ 
+@@ -857,33 +848,15 @@ msgstr ""
+ msgid "导入文件…"
+ msgstr ""
+ 
+-msgid "导入模板"
+-msgstr "Import template"
+-
+ msgid "导出"
+ msgstr "Export"
+ 
+-msgid "导出失败！"
+-msgstr "Export Failed!"
+-
+-msgid "导出成功！"
+-msgstr "Export Success!"
+-
+ msgid "导出模板"
+ msgstr "Export template"
+ 
+-msgid "将当前模板应用到选定的游戏"
+-msgstr "Apply the current template to selected games"
+-
+ msgid "将文件拖到此处导入"
+ msgstr ""
+ 
+-msgid "将文本框文本设置为已读"
+-msgstr "Set text box text as read"
+-
+-msgid "将文本框文本设置为未读"
+-msgstr "Set text box text as unread"
+-
+ msgid "小"
+ msgstr "Small"
+ 
+@@ -992,8 +965,8 @@ msgstr "Tiling"
+ msgid "并行动画"
+ msgstr "Parallel animation"
+ 
+-msgid "应用"
+-msgstr "Apply"
++msgid "应用到作品"
++msgstr ""
+ 
+ msgid "应用样式"
+ msgstr "Apply style"
+@@ -1082,6 +1055,9 @@ msgstr ""
+ msgid "忽略此版本"
+ msgstr "Ignore this version"
+ 
++msgid "恢复上个模板"
++msgstr ""
++
+ msgid "恢复默认目录"
+ msgstr "Restore default directory"
+ 
+@@ -1175,9 +1151,6 @@ msgstr "Tip: The effect will only take place when switching to a different chara
+ msgid "提示：效果只有在切换到不同背景或关闭之前的背景再重新添加时生效。如果你要为现有的背景设置效果，请使用单独的设置效果命令"
+ msgstr "Tip: The effect will only take place when switching to a different background or removing the current background and adding it again. If you want to set an effect for an existing background, please use a separate command for setting effects."
+ 
+-msgid "提示：样式中用到的资源放在 assets 目录下"
+-msgstr "Tips: Resources used in styles are placed in the assets directory"
+-
+ msgid "提示按钮文本"
+ msgstr "Prompt button text"
+ 
+@@ -1292,9 +1265,6 @@ msgstr "Create new file"
+ msgid "新建文件夹"
+ msgstr "Create new folder"
+ 
+-msgid "新建模板"
+-msgstr "Create new template"
+-
+ msgid "新建流程图"
+ msgstr "New flowchart"
+ 
+@@ -1307,9 +1277,6 @@ msgstr "New file name"
+ msgid "新文件夹名"
+ msgstr "New folder name"
+ 
+-msgid "新的模板"
+-msgstr "New template"
+-
+ msgid "新的游戏"
+ msgstr "New game"
+ 
+@@ -1490,6 +1457,9 @@ msgstr "Validation failure message"
+ msgid "样式替换"
+ msgstr "Style replacement"
+ 
++msgid "样式资源目录：assets"
++msgstr ""
++
+ msgid "根文本长度 (rem)"
+ msgstr "Root Font Size (rem)"
+ 
+@@ -1499,6 +1469,9 @@ msgstr "Root node"
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr ""
+ 
++msgid "检查改动"
++msgstr ""
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "Detected content to migrate: {0}."
+ 
+@@ -1508,24 +1481,12 @@ msgstr "Mode"
+ msgid "模板"
+ msgstr "Template"
+ 
+-msgid "模板列表"
+-msgstr "Template list"
+-
+ msgid "模板名称"
+ msgstr "Template name"
+ 
+ msgid "模板名称不能为空"
+ msgstr "Template name cannot be empty"
+ 
+-msgid "模板导入失败，请检查是否存在重名或模板是否完整"
+-msgstr "Template import failed. Check whether a template with the same name exists or the template is complete."
+-
+-msgid "模板导入成功"
+-msgstr "Template imported successfully"
+-
+-msgid "模板目录"
+-msgstr "Template directory"
+-
+ msgid "模糊"
+ msgstr "Blur"
+ 
+@@ -2312,6 +2273,9 @@ msgstr "Select apply template"
+ msgid "选择文件"
+ msgstr "Choose file"
+ 
++msgid "选择模板"
++msgstr ""
++
+ msgid "选择游戏引擎版本"
+ msgstr "Select game engine version"
+ 
+@@ -2504,18 +2468,18 @@ msgstr "Project Homepage"
+ msgid "预先反向"
+ msgstr "Anticipate"
+ 
+-msgid "预置模板"
+-msgstr "Built-in template"
+-
+-msgid "预置模板保存在安装目录，请先复制为自定义模板再编辑"
+-msgstr "Built-in templates are stored in the install directory. Copy one as a custom template before editing."
+-
+ msgid "预览"
+ msgstr "Preview"
+ 
+ msgid "预览图标"
+ msgstr "Preview icon"
+ 
++msgid "预览已读文本"
++msgstr ""
++
++msgid "预览未读文本"
++msgstr ""
++
+ msgid "预览窗口"
+ msgstr "Preview window"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 075b74197db4ddb29de159b21077ec826f5fc0fe..564c7f0fffc162ae22fe4d2732a33b426451f864 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -23,11 +23,8 @@ msgstr "*カラーピッカー設定後、このボタンで保存"
+ msgid "%"
+ msgstr "%"
+ 
+-msgid "<0>应用新的模板</0>"
+-msgstr "<0>新しいテンプレートを適用する</0>"
+-
+-msgid "<0>当前应用的模板：{currentTemplateName}</0>"
+-msgstr "<0>現在適用中のテンプレート：{currentTemplateName}</0>"
++msgid "<0>当前模板　{currentTemplateName}</0>"
++msgstr ""
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -278,9 +275,6 @@ msgstr "ガンマ"
+ msgid "使用 clear 参数清除"
+ msgstr "clear パラメータで消去"
+ 
+-msgid "使用中的模板："
+-msgstr "使用中のテンプレート："
+-
+ msgid "使用左、中、右立绘或背景目标"
+ msgstr ""
+ 
+@@ -506,9 +500,6 @@ msgstr "作成"
+ msgid "创建副本"
+ msgstr "コピーを作成"
+ 
+-msgid "创建新模板"
+-msgstr "新しいテンプレートを作成"
+-
+ msgid "创建新游戏"
+ msgstr "新しいゲームを作成"
+ 
+@@ -857,33 +848,15 @@ msgstr ""
+ msgid "导入文件…"
+ msgstr ""
+ 
+-msgid "导入模板"
+-msgstr "テンプレートをインポート"
+-
+ msgid "导出"
+ msgstr "エクスポート"
+ 
+-msgid "导出失败！"
+-msgstr "失敗を導き出します!"
+-
+-msgid "导出成功！"
+-msgstr "導出成功です!"
+-
+ msgid "导出模板"
+ msgstr "テンプレートをエクスポート"
+ 
+-msgid "将当前模板应用到选定的游戏"
+-msgstr "選択したゲームに現在のテンプレートを適用する"
+-
+ msgid "将文件拖到此处导入"
+ msgstr ""
+ 
+-msgid "将文本框文本设置为已读"
+-msgstr "テキストボックスのテキストを既読に設定"
+-
+-msgid "将文本框文本设置为未读"
+-msgstr "テキストボックスのテキストを未読に設定"
+-
+ msgid "小"
+ msgstr "小さい"
+ 
+@@ -992,8 +965,8 @@ msgstr "タイリング"
+ msgid "并行动画"
+ msgstr "並行アニメーション"
+ 
+-msgid "应用"
+-msgstr "適用"
++msgid "应用到作品"
++msgstr ""
+ 
+ msgid "应用样式"
+ msgstr "スタイルを適用"
+@@ -1082,6 +1055,9 @@ msgstr ""
+ msgid "忽略此版本"
+ msgstr "このバージョンを無視する"
+ 
++msgid "恢复上个模板"
++msgstr ""
++
+ msgid "恢复默认目录"
+ msgstr "既定のディレクトリに戻す"
+ 
+@@ -1175,9 +1151,6 @@ msgstr "ヒント：この効果は、異なる立ち絵に切り替えるか、
+ msgid "提示：效果只有在切换到不同背景或关闭之前的背景再重新添加时生效。如果你要为现有的背景设置效果，请使用单独的设置效果命令"
+ msgstr "ヒント：エフェクトは、異なる背景に切り替えるか、一度背景を削除してから再度追加した場合にのみ有効になります。既存の背景にエフェクトを設定する場合は、専用の「エフェクト設定」コマンドを使用してください。"
+ 
+-msgid "提示：样式中用到的资源放在 assets 目录下"
+-msgstr "ヒント：スタイルで使用されるリソースは assets ディレクトリにあります"
+-
+ msgid "提示按钮文本"
+ msgstr "提示ボタンのテキスト"
+ 
+@@ -1292,9 +1265,6 @@ msgstr "新しいファイルを作成"
+ msgid "新建文件夹"
+ msgstr "新しいフォルダーを作成"
+ 
+-msgid "新建模板"
+-msgstr "新しいテンプレートを作成"
+-
+ msgid "新建流程图"
+ msgstr "新規フローチャート"
+ 
+@@ -1307,9 +1277,6 @@ msgstr "新しいファイル名"
+ msgid "新文件夹名"
+ msgstr "新しいフォルダー名"
+ 
+-msgid "新的模板"
+-msgstr "新しいテンプレート"
+-
+ msgid "新的游戏"
+ msgstr "新しいゲーム"
+ 
+@@ -1490,6 +1457,9 @@ msgstr "検証失敗メッセージ"
+ msgid "样式替换"
+ msgstr "スタイル置換"
+ 
++msgid "样式资源目录：assets"
++msgstr ""
++
+ msgid "根文本长度 (rem)"
+ msgstr "ルートテキストの長さ (rem)"
+ 
+@@ -1499,6 +1469,9 @@ msgstr "ルートノード"
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr ""
+ 
++msgid "检查改动"
++msgstr ""
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "移行が必要な内容を検出しました：{0}。"
+ 
+@@ -1508,24 +1481,12 @@ msgstr "モード"
+ msgid "模板"
+ msgstr "テンプレート"
+ 
+-msgid "模板列表"
+-msgstr "テンプレートリスト"
+-
+ msgid "模板名称"
+ msgstr "テンプレート名"
+ 
+ msgid "模板名称不能为空"
+ msgstr "テンプレート名は空にできません"
+ 
+-msgid "模板导入失败，请检查是否存在重名或模板是否完整"
+-msgstr "テンプレートのインポートに失敗しました。同名のテンプレートが存在するか、テンプレートが完全か確認してください。"
+-
+-msgid "模板导入成功"
+-msgstr "テンプレートをインポートしました"
+-
+-msgid "模板目录"
+-msgstr "テンプレートディレクトリ"
+-
+ msgid "模糊"
+ msgstr "ぼやける"
+ 
+@@ -2312,6 +2273,9 @@ msgstr "適用テンプレートを選択"
+ msgid "选择文件"
+ msgstr "ファイルを選択"
+ 
++msgid "选择模板"
++msgstr ""
++
+ msgid "选择游戏引擎版本"
+ msgstr "ゲームエンジンのバージョンを選択"
+ 
+@@ -2504,18 +2468,18 @@ msgstr "プロジェクトホームページ"
+ msgid "预先反向"
+ msgstr "アンティシペート"
+ 
+-msgid "预置模板"
+-msgstr "組み込みテンプレート"
+-
+-msgid "预置模板保存在安装目录，请先复制为自定义模板再编辑"
+-msgstr "組み込みテンプレートはインストールディレクトリに保存されています。編集する前にカスタムテンプレートとしてコピーしてください。"
+-
+ msgid "预览"
+ msgstr "プレビュー"
+ 
+ msgid "预览图标"
+ msgstr "プレビューアイコン"
+ 
++msgid "预览已读文本"
++msgstr ""
++
++msgid "预览未读文本"
++msgstr ""
++
+ msgid "预览窗口"
+ msgstr "プレビューウィンドウ"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 1bd3d5dd02783e8dd622c1c35851dc14c28419cd..f3fc866e4c392ad585c5439bb80e905746e10ae0 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -23,11 +23,8 @@ msgstr "*스포이드를 설정한 후, 버튼을 클릭하여 변경 사항을
+ msgid "%"
+ msgstr "%"
+ 
+-msgid "<0>应用新的模板</0>"
+-msgstr "<0>새 템플릿 적용</0>"
+-
+-msgid "<0>当前应用的模板：{currentTemplateName}</0>"
+-msgstr "<0>현재 적용된 템플릿: {currentTemplateName}</0>"
++msgid "<0>当前模板　{currentTemplateName}</0>"
++msgstr ""
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -278,9 +275,6 @@ msgstr "감마값"
+ msgid "使用 clear 参数清除"
+ msgstr "clear 함수를 사용해 초기화"
+ 
+-msgid "使用中的模板："
+-msgstr "사용 중인 템플릿:"
+-
+ msgid "使用左、中、右立绘或背景目标"
+ msgstr ""
+ 
+@@ -506,9 +500,6 @@ msgstr "생성"
+ msgid "创建副本"
+ msgstr "사본 생성"
+ 
+-msgid "创建新模板"
+-msgstr "새 템플릿 생성"
+-
+ msgid "创建新游戏"
+ msgstr "새 게임 생성"
+ 
+@@ -857,33 +848,15 @@ msgstr ""
+ msgid "导入文件…"
+ msgstr ""
+ 
+-msgid "导入模板"
+-msgstr "템플릿 불러오기"
+-
+ msgid "导出"
+ msgstr "내보내기"
+ 
+-msgid "导出失败！"
+-msgstr "내보내기 실패!"
+-
+-msgid "导出成功！"
+-msgstr "내보내기 성공!"
+-
+ msgid "导出模板"
+ msgstr "템플릿 내보내기"
+ 
+-msgid "将当前模板应用到选定的游戏"
+-msgstr "현재 템플릿을 선택한 게임에 적용"
+-
+ msgid "将文件拖到此处导入"
+ msgstr ""
+ 
+-msgid "将文本框文本设置为已读"
+-msgstr "텍스트 창의 텍스트를 읽음으로 설정"
+-
+-msgid "将文本框文本设置为未读"
+-msgstr "텍스트 창의 텍스트를 읽지 않음으로 설정"
+-
+ msgid "小"
+ msgstr "소"
+ 
+@@ -992,8 +965,8 @@ msgstr "타일 배열"
+ msgid "并行动画"
+ msgstr "병렬 애니메이션"
+ 
+-msgid "应用"
+-msgstr "적용"
++msgid "应用到作品"
++msgstr ""
+ 
+ msgid "应用样式"
+ msgstr "스타일 적용"
+@@ -1082,6 +1055,9 @@ msgstr ""
+ msgid "忽略此版本"
+ msgstr "이 버전 무시"
+ 
++msgid "恢复上个模板"
++msgstr ""
++
+ msgid "恢复默认目录"
+ msgstr "기본 목록으로 복원"
+ 
+@@ -1175,9 +1151,6 @@ msgstr "힌트: 이펙트는 다른 스탠딩으로 전환하거나 이전 스
+ msgid "提示：效果只有在切换到不同背景或关闭之前的背景再重新添加时生效。如果你要为现有的背景设置效果，请使用单独的设置效果命令"
+ msgstr "알림: 이펙트는 다른 배경으로 전환하거나 이전 배경을 끄고 다시 추가할 때만 적용됩니다. 기존 배경에 이펙트를 설정하려면 개별 이펙트 설정 명령을 사용하세요."
+ 
+-msgid "提示：样式中用到的资源放在 assets 目录下"
+-msgstr "알림: 스타일에 사용되는 리소스는 assets 목록 안에 배치하세요"
+-
+ msgid "提示按钮文本"
+ msgstr "힌트 버튼 텍스트"
+ 
+@@ -1292,9 +1265,6 @@ msgstr "새 파일"
+ msgid "新建文件夹"
+ msgstr "새 폴더"
+ 
+-msgid "新建模板"
+-msgstr "새 템플릿"
+-
+ msgid "新建流程图"
+ msgstr "새 플로차트"
+ 
+@@ -1307,9 +1277,6 @@ msgstr "새 파일 이름"
+ msgid "新文件夹名"
+ msgstr "새 폴더 이름"
+ 
+-msgid "新的模板"
+-msgstr "새로운 템플릿"
+-
+ msgid "新的游戏"
+ msgstr "새로운 게임"
+ 
+@@ -1490,6 +1457,9 @@ msgstr "검증 실패 알림"
+ msgid "样式替换"
+ msgstr "스타일 교체"
+ 
++msgid "样式资源目录：assets"
++msgstr ""
++
+ msgid "根文本长度 (rem)"
+ msgstr "루트 텍스트 길이 (rem)"
+ 
+@@ -1499,6 +1469,9 @@ msgstr "루트 노드"
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr ""
+ 
++msgid "检查改动"
++msgstr ""
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "이동이 필요한 내용 감지됨: {0}."
+ 
+@@ -1508,24 +1481,12 @@ msgstr "모드"
+ msgid "模板"
+ msgstr "템플릿"
+ 
+-msgid "模板列表"
+-msgstr "템플릿 목록"
+-
+ msgid "模板名称"
+ msgstr "템플릿 이름"
+ 
+ msgid "模板名称不能为空"
+ msgstr "템플릿 이름은 비워둘 수 없습니다"
+ 
+-msgid "模板导入失败，请检查是否存在重名或模板是否完整"
+-msgstr "템플릿 불러오기 실패. 이름이 중복되거나 템플릿이 완전한지 확인하세요"
+-
+-msgid "模板导入成功"
+-msgstr "템플릿 불러오기 성공"
+-
+-msgid "模板目录"
+-msgstr "템플릿 목록"
+-
+ msgid "模糊"
+ msgstr "흐림"
+ 
+@@ -2312,6 +2273,9 @@ msgstr "적용할 템플릿 선택"
+ msgid "选择文件"
+ msgstr "파일 선택"
+ 
++msgid "选择模板"
++msgstr ""
++
+ msgid "选择游戏引擎版本"
+ msgstr "게임 엔진 버전 선택"
+ 
+@@ -2504,18 +2468,18 @@ msgstr "프로젝트 홈페이지"
+ msgid "预先反向"
+ msgstr "사전 반전"
+ 
+-msgid "预置模板"
+-msgstr "사전 설정 템플릿"
+-
+-msgid "预置模板保存在安装目录，请先复制为自定义模板再编辑"
+-msgstr "사전 설정 템플릿은 설치 디렉터리에 저장됩니다. 편집하려면 먼저 커스텀 템플릿으로 복사하세요."
+-
+ msgid "预览"
+ msgstr "미리보기"
+ 
+ msgid "预览图标"
+ msgstr "미리보기 아이콘"
+ 
++msgid "预览已读文本"
++msgstr ""
++
++msgid "预览未读文本"
++msgstr ""
++
+ msgid "预览窗口"
+ msgstr "미리보기 창"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index 65b9205f4cf60901be9f8f3d5c573fd2d2469512..a8feb4042de82c5750d8fd4fc67b5d21384a0ae5 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -23,11 +23,8 @@ msgstr "*设置拾色器后，点击此按钮以保存更改"
+ msgid "%"
+ msgstr "%"
+ 
+-msgid "<0>应用新的模板</0>"
+-msgstr "<0>应用新的模板</0>"
+-
+-msgid "<0>当前应用的模板：{currentTemplateName}</0>"
+-msgstr "<0>当前应用的模板：{currentTemplateName}</0>"
++msgid "<0>当前模板　{currentTemplateName}</0>"
++msgstr "<0>当前模板　{currentTemplateName}</0>"
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -278,9 +275,6 @@ msgstr "伽马值"
+ msgid "使用 clear 参数清除"
+ msgstr "使用 clear 参数清除"
+ 
+-msgid "使用中的模板："
+-msgstr "使用中的模板："
+-
+ msgid "使用左、中、右立绘或背景目标"
+ msgstr "使用左、中、右立绘或背景目标"
+ 
+@@ -506,9 +500,6 @@ msgstr "创建"
+ msgid "创建副本"
+ msgstr "创建副本"
+ 
+-msgid "创建新模板"
+-msgstr "创建新模板"
+-
+ msgid "创建新游戏"
+ msgstr "创建新游戏"
+ 
+@@ -857,33 +848,15 @@ msgstr "导入失败，请检查文件与目录。"
+ msgid "导入文件…"
+ msgstr "导入文件…"
+ 
+-msgid "导入模板"
+-msgstr "导入模板"
+-
+ msgid "导出"
+ msgstr "导出"
+ 
+-msgid "导出失败！"
+-msgstr "导出失败！"
+-
+-msgid "导出成功！"
+-msgstr "导出成功！"
+-
+ msgid "导出模板"
+ msgstr "导出模板"
+ 
+-msgid "将当前模板应用到选定的游戏"
+-msgstr "将当前模板应用到选定的游戏"
+-
+ msgid "将文件拖到此处导入"
+ msgstr "将文件拖到此处导入"
+ 
+-msgid "将文本框文本设置为已读"
+-msgstr "将文本框文本设置为已读"
+-
+-msgid "将文本框文本设置为未读"
+-msgstr "将文本框文本设置为未读"
+-
+ msgid "小"
+ msgstr "小"
+ 
+@@ -992,8 +965,8 @@ msgstr "平铺"
+ msgid "并行动画"
+ msgstr "并行动画"
+ 
+-msgid "应用"
+-msgstr "应用"
++msgid "应用到作品"
++msgstr "应用到作品"
+ 
+ msgid "应用样式"
+ msgstr "应用样式"
+@@ -1082,6 +1055,9 @@ msgstr "忽略提示"
+ msgid "忽略此版本"
+ msgstr "忽略此版本"
+ 
++msgid "恢复上个模板"
++msgstr "恢复上个模板"
++
+ msgid "恢复默认目录"
+ msgstr "恢复默认目录"
+ 
+@@ -1175,9 +1151,6 @@ msgstr "提示：效果只有在切换到不同立绘或关闭之前的立绘再
+ msgid "提示：效果只有在切换到不同背景或关闭之前的背景再重新添加时生效。如果你要为现有的背景设置效果，请使用单独的设置效果命令"
+ msgstr "提示：效果只有在切换到不同背景或关闭之前的背景再重新添加时生效。如果你要为现有的背景设置效果，请使用单独的设置效果命令"
+ 
+-msgid "提示：样式中用到的资源放在 assets 目录下"
+-msgstr "提示：样式中用到的资源放在 assets 目录下"
+-
+ msgid "提示按钮文本"
+ msgstr "提示按钮文本"
+ 
+@@ -1292,9 +1265,6 @@ msgstr "新建文件"
+ msgid "新建文件夹"
+ msgstr "新建文件夹"
+ 
+-msgid "新建模板"
+-msgstr "新建模板"
+-
+ msgid "新建流程图"
+ msgstr "新建流程图"
+ 
+@@ -1307,9 +1277,6 @@ msgstr "新文件名"
+ msgid "新文件夹名"
+ msgstr "新文件夹名"
+ 
+-msgid "新的模板"
+-msgstr "新的模板"
+-
+ msgid "新的游戏"
+ msgstr "新的游戏"
+ 
+@@ -1490,6 +1457,9 @@ msgstr "校验失败提示"
+ msgid "样式替换"
+ msgstr "样式替换"
+ 
++msgid "样式资源目录：assets"
++msgstr "样式资源目录：assets"
++
+ msgid "根文本长度 (rem)"
+ msgstr "根文本长度 (rem)"
+ 
+@@ -1499,6 +1469,9 @@ msgstr "根节点"
+ msgid "格式不支持，请选择列表中的格式。"
+ msgstr "格式不支持，请选择列表中的格式。"
+ 
++msgid "检查改动"
++msgstr "检查改动"
++
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "检测到需要迁移的内容：{0}。"
+ 
+@@ -1508,24 +1481,12 @@ msgstr "模式"
+ msgid "模板"
+ msgstr "模板"
+ 
+-msgid "模板列表"
+-msgstr "模板列表"
+-
+ msgid "模板名称"
+ msgstr "模板名称"
+ 
+ msgid "模板名称不能为空"
+ msgstr "模板名称不能为空"
+ 
+-msgid "模板导入失败，请检查是否存在重名或模板是否完整"
+-msgstr "模板导入失败，请检查是否存在重名或模板是否完整"
+-
+-msgid "模板导入成功"
+-msgstr "模板导入成功"
+-
+-msgid "模板目录"
+-msgstr "模板目录"
+-
+ msgid "模糊"
+ msgstr "模糊"
+ 
+@@ -2312,6 +2273,9 @@ msgstr "选择应用的模板"
+ msgid "选择文件"
+ msgstr "选择文件"
+ 
++msgid "选择模板"
++msgstr "选择模板"
++
+ msgid "选择游戏引擎版本"
+ msgstr "选择游戏引擎版本"
+ 
+@@ -2504,18 +2468,18 @@ msgstr "项目主页"
+ msgid "预先反向"
+ msgstr "预先反向"
+ 
+-msgid "预置模板"
+-msgstr "预置模板"
+-
+-msgid "预置模板保存在安装目录，请先复制为自定义模板再编辑"
+-msgstr "预置模板保存在安装目录，请先复制为自定义模板再编辑"
+-
+ msgid "预览"
+ msgstr "预览"
+ 
+ msgid "预览图标"
+ msgstr "预览图标"
+ 
++msgid "预览已读文本"
++msgstr "预览已读文本"
++
++msgid "预览未读文本"
++msgstr "预览未读文本"
++
+ msgid "预览窗口"
+ msgstr "预览窗口"
+ 
+diff --git a/packages/origine2/src/pages/dashboard/DashBoard.tsx b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+index 6f4c300781478f301c9ce3967a499279bddbc373..48929dc6c02ad1588cf6eb47e598a55c7e124413 100644
+--- a/packages/origine2/src/pages/dashboard/DashBoard.tsx
++++ b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+@@ -111,11 +111,6 @@ export default function DashBoard() {
+ 
+   const setCurrentGame = (e: string | null) => currentGame.set(e);
+ 
+-  // 当前选中的模板
+-  const currentTemplate = useValue<string | null>(null);
+-
+-  const setCurrentTemplate = (e: string | null) => currentTemplate.set(e);
+-
+   async function createGame(createGameData: CreateGameDto) {
+     const res = await api.manageGameControllerCreateGame(createGameData);
+     if ((res.data as unknown as { status?: string })?.status !== 'success') {
+@@ -126,9 +121,10 @@ export default function DashBoard() {
+   }
+ 
+   async function createTemplate(template: CreateTemplateDto) {
+-    console.log("createTeplate:" + template);
+-    const res = await api.manageTemplateControllerCreateTemplate(template).then(r => r.data);
+-    logger.info("创建结果：", res);
++    const res = await api.manageTemplateControllerCreateTemplate(template);
++    if ((res.data as unknown as { status?: string })?.status !== 'success') {
++      throw new Error('TEMPLATE_CREATE_FAILED');
++    }
+     refreash();
+   }
+ 
+@@ -325,8 +321,6 @@ export default function DashBoard() {
+           <TemplateSidebar
+             refreash={refreash}
+             createTemplate={createTemplate}
+-            setCurrentTemplate={setCurrentTemplate}
+-            currentSetTemplate={currentTemplate.value}
+             templateList={templateList ? templateList : []}/>
+         </div>}
+       </div>
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index 034568527986456de92a7b60caadc913c51fea13..1d13881989e0ad3bc14e68a45a631f617553e78a 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -20,6 +20,7 @@ import {
+   MenuTrigger,
+ } from '@fluentui/react-components';
+ import {
++  ArrowUndo24Regular,
+   Delete24Filled,
+   Delete24Regular,
+   FolderOpen24Filled,
+@@ -36,6 +37,7 @@ import { localStorageRename } from '@/utils/localStorageRename';
+ import { routes } from '@/router';
+ import { getDesktopBridge, openDesktopPage } from '@/utils/desktopBridge';
+ import { t } from '@lingui/macro';
++import TemplateChangeDialog from '@/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog';
+ import { GameInfoDto } from '@/api/Api';
+ import useEditorStore from '@/store/useEditorStore';
+ import useTrashFailedToast from '@/hooks/useTrashFailedToast';
+@@ -56,6 +58,8 @@ const RenameIcon = bundleIcon(Rename24Filled, Rename24Regular);
+ const DeleteIcon = bundleIcon(Delete24Filled, Delete24Regular);
+ 
+ export default function GameElement(props: IGameElementProps) {
++  const [restoringTemplate, setRestoringTemplate] = useState(false);
++  const pending = props.gameInfo.templateRecoveryPending;
+   const cover = props.gameInfo.cover ?? '';
+   const coverUrl = /^https?:\/\//i.test(cover) ? cover : `/games/${encodeURIComponent(props.gameInfo.dir)}/game/background/${cover}`;
+   const literalCover = !/^https?:\/\//i.test(cover) && !cover.includes('?') ? coverUrl.replace(/#/g, '%23') : coverUrl;
+@@ -131,16 +135,21 @@ export default function GameElement(props: IGameElementProps) {
+         /> : <span>{Array.from(props.gameInfo.name || props.gameInfo.dir)[0]}</span>}
+         </button>
+         <div className={styles.gameElement_title}>
+-          {props.recent && <small>最近打开</small>}
++          {pending ? <small>模板切换中断</small> : props.recent && <small>最近打开</small>}
+           <span title={props.gameInfo.name}>{props.gameInfo.name}</span>
+           {props.gameInfo.name !== props.gameInfo.dir && <span title={props.gameInfo.dir} className={styles.gameElement_dir}>{props.gameInfo.dir}</span>}
+         </div>
+         <div className={styles.gameElement_sub}>
+           <div className={styles.gameElement_action} onClick={(event) => event.stopPropagation()}>
+-            <Button appearance="primary" as="a" href={`${routes.game.url}/${encodeURIComponent(props.gameInfo.dir)}`}
+-              onClick={event => { if (openDesktopPage('game', props.gameInfo.dir)) event.preventDefault(); }}>
+-              <span style={{ textWrap: 'nowrap' }}>{getDesktopBridge()?.studio ? '编辑' : t`编辑游戏`}</span>
+-            </Button>
++            {pending ? (
++              <Button appearance="primary" aria-label={`恢复《${props.gameInfo.name}》的模板`}
++                onClick={() => setRestoringTemplate(true)}>恢复模板</Button>
++            ) : (
++              <Button appearance="primary" as="a" href={`${routes.game.url}/${encodeURIComponent(props.gameInfo.dir)}`}
++                onClick={event => { if (openDesktopPage('game', props.gameInfo.dir)) event.preventDefault(); }}>
++                <span style={{ textWrap: 'nowrap' }}>{getDesktopBridge()?.studio ? '编辑' : t`编辑游戏`}</span>
++              </Button>
++            )}
+             <Menu>
+               <MenuTrigger>
+                 <MenuButton aria-label={`管理《${props.gameInfo.name}》`} appearance="subtle" icon={<MoreVerticalIcon />} />
+@@ -156,6 +165,7 @@ export default function GameElement(props: IGameElementProps) {
+                     icon={<RenameIcon />}
+                     onClick={() => isShowRenameDialog.set(true)}
+                   >{t`重命名游戏目录`}</MenuItem>
++                  <MenuItem icon={<ArrowUndo24Regular />} onClick={() => setRestoringTemplate(true)}>{t`恢复上个模板`}</MenuItem>
+                   <MenuItem icon={<DeleteIcon />} onClick={() => isShowDeleteDialog.set(true)}>{t`删除游戏`}</MenuItem>
+                 </MenuList>
+               </MenuPopover>
+@@ -163,6 +173,12 @@ export default function GameElement(props: IGameElementProps) {
+           </div>
+         </div>
+       </div>
++      {restoringTemplate && (
++        <TemplateChangeDialog game={props.gameInfo} onClose={(changed) => {
++          setRestoringTemplate(false);
++          if (changed) props.refreash?.();
++        }} />
++      )}
+       {/* 重命名对话框 */}
+       <Dialog open={isShowRenameDialog.value} onOpenChange={() => isShowRenameDialog.set(!isShowRenameDialog.value)}>
+         <DialogSurface>
+diff --git a/packages/origine2/src/pages/dashboard/TemplateElement.tsx b/packages/origine2/src/pages/dashboard/TemplateElement.tsx
+index cbe1e0d28c3fb1747573bd2525aed91a0df99849..2f9f64f3d9af0328f396a7945f67563b0f201d08 100644
+--- a/packages/origine2/src/pages/dashboard/TemplateElement.tsx
++++ b/packages/origine2/src/pages/dashboard/TemplateElement.tsx
+@@ -19,6 +19,7 @@ import type { ToastIntent } from '@fluentui/react-components';
+ import {
+   ArrowExportUp24Filled,
+   ArrowExportUp24Regular,
++  Copy24Regular,
+   Delete24Filled,
+   Delete24Regular,
+   FolderOpen24Filled,
+@@ -31,7 +32,7 @@ import {
+   Rename24Regular,
+   bundleIcon,
+ } from '@fluentui/react-icons';
+-import { useMemo } from 'react';
++import { useState } from 'react';
+ import { useValue } from '../../hooks/useValue';
+ import { api } from '@/api';
+ import { routes } from '@/router';
+@@ -45,10 +46,9 @@ import { templatePreviewUrl } from '@/pages/templateEditor/templatePreviewSessio
+ 
+ interface ITemplateElementProps {
+   templateInfo: TemplateInfoDto;
+-  onClick: () => void;
++  onCopy: () => void;
+   refreash?: () => void;
+   notify?: (intent: ToastIntent, content: string) => void;
+-  checked: boolean;
+ }
+ 
+ const MoreVerticalIcon = bundleIcon(MoreVertical24Filled, MoreVertical24Regular);
+@@ -59,19 +59,8 @@ const DeleteIcon = bundleIcon(Delete24Filled, Delete24Regular);
+ const ArrowExportUpIcon = bundleIcon(ArrowExportUp24Filled, ArrowExportUp24Regular);
+ 
+ export default function TemplateElement(props: ITemplateElementProps) {
+-  let className = styles.templateElement_main;
+-  if (props.checked) {
+-    className = className + ' ' + styles.templateElement_checked;
+-  }
+-
+-  // 滚动到当前选择的游戏
+-  useMemo(() => {
+-    props.checked &&
+-      setTimeout(() => {
+-        document.getElementById(props.templateInfo.dir)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+-      }, 50);
+-  }, [props.templateInfo.dir, props.checked]);
+-
++  const [exporting, setExporting] = useState(false);
++  const [renameError, setRenameError] = useState('');
+   const isShowDeleteDialog = useValue(false);
+   const isShowRenameDialog = useValue(false);
+   const newTemplateName = useValue(props.templateInfo.dir);
+@@ -88,7 +77,13 @@ export default function TemplateElement(props: ITemplateElementProps) {
+ 
+   const renameThisTemplate = async (templateName: string, newTemplateName: string) => {
+     const source = `templates/${templateName}`;
+-    await api.assetsControllerRename({ source, newName: newTemplateName });
++    setRenameError('');
++    try {
++      await api.assetsControllerRename({ source, newName: newTemplateName });
++    } catch {
++      setRenameError('无法改名，请检查名称与目录占用。');
++      return;
++    }
+     localStorageRename(`template-editor-storage-${templateName}`, `template-editor-storage-${newTemplateName}`);
+     isShowRenameDialog.set(false);
+     props?.refreash?.();
+@@ -103,7 +98,12 @@ export default function TemplateElement(props: ITemplateElementProps) {
+         return;
+       }
+     } else {
+-      await api.manageTemplateControllerDeleteTemplate(templateName);
++      try {
++        await api.manageTemplateControllerDeleteTemplate(templateName);
++      } catch {
++        props.notify?.('error', '无法删除模板，请检查目录权限。');
++        return;
++      }
+     }
+     localStorage.removeItem(`template-editor-storage-${templateName}`);
+     isShowDeleteDialog.set(false);
+@@ -111,13 +111,18 @@ export default function TemplateElement(props: ITemplateElementProps) {
+   };
+ 
+   const exportThisTemplate = async () => {
++    if (exporting) return;
++    setExporting(true);
+     try {
+       const result = await api.manageTemplateControllerOutputTemplate({
+         templateDir: props.templateInfo.dir,
+       });
+-      props.notify?.(result.data ? 'success' : 'error', result.data ? t`导出成功！` : t`导出失败！`);
++      if (result.data !== true) throw new Error('EXPORT_FAILED');
++      props.notify?.('success', '已导出模板 ZIP');
+     } catch {
+-      props.notify?.('error', t`导出失败！`);
++      props.notify?.('error', '未能导出，请检查模板文件和可用空间。');
++    } finally {
++      setExporting(false);
+     }
+   };
+ 
+@@ -126,48 +131,45 @@ export default function TemplateElement(props: ITemplateElementProps) {
+ 
+   return (
+     <>
+-      <div onClick={props.onClick} className={className} id={props.templateInfo.dir}>
++      <div className={styles.templateElement_main} id={props.templateInfo.dir}>
+         <div className={styles.templateElement_title}>
+-          <span>{props.templateInfo.name}</span>
++          <strong title={props.templateInfo.name}>{props.templateInfo.name}</strong>
++          <span title={templateName}>{isBuiltIn ? '内置 · ' : ''}{templateName}</span>
+         </div>
+-        <div className={styles.templateElement_sub}>
+-          <span className={styles.templateElement_dir}>{props.templateInfo.dir}</span>
+-          <div className={styles.templateElement_action} onClick={(event) => event.stopPropagation()}>
+-            <Button
+-              appearance="primary"
+-              as={isBuiltIn ? undefined : 'a'}
+-              href={isBuiltIn ? undefined : `${routes.template.url}/${props.templateInfo.dir}`}
+-              disabled={isBuiltIn}
+-              title={isBuiltIn ? t`预置模板保存在安装目录，请先复制为自定义模板再编辑` : undefined}
+-            >
+-              <span style={{ textWrap: 'nowrap' }}>{isBuiltIn ? t`预置模板` : t`编辑模板`}</span>
+-            </Button>
+-            <Menu>
+-              <MenuTrigger>
+-                <MenuButton appearance="subtle" icon={<MoreVerticalIcon />} />
+-              </MenuTrigger>
+-              <MenuPopover>
+-                <MenuList>
+-                  <MenuItem
+-                    icon={<FolderOpenIcon />}
+-                    onClick={() => openInFileExplorer()}
+-                  >{t`在文件管理器中打开`}</MenuItem>
+-                  <MenuItem icon={<OpenIcon />} onClick={() => previewInNewTab()}>{t`在新标签页中预览`}</MenuItem>
+-                  <MenuItem
+-                    disabled={isBuiltIn}
+-                    icon={<RenameIcon />}
+-                    onClick={() => isShowRenameDialog.set(true)}
+-                  >{t`重命名模板目录`}</MenuItem>
+-                  <MenuItem icon={<ArrowExportUpIcon />} onClick={() => exportThisTemplate()}>{t`导出模板`}</MenuItem>
+-                  <MenuItem
+-                    disabled={isBuiltIn}
+-                    icon={<DeleteIcon />}
+-                    onClick={() => isShowDeleteDialog.set(true)}
+-                  >{t`删除模板`}</MenuItem>
+-                </MenuList>
+-              </MenuPopover>
+-            </Menu>
+-          </div>
++        <div className={styles.templateElement_action}>
++          {isBuiltIn ? (
++            <Button onClick={props.onCopy}>复制模板</Button>
++          ) : (
++            <Button as="a" href={`${routes.template.url}/${encodeURIComponent(templateName)}`}>{t`编辑模板`}</Button>
++          )}
++          <Menu>
++            <MenuTrigger>
++              <MenuButton aria-label={`管理模板《${props.templateInfo.name}》`} appearance="subtle" icon={<MoreVerticalIcon />} />
++            </MenuTrigger>
++            <MenuPopover>
++              <MenuList>
++                {!isBuiltIn && <MenuItem icon={<Copy24Regular />} onClick={props.onCopy}>复制模板</MenuItem>}
++                <MenuItem
++                  icon={<FolderOpenIcon />}
++                  onClick={() => openInFileExplorer()}
++                >{t`在文件管理器中打开`}</MenuItem>
++                <MenuItem icon={<OpenIcon />} onClick={() => previewInNewTab()}>{t`在新标签页中预览`}</MenuItem>
++                <MenuItem
++                  disabled={isBuiltIn}
++                  icon={<RenameIcon />}
++                  onClick={() => { setRenameError(''); isShowRenameDialog.set(true); }}
++                >{t`重命名模板目录`}</MenuItem>
++                <MenuItem disabled={exporting} icon={<ArrowExportUpIcon />} onClick={exportThisTemplate}>
++                  {exporting ? '正在导出…' : t`导出模板`}
++                </MenuItem>
++                <MenuItem
++                  disabled={isBuiltIn}
++                  icon={<DeleteIcon />}
++                  onClick={() => isShowDeleteDialog.set(true)}
++                >{t`删除模板`}</MenuItem>
++              </MenuList>
++            </MenuPopover>
++          </Menu>
+         </div>
+       </div>
+       {/* 重命名对话框 */}
+@@ -178,6 +180,7 @@ export default function TemplateElement(props: ITemplateElementProps) {
+             <DialogContent>
+               <Input
+                 style={{ width: '100%' }}
++                aria-label="模板目录"
+                 defaultValue={props.templateInfo.dir}
+                 onChange={(event) =>
+                   newTemplateName.set(event.target.value ? event.target.value.trim() : props.templateInfo.dir)
+@@ -186,6 +189,7 @@ export default function TemplateElement(props: ITemplateElementProps) {
+                   event.key === 'Enter' && renameThisTemplate(props.templateInfo.dir, newTemplateName.value)
+                 }
+               />
++              {renameError && <div role="alert">{renameError}</div>}
+             </DialogContent>
+             <DialogActions>
+               <Button appearance="secondary" onClick={() => isShowRenameDialog.set(false)}>{t`返回`}</Button>
+diff --git a/packages/origine2/src/pages/dashboard/TemplateSidebar.module.scss b/packages/origine2/src/pages/dashboard/TemplateSidebar.module.scss
+index 5598fabf22fa0a99453a5d6d4a26551d77f18c5e..6d64f467107e08d4fe770940a2cc79bd107fade1 100644
+--- a/packages/origine2/src/pages/dashboard/TemplateSidebar.module.scss
++++ b/packages/origine2/src/pages/dashboard/TemplateSidebar.module.scss
+@@ -1,39 +1,56 @@
+-.sidebar_main{
+-  width: 100%;
+-  min-width: 20rem;
++@use '../../components/compactDialog';
++
++.sidebar {
+   height: 100%;
+-  overflow-y: auto;
+-  padding-bottom: 1rem;
++  min-width: 0;
++  overflow: auto;
++  padding: 0 24px 24px;
+ }
+ 
+-.sidebar_main_fullwidth {
+-  width: 100%;
++.header {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  padding: 22px 0 18px;
++  gap: 8px;
++
++  h2 {
++    margin: 0 auto 0 0;
++    font-size: 21px;
++    line-height: 1.4;
++    font-weight: 600;
++  }
+ }
+ 
+-.sidebar_top{
+-  display: flex;
+-  flex-direction: column;
+-  padding: 1rem;
+-  gap: 0.5rem;
++.search { min-width: 120px; }
++.items {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
++  gap: 12px;
++  p { color: var(--mn-muted); }
+ }
+ 
+-.sidebar_top_title{
+-  font-size: 165%;
+-  font-weight: 500;
+-  color: var(--primary);
+-  display: block;
+-  width: 100%;
+-  padding: 0.5rem 0.5rem 0.5rem 0.25rem;
++.create[class] {
++  @include compactDialog.fit(440px);
++  form { min-width: 0; }
+ }
+-.sidebar_top_buttons{
++.content {
+   display: flex;
+-  flex-direction: row;
+-  gap: 0.5rem;
++  flex-direction: column;
++  gap: 14px;
++  overflow-wrap: anywhere;
++  padding: 4px 2px;
++  > span { color: var(--mn-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++  > * { flex-shrink: 0; }
++  [role="alert"] { color: var(--danger); }
+ }
+ 
+-.game_list{
+-  display: grid;
+-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr) );
+-  grid-gap: 0.5rem;
+-  padding: 0 1rem 1rem 1rem;
++@media (max-height: 420px) {
++  .content { gap: 7px; padding: 1px; font-size: 13px; }
++}
++
++@media (max-width: 720px) {
++  .sidebar { padding: 0 14px 14px; }
++  .header { padding: 14px 0; }
++  .search { order: 1; flex: 1 0 100%; }
+ }
+diff --git a/packages/origine2/src/pages/dashboard/TemplateSidebar.tsx b/packages/origine2/src/pages/dashboard/TemplateSidebar.tsx
+index 90d84dd270925f704ba230010a387280348c111c..b8d4b5e225c27b31763041ebf64673c018247bd1 100644
+--- a/packages/origine2/src/pages/dashboard/TemplateSidebar.tsx
++++ b/packages/origine2/src/pages/dashboard/TemplateSidebar.tsx
+@@ -1,146 +1,155 @@
+-import styles from "./TemplateSidebar.module.scss";
+-import { ChangeEvent, useRef, useState } from "react";
+-import { Button, Input, Popover, PopoverSurface, PopoverTrigger, Subtitle1, Toast, Toaster, ToastIntent, ToastTitle, useId, useToastController } from "@fluentui/react-components";
+-import { AddFilled, AddRegular, ArrowImport24Filled, ArrowImport24Regular, ArrowSyncFilled, ArrowSyncRegular, bundleIcon } from "@fluentui/react-icons";
+-import TemplateElement from "./TemplateElement";
+-import {t} from "@lingui/macro";
+-import { CreateTemplateDto, TemplateInfoDto } from "@/api/Api";
+-import normalizeFileName from "@/utils/normalizeFileName";
+-import { api } from "@/api";
++import styles from './TemplateSidebar.module.scss';
++import { ChangeEvent, FormEvent, useRef, useState } from 'react';
++import {
++  Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle,
++  Field, Input, Toast, Toaster, ToastIntent, ToastTitle, useId, useToastController,
++} from '@fluentui/react-components';
++import { AddRegular, ArrowImport24Regular, ArrowSyncRegular, SearchRegular } from '@fluentui/react-icons';
++import { isAxiosError } from 'axios';
++import TemplateElement from './TemplateElement';
++import { CreateTemplateDto, TemplateInfoDto } from '@/api/Api';
++import normalizeFileName from '@/utils/normalizeFileName';
++import { api } from '@/api';
+ 
+ interface ITemplateSidebarProps {
+   templateList: TemplateInfoDto[];
+-  currentSetTemplate: string |null;
+-  setCurrentTemplate: (currentTemplate: string) => void;
+-  createTemplate: (template: CreateTemplateDto) => void;
+-  refreash?: () => void;
++  createTemplate: (template: CreateTemplateDto) => Promise<void>;
++  refreash: () => void;
+ }
+ 
+-const AddIcon = bundleIcon(AddFilled, AddRegular);
+-const ArrowSyncIcon = bundleIcon(ArrowSyncFilled, ArrowSyncRegular);
+-const ArrowImportIcon = bundleIcon(ArrowImport24Filled, ArrowImport24Regular);
+-
+-export default function TemplateSidebar(props:ITemplateSidebarProps){
++const fold = (s: string) => s.trim().normalize('NFC').toLowerCase();
+ 
++export default function TemplateSidebar({ templateList, createTemplate, refreash }: ITemplateSidebarProps) {
+   const fileInputRef = useRef<HTMLInputElement>(null);
+-  const [createTemplateFormOpen, setCreateTemplateFormOpen] = useState(false);
+-  const [newTemplateName, setNewTemplateName] = useState(t`新的模板`);
+-  const [newTemplateDir, setNewTemplateDir] = useState(t`新的模板`);
+-  const toasterId = useId("template-toaster");
++  const [query, setQuery] = useState('');
++  const [creating, setCreating] = useState(false);
++  const [source, setSource] = useState<TemplateInfoDto>();
++  const [name, setName] = useState('');
++  const [folder, setFolder] = useState('');
++  const [customDir, setCustomDir] = useState(false);
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState<'create' | 'import' | null>(null);
++  const toasterId = useId('template-toaster');
+   const { dispatchToast, dismissAllToasts } = useToastController(toasterId);
++  const duplicate = (dir: string) => templateList.some(item => fold(item.dir) === fold(dir));
++  const conflict = !!folder.trim() && duplicate(folder);
++  const matching = templateList.filter(t => [t.name, t.dir].some(value => fold(value).includes(fold(query))));
+ 
+-  const isAllowCreate = newTemplateName
+-    && newTemplateName.trim() !== ''
+-    && newTemplateDir
+-    && newTemplateDir.trim() !== ''
+-    && !props.templateList.find((item) => item.dir === newTemplateDir.trim());
++  const notify = (intent: ToastIntent, content: string) => {
++    dismissAllToasts();
++    dispatchToast(<Toast><ToastTitle>{content}</ToastTitle></Toast>, { intent });
++  };
+ 
+-  function createNewTemplate() {
+-    if (isAllowCreate) {
+-      props.createTemplate({templateName: newTemplateName, templateDir: newTemplateDir});
+-      setCreateTemplateFormOpen(false);
+-      setNewTemplateName(t`新的模板`);
+-      setNewTemplateDir(t`新的模板`);
++  function openForm(copy?: TemplateInfoDto) {
++    let next = '';
++    if (copy) {
++      const base = copy.name + ' 副本';
++      next = base;
++      for (let i = 2; duplicate(normalizeFileName(next)); i++) next = base + ' ' + i;
+     }
++    setName(next);
++    setSource(copy);
++    setFolder(normalizeFileName(next));
++    setCustomDir(false);
++    setError('');
++    setCreating(true);
+   }
+ 
+-  const notify = (intent: ToastIntent, content: string) => {
+-    dismissAllToasts();
+-    dispatchToast(
+-      <Toast>
+-        <ToastTitle>{content}</ToastTitle>
+-      </Toast>,
+-      { intent },
+-    );
+-  };
++  const ready = !!name.trim() && !!folder.trim() && !conflict && !busy;
++  async function create(event: FormEvent) {
++    event.preventDefault();
++    if (!ready) return;
++    setBusy('create');
++    setError('');
++    try {
++      await createTemplate({ templateName: name.trim(), templateDir: folder.trim(), sourceDir: source?.dir });
++      setCreating(false);
++      setQuery('');
++      notify('success', '已创建「' + name.trim() + '」');
++    } catch (err) {
++      const detail = isAxiosError(err) && err.response?.data?.message;
++      setError(typeof detail === 'string' && /[\u4e00-\u9fff]/.test(detail)
++        ? detail : '未能创建模板，请检查来源和目录权限。');
++    } finally {
++      setBusy(null);
++    }
++  }
+ 
+-  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
++  async function importZip(event: ChangeEvent<HTMLInputElement>) {
+     const file = event.target.files?.[0];
+-    if (!file) {
+-      return;
+-    }
++    if (!file || busy) return;
++    setBusy('import');
+     try {
+       const result = await api.manageTemplateControllerImportTemplate({ file });
+-      if (result.data) {
+-        props.refreash?.();
+-        notify("success", t`模板导入成功`);
+-      } else {
+-        notify("error", t`模板导入失败，请检查是否存在重名或模板是否完整`);
+-      }
++      if (result.data !== true) throw new Error('IMPORT_FAILED');
++      setQuery('');
++      refreash();
++      notify('success', '已导入模板');
+     } catch {
+-      notify("error", t`模板导入失败，请检查是否存在重名或模板是否完整`);
++      notify('error', '未能导入，请检查模板 ZIP 和同名目录。');
+     } finally {
+-      event.target.value = "";
++      event.target.value = '';
++      setBusy(null);
+     }
+-  };
++  }
+ 
+-  return <div className={`${styles.sidebar_main}`}>
+-    <div className={styles.sidebar_top}>
+-      <span className={styles.sidebar_top_title}>{t`模板列表`}</span>
+-      <div className={styles.sidebar_top_buttons}>
+-        <Popover
+-          withArrow
+-          trapFocus
+-          open={createTemplateFormOpen}
+-          onOpenChange={() => setCreateTemplateFormOpen(!createTemplateFormOpen)}
+-        >
+-          <PopoverTrigger>
+-            <Button appearance='primary' icon={<AddIcon />}>{t`新建模板`}</Button>
+-          </PopoverTrigger>
+-          <PopoverSurface>
+-            <form style={{display:"flex", flexDirection:"column", gap:'16px'}}>
+-              <Subtitle1>{t`创建新模板`}</Subtitle1>
+-              {t`模板名称`}
+-              <Input
+-                value={newTemplateName}
+-                onChange={(event) => {
+-                  setNewTemplateName(event.target.value);
+-                  newTemplateDir === normalizeFileName(newTemplateName) && setNewTemplateDir(normalizeFileName(event.target.value));
+-                }}
+-                onKeyDown={(event) => (event.key === 'Enter') && createNewTemplate()}
+-                defaultValue={t`新的模板`}
+-                placeholder={t`模板名称`}
+-              />
+-              {t`模板目录`}
+-              <Input
+-                value={newTemplateDir}
+-                onChange={(event) => setNewTemplateDir(event.target.value)}
+-                onKeyDown={(event) => (event.key === 'Enter') && createNewTemplate()}
+-                defaultValue={t`新的模板`}
+-                placeholder={t`模板目录`}
+-              />
+-              <div style={{ display: "flex", justifyContent: "center" }}>
+-                <Button appearance='primary' disabled={!isAllowCreate} onClick={createNewTemplate} >{t`创建`}</Button>
+-              </div>
+-            </form>
+-          </PopoverSurface>
+-        </Popover>
+-        <Button appearance='secondary' onClick={props.refreash} icon={<ArrowSyncIcon />} />
+-        <input
+-          type="file"
+-          accept=".zip"
+-          style={{display: "none"}}
+-          ref={fileInputRef}
+-          onChange={handleFileChange}
+-        />
+-        <Button appearance='secondary' icon={<ArrowImportIcon />} onClick={() => fileInputRef.current?.click()}>{t`导入模板`}</Button>
++  return (
++    <section className={styles.sidebar} aria-label="模板库">
++      <div className={styles.header}>
++        <h2>模板</h2>
++        {(templateList.length > 6 || query) && (
++          <Input className={styles.search} type="search" aria-label="筛选模板" placeholder="搜索名称或目录"
++            contentBefore={<SearchRegular />} value={query} onChange={(_, data) => setQuery(data.value)} />
++        )}
++        <Button appearance="primary" icon={<AddRegular />} onClick={() => openForm()} disabled={!!busy}>新建模板</Button>
++        <input type="file" accept=".zip" hidden ref={fileInputRef} onChange={importZip} />
++        <Button icon={<ArrowImport24Regular />} disabled={!!busy} onClick={() => fileInputRef.current?.click()}>
++          {busy === 'import' ? '正在导入…' : '导入模板'}
++        </Button>
++        <Button appearance="subtle" aria-label="刷新模板" title="刷新模板"
++          onClick={refreash} icon={<ArrowSyncRegular />} />
++      </div>
++      <div className={styles.items}>
++        {matching.map(template => (
++          <TemplateElement key={template.dir} templateInfo={template} refreash={refreash}
++            notify={notify} onCopy={() => openForm(template)} />
++        ))}
++        {!matching.length && <p>{query ? '没有匹配的模板。' : '暂无模板。'}</p>}
+       </div>
+-    </div>
+-    <div className={styles.game_list}>
+-      {
+-        props.templateList.map(e => {
+-          const checked = props.currentSetTemplate === e.dir;
+-          return <TemplateElement
+-            onClick={()=>{}}
+-            refreash={props.refreash}
+-            notify={notify}
+-            templateInfo={e}
+-            key={e.dir}
+-            checked={checked}
+-          />;
+-        })
+-      }
+-    </div>
+-    <Toaster toasterId={toasterId} />
+-  </div>;
++      <Dialog open={creating} onOpenChange={(_, data) => { if (!busy) setCreating(data.open); }}>
++        <DialogSurface className={styles.create}>
++          <form onSubmit={create}>
++            <DialogBody className={styles.body}>
++              <DialogTitle>{source ? '复制模板' : '新建模板'}</DialogTitle>
++              <DialogContent className={styles.content}>
++                {source && <span title={source.dir}>来源　{source.name}{source.name !== source.dir && ' · ' + source.dir}</span>}
++                <Field label="模板名称">
++                  <Input autoFocus value={name} disabled={!!busy} onChange={(_, data) => {
++                    setName(data.value);
++                    if (!customDir) setFolder(normalizeFileName(data.value));
++                    setError('');
++                  }} />
++                </Field>
++                <Field label="模板目录" validationMessage={conflict ? '目录名已使用。' : undefined}>
++                  <Input value={folder} maxLength={255} disabled={!!busy} onChange={(_, data) => {
++                    setFolder(data.value);
++                    setCustomDir(data.value !== normalizeFileName(name));
++                    setError('');
++                  }} />
++                </Field>
++                {error && <div role="alert" ref={node => node?.scrollIntoView({ block: 'nearest' })}>{error}</div>}
++              </DialogContent>
++              <DialogActions className={styles.actions}>
++                <Button type="button" disabled={!!busy} onClick={() => setCreating(false)}>取消</Button>
++                <Button type="submit" appearance="primary" disabled={!ready}>
++                  {busy === 'create' ? '正在创建…' : source ? '创建副本' : '创建'}
++                </Button>
++              </DialogActions>
++            </DialogBody>
++          </form>
++        </DialogSurface>
++      </Dialog>
++      <Toaster toasterId={toasterId} />
++    </section>
++  );
+ }
+diff --git a/packages/origine2/src/pages/dashboard/templateElement.module.scss b/packages/origine2/src/pages/dashboard/templateElement.module.scss
+index 7a8c8ff306d741b34ef3f1ef569c6e5f52839892..84b8c58eddbd2dec27527150efcd92bc7e061530 100644
+--- a/packages/origine2/src/pages/dashboard/templateElement.module.scss
++++ b/packages/origine2/src/pages/dashboard/templateElement.module.scss
+@@ -1,62 +1,30 @@
+ .templateElement_main {
+-  font-size: 105%;
+-  border-radius: var(--radius-md);
+-  cursor: pointer;
+-  text-align: left;
++  border-radius: var(--mn-radius);
+   border: var(--border-md);
+-  transition: all 0.33s;
++  background: var(--mn-surface);
+   display: flex;
+-  flex-direction: column;
+-}
+-
+-.templateElement_main:hover {
+-  background: var(--bg-card-hover);
+-  box-shadow: var(--shadow-md);
+-}
+-
+-.templateElement_main:hover:has(.templateElement_action:hover) {
+-  background: none;
+-}
+-
+-.templateElement_checked {
+-  outline: 3px solid var(--primary);
+-}
+-
+-.templateElement_cover {
+-  height: auto;
+-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+-  object-fit: cover;
+-  aspect-ratio: 16 / 9;
++  align-items: center;
++  gap: 16px;
++  min-width: 0;
++  padding: 18px 14px 18px 18px;
+ }
+ 
+ .templateElement_title {
+   display: flex;
+   flex-direction: column;
+-  padding: 0.25rem 0.5rem;
+-  font-weight: 500;
++  flex: 1;
++  gap: 4px;
++  min-width: 0;
++  text-align: left;
++  strong, span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
++  strong { font-size: 16px; font-weight: 600; }
++  span { color: var(--mn-muted); font-size: 13px; }
+ }
+ 
+-.templateElement_sub {
++.templateElement_action {
+   display: flex;
+-  justify-content: space-between;
+   align-items: center;
+-  padding: 0 0.5rem 0.5rem 0.5rem;
+-  gap: 0.5rem;
+-}
+-
+-.templateElement_dir {
+-  font-size: medium;
+-  font-weight: 300;
+-  font-style: italic;
+-  overflow: hidden;
++  gap: 4px;
+   white-space: nowrap;
+-  text-overflow: ellipsis;
++  flex-shrink: 0;
+ }
+-
+-.templateElement_action {
+-  display: flex;
+-  flex-direction: row;
+-  align-items: center;
+-  flex-wrap: nowrap;
+-  gap: 0.5rem;
+-}
+\ No newline at end of file
+diff --git a/packages/origine2/src/pages/editor/Editor.tsx b/packages/origine2/src/pages/editor/Editor.tsx
+index 21746a34df230b830ad3edcc65ce47132bb85620..b6c5685b33a89e2ac1a93673d8c786283c640905 100644
+--- a/packages/origine2/src/pages/editor/Editor.tsx
++++ b/packages/origine2/src/pages/editor/Editor.tsx
+@@ -7,6 +7,9 @@ import { GameEditorContext, useGameEditorContext } from "@/store/useGameEditorSt
+ import FastPreviewTimeoutDialog from "./FastPreviewTimeoutDialog";
+ import { EditorLesson } from '@/components/Studio/GettingStarted';
+ import { useContext, useEffect } from 'react';
++import { mutate } from 'swr';
++import { followTemplate } from '@/utils/templateUpdates';
++import { EditorPreviewClient } from '@/utils/editorPreviewClient';
+ import { followAssetTabs } from '@/components/Assets/assetNavigation';
+ import { getAssetEditorBridge } from '@/utils/desktopBridge';
+ import { mediaReferencesSaved, refreshMediaReferences } from './SceneDocument/sceneDocumentRegistry';
+@@ -15,6 +18,13 @@ import { configSessions } from './Topbar/tabs/GameConfig/configEditing';
+ export default function Editor() {
+   const gameName = useEditorStore.use.subPage();
+   const store = useContext(GameEditorContext);
++  useEffect(() => {
++    if (!gameName) return;
++    return followTemplate(gameName, () => {
++      void mutate(`game-${gameName}-template-config`);
++      EditorPreviewClient.reloadTemplates();
++    });
++  }, [gameName]);
+   useEffect(() => {
+     if (!gameName) return;
+     const bridge = getAssetEditorBridge(gameName);
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index edb6e3de8552e20815269ebb6206393f1a98e481..f60a375d191933aa7974b3dd0f74e1f983972b8a 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -1,4 +1,5 @@
+ import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
++import TemplateChangeDialog from '@/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog';
+ import styles from "../topbarTabs.module.scss";
+ import dialogStyles from './gameConfigDialog.module.scss';
+ import {useValue} from "../../../../../hooks/useValue";
+@@ -110,15 +111,19 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+   const { data: templateList } = useSWR('template-list', async () => (await api.manageTemplateControllerGetTemplateList()).data);
+ 
+   const currentTemplateResp = useSWR(`game-${gameDir}-template-config`, async () => {
+-    const resp = await axios.get(`/games/${encodeURIComponent(gameDir)}/game/template/template.json`);
++    const resp = await axios.get(`/games/${encodeURIComponent(gameDir)}/game/template/template.json`, {
++      validateStatus: status => status === 200 || status === 404,
++    });
++    if (resp.status === 404 || typeof resp.data?.name !== 'string') return null;
+     return resp.data as TemplateConfigDto;
+   });
+ 
+-  const currentTemplateName = currentTemplateResp.data?.name ?? '';
++  const currentTemplateName = currentTemplateResp.data?.name ?? '无模板';
+ 
+   const [selectedTemplate, setSelectedTemplate] = useState<TemplateInfoDto | null>(null);
+ 
+   useEffect(() => {
++    if (currentTemplateResp.data === null) setSelectedTemplate(null);
+     if (templateList && currentTemplateResp.data) {
+       const currentTemplate = currentTemplateResp.data;
+       const selectedTemplate = currentTemplate.id
+@@ -128,12 +133,14 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+     }
+   }, [templateList, currentTemplateResp.data]);
+ 
+-  async function applyNewTemplate() {
+-    if (selectedTemplate) {
+-      await api.manageTemplateControllerApplyTemplateToGame({gameDir, templateDir: selectedTemplate.dir});
+-      // 更新模板后，让游戏再去拉一次模板的样式文件
++  const [templateChange, setTemplateChange] = useState<TemplateInfoDto | 'restore' | null>(null);
++  const title = getConfigContentAsString('Game_name') || gameDir;
++  const target = useMemo(() => ({ dir: gameDir, name: title }), [gameDir, title]);
++  function closeTemplateChange(changed: boolean) {
++    setTemplateChange(null);
++    if (changed) {
+       EditorPreviewClient.reloadTemplates();
+-      await currentTemplateResp.mutate();
++      void currentTemplateResp.mutate();
+     }
+   }
+ 
+@@ -249,12 +256,14 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+         <div className={styles.applyTemplateWrapper}>
+           <Trans>
+             <div>
+-              当前应用的模板：{currentTemplateName}
++              当前模板　{currentTemplateName}
+             </div>
+           </Trans>
+           <div className={styles.applyTemplateSelectorLine}>
+             <Dropdown
+-              style={{minWidth: 150}}
++              aria-label={t`选择模板`}
++              placeholder={t`选择模板`}
++              style={{ minWidth: 140, maxWidth: '100%' }}
+               value={!selectedTemplate ? '' : selectedTemplate.name}
+               selectedOptions={[!selectedTemplate ? '' : selectedTemplate.dir]}
+               onOptionSelect={(_, data) => {
+@@ -266,10 +275,15 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+             >
+               {(templateList ?? []).map(template => <Option key={template.dir} value={template.dir}>{template.name}</Option>)}
+             </Dropdown>
+-            <Trans>
+-              <Button onClick={applyNewTemplate}>应用新的模板</Button>
+-            </Trans>
++            <Button disabled={!selectedTemplate} onClick={() => setTemplateChange(selectedTemplate)}>{t`检查改动`}</Button>
++            <Button onClick={() => setTemplateChange('restore')}>{t`恢复上个模板`}</Button>
+           </div>
++          {templateChange === 'restore' ? (
++            <TemplateChangeDialog game={target} onClose={closeTemplateChange} />
++          ) : templateChange && (
++            <TemplateChangeDialog game={target} templateDir={templateChange.dir}
++              templateName={templateChange.name} onClose={closeTemplateChange} />
++          )}
+         </div>,
+         true,
+       )}
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss b/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss
+index f02366981decd0820e54cee75b8aafb219a6cd4a..b63aa3952113943b73fafc72d92e86fbaa0fc0bb 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss
+@@ -127,6 +127,7 @@
+ }
+ 
+ .applyTemplateSelectorLine {
++  flex-wrap: wrap;
+   padding-top: 8px;
+   display: flex;
+   align-items: center;
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..966848506f0d6a001e2366110a3b704dfb83d50e
+--- /dev/null
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx
+@@ -0,0 +1,206 @@
++import { useEffect, useRef, useState } from 'react';
++import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle } from '@fluentui/react-components';
++import { api } from '@/api';
++import type { GameInfoDto } from '@/api/Api';
++import { checkOrApply, type ReviewRow, type GameTarget } from './templateChange';
++import styles from './templateChange.module.scss';
++
++type Props = {
++  onClose: (changed: boolean) => void;
++} & (
++  | { templateDir: string; templateName: string; game?: GameTarget }
++  | { game: GameTarget; templateDir?: never; templateName?: never }
++);
++
++function Result({ row }: { row: ReviewRow }) {
++  const { game, plan, issue } = row;
++  const changes = plan?.changes;
++  const groups = changes && [['移除', changes.removed], ['修改', changes.modified], ['新增', changes.added]] as const;
++  const affected = groups?.filter(([, paths]) => paths.length > 0);
++  return (
++    <li className={styles.result}>
++      <div className={styles.label}>
++        <strong>{game.name}</strong>
++        {game.dir !== game.name && <span>{game.dir}</span>}
++        {plan?.committed && <b>{plan.action === 'apply' ? '已应用' : '已恢复'}</b>}
++      </div>
++      {issue && <div className={styles.issue}>{issue}</div>}
++      {row.backup && (
++        <details>
++          <summary>查看备份位置</summary>
++          <span>资料库目录下</span>
++          <code className={styles.backup}>{row.backup}</code>
++        </details>
++      )}
++      {plan && (plan.changed ? (
++        <>
++          <div>{plan.current ?? '无模板'} → {plan.replacement ?? '无模板'}</div>
++          {plan.action === 'recover' && !plan.committed && <div>上次切换中断，可恢复原模板。</div>}
++          {affected?.length ? (
++            <details>
++              <summary>{affected.map(([label, paths]) => label + ' ' + paths.length).join(' · ')}</summary>
++              <ul className={styles.files}>
++                {affected.map(([label, paths]) => paths.map(path => (
++                  <li key={path}><span>{label}</span><code>{path}</code></li>
++                )))}
++              </ul>
++            </details>
++          ) : <span>目录结构已改变</span>}
++        </>
++      ) : <span>模板一致，无需更改</span>)}
++    </li>
++  );
++}
++
++export default function TemplateChangeDialog({ templateDir, templateName, game, onClose }: Props) {
++  const [games, setGames] = useState<GameInfoDto[]>([]);
++  const [selected, setSelected] = useState<string[]>([]);
++  const [query, setQuery] = useState('');
++  const [rows, setRows] = useState<ReviewRow[]>([]);
++  const [phase, setPhase] = useState<'pick' | 'review' | 'done'>(game ? 'review' : 'pick');
++  const [progress, setProgress] = useState('正在读取…');
++  const [loadFailed, setLoadFailed] = useState(false);
++  const [attempt, setAttempt] = useState(0);
++  const gameDir = game?.dir;
++  const gameName = game?.name;
++  const running = useRef(false);
++  const scroll = useRef<HTMLDivElement>(null);
++  const closeButton = useRef<HTMLButtonElement>(null);
++
++  useEffect(() => {
++    let active = true;
++    setProgress('正在读取…');
++    setLoadFailed(false);
++    async function load() {
++      try {
++        if (gameDir) {
++          const row = await checkOrApply({ game: { dir: gameDir, name: gameName || gameDir } }, templateDir, false);
++          if (active) setRows([row]);
++        } else {
++          const list = (await api.manageGameControllerGetGameList()).data;
++          if (active) setGames(list);
++        }
++      } catch {
++        if (active) setLoadFailed(true);
++      } finally {
++        if (active) setProgress('');
++      }
++    }
++    void load();
++    return () => { active = false; };
++  }, [gameDir, gameName, templateDir, attempt]);
++
++  const ready = rows.filter(r => r.plan?.changed && !r.plan.committed && !r.issue);
++  const changed = rows.filter(r => r.plan?.committed);
++  const failed = rows.filter(r => r.issue);
++  const visible = games.filter(g => [g.name, g.dir, g.template?.name].some(value =>
++    value?.toLowerCase().includes(query.trim().toLowerCase())));
++  const close = () => { if (!running.current) onClose(changed.length > 0); };
++
++  const run = async (write: boolean) => {
++    if (running.current || progress) return;
++    running.current = true;
++    const pending: ReviewRow[] = phase === 'pick'
++      ? games.filter(g => selected.includes(g.dir)).map(game => ({ game }))
++      : rows;
++    const results: ReviewRow[] = [];
++    try {
++      for (const row of pending) {
++        setProgress((write ? '正在写入 ' : '正在检查 ') + (results.length + 1) + ' / ' + pending.length);
++        results.push(await checkOrApply(row, templateDir, write));
++      }
++      setRows(results);
++      setPhase(write ? 'done' : 'review');
++    } finally {
++      running.current = false;
++      setProgress('');
++      requestAnimationFrame(() => {
++        if (scroll.current) scroll.current.scrollTop = 0;
++        closeButton.current?.focus();
++      });
++    }
++  };
++
++  const picking = phase === 'pick';
++  const done = phase === 'done';
++  const restore = templateDir === undefined;
++  const title = restore ? '恢复上个模板' : picking ? '应用到作品' : done ? '应用结果' : '检查模板改动';
++  return (
++    <Dialog open onOpenChange={(_, data) => { if (!data.open) close(); }}>
++      <DialogSurface className={styles.surface}>
++        <DialogBody className={styles.body}>
++          <DialogTitle>{title}</DialogTitle>
++          <DialogContent ref={scroll} className={styles.content}>
++            {templateDir && (
++              <p className={styles.source}>模板　<strong>{templateName}</strong>
++                {templateDir !== templateName && <span>　{templateDir}</span>}
++              </p>
++            )}
++            {loadFailed ? <p role="alert">无法读取作品列表。</p> : picking ? (
++              <>
++                {games.length > 6 && <input type="search" className={styles.search}
++                  value={query} onChange={e => setQuery(e.target.value)} disabled={!!progress}
++                  aria-label="筛选作品" placeholder="搜索作品、目录或模板" />}
++                <ul className={styles.list} aria-label="选择作品">
++                  {visible.map(item => (
++                    <li key={item.dir}>
++                      <label className={styles.item}>
++                        <input type="checkbox" checked={selected.includes(item.dir)}
++                          disabled={!!progress || item.templateRecoveryPending} onChange={e => setSelected(e.target.checked
++                            ? [...selected, item.dir] : selected.filter(s => s !== item.dir))} />
++                        <div>
++                          <strong>{item.name}</strong>
++                          {item.name !== item.dir && <span>　{item.dir}</span>}
++                        </div>
++                        <span>{item.templateRecoveryPending ? '请先在作品库恢复模板' : item.template?.name ?? '无模板'}</span>
++                      </label>
++                    </li>
++                  ))}
++                </ul>
++                {!progress && !visible.length && <p>{games.length ? '没有匹配的作品。' : '没有可选作品。'}</p>}
++              </>
++            ) : (
++              <>
++                {ready.length > 0 && !done && (
++                  <p>{restore ? '仅恢复模板文件，剧本与存档保持不变。' : '原模板会自动备份，可在作品库的「更多」中恢复。'}</p>
++                )}
++                <ul className={styles.list} aria-label="逐项结果">
++                  {[...failed, ...rows.filter(row => !row.issue)].map(row => (
++                    <Result key={phase + row.game.dir} row={row} />
++                  ))}
++                </ul>
++              </>
++            )}
++          </DialogContent>
++          <DialogActions className={styles.actions}>
++            <div className={styles.status} role="status">
++              {progress || (loadFailed ? '' : picking ? '已选 ' + selected.length + ' 个作品'
++                : [done ? '已完成 ' + changed.length : ready.length ? '待更改 ' + ready.length : '',
++                  failed.length ? '未通过 ' + failed.length : ''].filter(Boolean).join(' · '))}
++            </div>
++            <Button ref={closeButton} disabled={!!progress && running.current} onClick={close}>
++              {done || (!picking && !ready.length) ? '关闭' : '取消'}
++            </Button>
++            {loadFailed && <Button onClick={() => setAttempt(attempt + 1)}>重试</Button>}
++            {!picking && !done && !game && !changed.length && (
++              <Button disabled={!!progress} onClick={() => { setRows([]); setPhase('pick'); }}>返回选择</Button>
++            )}
++            {!!failed.length && (
++              <Button disabled={!!progress} onClick={() => void run(false)}>重新检查</Button>
++            )}
++            {picking && !loadFailed && (
++              <Button appearance="primary" disabled={!!progress || !selected.length} onClick={() => void run(false)}>
++                检查改动
++              </Button>
++            )}
++            {!done && !!ready.length && (
++              <Button appearance="primary" disabled={!!progress} onClick={() => void run(true)}>
++                {restore ? '确认恢复' : game ? '确认应用' : '应用到 ' + ready.length + ' 个作品'}
++              </Button>
++            )}
++          </DialogActions>
++        </DialogBody>
++      </DialogSurface>
++    </Dialog>
++  );
++}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
+index 4c4257cec115ea637d82a9e2557ba2ca922fd838..49d0b65b6312517cca91184cef3986e0715d07a7 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateEditorSidebar.tsx
+@@ -3,7 +3,7 @@ import Assets, {IFileFunction} from '@/components/Assets/Assets';
+ import ComponentTree from './ComponentTree/ComponentTree';
+ import styles from './templateEditorSidebar.module.scss';
+ import useEditorStore from '@/store/useEditorStore';
+-import {Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogTrigger} from '@fluentui/react-components';
++import { Button } from '@fluentui/react-components';
+ import {useTemplateEditorContext} from '@/store/useTemplateEditorStore';
+ import {ITab} from '@/types/templateEditor';
+ import {t} from "@lingui/macro";
+@@ -11,12 +11,11 @@ import BackDashboardButton from "@/pages/editor/Topbar/components/BackDashboardB
+ import { goTo } from '@/router';
+ import CommonTips from "@/pages/editor/GraphicalEditor/components/CommonTips";
+ import { api } from '@/api';
+-import { GameInfoDto, TemplateConfigDto } from '@/api/Api';
+-import { List, ListItem } from "@fluentui/react-list-preview";
+-import useSWR, { mutate } from 'swr';
++import { TemplateConfigDto } from '@/api/Api';
++import TemplateChangeDialog from './TemplateChangeDialog';
++import useSWR from 'swr';
+ import TemplateConfigDialog from './TemplateConfigDialog';
+ import {PlugConnected20Regular, Settings20Regular, Textbox20Regular, TextboxCheckmark20Regular} from "@fluentui/react-icons";
+-import { createId } from '@/utils/createId';
+ import { AppSettingsButton } from '@/components/AppSettings/AppSettingsDialog';
+ import { useTemplatePreview } from '@/pages/templateEditor/TemplatePreviewContext';
+ 
+@@ -48,18 +47,6 @@ export default function TemplateEditorSidebar() {
+ 
+   const backToDashboard = () => goTo('dashboard', 'template');
+ 
+-  // 当前模板没有id时自动添加
+-  useEffect(() => {
+-    if (templateConfig && !templateConfig.id) {
+-      const newTemplateConfig = {
+-        ...templateConfig,
+-        id: createId(),
+-      };
+-      api.manageTemplateControllerUpdateTemplateConfig({templateDir, newTemplateConfig});
+-      mutate(`/templateConfig/${templateDir}`);
+-    }
+-  },[templateConfig]);
+-
+   return (
+     <div className={styles.sidebar} style={{width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px`}}>
+       <div className={styles.toolbar}>
+@@ -83,7 +70,7 @@ export default function TemplateEditorSidebar() {
+       </div>
+       <ComponentTreeReSizer/>
+       <div className={styles.assets}>
+-        <CommonTips style={{margin:4}} text={t`提示：样式中用到的资源放在 assets 目录下`}/>
++        <CommonTips style={{margin:4}} text={t`样式资源目录：assets`}/>
+         <Assets
+           rootPath={['templates', templateDir]}
+           // isProtected
+@@ -106,32 +93,6 @@ const TemplateActions = ({ templateConfig, onTemplateConfigUpdated }: TemplateAc
+   const [configDialogIsOpen, setConfigDialogIsOpen] = useState(false);
+   const [isTextReadMode, setIsTextReadMode] = useState(false);
+ 
+-  const [gameList, setGameList] = useState<GameInfoDto[]>([]);
+-  const [selectedGameDirs, setSelectedGameDirs] = useState<string[]>([]);
+-
+-  const isGameUsingCurrentTemplate = (game: GameInfoDto) => {
+-    const gameTemplate = game.template;
+-    if (!gameTemplate) return false;
+-    if (templateConfig?.id && gameTemplate.id) return gameTemplate.id === templateConfig.id;
+-    const currentTemplateName = templateConfig?.name ?? templateDir;
+-    return gameTemplate.name === currentTemplateName || gameTemplate.name === templateDir;
+-  };
+-
+-  const getGameList = async () => {
+-    const gameList = (await api.manageGameControllerGetGameList()).data;
+-    const selectedGameDirs = gameList.filter(isGameUsingCurrentTemplate).map((game) => game.dir);
+-    setGameList(gameList);
+-    setSelectedGameDirs(selectedGameDirs);
+-  };
+-
+-  const getGameTemplateName = (game: GameInfoDto) => game.template?.name ?? t`无`;
+-
+-  const applyTemplate = async () => {
+-    const apply = selectedGameDirs.map(async (gameDir) => await api.manageTemplateControllerApplyTemplateToGame({gameDir, templateDir}));
+-    await Promise.all(apply);
+-    setApplyTemplateDialogIsOpen(false);
+-  };
+-
+   const { session: templatePreview } = useTemplatePreview();
+   const toggleTextReadMode = () => {
+     const nextMode = !isTextReadMode;
+@@ -158,24 +119,21 @@ const TemplateActions = ({ templateConfig, onTemplateConfigUpdated }: TemplateAc
+           appearance='transparent'
+           aria-pressed={isTextReadMode}
+           icon={isTextReadMode ? <TextboxCheckmark20Regular /> : <Textbox20Regular />}
+-          aria-label={isTextReadMode ? t`将文本框文本设置为未读` : t`将文本框文本设置为已读`}
+-          title={isTextReadMode ? t`将文本框文本设置为未读` : t`将文本框文本设置为已读`}
++          aria-label={isTextReadMode ? t`预览未读文本` : t`预览已读文本`}
++          title={isTextReadMode ? t`预览未读文本` : t`预览已读文本`}
+           onClick={toggleTextReadMode}
+         >
+-          {isTextReadMode ? t`将文本框文本设置为未读` : t`将文本框文本设置为已读`}
++          {isTextReadMode ? t`预览未读文本` : t`预览已读文本`}
+         </Button>
+         <Button
+           className={styles.actionButton}
+           appearance='transparent'
+           icon={<PlugConnected20Regular />}
+-          aria-label={t`将当前模板应用到选定的游戏`}
+-          title={t`将当前模板应用到选定的游戏`}
+-          onClick={() => {
+-            setApplyTemplateDialogIsOpen(true);
+-            getGameList();
+-          }}
++          aria-label={t`应用到作品`}
++          title={t`应用到作品`}
++          onClick={() => setApplyTemplateDialogIsOpen(true)}
+         >
+-          {t`将当前模板应用到选定的游戏`}
++          {t`应用到作品`}
+         </Button>
+       </div>
+ 
+@@ -187,56 +145,13 @@ const TemplateActions = ({ templateConfig, onTemplateConfigUpdated }: TemplateAc
+         onTemplateConfigUpdated={onTemplateConfigUpdated}
+       />
+ 
+-      <Dialog open={applyTemplateDialogIsOpen} onOpenChange={(event, data) => setApplyTemplateDialogIsOpen(data.open)}>
+-        <DialogSurface>
+-          <DialogBody>
+-            <DialogTitle>{t`将当前模板应用到选定的游戏`}</DialogTitle>
+-            <DialogContent style={{padding: '0.5rem 0'}}>
+-              <List
+-                selectionMode="multiselect"
+-                selectedItems={selectedGameDirs}
+-                onSelectionChange={(_, data) => setSelectedGameDirs(data.selectedItems as string[])}
+-              >
+-                {
+-                  gameList.map((game) => (
+-                    <ListItem
+-                      key={game.dir}
+-                      value={game.dir}
+-                      aria-label={game.dir}
+-                      checkmark={{"value": game.dir}}
+-                      style={{userSelect: 'none'}}
+-                    >
+-                      <div style={{padding: '0.25rem 0.5rem'}}>
+-                        <div style={{display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '0.5rem'}}>
+-                          <div style={{width: '4rem', aspectRatio: '16 / 9', overflow: 'hidden'}}>
+-                            <img
+-                              src={`/games/${encodeURIComponent(game.dir)}/game/background/${game.cover}`}
+-                              alt={game.name}
+-                              style={{width: '100%', height: '100%', objectFit: 'cover'}}
+-                            />
+-                          </div>
+-                          <div>
+-                            <div>{game.name}</div>
+-                            <div style={{fontSize: '90%', color: 'var(--text-sub)'}}>
+-                              {t`使用中的模板：` + getGameTemplateName(game)}
+-                            </div>
+-                          </div>
+-                        </div>
+-                      </div>
+-                    </ListItem>
+-                  ))
+-                }
+-              </List>
+-            </DialogContent>
+-            <DialogActions>
+-              <DialogTrigger disableButtonEnhancement>
+-                <Button appearance="secondary">{t`取消`}</Button>
+-              </DialogTrigger>
+-              <Button appearance="primary" onClick={() => applyTemplate()}>{t`应用`}</Button>
+-            </DialogActions>
+-          </DialogBody>
+-        </DialogSurface>
+-      </Dialog>
++      {applyTemplateDialogIsOpen && (
++        <TemplateChangeDialog
++          templateDir={templateDir}
++          templateName={templateConfig?.name ?? templateDir}
++          onClose={() => setApplyTemplateDialogIsOpen(false)}
++        />
++      )}
+     </>
+   );
+ };
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cf91043c4e1e8ae29eca4c2a3c9c00ac21469ed
+--- /dev/null
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss
+@@ -0,0 +1,100 @@
++@use '../../../components/compactDialog';
++
++.surface[class] { @include compactDialog.fit(620px); }
++
++.status {
++  margin-right: auto;
++  font-size: 13px;
++  color: var(--text-sub);
++  &:empty { display: none; }
++}
++
++.content {
++  color: var(--text);
++  overflow-wrap: anywhere;
++  font-size: 14px;
++
++  p { margin: 2px 0 12px; }
++  strong { font-weight: 600; color: var(--text); }
++  span, .source { color: var(--text-sub); }
++  .issue { color: var(--danger); }
++}
++
++.search {
++  width: 100%;
++  box-sizing: border-box;
++  padding: 7px 10px;
++  margin: 0 0 8px;
++  border: 1px solid var(--text-weak);
++  border-radius: var(--radius-md);
++  background: var(--bg-card);
++  color: var(--text);
++  font: inherit;
++}
++
++.list, .files {
++  list-style: none;
++  margin: 0;
++  padding: 0;
++}
++
++.list {
++  border: 1px solid var(--bg-divider);
++  border-radius: var(--radius-md);
++  overflow: hidden;
++
++  &:empty { display: none; }
++  > li + li { border-top: 1px solid var(--bg-divider); }
++}
++
++.item {
++  display: grid;
++  grid-template-columns: 18px minmax(0, 1fr) minmax(0, 35%);
++  align-items: center;
++  gap: 10px;
++  padding: 11px 12px;
++  cursor: pointer;
++
++  > span { text-align: right; }
++  input { margin: 0; width: 16px; height: 16px; accent-color: var(--primary); }
++  &:hover { background: var(--bg-card-hover); }
++  &:has(:checked) { background: var(--primary-5pct); }
++}
++
++.result {
++  padding: 12px 14px;
++  display: grid;
++  gap: 4px;
++
++  .label { display: flex; flex-wrap: wrap; gap: 4px 10px; }
++  b { margin-left: auto; font-weight: 600; color: var(--success); }
++  summary { color: var(--primary); cursor: pointer; padding: 4px 0; }
++}
++
++.backup {
++  display: block;
++  font-size: 13px;
++  user-select: all;
++  padding: 4px 0;
++}
++
++.files {
++  padding: 6px 10px;
++  background: var(--bg-root);
++  border-radius: var(--radius-sm);
++
++  li { display: grid; grid-template-columns: 3em minmax(0, 1fr); padding: 2px 0; }
++  code { font-size: 13px; }
++}
++
++.content :is(input, summary):focus-visible {
++  outline: 2px solid var(--primary);
++  outline-offset: 1px;
++}
++
++@media (max-width: 520px) {
++  .status { flex-basis: 100%; }
++  .surface .actions > button { padding: 5px 10px; min-width: 52px; }
++  .item { grid-template-columns: 18px minmax(0, 1fr); gap: 4px 10px; }
++  .item > span { text-align: left; grid-column: 2; }
++}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8a17f6f5d2fa24810614e319cf3f899a3bc8e23
+--- /dev/null
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts
+@@ -0,0 +1,45 @@
++import { isAxiosError } from 'axios';
++import { api } from '@/api';
++import { templateCommitted } from '@/utils/templateUpdates';
++import type { GameInfoDto, TemplateChangeResult } from '@/api/Api';
++
++export type GameTarget = Pick<GameInfoDto, 'dir' | 'name'>;
++export type ReviewRow = { game: GameTarget; plan?: TemplateChangeResult; issue?: string; backup?: string };
++
++export async function checkOrApply(
++  row: ReviewRow, templateDir: string | undefined, commit: boolean
++): Promise<ReviewRow> {
++  const { game, plan } = row;
++  if (plan?.committed || (commit && (!plan?.changed || row.issue))) return row;
++  try {
++    const { data } = await api.manageTemplateControllerApplyTemplateToGame({
++      gameDir: game.dir,
++      templateDir,
++      operation: templateDir === undefined ? 'restore' : 'apply',
++      mode: commit ? 'commit' : 'preview',
++      expectedPlanHash: commit ? plan?.planHash : undefined,
++    });
++    const valid = data && (templateDir === undefined
++      ? data.action === 'restore' || data.action === 'recover'
++      : data.action === 'apply');
++    const paths = [data?.changes?.added, data?.changes?.modified, data?.changes?.removed];
++    if (!valid || data.gameDir !== game.dir || data.committed !== commit || typeof data.changed !== 'boolean' ||
++        !/^[a-f0-9]{64}$/.test(data.planHash) || (commit && (plan?.planHash !== data.planHash || plan.changed !== data.changed)) ||
++        ![data.current, data.replacement].every(value => value === null || typeof value === 'string') ||
++        !paths.every(items => Array.isArray(items) && items.every(item => typeof item === 'string'))) {
++      return { game, issue: '未能确认结果，请重新检查作品。' };
++    }
++    if (commit && data.changed) templateCommitted(game.dir);
++    return { game, plan: data };
++  } catch (error) {
++    const detail = isAxiosError(error) ? error.response?.data : undefined;
++    const issue = detail?.committed ? '文件已写入，请检查作品后再操作。'
++      : typeof detail?.message === 'string' && /[\u4e00-\u9fff]/.test(detail.message)
++        ? detail.message
++        : commit ? '未能确认写入结果，请重新检查作品。' : '无法检查模板，请刷新后重试。';
++    const backup = typeof detail?.backup === 'string' &&
++      /^\.makenovel-template-history\/[a-f0-9]{64}\/\d{16}-[a-f0-9]{64}\/before$/.test(detail.backup)
++      ? detail.backup : undefined;
++    return { game, issue, backup };
++  }
++}
+diff --git a/packages/origine2/src/utils/templateUpdates.ts b/packages/origine2/src/utils/templateUpdates.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b54eafa57be68bec0d199092ca04b6ba797132b
+--- /dev/null
++++ b/packages/origine2/src/utils/templateUpdates.ts
+@@ -0,0 +1,24 @@
++// One channel per Studio renderer. BroadcastChannel excludes its sender, so the
++// originating configuration dialog still controls its own refresh on close.
++let updates: BroadcastChannel | undefined;
++function channel() {
++  try {
++    if (typeof window !== 'undefined' && window.BroadcastChannel) {
++      return updates ??= new window.BroadcastChannel('makenovel-template-changes');
++    }
++  } catch { /* A restricted preview may not allow cross-window messages. */ }
++}
++
++export function templateCommitted(dir: string) {
++  try { channel()?.postMessage(dir); }
++  catch { /* The filesystem commit is complete even if the renderer is closing. */ }
++}
++
++export function followTemplate(dir: string, refresh: () => void) {
++  const bus = channel();
++  const changed = (event: MessageEvent) => {
++    if (dir && event.data === dir) refresh();
++  };
++  bus?.addEventListener('message', changed);
++  return () => bus?.removeEventListener('message', changed);
++}
+diff --git a/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss
+index fe587f5cd0d8613c3c219809790dd734270a77a3..476a27e0a84b3b57d6426bf1e568ea5977d21525 100644
+--- a/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss
++++ b/packages/terre2/assets/templates/MakeNovel_Blank/game/template/Stage/TextBox/textbox.scss
+@@ -1 +1 @@
+-/* Dialogue */
++.readTextOuter { background-image: none; color: #344256; }
+diff --git a/packages/terre2/src/Modules/assets/assets.dto.ts b/packages/terre2/src/Modules/assets/assets.dto.ts
+index 53b9ee4c28431f65e4a55fbf362d94765422f9fe..8888c20f2b9dddd6fd823fb4956bc4deb82c2fa5 100644
+--- a/packages/terre2/src/Modules/assets/assets.dto.ts
++++ b/packages/terre2/src/Modules/assets/assets.dto.ts
+@@ -66,13 +66,20 @@ export class EditTextFileDto {
+ }
+ 
+ export class ApplyTemplateToGameDto {
+-  @ApiProperty({ description: 'The template name to apply' })
+-  templateDir: string;
+-
+-  @ApiProperty({
+-    description: 'The game name to be applied.',
+-  })
++  @ApiProperty({ description: 'Directory of an existing project' })
+   gameDir: string;
++
++  @ApiProperty({ description: 'Source template directory. Not needed when restoring.', required: false })
++  templateDir?: string;
++
++  @ApiProperty({ enum: ['apply', 'restore'] })
++  operation: 'apply' | 'restore';
++
++  @ApiProperty({ enum: ['preview', 'commit'] })
++  mode: 'preview' | 'commit';
++
++  @ApiProperty({ description: 'Required for commit. Returned by preview.', required: false })
++  expectedPlanHash?: string;
+ }
+ 
+ export class ImageDimensionsResponseDto {
+diff --git a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+index ec7f2bbb9f1cc6fc80a7fa6983a521c017953e32..92613ddcfbfbc430d8584c9e3d918a337e708be5 100644
+--- a/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
++++ b/packages/terre2/src/Modules/manage-game/export-open-result.spec.ts
+@@ -6,6 +6,7 @@ import { tmpdir } from 'os';
+ import { ManageGameService } from './manage-game.service';
+ import { ManageGameController } from './manage-game.controller';
+ import { ManageTemplateService } from '../manage-template/manage-template.service';
++import * as templateLibrary from '../manage-template/template-library';
+ import { UserDataService } from '../user-data/user-data.service';
+ 
+ jest.mock('../../util/open', () => ({ _open: jest.fn() }));
+@@ -89,11 +90,12 @@ describe('export completion is separate from opening its folder', () => {
+   });
+ 
+   it('keeps a completed template zip successful and handles its open rejection', async () => {
+-    webFs.existsDir.mockResolvedValue(true);
+-    webFs.compressedDirectory = jest.fn().mockResolvedValue(true);
++    const archive = jest.spyOn(templateLibrary, 'exportTemplate').mockResolvedValue('C:/fixture/template.zip');
+     (_open as jest.Mock).mockRejectedValue(new Error('opener unavailable'));
+     const templates = new ManageTemplateService(logger as unknown as ConsoleLogger, webFs);
+     expect(await templates.outputTemplate('template')).toBe(true);
++    expect(archive).toHaveBeenCalledWith(webFs, 'template');
++    expect(_open).toHaveBeenCalledTimes(1);
+     expect(logger.warn).toHaveBeenCalledTimes(1);
+   });
+ 
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.dto.ts b/packages/terre2/src/Modules/manage-game/manage-game.dto.ts
+index d36f08d5369da3abf8b473cf25606bc5077033fc..6b1dba9f8afbf0e6a93ba04d7ee4dad342826131 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.dto.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.dto.ts
+@@ -135,6 +135,8 @@ export class GameInfoDto {
+     type: () => TemplateConfigDto,
+   })
+   template: TemplateConfigDto | null;
++  @ApiProperty({ description: 'An interrupted template change can be recovered', required: false })
++  templateRecoveryPending?: boolean;
+ }
+ 
+ export class UploadFilesDto {
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index 62a94f54112f36e4bd34f2f884824e8e9e66f798..db9e65d8dc7482704039aa5d4e7c6c12dd776295 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -11,6 +11,8 @@ import {
+   platforms,
+ } from './manage-game.dto';
+ import { TemplateConfigDto } from '../manage-template/manage-template.dto';
++import { templateRecoveryPending } from '../manage-template/template-application';
++import { templateMetadata } from '../manage-template/template-tree';
+ import { promisify } from 'util';
+ import { execFile } from 'child_process';
+ import { join } from 'path';
+@@ -47,17 +49,21 @@ export class ManageGameService {
+           const configFilePath = this.webgalFs.getPathFromRoot(
+             `/public/games/${gameDir}/game/template/template.json`,
+           );
+-          if (await this.webgalFs.exists(configFilePath)) {
+-            const templateConfigString = await this.webgalFs.readTextFile(
+-              configFilePath,
+-            );
+-            templateConfig = JSON.parse(templateConfigString as string);
++          try {
++            if (await this.webgalFs.exists(configFilePath)) {
++              const data = await this.webgalFs.readTextFile(configFilePath);
++              if (typeof data === 'string') templateConfig = templateMetadata(data);
++            }
++          } catch {
++            // Keep projects with missing or unreadable template metadata accessible for recovery.
+           }
++          const pending = !templateConfig && await templateRecoveryPending(gameDir);
+           return {
+             name: gameConfig.Game_name,
+             dir: item.name,
+             cover: gameConfig.Title_img,
+             template: templateConfig,
++            ...(pending && { templateRecoveryPending: true }),
+           };
+         } catch (_) {
+           return null;
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.controller.ts b/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
+index 1fa54c6f14c4cf0f72dd8992c45faccfe1459035..f975a8af6f6702eb81cc50740437d7ab2d10c77c 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
+@@ -19,6 +19,7 @@ import {
+   GetStyleByClassNameDto,
+   ImportTemplateDto,
+   OutputTemplateDto,
++  TemplateChangeResult,
+   TemplateConfigDto,
+   TemplateInfoDto,
+   UpdateTemplateConfigDto,
+@@ -32,6 +33,7 @@ import {
+ } from '@nestjs/swagger';
+ import { ApplyTemplateToGameDto } from '../assets/assets.dto';
+ import { FileInterceptor } from '@nestjs/platform-express';
++import { zipLimit } from './template-library';
+ @Controller('api/manageTemplate')
+ @ApiTags('Manage Template')
+ export class ManageTemplateController {
+@@ -81,6 +83,7 @@ export class ManageTemplateController {
+       const createResult = await this.manageTemplate.createTemplate(
+         createTemplateData.templateName,
+         createTemplateData.templateDir,
++        createTemplateData.sourceDir,
+       );
+ 
+       if (createResult) {
+@@ -89,6 +92,7 @@ export class ManageTemplateController {
+         return { status: 'failed', message: 'Failed to create template.' };
+       }
+     } catch (error) {
++      if (error instanceof HttpException) throw error;
+       console.error('Error creating template:', error);
+       throw new HttpException(
+         { status: 'error', message: 'Internal server error.' },
+@@ -237,10 +241,12 @@ export class ManageTemplateController {
+   }
+ 
+   @Post('applyTemplateToGame')
+-  @ApiOperation({ summary: 'Apply template to a game' })
++  @HttpCode(200)
++  @ApiOperation({ summary: 'Review or apply a template change to one game' })
+   @ApiResponse({
+     status: 200,
+-    description: 'Template applied successfully.',
++    description: 'File changes and review token, or the committed result.',
++    type: TemplateChangeResult,
+   })
+   @ApiResponse({
+     status: 400,
+@@ -254,30 +260,12 @@ export class ManageTemplateController {
+     status: 500,
+     description: 'Internal server error.',
+   })
+-  async applyTemplateToGame(
+-    @Body() applyTemplateToGame: ApplyTemplateToGameDto,
+-  ) {
+-    try {
+-      const result = await this.manageTemplate.applyTemplateToGame(
+-        applyTemplateToGame.templateDir,
+-        applyTemplateToGame.gameDir,
+-      );
+-
+-      if (!result) {
+-        throw new HttpException(
+-          { status: 'error', message: 'Failed to apply template.' },
+-          HttpStatus.BAD_REQUEST,
+-        );
+-      }
+-
+-      return;
+-    } catch (error) {
+-      console.error('Error applying template to game:', error);
+-      throw new HttpException(
+-        { status: 'error', message: 'Internal server error.' },
+-        HttpStatus.INTERNAL_SERVER_ERROR,
+-      );
+-    }
++  @ApiResponse({ status: 403, description: 'Unsafe file or directory.' })
++  @ApiResponse({ status: 409, description: 'Outdated review, changed template or recovery required.' })
++  @ApiResponse({ status: 413, description: 'Template exceeds the file count or size limit.' })
++  @ApiResponse({ status: 422, description: 'Invalid template metadata.' })
++  async applyTemplateToGame(@Body() request: ApplyTemplateToGameDto) {
++    return this.manageTemplate.applyTemplateToGame(request?.templateDir, request?.gameDir, request);
+   }
+ 
+   @Post('getStyleByClassName')
+@@ -334,7 +322,7 @@ export class ManageTemplateController {
+   }
+ 
+   @Post('importTemplate')
+-  @UseInterceptors(FileInterceptor('file'))
++  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: zipLimit } }))
+   @ApiOperation({ summary: 'Import Template' })
+   @ApiResponse({
+     status: 200,
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.dto.ts b/packages/terre2/src/Modules/manage-template/manage-template.dto.ts
+index fd1e97558757253e2b9376ded983d4651d9bba47..e22448721a0cc16bd0044b753ca38b8a50afd3a9 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.dto.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.dto.ts
+@@ -43,6 +43,8 @@ export class CreateTemplateDto {
+   templateName: string;
+   @ApiProperty({ description: 'The dir of the template' })
+   templateDir: string;
++  @ApiProperty({ description: 'Optional template directory to copy', required: false })
++  sourceDir?: string;
+ }
+ 
+ export class UpdateTemplateConfigDto {
+@@ -73,3 +75,40 @@ export class ImportTemplateDto {
+   })
+   file: any;
+ }
++
++export class TemplateFileChanges {
++  @ApiProperty({ type: [String] })
++  added: string[];
++
++  @ApiProperty({ type: [String] })
++  modified: string[];
++
++  @ApiProperty({ type: [String] })
++  removed: string[];
++}
++
++export class TemplateChangeResult {
++  @ApiProperty()
++  gameDir: string;
++
++  @ApiProperty({ enum: ['apply', 'restore', 'recover'] })
++  action: 'apply' | 'restore' | 'recover';
++
++  @ApiProperty()
++  planHash: string;
++
++  @ApiProperty({ type: String, nullable: true })
++  current: string | null;
++
++  @ApiProperty({ type: String, nullable: true })
++  replacement: string | null;
++
++  @ApiProperty()
++  changed: boolean;
++
++  @ApiProperty()
++  committed: boolean;
++
++  @ApiProperty({ type: TemplateFileChanges })
++  changes: TemplateFileChanges;
++}
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.service.ts b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+index 7dd5d6370a1c34d3c04a13e178bc7c39d7192c36..193faa006c0b612a2fbd860a4a8ead72faf8028a 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.service.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+@@ -2,12 +2,14 @@ import { ConsoleLogger, Injectable, NotFoundException } from '@nestjs/common';
+ import { IFileInfo, WebgalFsService } from '../webgal-fs/webgal-fs.service';
+ import * as fsp from 'fs/promises';
+ import { webgalParser } from '../../util/webgal-parser';
+-import { version_number } from '../../version';
++import { createTemplate, importTemplate, exportTemplate } from './template-library';
+ import { TemplateConfigDto, TemplateInfoDto } from './manage-template.dto';
+-import { randomUUID } from 'crypto';
++import { templateMetadata } from './template-tree';
+ import { UserDataService } from '../user-data/user-data.service';
+ import { _open } from '../../util/open';
+ import { dirname } from 'path';
++import { safeAuthorSegment } from '../webgal-fs/author-config';
++import { changeTemplate, TemplateRequest } from './template-application';
+ 
+ @Injectable()
+ export class ManageTemplateService {
+@@ -16,28 +18,6 @@ export class ManageTemplateService {
+     private readonly webgalFs: WebgalFsService,
+   ) {}
+ 
+-  private async templateDirExists(templateDir: string): Promise<boolean> {
+-    try {
+-      if (!this.isSafeTemplateDirName(templateDir)) {
+-        return false;
+-      }
+-      return await this.webgalFs.existsDir(
+-        UserDataService.getTemplateRoot(templateDir),
+-      );
+-    } catch {
+-      return false;
+-    }
+-  }
+-
+-  private isSafeTemplateDirName(templateDir: string): boolean {
+-    return (
+-      templateDir.length > 0 &&
+-      templateDir !== '.' &&
+-      templateDir !== '..' &&
+-      WebgalFsService.checkFileName(templateDir)
+-    );
+-  }
+-
+   /**
+    * 获取模板列表
+    */
+@@ -112,55 +92,8 @@ export class ManageTemplateService {
+    * @param templateName 模板名称
+    * @param templateDir 模板文件夹
+    */
+-  async createTemplate(
+-    templateName: string,
+-    templateDir: string,
+-  ): Promise<boolean> {
+-    // 检查是否存在这个模板
+-    const checkDir = await this.getTemplateList();
+-    let isThisTemplateExist = false;
+-    checkDir.forEach((e) => {
+-      const info = e as TemplateInfoDto;
+-      if (info.dir === templateDir) {
+-        isThisTemplateExist = true;
+-      }
+-    });
+-    if (isThisTemplateExist) {
+-      return false;
+-    }
+-    // 创建文件夹
+-    await this.webgalFs.mkdir(
+-      UserDataService.getUserTemplateRoot(),
+-      templateDir,
+-    );
+-    // 递归复制
+-    await this.webgalFs.copy(
+-      this.webgalFs.getPathFromRoot(
+-        '/assets/templates/WebGAL_Default_Template/',
+-      ),
+-      UserDataService.getUserTemplateRoot(templateDir),
+-    );
+-
+-    /**
+-     * 把模板配置文件的名称改一下
+-     */
+-    const templateConfig: TemplateConfigDto = {
+-      name: templateName,
+-      id: randomUUID(),
+-      'webgal-version': version_number,
+-    };
+-
+-    const templateConfigText = JSON.stringify(templateConfig, undefined, 2);
+-
+-    // 写一下文件系统
+-    await this.webgalFs.updateTextFile(
+-      this.webgalFs.getPathFromRoot(
+-        `/public/templates/${templateDir}/template.json`,
+-      ),
+-      templateConfigText,
+-    );
+-
+-    return true;
++  async createTemplate(templateName: string, templateDir: string, sourceDir?: string) {
++    return createTemplate(templateName, templateDir, sourceDir);
+   }
+ 
+   /**
+@@ -168,16 +101,15 @@ export class ManageTemplateService {
+    * @param templateDir 模板文件夹
+    */
+   async getTemplateConfig(templateDir: string): Promise<TemplateConfigDto> {
++    // Route parameters have already been decoded. Keep literal percent sequences in directory names.
++    if (!safeAuthorSegment(templateDir)) throw new NotFoundException('模板目录无效。');
+     const configFilePath = this.webgalFs.getPathFromRoot(
+-      `/public/templates/${decodeURI(templateDir)}/template.json`,
++      `/public/templates/${templateDir}/template.json`,
+     );
+     const templateConfigString = await this.webgalFs.readTextFile(
+       configFilePath,
+     );
+-    const templateConfig: TemplateConfigDto = JSON.parse(
+-      templateConfigString as string,
+-    );
+-    return templateConfig;
++    return templateMetadata(templateConfigString as string);
+   }
+ 
+   /**
+@@ -232,27 +164,8 @@ export class ManageTemplateService {
+    * @param templateDir 模板文件夹
+    * @param gameDir 游戏文件夹
+    */
+-  async applyTemplateToGame(
+-    templateDir: string,
+-    gameDir: string,
+-  ): Promise<boolean> {
+-    try {
+-      // 删除指定游戏的模板
+-      await this.webgalFs.deleteFileOrDirectory(
+-        this.webgalFs.getPathFromRoot(`public/games/${gameDir}/game/template`),
+-      );
+-
+-      // 递归复制指定的模板到游戏
+-      await this.webgalFs.copy(
+-        this.webgalFs.getPathFromRoot(`/public/templates/${templateDir}/`),
+-        this.webgalFs.getPathFromRoot(`public/games/${gameDir}/game/template/`),
+-      );
+-
+-      return true;
+-    } catch (e) {
+-      this.logger.error(e);
+-      return false;
+-    }
++  async applyTemplateToGame(templateDir: string, gameDir: string, request?: TemplateRequest) {
++    return this.webgalFs.withAuthorProjectWrite(gameDir, () => changeTemplate(gameDir, templateDir, request));
+   }
+ 
+   /**
+@@ -282,67 +195,24 @@ export class ManageTemplateService {
+    * @param templateDir 模板目录
+    */
+   async outputTemplate(templateDir: string): Promise<boolean> {
+-    if (!this.isSafeTemplateDirName(templateDir)) {
+-      return false;
+-    }
+-
+-    if (!(await this.templateDirExists(templateDir))) {
++    let outputPath: string;
++    try {
++      outputPath = await exportTemplate(this.webgalFs, templateDir);
++    } catch (error) {
++      this.logger.error('模板导出失败', error);
+       return false;
+     }
+-
+-    const templatePath = UserDataService.getTemplateRoot(templateDir);
+-    const outputPath = UserDataService.getUserTemplateRoot(
+-      `${templateDir}.zip`,
+-    );
+-
+-    const res = await this.webgalFs.compressedDirectory(
+-      templatePath,
+-      outputPath,
+-      'zip',
+-    );
+-
+-    if (res) {
+-      try { await _open(dirname(outputPath), { background: false }); }
+-      catch (error) { this.logger.warn(`模板已导出，但无法打开目录：${error instanceof Error ? error.message : String(error)}`); }
+-    }
+-
+-    return res;
++    try { await _open(dirname(outputPath), { background: false }); }
++    catch (error) { this.logger.warn(`模板已导出，但无法打开目录：${error instanceof Error ? error.message : String(error)}`); }
++    return true;
+   }
+ 
+-  /**
+-   * 导入模板zip
+-   * @param source 模板zip
+-   */
+   async importTemplate(source: string | Buffer): Promise<boolean> {
+-    const metaRaw = this.webgalFs.readFileInZipToBuffer(
+-      source,
+-      'template.json',
+-    );
+-    if (!metaRaw) return false;
+-
+-    let meta: TemplateConfigDto;
+     try {
+-      meta = JSON.parse(metaRaw.toString()) as TemplateConfigDto;
++      return await importTemplate(source);
+     } catch (error) {
+-      this.logger.error('Failed to parse template.json from zip', error);
+-      return false;
+-    }
+-
+-    const templateDir = meta.name?.trim();
+-
+-    if (!templateDir || !this.isSafeTemplateDirName(templateDir)) {
+-      return false;
+-    }
+-
+-    if (await this.templateDirExists(templateDir)) {
++      this.logger.error('模板导入失败', error);
+       return false;
+     }
+-
+-    const res = await this.webgalFs.decompressedDirectory(
+-      source,
+-      UserDataService.getUserTemplateRoot(templateDir),
+-    );
+-
+-    return res;
+   }
+ }
+diff --git a/packages/terre2/src/Modules/manage-template/template-application.spec.ts b/packages/terre2/src/Modules/manage-template/template-application.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b3353cedd7cda9c58843efbd0f4aefd16a03d2a
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-template/template-application.spec.ts
+@@ -0,0 +1,304 @@
++import { ConsoleLogger } from '@nestjs/common';
++import { Test } from '@nestjs/testing';
++import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
++import request = require('supertest');
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join, resolve } from 'path';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from '../webgal-fs/webgal-fs.service';
++import { ManageTemplateService } from './manage-template.service';
++import { ManageGameService } from '../manage-game/manage-game.service';
++import { ManageTemplateController } from './manage-template.controller';
++import { readTemplate } from './template-tree';
++
++const gameDir = '作品 #1 %20';
++const templateDir = '模板 一';
++const prefix = 'makenovel-template-';
++const io = new ConsoleLogger();
++const webgalFs = new WebgalFsService(io);
++const service = new ManageTemplateService(io, webgalFs);
++const library = new ManageGameService(io, webgalFs);
++const controller = new ManageTemplateController(webgalFs, service);
++const api = (operation: 'apply' | 'restore' = 'apply', expectedPlanHash?: string) =>
++  controller.applyTemplateToGame({ gameDir, templateDir: operation === 'apply' ? templateDir : undefined,
++    mode: expectedPlanHash ? 'commit' : 'preview', operation, expectedPlanHash });
++const commit = async (op: 'apply' | 'restore' = 'apply') => api(op, (await api(op)).planHash);
++const exists = async (file: string) => fs.stat(file).then(() => true, err => {
++  if (err.code !== 'ENOENT') throw err;
++  return false;
++});
++const originalState = (UserDataService as any).state;
++let root: string, game: string, current: string, source: string, initial: string;
++
++async function create(folder: string, name: string) {
++  await fs.mkdir(join(folder, 'assets', 'empty'), { recursive: true });
++  await fs.writeFile(join(folder, 'assets', '.gitkeep'), '');
++  await fs.writeFile(join(folder, 'template.json'), JSON.stringify({ name }));
++  await fs.writeFile(join(folder, 'style.scss'), name);
++}
++async function archivePath() {
++  const base = join(root, '.makenovel-template-history');
++  const [scope] = await fs.readdir(base);
++  const [id] = (await fs.readdir(join(base, scope))).sort().reverse();
++  return join(base, scope, id);
++}
++const revision = async () => (await readTemplate(current)).revision;
++
++beforeEach(async () => {
++  root = await fs.mkdtemp(join(tmpdir(), prefix));
++  (UserDataService as any).state = { activeUserDataRoot: root };
++  game = join(root, 'games', gameDir, 'game');
++  current = join(game, 'template');
++  source = join(root, 'templates', templateDir);
++  await create(current, '原样式');
++  await create(source, '新样式');
++  await fs.writeFile(join(game, 'config.txt'), 'Game_name:作品;\n');
++  await fs.writeFile(join(current, 'assets', 'custom.dat'), Buffer.from([0, 1, 128, 255]));
++  await fs.writeFile(join(source, 'assets', '主题 #2.png'), Buffer.from([1, 2, 3]));
++  initial = await revision();
++});
++
++afterEach(async () => {
++  jest.restoreAllMocks();
++  (UserDataService as any).state = originalState;
++  if (resolve(root).startsWith(resolve(tmpdir(), prefix))) await fs.rm(root, { recursive: true, force: true });
++});
++
++it('reviews without writing, preserves a private backup and restores bytes even without the source', async () => {
++  const plan = await api();
++  expect(plan).toMatchObject({ current: '原样式', replacement: '新样式', action: 'apply', changed: true, committed: false,
++    changes: { added: ['assets/主题 #2.png'], modified: ['style.scss', 'template.json'], removed: ['assets/custom.dat'] } });
++  expect(await revision()).toBe(initial);
++  expect(await exists(join(root, '.makenovel-template-history'))).toBe(false);
++  expect((await api('apply', plan.planHash)).committed).toBe(true);
++  expect(await revision()).toBe((await readTemplate(source)).revision);
++  expect((await fs.readdir(game)).sort()).toEqual(['config.txt', 'template']);
++  expect(await fs.readFile(join(game, 'config.txt'), 'utf8')).toBe('Game_name:作品;\n');
++  const folder = await archivePath();
++  expect((await readTemplate(join(folder, 'before'))).revision).toBe(initial);
++  expect((await commit()).changed).toBe(false);
++  expect(await archivePath()).toBe(folder);
++  await fs.rename(source, source + '-moved');
++  expect((await commit('restore')).action).toBe('restore');
++  expect(await revision()).toBe(initial);
++  expect(await fs.readFile(join(current, 'assets', 'custom.dat'))).toEqual(Buffer.from([0, 1, 128, 255]));
++  expect((await commit('restore')).replacement).toBe('新样式');
++});
++
++it('never applies without an explicit, matching review or silently accepts a missing source', async () => {
++  await expect(service.applyTemplateToGame(templateDir, gameDir)).rejects.toMatchObject({ status: 400 });
++  await expect(api('restore')).rejects.toMatchObject({ status: 404 });
++  const plan = await api();
++  await fs.rename(source, source + '-moved');
++  await expect(api('apply', plan.planHash)).rejects.toMatchObject({ status: 404 });
++  expect(await revision()).toBe(initial);
++});
++
++it('checks the selected source and every destination file again before replacing anything', async () => {
++  const plan = await api();
++  await fs.writeFile(join(source, 'style.scss'), 'updated');
++  await expect(api('apply', plan.planHash)).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe(initial);
++  const fresh = await api();
++  await fs.writeFile(join(current, 'new.txt'), 'do not overwrite');
++  await expect(api('apply', fresh.planHash)).rejects.toMatchObject({ status: 409 });
++  expect(await fs.readFile(join(current, 'new.txt'), 'utf8')).toBe('do not overwrite');
++});
++
++it('distinguishes a project without a template and can undo its first template', async () => {
++  await fs.rename(current, join(root, 'original'));
++  expect((await commit()).current).toBeNull();
++  expect((await commit('restore')).replacement).toBeNull();
++  expect(await exists(current)).toBe(false);
++  await commit('restore');
++  expect(await revision()).toBe((await readTemplate(source)).revision);
++});
++
++it('serializes simultaneous writes on the project and rejects the stale one', async () => {
++  const plan = await api();
++  const results = await Promise.allSettled([api('apply', plan.planHash), api('apply', plan.planHash)]);
++  expect(results).toEqual(expect.arrayContaining([
++    expect.objectContaining({ status: 'fulfilled', value: expect.objectContaining({ committed: true }) }),
++    expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ status: 409 }) }),
++  ]));
++  await commit('restore');
++  expect(await revision()).toBe(initial);
++});
++
++it('refuses malformed templates and non-ordinary files without touching the active tree', async () => {
++  await fs.writeFile(join(source, 'template.json'), '{"name":0}');
++  await expect(api()).rejects.toMatchObject({ status: 422 });
++  await fs.writeFile(join(source, 'template.json'), '{"name":"正常"}');
++  await fs.link(join(game, 'config.txt'), join(source, 'link'));
++  await expect(api()).rejects.toMatchObject({ status: 403 });
++  expect(await revision()).toBe(initial);
++});
++
++it('refuses linked folders and paths outside the selected template or project', async () => {
++  await expect(controller.applyTemplateToGame({ mode: 'preview', operation: 'apply', gameDir, templateDir: '../game' }))
++    .rejects.toMatchObject({ status: 400 });
++  await fs.symlink(current, join(source, 'linked-dir'), 'junction');
++  await expect(api()).rejects.toMatchObject({ status: 403 });
++  expect(await revision()).toBe(initial);
++});
++
++it('keeps a concurrent edit made during staging', async () => {
++  const preview = await api();
++  const original = fs.mkdtemp;
++  jest.spyOn(fs, 'mkdtemp').mockImplementationOnce(async (name: string) => {
++    await fs.writeFile(join(current, 'latest.txt'), 'external');
++    return original(name);
++  });
++  await expect(api('apply', preview.planHash)).rejects.toMatchObject({ status: 409 });
++  expect(await fs.readFile(join(current, 'latest.txt'), 'utf8')).toBe('external');
++  expect(await fs.readFile(join(current, 'style.scss'), 'utf8')).toBe('原样式');
++});
++
++it('keeps a changed target on restore and rejects damaged backups', async () => {
++  await commit();
++  const original = await revision();
++  await fs.writeFile(join(current, 'edited'), 'do not overwrite');
++  const blocked = await api('restore').catch(error => error.getResponse());
++  expect(blocked).toMatchObject({ code: 'TEMPLATE_CHANGED' });
++  expect(join(root, blocked.backup)).toBe(join(await archivePath(), 'before'));
++  expect(await exists(join(current, 'edited'))).toBe(true);
++  await fs.rename(join(current, 'edited'), join(root, 'edited'));
++  await fs.writeFile(join(await archivePath(), 'before', 'style.scss'), 'changed');
++  await expect(api('restore')).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe(original);
++});
++
++it.each([false, true])('recovers if replacement is denied, including rollback failure = %s', async (blockRollback) => {
++  const plan = await api();
++  const rename = fs.rename;
++  const deny = jest.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
++    if (to === current && (blockRollback || String(from).endsWith('next'))) {
++      throw Object.assign(new Error('injected copy denial'), { code: 'EPERM' });
++    }
++    return rename(from, to);
++  });
++  await expect(api('apply', plan.planHash)).rejects.toMatchObject({ status: blockRollback ? 409 : 500 });
++  deny.mockRestore();
++  if (blockRollback) {
++    expect(await exists(current)).toBe(false);
++    expect(await library.getGameList()).toMatchObject([{ dir: gameDir, templateRecoveryPending: true }]);
++    await expect(api()).rejects.toMatchObject({ status: 409 });
++    await fs.rename(source, source + '-moved');
++    const retry = await api('restore');
++    expect(retry.action).toBe('recover');
++    expect((await api('restore', retry.planHash)).committed).toBe(true);
++    expect((await library.getGameList())[0]).not.toHaveProperty('templateRecoveryPending');
++  }
++  expect(await revision()).toBe(initial);
++  await expect(api('restore')).rejects.toMatchObject({ status: 404 });
++});
++
++it('lists unreadable or absent template metadata without claiming an interrupted change', async () => {
++  const file = join(current, 'template.json');
++  await fs.writeFile(file, '{');
++  expect(await library.getGameList()).toMatchObject([{ dir: gameDir, template: null }]);
++  await fs.unlink(file);
++  expect((await library.getGameList())[0]).not.toHaveProperty('templateRecoveryPending');
++  await fs.writeFile(file, '\uFEFF{"name":"有签名的文本"}');
++  expect(await library.getGameList()).toMatchObject([{ dir: gameDir, template: { name: '有签名的文本' } }]);
++  expect(await exists(join(root, '.makenovel-template-history'))).toBe(false);
++});
++
++it('never overwrites a replacement created while the two folders are being swapped', async () => {
++  const plan = await api();
++  const rename = fs.rename;
++  jest.spyOn(fs, 'rename').mockImplementation(async (from, to) => {
++    await rename(from, to);
++    if (from === current) await create(current, '外部修改');
++  });
++  await expect(api('apply', plan.planHash)).rejects.toMatchObject({ status: 409 });
++  expect((await readTemplate(current)).name).toBe('外部修改');
++  expect((await readTemplate(join(await archivePath(), 'before'))).revision).toBe(initial);
++  await expect(api('restore')).rejects.toMatchObject({ status: 409 });
++});
++
++it('distinguishes a literal percent sequence from a space in the library', async () => {
++  const literal = '模板%20一';
++  await create(join(root, 'templates', literal), '保留百分号');
++  expect((await service.getTemplateConfig(literal)).name).toBe('保留百分号');
++  expect((await service.getTemplateConfig(templateDir)).name).toBe('新样式');
++  const request = { gameDir, templateDir: literal, operation: 'apply' as const };
++  const plan = await controller.applyTemplateToGame({ ...request, mode: 'preview' });
++  await controller.applyTemplateToGame({ ...request, mode: 'commit', expectedPlanHash: plan.planHash });
++  expect((await readTemplate(current)).name).toBe('保留百分号');
++  await commit('restore');
++  expect(await revision()).toBe(initial);
++});
++
++it('recognizes a renamed project but does not hand its backup to a copy at the old path', async () => {
++  await commit();
++  const games = join(root, 'games');
++  const renamed = '新目录';
++  await fs.rename(join(games, gameDir), join(games, renamed));
++  await fs.cp(join(games, renamed), join(games, gameDir), { recursive: true });
++  await expect(api('restore')).rejects.toMatchObject({ status: 404 });
++  const request = { gameDir: renamed, operation: 'restore' as const };
++  const preview = await controller.applyTemplateToGame({ ...request, mode: 'preview' });
++  await controller.applyTemplateToGame({ ...request, mode: 'commit', expectedPlanHash: preview.planHash });
++  expect((await readTemplate(join(games, renamed, 'game', 'template'))).revision).toBe(initial);
++  expect((await readTemplate(current)).name).toBe('新样式');
++});
++
++it('reports a refused staging write without publishing a history entry or touching the target', async () => {
++  const preview = await api();
++  const open = fs.open;
++  jest.spyOn(fs, 'open').mockImplementation(async (file, ...args) => {
++    if (String(file).includes('.prepare-') && String(file).endsWith('style.scss')) {
++      throw Object.assign(new Error('copy denied'), { code: 'EACCES' });
++    }
++    return open(file, ...args);
++  });
++  await expect(api('apply', preview.planHash)).rejects.toMatchObject({ status: 500 });
++  expect(await revision()).toBe(initial);
++  await expect(api('restore')).rejects.toMatchObject({ status: 404 });
++  const base = join(root, '.makenovel-template-history');
++  const [scope] = await fs.readdir(base);
++  expect(await fs.readdir(join(base, scope))).toEqual([]);
++});
++
++it('refuses a modified history record even if all template files still match', async () => {
++  await commit();
++  const before = await revision();
++  const folder = await archivePath();
++  await fs.appendFile(join(folder, 'record.json'), ' ');
++  await expect(api('restore')).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe(before);
++  expect((await readTemplate(join(folder, 'before'))).revision).toBe(initial);
++});
++
++it('uses the two-step HTTP contract and reports conflicts to the caller', async () => {
++  const test = await Test.createTestingModule({
++    controllers: [ManageTemplateController],
++    providers: [ConsoleLogger, ManageTemplateService, WebgalFsService],
++  }).compile();
++  const app = test.createNestApplication();
++  try {
++    await app.init();
++    const endpoint = '/api/manageTemplate/applyTemplateToGame';
++    const doc = SwaggerModule.createDocument(app, new DocumentBuilder().build());
++    expect(doc.components.schemas.ApplyTemplateToGameDto).toMatchObject({ required: ['gameDir', 'operation', 'mode'] });
++    expect(doc.paths[endpoint].post.responses['200']).toMatchObject({
++      content: { 'application/json': { schema: { $ref: '#/components/schemas/TemplateChangeResult' } } },
++    });
++    const post = (data: object) => request(app.getHttpServer()).post(endpoint).send(data);
++    const base = { gameDir, templateDir, operation: 'apply' };
++    await post(base).expect(400);
++    const { body } = await post({ ...base, mode: 'preview' }).expect(200);
++    expect(body).toMatchObject({ committed: false, changed: true });
++    const apply = { ...base, mode: 'commit', expectedPlanHash: body.planHash };
++    await fs.writeFile(join(source, 'style.scss'), 'late edit');
++    const conflict = await post(apply).expect(409);
++    expect(conflict.body.code).toBe('TEMPLATE_CHANGED');
++    expect(await revision()).toBe(initial);
++    const next = await post({ ...base, mode: 'preview' }).expect(200);
++    const saved = await post({ ...apply, expectedPlanHash: next.body.planHash }).expect(200);
++    expect(saved.body.committed).toBe(true);
++    await post(apply).expect(409);
++  } finally { await app.close(); }
++});
+diff --git a/packages/terre2/src/Modules/manage-template/template-application.ts b/packages/terre2/src/Modules/manage-template/template-application.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c78b712730e8732bf57efa4faaa70e1efd8841cf
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-template/template-application.ts
+@@ -0,0 +1,95 @@
++import { HttpException } from '@nestjs/common';
++import { realpath } from 'fs/promises';
++import { join } from 'path';
++import { UserDataService } from '../user-data/user-data.service';
++import { safeAuthorGameName, safeAuthorSegment } from '../webgal-fs/author-config';
++import { digest, directory, hash, mediaId, stat, unsafe } from '../webgal-fs/asset-move-store';
++import { TemplateHistory } from './template-history';
++import { readTemplate, refused, templateChanges } from './template-tree';
++
++export type TemplateRequest = {
++  mode?: 'preview' | 'commit';
++  operation?: 'apply' | 'restore';
++  expectedPlanHash?: string;
++};
++
++async function projectHistory(gameDir: string) {
++  const games = UserDataService.getGameRoot();
++  const project = UserDataService.getGameRoot(gameDir);
++  const game = join(project, 'game');
++  for (const path of [games, project, game]) {
++    if (!await directory(path)) refused('找不到作品，请刷新后重试。', 'GAME_MISSING', 404);
++  }
++  const config = await stat(join(game, 'config.txt'));
++  if (!config?.isFile() || config.isSymbolicLink()) unsafe();
++  // A project renamed in this library keeps its history. Reusing the old name must
++  // not grant a different project the same undo history, even if its files match.
++  const canonical = await realpath(games);
++  const folder = await stat(game);
++  const identity = folder.ino === BigInt(0) ? game : mediaId(folder);
++  const scope = digest(JSON.stringify([process.platform === 'win32' ? canonical.toLowerCase() : canonical,
++    identity, String(folder.birthtimeNs)]));
++  return { game, history: new TemplateHistory(games, scope) };
++}
++
++// The library calls this only for projects without template metadata. Avoid a tree
++// scan or any writes on startup. Opening the review performs full validation.
++export async function templateRecoveryPending(gameDir: string) {
++  if (!safeAuthorGameName(gameDir)) return false;
++  try {
++    const { history } = await projectHistory(gameDir);
++    return (await history.latest())?.interrupted === true;
++  } catch {
++    // An unreadable private history must not hide the project from the library.
++    return false;
++  }
++}
++
++async function prepare(gameDir: string, templateDir: string, restore: boolean) {
++  const { game, history } = await projectHistory(gameDir);
++  const before = await readTemplate(join(game, 'template'));
++  const record = await history.latest();
++  if (!restore && record?.interrupted) refused('上次应用未完成，请先恢复原模板。', 'TEMPLATE_PENDING');
++  const after = restore
++    ? await history.previous(record, before)
++    : await readTemplate(UserDataService.getTemplateRoot(templateDir), true);
++  const action = !restore ? 'apply' : record.interrupted ? 'recover' : 'restore';
++  const planHash = digest(JSON.stringify([history.project, gameDir, action, restore ? null : templateDir, record?.id ?? null,
++    before.revision, after?.revision ?? null]));
++  const plan = {
++    gameDir, action, planHash,
++    current: before.revision ? before.name || '未命名模板' : null,
++    replacement: after ? after.name || '未命名模板' : null,
++    changed: before.revision !== (after?.revision ?? null),
++    changes: templateChanges(before, after),
++  };
++  return { before, after, plan, history };
++}
++
++export async function changeTemplate(gameDir: string, templateDir: string, request: TemplateRequest) {
++  const { mode, operation, expectedPlanHash } = request ?? {};
++  if (!safeAuthorGameName(gameDir) || !['apply', 'restore'].includes(operation) ||
++      (operation === 'apply' && !safeAuthorSegment(templateDir)) || !['preview', 'commit'].includes(mode)) {
++    refused('请选择作品和模板，先检查改动。', 'INVALID_TEMPLATE_REQUEST', 400);
++  }
++  if (mode === 'commit' && (typeof expectedPlanHash !== 'string' || !hash.test(expectedPlanHash))) {
++    refused('请先检查本次改动。', 'MISSING_PLAN', 400);
++  }
++  const inspect = () => prepare(gameDir, templateDir, operation === 'restore');
++  try {
++    const { before, after, plan, history } = await inspect();
++    if (mode === 'preview') return { ...plan, committed: false };
++    const check = (value: string) => {
++      if (value !== expectedPlanHash) refused('作品或模板已变化，请重新检查。');
++    };
++    check(plan.planHash);
++    if (plan.changed) {
++      if (plan.action === 'recover') await history.recover(before, after);
++      else await history.publish(before, after, async () => check((await inspect()).plan.planHash));
++    }
++    return { ...plan, committed: true };
++  } catch (error) {
++    if (error instanceof HttpException) throw error;
++    refused('无法读写模板，请检查目录权限和文件占用。', 'TEMPLATE_IO', 500);
++  }
++}
+diff --git a/packages/terre2/src/Modules/manage-template/template-history.ts b/packages/terre2/src/Modules/manage-template/template-history.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..53ff0f587c3f7342bcd05923d82e1c491245e744
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-template/template-history.ts
+@@ -0,0 +1,154 @@
++import { HttpException } from '@nestjs/common';
++import * as fs from 'fs/promises';
++import { dirname, join, relative } from 'path';
++import { checkedBytes, digest, directory, hash, mediaId, stat, unsafe, write } from '../webgal-fs/asset-move-store';
++import { readTemplate, refused, TemplateTree } from './template-tree';
++
++type RecordData = {
++  version: 1;
++  project: string;
++  sequence: number;
++  before: string | null;
++  after: string | null;
++};
++type Entry = { id: string; folder: string; data: RecordData; interrupted: boolean };
++const recordName = /^\d{16}-[a-f0-9]{64}$/;
++const invalid = (): never => refused('模板备份不完整，请保留原文件并检查备份目录。', 'TEMPLATE_BACKUP_INVALID');
++const changed = (): never => refused('作品或模板已变化，请重新检查。');
++const unfinished = (): never => refused('上次应用未完成，请先恢复原模板。', 'TEMPLATE_PENDING');
++
++// Only move a live template once a fully checked replacement exists on the same volume.
++// A record lives outside games/. After a crash, the locations of the two trees decide
++// whether publishing finished. No progress flag needs to be written after a rename.
++export class TemplateHistory {
++  private readonly base: string;
++  private readonly home: string;
++
++  constructor(gamesRoot: string, readonly project: string) {
++    this.base = join(dirname(gamesRoot), '.makenovel-template-history');
++    this.home = join(this.base, project);
++  }
++
++  private async records(create = false) {
++    if (!await directory(this.base, create) || !await directory(this.home, create)) return [];
++    return (await fs.readdir(this.home)).filter(s => recordName.test(s)).sort().reverse();
++  }
++
++  async latest(): Promise<Entry | null> {
++    for (const id of await this.records()) {
++      const folder = join(this.home, id);
++      if (!await directory(folder)) invalid();
++      const { bytes, revision } = await checkedBytes(join(folder, 'record.json'), 2048);
++      if (revision !== id.slice(17)) invalid();
++      const data: RecordData = JSON.parse(bytes.toString());
++      if (data?.version !== 1 || data.project !== this.project || data.sequence !== Number(id.slice(0, 16)) ||
++          ![data.before, data.after].every(r => r === null || (typeof r === 'string' && hash.test(r))) ||
++          data.before === data.after) invalid();
++      const moved = await directory(join(folder, 'before'));
++      const staged = await directory(join(folder, 'next'));
++      if ((!data.before && moved) || (!data.after && staged)) invalid();
++      if (data.before && !moved) {
++        // Not started, rolled back, or recovered. A published change must retain its backup.
++        if (data.after && !staged) invalid();
++        continue;
++      }
++      if (!data.before && staged) continue;
++      return { id, folder, data, interrupted: staged };
++    }
++    return null;
++  }
++
++  async previous(record: Entry, current: TemplateTree): Promise<TemplateTree | null> {
++    if (!record) refused('没有可恢复的模板。', 'NO_TEMPLATE_BACKUP', 404);
++    const tree = record.data.before ? await readTemplate(join(record.folder, 'before')) : null;
++    if ((tree?.revision ?? null) !== record.data.before) invalid();
++    if (current.revision !== (record.interrupted ? null : record.data.after)) {
++      throw new HttpException({
++        code: 'TEMPLATE_CHANGED',
++        message: '作品模板已单独修改，无法直接恢复。请先备份并核对文件。',
++        ...(tree && { backup: relative(dirname(this.base), tree.root).split('\\').join('/') }),
++      }, 409);
++    }
++    return tree;
++  }
++
++  private async stage(before: TemplateTree, after: TemplateTree | null) {
++    const ids = await this.records(true);
++    const sequence = Math.max(Date.now(), Number(ids[0]?.slice(0, 16) ?? 0) + 1);
++    const data: RecordData = {
++      version: 1, project: this.project, sequence, before: before.revision, after: after?.revision ?? null,
++    };
++    const body = JSON.stringify(data);
++    const id = String(sequence).padStart(16, '0') + '-' + digest(body);
++    if (!Number.isSafeInteger(sequence) || !recordName.test(id)) invalid();
++    const folder = join(this.home, id);
++    const temp = await fs.mkdtemp(join(this.home, '.prepare-'));
++    const identity = mediaId(await stat(temp));
++    try {
++      if (after) {
++        const path = join(temp, 'next');
++        const copied = await readTemplate(after.root, false, path);
++        if (copied.revision !== after.revision || (await readTemplate(path)).revision !== after.revision) changed();
++      }
++      await write(join(temp, 'record.json'), body);
++      if (await stat(folder)) changed();
++      return { temp, folder, identity };
++    } catch (error) {
++      await this.discard(temp, identity);
++      throw error;
++    }
++  }
++
++  private async discard(temp: string, identity: string) {
++    // Never recurse into the project or into a published record, including on rollback.
++    if (!/^\.prepare-[A-Za-z0-9]{6}$/.test(relative(this.home, temp)) || !await directory(temp) ||
++        mediaId(await stat(temp)) !== identity) return;
++    await fs.rm(temp, { recursive: true });
++  }
++
++  async publish(before: TemplateTree, after: TemplateTree | null, recheck: () => Promise<void>) {
++    const { temp, folder, identity } = await this.stage(before, after);
++    try {
++      await recheck();
++      if (!await directory(temp) || mediaId(await stat(temp)) !== identity || await stat(folder)) changed();
++      await fs.rename(temp, folder);
++    } catch (error) {
++      await this.discard(temp, identity);
++      throw error;
++    }
++
++    const backup = join(folder, 'before');
++    let moved = false;
++    try {
++      if (before.revision) {
++        await fs.rename(before.root, backup);
++        moved = true;
++        if ((await readTemplate(backup)).revision !== before.revision) changed();
++      }
++      if (await stat(before.root)) changed();
++      if (after) await fs.rename(join(folder, 'next'), before.root);
++    } catch (error) {
++      if (moved) {
++        // A third party may have recreated the target during the swap. Never overwrite it.
++        try {
++          if (await stat(before.root)) unfinished();
++          await fs.rename(backup, before.root);
++        } catch { unfinished(); }
++      }
++      // A failed swap may leave a large prepared copy. Only reclaim the folder
++      // created by this call if no original template is in it.
++      if (!await stat(backup) && await directory(folder) && mediaId(await stat(folder)) === identity &&
++          !await stat(temp)) {
++        await fs.rename(folder, temp);
++        await this.discard(temp, identity);
++      }
++      throw error;
++    }
++  }
++
++  async recover(before: TemplateTree, previous: TemplateTree) {
++    if (await stat(before.root)) changed();
++    if ((await readTemplate(previous.root)).revision !== previous.revision) invalid();
++    await fs.rename(previous.root, before.root);
++  }
++}
+diff --git a/packages/terre2/src/Modules/manage-template/template-library.spec.ts b/packages/terre2/src/Modules/manage-template/template-library.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f5878f40cb5c2e03a17cffa8cc72d3ce7d7a8e5
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-template/template-library.spec.ts
+@@ -0,0 +1,141 @@
++import { ConsoleLogger } from '@nestjs/common';
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { join, resolve } from 'path';
++import AdmZip = require('adm-zip');
++import { _open } from '../../util/open';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from '../webgal-fs/webgal-fs.service';
++import { ManageTemplateService } from './manage-template.service';
++import { ManageTemplateController } from './manage-template.controller';
++import { readTemplate } from './template-tree';
++
++jest.mock('../../util/open', () => ({ _open: jest.fn() }));
++const logger = { log: jest.fn(), error: jest.fn(), warn: jest.fn() } as unknown as ConsoleLogger;
++const web = new WebgalFsService(logger);
++const service = new ManageTemplateService(logger, web);
++const controller = new ManageTemplateController(web, service);
++const prefix = 'makenovel-template-library-';
++const originalState = (UserDataService as any).state;
++const name = '模板 #3 %20';
++const fonts = [{ 'font-family': '字体', url: 'assets/甲.ttf', type: 'truetype' }];
++const meta = { name, id: 'old', 'webgal-version': '4.6.5', fonts, credit: 'Author' };
++let root: string, library: string, source: string, builtin: string;
++
++async function example(base: string) {
++  await fs.mkdir(join(base, 'assets', '空目录'), { recursive: true });
++  await fs.writeFile(join(base, 'assets', '.gitkeep'), '');
++  await fs.writeFile(join(base, 'assets', '甲.ttf'), Buffer.from([0, 230, 55, 28]));
++  await fs.writeFile(join(base, 'template.json'), '\uFEFF' + JSON.stringify(meta));
++}
++
++beforeEach(async () => {
++  jest.clearAllMocks();
++  root = await fs.mkdtemp(join(tmpdir(), prefix));
++  (UserDataService as any).state = { appRoot: root, activeUserDataRoot: root };
++  jest.spyOn(UserDataService, 'getInstallPath').mockImplementation((p = '') => join(root, 'install', p));
++  library = UserDataService.getUserTemplateRoot();
++  source = join(library, '样式');
++  builtin = UserDataService.getDefaultTemplateRoot();
++  await example(builtin);
++  await example(source);
++});
++
++afterEach(async () => {
++  jest.restoreAllMocks();
++  (UserDataService as any).state = originalState;
++  if (resolve(root).startsWith(resolve(tmpdir(), prefix))) await fs.rm(root, { recursive: true, force: true });
++});
++
++it('creates a separate editable copy, including binary assets, font registrations and author metadata', async () => {
++  const before = await readTemplate(source, true);
++  const blank = await controller.createTemplate({ templateDir: '新建', templateName: '新建' });
++  expect(blank.status).toBe('success');
++  const created = await controller.createTemplate({ templateDir: '副本', templateName: '我的模板', sourceDir: '样式' });
++  expect(created.status).toBe('success');
++  const copy = await service.getTemplateConfig('副本');
++  expect(copy).toMatchObject({ ...meta, name: '我的模板', id: expect.any(String) });
++  expect(copy.id).not.toBe(meta.id);
++  expect(copy.id).not.toBe((await service.getTemplateConfig('新建')).id);
++  expect(await fs.readFile(join(library, '副本', 'assets', '甲.ttf'))).toEqual(Buffer.from([0, 230, 55, 28]));
++  await fs.writeFile(join(library, '副本', 'assets', '甲.ttf'), '修改');
++  expect((await readTemplate(source)).revision).toBe(before.revision);
++});
++
++it('never merges into a folder hidden by missing metadata or reserved by an installed template', async () => {
++  const hidden = join(library, '已有');
++  await fs.mkdir(hidden);
++  await fs.writeFile(join(hidden, '原件'), '保留');
++  await fs.mkdir(join(root, 'install', 'public', 'templates', '原装'), { recursive: true });
++  for (const dir of ['已有', '原装', UserDataService.getDefaultTemplateDir(), 'webgal_default_template']) {
++    await expect(service.createTemplate('名称', dir)).rejects.toMatchObject({ status: 409 });
++  }
++  expect(await fs.readdir(hidden)).toEqual(['原件']);
++  expect(await fs.readFile(join(hidden, '原件'), 'utf8')).toBe('保留');
++  await expect(service.createTemplate('名称', '../异常')).rejects.toMatchObject({ status: 400 });
++  await expect(service.createTemplate('名称', '可用', '../来源')).rejects.toMatchObject({ status: 400 });
++});
++
++it('keeps the destination absent when the source changed or the final write was denied', async () => {
++  const rename = fs.rename;
++  const target = join(library, '候选');
++  jest.spyOn(fs, 'rename').mockImplementation((from, to) => {
++    if (to === target) return Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' }));
++    return rename(from, to);
++  });
++  await expect(service.createTemplate('测试', '候选')).rejects.toMatchObject({ code: 'EACCES' });
++  await fs.rename(builtin, builtin + '-offline');
++  await expect(service.createTemplate('测试', '候选')).rejects.toMatchObject({ status: 404 });
++  await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' });
++  expect(await fs.readdir(join(root, '.makenovel-template-history'))).toEqual([]);
++});
++
++it('exports distinct, verified ZIPs and imports exact bytes including empty directories', async () => {
++  const expected = (await readTemplate(source)).revision;
++  const first = join(library, '样式.zip');
++  await fs.writeFile(first, '上一版');
++  for (const index of [2, 3]) {
++    expect(await service.outputTemplate('样式')).toBe(true);
++    expect(_open).toHaveBeenCalledWith(library, { background: false });
++    const bytes = await fs.readFile(join(library, '样式 (' + index + ').zip'));
++    expect(await controller.importTemplate({ buffer: bytes })).toBe(index === 2);
++    expect((await readTemplate(join(library, name))).revision).toBe(expected);
++  }
++  expect(await fs.readFile(first, 'utf8')).toBe('上一版');
++  expect(await fs.readdir(join(root, '.makenovel-template-history'))).toEqual([]);
++});
++
++it('rejects an incomplete export and never opens a folder for a missing ZIP', async () => {
++  jest.spyOn(web, 'compressedDirectory').mockImplementation(async (_from, file) => {
++    const zip = new AdmZip();
++    zip.addFile('template.json', Buffer.from(JSON.stringify(meta)));
++    await fs.writeFile(file, zip.toBuffer());
++    return true;
++  });
++  expect(await service.outputTemplate('样式')).toBe(false);
++  expect(await fs.readdir(library)).toEqual(['样式']);
++  expect(_open).not.toHaveBeenCalled();
++});
++
++it.each(['invalid', 'alias', 'missing', 'bad-name', 'reserved', 'linked'])(
++  'does not publish a damaged or ambiguous ZIP (%s)', async problem => {
++    const zip = new AdmZip();
++    const config = { ...meta, ...(problem === 'bad-name' && { name: '../目标' }) };
++    if (problem !== 'missing') zip.addFile('template.json', Buffer.from(JSON.stringify(config)));
++    zip.addFile('assets/abc', Buffer.from([0, 1, 3]));
++    if (problem === 'alias') zip.addFile('Assets/ABC', Buffer.from([8]));
++    if (problem === 'reserved') zip.addFile('assets/COM1.txt', Buffer.from([8]));
++    if (problem === 'linked') zip.getEntry('assets/abc')!.attr = (0xa1ff << 16) >>> 0;
++    expect(await service.importTemplate(problem === 'invalid' ? Buffer.from('短文件') : zip.toBuffer())).toBe(false);
++    expect(await fs.readdir(library)).toEqual(['样式']);
++    expect(await fs.readdir(join(root, '.makenovel-template-history'))).toEqual([]);
++  }
++);
++
++it('keeps malformed items out of the selectable templates and protects their original files', async () => {
++  await fs.writeFile(join(source, 'template.json'), '{"name":{"x":"y"}}');
++  const templates = await service.getTemplateList();
++  expect(templates.some(t => t.dir === '样式')).toBe(false);
++  await expect(service.createTemplate('模板', '样式')).rejects.toMatchObject({ status: 409 });
++  expect(await fs.readFile(join(source, 'template.json'), 'utf8')).toBe('{"name":{"x":"y"}}');
++});
+diff --git a/packages/terre2/src/Modules/manage-template/template-library.ts b/packages/terre2/src/Modules/manage-template/template-library.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a14f260408069748e57dba3b17f7153732e2c21
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-template/template-library.ts
+@@ -0,0 +1,149 @@
++import * as fs from 'fs/promises';
++import { constants } from 'fs';
++import { dirname, join } from 'path';
++import { randomUUID } from 'crypto';
++import AdmZip = require('adm-zip');
++import { version_number } from '../../version';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from '../webgal-fs/webgal-fs.service';
++import { safeAuthorSegment } from '../webgal-fs/author-config';
++import { checkedBytes, directory, fold, mediaId, stat, unsafe, write } from '../webgal-fs/asset-move-store';
++import { maxBytes, maxEntries, readTemplate, refused, templateMetadata } from './template-tree';
++
++export const zipLimit = maxBytes + 12 * 1024 * 1024;
++const invalidZip = (): never => refused('无法导入，请检查模板 ZIP 和 template.json。', 'INVALID_TEMPLATE_ZIP', 422);
++const exists = (): never => refused('模板目录已存在，请换一个目录名。', 'TEMPLATE_EXISTS');
++const changed = (): never => refused('模板文件已变化，请重试。');
++
++// Build outside the library list. Neither a failed copy nor a cancelled import
++// may leave a selectable half-template or write into a previously hidden folder.
++async function prepare<T>(operation: (work: string) => Promise<T>) {
++  const root = UserDataService.getUserTemplateRoot();
++  const base = join(dirname(root), '.makenovel-template-history');
++  if (!await directory(root, true) || !await directory(base, true)) unsafe();
++  const work = await fs.mkdtemp(join(base, '.library-'));
++  const identity = mediaId(await stat(work));
++  try {
++    return await operation(work);
++  } finally {
++    // A cleanup problem after publishing must not turn success into a retry.
++    try {
++      if (await directory(work) && mediaId(await stat(work)) === identity) await fs.rm(work, { recursive: true });
++    } catch { /* Retain the private working copy if another process is using it. */ }
++  }
++}
++
++async function target(name: string) {
++  if (!safeAuthorSegment(name)) refused('请输入有效的模板目录名。', 'INVALID_TEMPLATE_DIR', 400);
++  const root = UserDataService.getUserTemplateRoot();
++  const install = UserDataService.getInstallPath('public/templates');
++  const key = fold(name);
++  if (key === fold(UserDataService.getDefaultTemplateDir())) exists();
++  for (const folder of [root, install]) {
++    if (await directory(folder) && (await fs.readdir(folder)).some(item => fold(item) === key)) exists();
++  }
++  return UserDataService.getUserTemplateRoot(name);
++}
++
++export async function createTemplate(name: string, dir: string, sourceDir = UserDataService.getDefaultTemplateDir()) {
++  if (typeof name !== 'string' || !name.trim() || !safeAuthorSegment(sourceDir)) {
++    refused('请检查模板名称和来源。', 'INVALID_TEMPLATE', 400);
++  }
++  await target(dir);
++  return prepare(async work => {
++    const source = UserDataService.getTemplateRoot(sourceDir);
++    const folder = join(work, 'new');
++    const copied = await readTemplate(source, true, folder);
++    if ((await readTemplate(folder)).revision !== copied.revision) changed();
++    const file = join(folder, 'template.json');
++    const original = templateMetadata(await fs.readFile(file));
++    const meta = { ...original, name: name.trim(), id: randomUUID(),
++      'webgal-version': original['webgal-version'] || version_number };
++    await fs.writeFile(file, JSON.stringify(meta, null, 2));
++    const prepared = await readTemplate(folder, true);
++    if (prepared.name !== meta.name || (await readTemplate(source, true)).revision !== copied.revision) changed();
++    await fs.rename(folder, await target(dir));
++    return true;
++  });
++}
++
++async function unpack(input: string | Buffer, destination: string) {
++  const data = typeof input === 'string' ? (await checkedBytes(input, zipLimit)).bytes : input;
++  if (data.length > zipLimit) invalidZip();
++  const entries = new AdmZip(data).getEntries();
++  if (!entries.length || entries.length > maxEntries) invalidZip();
++  const seen = new Set<string>();
++  const paths = new Map<string, string>();
++  let remaining = maxBytes;
++  for (const entry of entries) {
++    const name = entry.entryName;
++    const parts = (entry.isDirectory ? name.replace(/\/$/, '') : name).split('/');
++    const kind = (entry.attr >>> 16) & 0xf000;
++    if (parts.length > (entry.isDirectory ? 24 : 25) ||
++        parts.some(part => !safeAuthorSegment(part) && part !== '.gitkeep') ||
++        !entry.rawEntryName.equals(Buffer.from(name)) || entry.header.flags & 1 ||
++        (kind && kind !== (entry.isDirectory ? 0x4000 : 0x8000)) ||
++        entry.header.size > remaining || (entry.isDirectory && entry.header.size !== 0)) invalidZip();
++    const id = fold(parts.join('/'));
++    if (seen.has(id)) invalidZip();
++    seen.add(id);
++    for (let i = 1; i <= parts.length; i++) {
++      const path = parts.slice(0, i).join('/');
++      const key = fold(path);
++      if (paths.has(key) && paths.get(key) !== path) invalidZip();
++      paths.set(key, path);
++    }
++    if (paths.size > maxEntries) invalidZip();
++    remaining -= entry.header.size;
++  }
++  if (!paths.has('template.json') || paths.get('template.json') !== 'template.json') invalidZip();
++
++  await fs.mkdir(destination);
++  for (const entry of entries) {
++    const file = join(destination, entry.entryName);
++    await fs.mkdir(entry.isDirectory ? file : dirname(file), { recursive: true });
++    if (!entry.isDirectory) {
++      const bytes = entry.getData();
++      if (bytes.length !== entry.header.size) invalidZip();
++      await write(file, bytes);
++    }
++  }
++  return readTemplate(destination, true);
++}
++
++export async function importTemplate(source: string | Buffer) {
++  return prepare(async work => {
++    const folder = join(work, 'new');
++    const tree = await unpack(source, folder);
++    await fs.rename(folder, await target(tree.name));
++    return true;
++  });
++}
++
++export async function exportTemplate(service: WebgalFsService, dir: string) {
++  if (!safeAuthorSegment(dir)) unsafe();
++  return prepare(async work => {
++    const root = UserDataService.getTemplateRoot(dir);
++    const tree = await readTemplate(root, true);
++    const file = join(work, 'template.zip');
++    if (!await service.compressedDirectory(root, file, 'zip')) {
++      refused('模板压缩失败，请检查可用空间。', 'TEMPLATE_ZIP_FAILED', 500);
++    }
++    const restored = await unpack(file, join(work, 'check'));
++    if (restored.revision !== tree.revision || (await readTemplate(root, true)).revision !== tree.revision) changed();
++
++    // Honor the old output location, including when the author kept previous ZIPs.
++    const base = UserDataService.getUserTemplateRoot();
++    if (!await directory(base)) unsafe();
++    for (let index = 1; index <= 10000; index++) {
++      const path = join(base, dir + (index === 1 ? '' : ' (' + index + ')') + '.zip');
++      try {
++        await fs.copyFile(file, path, constants.COPYFILE_EXCL);
++        return path;
++      } catch (error) {
++        if (error.code !== 'EEXIST') throw error;
++      }
++    }
++    refused('同名文件过多，请整理导出目录。', 'TEMPLATE_ZIP_EXISTS');
++  });
++}
+diff --git a/packages/terre2/src/Modules/manage-template/template-tree.ts b/packages/terre2/src/Modules/manage-template/template-tree.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..30f944c72ace96c13f0532f40e2500995eb69402
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-template/template-tree.ts
+@@ -0,0 +1,91 @@
++import { HttpException } from '@nestjs/common';
++import type { TemplateConfigDto } from './manage-template.dto';
++import * as fs from 'fs/promises';
++import { join } from 'path';
++import { safeAuthorSegment } from '../webgal-fs/author-config';
++import { checkedBytes, digest, directory, fold, stat, unsafe, write } from '../webgal-fs/asset-move-store';
++
++export function refused(message: string, code = 'TEMPLATE_CHANGED', status = 409): never {
++  throw new HttpException({ code, message }, status);
++}
++
++type Entry = [path: string, revision: string | null];
++export type TemplateTree = {
++  root: string;
++  revision: string | null;
++  name: string | null;
++  files: Map<string, string>;
++};
++
++// The same creation limits apply to a template chosen after a project was created.
++// Include empty folders in the revision. A missing template is distinct from an empty one.
++export const maxBytes = 256 * 1024 * 1024;
++export const maxEntries = 10000;
++
++export function templateMetadata(bytes: string | Buffer): TemplateConfigDto {
++  const config = JSON.parse(bytes.toString().replace(/^\uFEFF/, ''));
++  if (typeof config?.name !== 'string' || !config.name.trim()) {
++    refused('模板名称无效。', 'INVALID_TEMPLATE', 422);
++  }
++  return config;
++}
++
++export async function readTemplate(root: string, required = false, copyTo?: string): Promise<TemplateTree> {
++  const files = new Map<string, string>();
++  const entries: Entry[] = [];
++  let name: string | null = null;
++  let remaining = maxBytes;
++  if (!await directory(root)) {
++    if (required || copyTo) refused('找不到模板，请刷新后重试。', 'TEMPLATE_MISSING', 404);
++    return { root, files, revision: null, name };
++  }
++
++  async function walk(path: string, depth: number) {
++    const parent = join(root, path);
++    if (depth > 24 || !await directory(parent)) unsafe();
++    if (copyTo) await fs.mkdir(join(copyTo, path));
++    const seen = new Set<string>();
++    for (const child of (await fs.readdir(parent)).sort()) {
++      if (entries.length >= maxEntries) refused('模板文件过多。', 'TEMPLATE_LIMIT', 413);
++      if ((!safeAuthorSegment(child) && child !== '.gitkeep') || seen.has(fold(child))) unsafe();
++      seen.add(fold(child));
++      const key = path ? path + '/' + child : child;
++      const file = join(root, key);
++      const info = await stat(file);
++      if (!info || info.isSymbolicLink()) unsafe();
++      if (info.isDirectory()) {
++        entries.push([key, null]);
++        await walk(key, depth + 1);
++        continue;
++      }
++      if (!info.isFile() || info.nlink !== BigInt(1)) unsafe();
++      if (info.size > BigInt(remaining)) refused('模板不能超过 256 MB。', 'TEMPLATE_LIMIT', 413);
++      const { bytes, revision } = await checkedBytes(file, remaining);
++      remaining -= bytes.length;
++      if (key === 'template.json') {
++        try {
++          name = templateMetadata(bytes).name.trim();
++        } catch { /* Keep existing files intact. A source must have a readable name. */ }
++      }
++      if (copyTo) await write(join(copyTo, key), bytes);
++      files.set(key, revision);
++      entries.push([key, revision]);
++    }
++  }
++
++  await walk('', 0);
++  if (required && !name) refused('模板缺少有效的 template.json。', 'INVALID_TEMPLATE', 422);
++  return { root, name, files, revision: digest(JSON.stringify(entries)) };
++}
++
++export function templateChanges(before: TemplateTree, after: TemplateTree | null) {
++  const added: string[] = [];
++  const modified: string[] = [];
++  const removed: string[] = [];
++  for (const [path, revision] of after?.files ?? []) {
++    if (!before.files.has(path)) added.push(path);
++    else if (revision !== before.files.get(path)) modified.push(path);
++  }
++  for (const path of before.files.keys()) if (!after?.files.has(path)) removed.push(path);
++  return { added, modified, removed };
++}
+diff --git a/packages/terre2/src/http/testApplyTemplate.http b/packages/terre2/src/http/testApplyTemplate.http
+index 61c5946acaea9abccd2c8c79947064b84f5ec69e..3f05fae57d53f3d7d03af0b38d3263fac0ead720 100644
+--- a/packages/terre2/src/http/testApplyTemplate.http
++++ b/packages/terre2/src/http/testApplyTemplate.http
+@@ -1,7 +1,37 @@
+-POST http://localhost:3001/api/manageTemplate/applyTemplateToGame
++@origin = http://127.0.0.1:3001
++@game = 测试作品
++@template = 新模板
++
++### 只检查改动。请先修改上面的目录名，使用独立测试作品。
++# @name review
++POST {{origin}}/api/manageTemplate/applyTemplateToGame
++Content-Type: application/json
++
++{
++  "mode": "preview",
++  "operation": "apply",
++  "gameDir": "{{game}}",
++  "templateDir": "{{template}}"
++}
++
++### 核对文件清单后单独发送。仅本请求写入作品。
++POST {{origin}}/api/manageTemplate/applyTemplateToGame
++Content-Type: application/json
++
++{
++  "mode": "commit",
++  "operation": "apply",
++  "gameDir": "{{game}}",
++  "templateDir": "{{template}}",
++  "expectedPlanHash": "{{review.response.body.$.planHash}}"
++}
++
++### 查看恢复改动，不需要原模板目录。
++POST {{origin}}/api/manageTemplate/applyTemplateToGame
+ Content-Type: application/json
+ 
+ {
+-  "templateName": "新的模板333333",
+-  "gameName": "ng"
++  "mode": "preview",
++  "operation": "restore",
++  "gameDir": "{{game}}"
+ }

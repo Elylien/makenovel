@@ -31,7 +31,7 @@ const mocks = {
   'Core/util/prefetcher/progressPrefetcher': 'export const prefetchCurrentSceneByProgress=()=>{};',
   'Core/controller/gamePlay/nextSentence': 'export const hasDeferredStoryContinue=()=>false;',
   'Core/controller/gamePlay/fastSkip': 'export const stopAll=()=>{};',
-  'Core/controller/storage/makenovelCompatibility': ctx + 'export const getSaveStatus=()=>({});export const getSaveUnavailableMessage=message=>message;export const captureSaveCompatibility=()=>h.metadata;export const validateForSave=async()=>h.metadata;export const reportSaveError=error=>h.errors.push(String(error));',
+  'Core/controller/storage/makenovelCompatibility': ctx + 'export const getSaveStatus=()=>({});export const getSaveStorageEpoch=()=>h.storageEpoch;export const getSaveUnavailableMessage=message=>message;export const captureSaveCompatibility=()=>h.metadata;export const validateForSave=async()=>h.metadata;export const reportSaveError=error=>h.errors.push(String(error));',
   'Core/controller/storage/savesController': ctx + 'export const writeSaveSlot=async(index,save)=>{h.writes.push(["save",index,save]);h.slots.set(index,save)};export const writeFastSave=async(save)=>{h.writes.push(["fast",save]);h.fastSlot=save};export const getFastSaveFromStorage=async()=>h.fastSlot;',
   'Core/controller/storage/playerStorageSession': 'export const getPlayerWriteFailures=()=>0;export const settlePlayerStorageWrites=async()=>{};export const trackPlayerWrite=p=>p;',
   'Core/controller/storage/loadGame': 'export const loadGameFromStageData=async()=>true;',

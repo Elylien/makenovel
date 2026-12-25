@@ -17,20 +17,28 @@ test('a refused Windows copy offers a fresh ZIP review without publishing or car
   const browser = await chromium.launch({ executablePath: localBrowser(chromium), headless: true });
   t.after(() => browser.close());
   const release = pathToFileURL(path.resolve(__dirname, '../../desktop/release.html')).href;
-  for (const [kind, keep, code, offer] of [
+  for (const [kind, keep, code, offer, file = 'd3dcompiler_47.dll'] of [
     ['directory', false, 'EPERM', true],
     ['zip', true, 'EACCES', true],
+    ['directory', false, 'EPERM', true, '未公开工程名”（EACCES）.txt'],
+    ['directory', false, 'EPERM', false, null],
     ['zip', false, 'EACCES', false],
     ['directory', false, 'EIO', false],
   ]) {
-    const page = await browser.newPage({ offline: true, viewport: { width: 760, height: 560 } });
+    const page = await browser.newPage({ offline: true, viewport: { width: 760, height: 560 },
+      timezoneId: keep ? 'America/St_Johns' : 'Asia/Shanghai' });
     page.setDefaultTimeout(7000);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('request', r => { if (!r.url().startsWith('file:')) errors.push(r.url()); });
     // Only the desktop bridge is simulated. A check must never double as consent to write.
-    await page.addInitScript(({ kind, code }) => {
+    await page.addInitScript(({ kind, code, file }) => {
       const actions = window.releaseActions = [];
+      window.copied = [];
+      Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) {
+        if (window.refuseClipboard) throw new Error('clipboard disabled');
+        window.copied.push(text);
+      } } });
       window.studioRelease = {
         onFormat: show => show(kind),
         onCreditsChanged() {},
@@ -46,13 +54,16 @@ test('a refused Windows copy offers a fresh ZIP review without publishing or car
         },
         publish(token, credits, directory) {
           actions.push(['publish', token, credits, directory]);
-          if (actions.length === 2) return { stale: true, error: code === 'EIO' ? '写入失败'
-            : 'Windows 拒绝复制“d3dcompiler_47.dll”（' + code + '）。\nC:\\private\\fixture' };
+          if (actions.length === 2) return {
+            stale: true, error: code === 'EIO' ? '写入失败'
+              : 'Windows 拒绝复制“' + (file || 'message-only') + '”（' + code + '）。\nC:\\private\\fixture',
+            copyDenial: file && { stage: directory ? 'delivery' : 'export', at: '2026-12-22T17:20:19.687Z', file, code },
+          };
           return { data: { kind: 'zip', fileCount: 3, location: 'D:\\game.zip',
             instructions: '完整解压', manifestHash: 'a'.repeat(64) } };
         },
       };
-    }, { kind, code });
+    }, { kind, code, file });
     await page.goto(release);
     const control = id => page.locator('#' + id);
     const actions = () => page.evaluate(() => window.releaseActions);
@@ -69,10 +80,29 @@ test('a refused Windows copy offers a fresh ZIP review without publishing or car
     assert.deepEqual(await actions(), expected);
     if (offer) {
       const notice = await control('waiting').innerText();
-      assert(notice.includes('d3dcompiler_47.dll') && notice.includes(code));
-      assert.doesNotMatch(await page.locator('body').innerText(), /private/);
+      const display = file === 'd3dcompiler_47.dll' ? file : '其他文件';
+      assert(notice.includes(display === '其他文件' ? '复制文件' : display) && notice.includes(code));
+      assert.equal(await control('review-zip').innerText(), keep ? '检查 ZIP（不含试玩目录）' : '检查 Windows ZIP');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'review-zip');
+      assert.doesNotMatch(await page.locator('body').innerText(), /private|未公开工程名/);
+      assert(await control('copy-diagnostic').isHidden());
       await page.locator('#diagnostic summary').click();
       assert.match(await control('reason').innerText(), /private/);
+      const summary = await control('diagnostic-summary').textContent();
+      const stage = keep ? 'Windows ZIP + 试玩目录 · 复制到交付目录' : 'Windows 目录 · 生成播放器';
+      const when = keep ? '2026-12-22 13:50:19 UTC-03:30' : '2026-12-23 01:20:19 UTC+08:00';
+      assert.equal(summary, `MakeNovel Studio · ${stage}\n${when} · ${code} · ${display}`);
+      assert.deepEqual(await page.evaluate(() => window.copied), []);
+      await control('copy-diagnostic').press('Enter');
+      await page.getByText('已复制诊断摘要。', { exact: true }).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.copied), [summary]);
+      await page.evaluate(() => { window.refuseClipboard = true; });
+      await control('copy-diagnostic').press('Enter');
+      await page.getByText('请按 Ctrl+C 复制。', { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.getSelection().toString()), summary);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'diagnostic-summary');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+        document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1));
       await control('review-zip').press('Enter');
       await control('review').waitFor();
       assert(await page.locator('[name="format"][value="zip"]').isChecked());
@@ -80,6 +110,8 @@ test('a refused Windows copy offers a fresh ZIP review without publishing or car
       assert(!await control('include-credits').isChecked());
       assert(await control('diagnostic').isHidden());
       assert.equal(await control('reason').textContent(), '');
+      assert.equal(await control('diagnostic-summary').textContent(), '');
+      assert.equal(await page.locator('#diagnostic details').evaluate(el => el.open), false);
       expected.push(['check', 'zip']);
       assert.deepEqual(await actions(), expected);
       await control('publish').click();

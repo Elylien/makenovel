@@ -22,7 +22,15 @@ const mocks = {
     'export const saveActions={saveGame:payload=>({type:"save",payload}),setFastSave:payload=>({type:"fast",payload}),resetFastSave:()=>({type:"fast",payload:null})};',
   "Core/parser/sceneParser.ts":
     ctx +
-    'export const SCRIPT_CONFIG=[{scriptString:"say",scriptType:0,scriptFunction(){}}]; export const ADD_NEXT_ARG_LIST=[]; export const scriptRegistry={0:SCRIPT_CONFIG[0],11:{scriptFunction(){}}}; export const sceneParser=(rawScene,sceneName,sceneUrl)=>({sceneName,sceneUrl,sentenceList:rawScene.split("\\n").map(content=>({content})),assetsList:[],subSceneList:[]}); export const WebgalParser={parse:sceneParser};',
+    `export const SCRIPT_CONFIG=[
+      {scriptString:"say",scriptType:0,scriptFunction(){}},
+      {scriptString:"label",scriptType:14,scriptFunction(){}},
+    ];
+    export const ADD_NEXT_ARG_LIST=[];
+    export const scriptRegistry={0:SCRIPT_CONFIG[0],11:{scriptFunction(){}}};
+    export const sceneParser=(rawScene,sceneName,sceneUrl)=>({
+      sceneName,sceneUrl,sentenceList:rawScene.split("\\n").map(content=>({content})),assetsList:[],subSceneList:[]
+    }); export const WebgalParser={parse:sceneParser};`,
   "Core/controller/storage/makenovelCompatibility.ts":
     ctx +
     "export const captureSaveCompatibility=()=>h.storageEnabled?h.metadata:undefined; export const isSaveStorageEnabled=()=>h.storageEnabled; export const setSaveStorageEnabled=v=>{h.storageEnabled=v;h.storageEpoch++;}; export const getSaveStatus=()=>({scope:{legacyGameKey:h.legacyGameKey},...h.saveStatus}); export const getSaveUnavailableMessage=message=>message; export const getSaveStorageEpoch=()=>h.storageEpoch; export const validateForSave=()=>h.validateSave(); export const assertCompatibleSnapshot=s=>h.validateLoad(s); export const reportSaveError=e=>h.errors.push(String(e)); export const waitForRuntimeReady=()=>h.waitRuntimeReady(); export const markPreviewSession=()=>{h.previewMarks++;h.storageEnabled=false;h.storageEpoch++;};",

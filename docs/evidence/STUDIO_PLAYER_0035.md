@@ -1,5 +1,7 @@
 # Studio 与 Player 0.0.35 验收
 
+本文保留截至 RC18 的实测结果。后续改动、当前交付包和复测结果见[模板、资源与玩家菜单](TEMPLATES_0035.md)。
+
 2026-12-17 至 2026-12-19，在 Windows 11 家庭中文版 10.0.26300 x64，PowerShell 7.6.9、Node.js 22.17.0 上实测。使用临时作者资料库、独立玩家资料和测试工程。原始运行报告在本机 `docs/evidence/local/regression/`，本页的短日志名对应 `docs/evidence/local/delivery-0035/*.log` 及同名 `.log.exit`。本机为开发环境，未独立核实所有防护组件的运行状态。
 
 ## 目录导出复测

@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { verifyRuntimeParser } from '../patch-tests/verify-runtime-parser.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -10,11 +11,7 @@ const { build } = require('esbuild');
 const out = path.join(root, '.scratch/director-session-tests');
 await mkdir(out, { recursive: true });
 const scene = path.join(root, 'vendor/WebGAL_Terre/packages/origine2/src/pages/editor/SceneDocument');
-const runtime = path.join(root, 'vendor/WebGAL');
-if (execFileSync('git', ['rev-parse', 'HEAD'], { cwd: runtime, encoding: 'utf8' }).trim() !== 'd0318e6c4cdb8b04bb5d891f40368cff3c6efc85') {
-  throw new Error('Runtime parser must be the locked upstream commit.');
-}
-execFileSync('git', ['diff', '--exit-code', 'HEAD', '--', 'packages/parser/src'], { cwd: runtime, stdio: 'pipe' });
+const runtime = await verifyRuntimeParser(root);
 await build({
   entryPoints: {
     director: path.join(scene, 'directorSession.ts'),

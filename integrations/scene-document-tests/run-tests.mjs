@@ -25,7 +25,29 @@ await build({
   format: 'esm',
   target: 'node22',
 });
-const run = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./scene-document.test.mjs', import.meta.url)), fileURLToPath(new URL('./draft-vault.test.mjs', import.meta.url))], {
+// Use one module instance for file state and the draft vault. A fresh import
+// in each test stands in for a different Studio window.
+await build({
+  stdin: {
+    contents: `
+      export * from './ResourceDisplay/JsonResourceDisplay/jsonFile';
+      export * from './FlowchartEditor/flowchartModel';
+      export {listRecoveryDrafts} from './SceneDocument/draftVault';
+      export {default as axios} from 'axios';
+    `,
+    resolveDir: sourceRoot,
+    loader: 'ts',
+  },
+  outfile: path.join(bundleRoot, 'json.cjs'),
+  // jsonc-parser's UMD entry uses runtime requires relative to the package.
+  mainFields: ['module', 'main'],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+});
+const cases = ['scene-document', 'draft-vault', 'json-resources', 'flowchart'];
+const run = spawnSync(process.execPath, ['--test', ...cases.map(name => fileURLToPath(new URL('./' + name + '.test.mjs', import.meta.url)))], {
   stdio: 'inherit',
   env: { ...process.env, SCENE_DOCUMENT_TEST_BUNDLE: bundleRoot },
 });

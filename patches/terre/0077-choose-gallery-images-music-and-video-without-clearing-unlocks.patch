@@ -1,0 +1,1584 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index c246bb08219252f23509271ea76b00adb3fcd7ad..b938cc76589338d53642c420c39a1e899685c2f9 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -35,18 +35,12 @@ msgstr "4.6 User Data Migration"
+ msgid "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ 
+-msgid "BGM"
+-msgstr "BGM"
+-
+ msgid "BGM 音量"
+ msgstr "BGM volume"
+ 
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+-msgid "CG"
+-msgstr "CG"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS Property Value"
+ 
+@@ -1124,9 +1118,6 @@ msgstr "End the called scene early and go back to the call site, optionally carr
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "Tip: Set the figure/background first, then apply the animation, otherwise the target cannot be found."
+ 
+-msgid "提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。"
+-msgstr "Tip: After editing, if you find any invalid CG/BGM in the appreciation gallery, select Clear All Data in the options of the WebGAL game interface to clear them."
+-
+ msgid "提示：换行符最多可达三行"
+ msgstr "Tip: Line breaks can be up to three lines"
+ 
+@@ -1544,15 +1535,9 @@ msgstr "Add"
+ msgid "添加一句对话，可以附带语音"
+ msgstr "Add a dialogue, can be accompanied by voice"
+ 
+-msgid "添加一张图片到 CG 鉴赏界面"
+-msgstr "Add a picture to CG appreciation gallery"
+-
+ msgid "添加一行注释"
+ msgstr "Add a line comment"
+ 
+-msgid "添加一首音乐到音乐鉴赏界面"
+-msgstr "Add a music to music appreciation gallery"
+-
+ msgid "添加动画帧"
+ msgstr "Add animation frame"
+ 
+@@ -2021,9 +2006,15 @@ msgstr "Role Name Text Box Background"
+ msgid "角落头像"
+ msgstr "Corner avatar"
+ 
++msgid "解锁一首音乐"
++msgstr ""
++
+ msgid "解锁名称"
+ msgstr "Unlock name"
+ 
++msgid "解锁图片、动态背景或影片"
++msgstr ""
++
+ msgid "解锁成就"
+ msgstr "Unlock Achievement"
+ 
+@@ -2033,12 +2024,6 @@ msgstr "Name of unlocked BGM"
+ msgid "解锁的 CG 名称"
+ msgstr "Name of unlocked CG"
+ 
+-msgid "解锁的 CG 或 BGM 名称"
+-msgstr "Name of unlocked CG or BGM"
+-
+-msgid "解锁鉴赏类型"
+-msgstr "Unlock appreciation type"
+-
+ msgid "设置"
+ msgstr "Settings"
+ 
+@@ -2276,9 +2261,6 @@ msgstr "Choose exit animation"
+ msgid "选择退出动画文件"
+ msgstr "Choose exit animation file"
+ 
+-msgid "选择鉴赏资源文件"
+-msgstr "Choose appreciation asset file"
+-
+ msgid "选择预设目标"
+ msgstr "Choose Preset Target"
+ 
+@@ -2348,8 +2330,8 @@ msgstr "Appreciation"
+ msgid "鉴赏功能"
+ msgstr "Gallery Feature"
+ 
+-msgid "鉴赏图片"
+-msgstr "Appreciation Image"
++msgid "鉴赏图片与影片"
++msgstr ""
+ 
+ msgid "鉴赏排序"
+ msgstr "Gallery order"
+@@ -2357,9 +2339,6 @@ msgstr "Gallery order"
+ msgid "鉴赏系列"
+ msgstr "Gallery series"
+ 
+-msgid "鉴赏资源文件"
+-msgstr "Appreciation Asset File"
+-
+ msgid "鉴赏音乐"
+ msgstr "Appreciation Music"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 87d67c0b0c091620bc1dc4c15cd1fef264b128b0..51bfe5ee921668fcaa199c6a73310e246a9dc4a4 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -35,18 +35,12 @@ msgstr "4.6 ユーザーデータ移行"
+ msgid "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ 
+-msgid "BGM"
+-msgstr "BGM"
+-
+ msgid "BGM 音量"
+ msgstr "BGM 音量"
+ 
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+-msgid "CG"
+-msgstr "CG"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS プロパティ値"
+ 
+@@ -1124,9 +1118,6 @@ msgstr "呼び出されたシーンを途中で終了して呼び出し元へ戻
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "ヒント: 最初に立ち絵の描画/背景を設定してから、アニメーションを適用します。そうしないと、ターゲットが見つかりません。"
+ 
+-msgid "提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。"
+-msgstr "ヒント: 編集後に無効なCG/BGMが見つかった場合は、WebGALゲームインターフェイスのオプションで[すべてのデータを消去]を選択して消去"
+-
+ msgid "提示：换行符最多可达三行"
+ msgstr "ヒント:改行は三行まで可能"
+ 
+@@ -1544,15 +1535,9 @@ msgstr "追加"
+ msgid "添加一句对话，可以附带语音"
+ msgstr "セリフと同時にボイスの設定が可能です"
+ 
+-msgid "添加一张图片到 CG 鉴赏界面"
+-msgstr "CG鑑賞に任意の画像を追加する"
+-
+ msgid "添加一行注释"
+ msgstr "コメントを追加します"
+ 
+-msgid "添加一首音乐到音乐鉴赏界面"
+-msgstr "BGM鑑賞に任意のBGMを追加する"
+-
+ msgid "添加动画帧"
+ msgstr "アニメーションフレームを追加"
+ 
+@@ -2021,9 +2006,15 @@ msgstr "キャラクター名テキストボックスの背景"
+ msgid "角落头像"
+ msgstr "コーナーアバター"
+ 
++msgid "解锁一首音乐"
++msgstr ""
++
+ msgid "解锁名称"
+ msgstr "CG/BGMの名前"
+ 
++msgid "解锁图片、动态背景或影片"
++msgstr ""
++
+ msgid "解锁成就"
+ msgstr "実績を解除"
+ 
+@@ -2033,12 +2024,6 @@ msgstr "BGMの名前"
+ msgid "解锁的 CG 名称"
+ msgstr "CGの名前"
+ 
+-msgid "解锁的 CG 或 BGM 名称"
+-msgstr "CG/BGMの名前"
+-
+-msgid "解锁鉴赏类型"
+-msgstr "タイプ"
+-
+ msgid "设置"
+ msgstr "設定"
+ 
+@@ -2276,9 +2261,6 @@ msgstr "出るアニメーションを選択"
+ msgid "选择退出动画文件"
+ msgstr "出るアニメーションファイルを選択"
+ 
+-msgid "选择鉴赏资源文件"
+-msgstr "CG/BGMファイルを選択"
+-
+ msgid "选择预设目标"
+ msgstr "事前設定されたターゲットを選択"
+ 
+@@ -2348,8 +2330,8 @@ msgstr "鑑賞"
+ msgid "鉴赏功能"
+ msgstr "鑑賞機能"
+ 
+-msgid "鉴赏图片"
+-msgstr "CG鑑賞"
++msgid "鉴赏图片与影片"
++msgstr ""
+ 
+ msgid "鉴赏排序"
+ msgstr "鑑賞の並び順"
+@@ -2357,9 +2339,6 @@ msgstr "鑑賞の並び順"
+ msgid "鉴赏系列"
+ msgstr "鑑賞シリーズ"
+ 
+-msgid "鉴赏资源文件"
+-msgstr "CG/BGMファイルを選択"
+-
+ msgid "鉴赏音乐"
+ msgstr "BGM鑑賞"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index d19fdb0e6b54dc38dd032c2609e0de8c6a74d4de..7c374448c240e74866c57e19ef00d56e0fc2e397 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -35,18 +35,12 @@ msgstr "4.6 사용자 데이터 이동"
+ msgid "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ 
+-msgid "BGM"
+-msgstr "BGM"
+-
+ msgid "BGM 音量"
+ msgstr "BGM 음량"
+ 
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+-msgid "CG"
+-msgstr "CG"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS 속성값"
+ 
+@@ -1124,9 +1118,6 @@ msgstr "호출된 씬을 미리 끝내고 호출 지점으로 돌아가며, 반
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "힌트: 스탠딩/배경을 먼저 설정한 후 애니메이션을 적용하세요. 아니면 대상을 찾을 수 없습니다."
+ 
+-msgid "提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。"
+-msgstr "힌트: 편집을 끝낸 후 유효하지 않은 CG/BGM이 있는 경우, WebGAL 게임 화면의 옵션에서 '모든 데이터 삭제'를 선택하여 초기화하세요."
+-
+ msgid "提示：换行符最多可达三行"
+ msgstr "힌트: 줄바꿈은 최대 3줄까지 가능합니다"
+ 
+@@ -1544,15 +1535,9 @@ msgstr "추가"
+ msgid "添加一句对话，可以附带语音"
+ msgstr "대화를 한 줄 추가하며 음성을 첨부할 수 있습니다"
+ 
+-msgid "添加一张图片到 CG 鉴赏界面"
+-msgstr "CG 감상 인터페이스에 이미지 한 장 추가"
+-
+ msgid "添加一行注释"
+ msgstr "주석 한 줄 추가"
+ 
+-msgid "添加一首音乐到音乐鉴赏界面"
+-msgstr "음악 감상 인터페이스에 음악 한 곡 추가"
+-
+ msgid "添加动画帧"
+ msgstr "애니메이션 프레임 추가"
+ 
+@@ -2021,9 +2006,15 @@ msgstr "캐릭터 이름 텍스트 창 배경"
+ msgid "角落头像"
+ msgstr "구석 미니 프로필"
+ 
++msgid "解锁一首音乐"
++msgstr ""
++
+ msgid "解锁名称"
+ msgstr "명칭 해금"
+ 
++msgid "解锁图片、动态背景或影片"
++msgstr ""
++
+ msgid "解锁成就"
+ msgstr "업적 해금"
+ 
+@@ -2033,12 +2024,6 @@ msgstr "해금된 BGM 이름"
+ msgid "解锁的 CG 名称"
+ msgstr "해금된 CG 이름"
+ 
+-msgid "解锁的 CG 或 BGM 名称"
+-msgstr "해금된 CG 또는 BGM 이름"
+-
+-msgid "解锁鉴赏类型"
+-msgstr "해금 갤러리 유형"
+-
+ msgid "设置"
+ msgstr "설정"
+ 
+@@ -2276,9 +2261,6 @@ msgstr "퇴장 애니메이션 선택"
+ msgid "选择退出动画文件"
+ msgstr "퇴장 애니메이션 파일 선택"
+ 
+-msgid "选择鉴赏资源文件"
+-msgstr "갤러리 리소스 파일 선택"
+-
+ msgid "选择预设目标"
+ msgstr "사전 설정 대상 선택"
+ 
+@@ -2348,8 +2330,8 @@ msgstr "감상(갤러리)"
+ msgid "鉴赏功能"
+ msgstr "갤러리"
+ 
+-msgid "鉴赏图片"
+-msgstr "이미지 감상"
++msgid "鉴赏图片与影片"
++msgstr ""
+ 
+ msgid "鉴赏排序"
+ msgstr "감상 정렬"
+@@ -2357,9 +2339,6 @@ msgstr "감상 정렬"
+ msgid "鉴赏系列"
+ msgstr "시리즈 감상"
+ 
+-msgid "鉴赏资源文件"
+-msgstr "감상 리소스 파일"
+-
+ msgid "鉴赏音乐"
+ msgstr "음악 감상"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index b36151060d6b1e9a8ebc10ac6bef63a04a0938c5..118d08664bbb4836f46b5aebf3fcfcb0c910b18d 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -35,18 +35,12 @@ msgstr "4.6 用户数据迁移"
+ msgid "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ msgstr "applyStyle:TextBox_ShowName_Background->TextBox_ShowName_Background_Red;"
+ 
+-msgid "BGM"
+-msgstr "BGM"
+-
+ msgid "BGM 音量"
+ msgstr "BGM 音量"
+ 
+ msgid "callSteam: -achievementId=;"
+ msgstr "callSteam: -achievementId=;"
+ 
+-msgid "CG"
+-msgstr "CG"
+-
+ msgid "CSS 属性值"
+ msgstr "CSS 属性值"
+ 
+@@ -1124,9 +1118,6 @@ msgstr "提前结束被调用的场景并回到调用处，可带回一个返回
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ 
+-msgid "提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。"
+-msgstr "提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。"
+-
+ msgid "提示：换行符最多可达三行"
+ msgstr "提示：换行符最多可达三行"
+ 
+@@ -1544,15 +1535,9 @@ msgstr "添加"
+ msgid "添加一句对话，可以附带语音"
+ msgstr "添加一句对话，可以附带语音"
+ 
+-msgid "添加一张图片到 CG 鉴赏界面"
+-msgstr "添加一张图片到 CG 鉴赏界面"
+-
+ msgid "添加一行注释"
+ msgstr "添加一行注释"
+ 
+-msgid "添加一首音乐到音乐鉴赏界面"
+-msgstr "添加一首音乐到音乐鉴赏界面"
+-
+ msgid "添加动画帧"
+ msgstr "添加动画帧"
+ 
+@@ -2021,9 +2006,15 @@ msgstr "角色名文本框背景"
+ msgid "角落头像"
+ msgstr "角落头像"
+ 
++msgid "解锁一首音乐"
++msgstr "解锁一首音乐"
++
+ msgid "解锁名称"
+ msgstr "解锁名称"
+ 
++msgid "解锁图片、动态背景或影片"
++msgstr "解锁图片、动态背景或影片"
++
+ msgid "解锁成就"
+ msgstr "解锁成就"
+ 
+@@ -2033,12 +2024,6 @@ msgstr "解锁的 BGM 名称"
+ msgid "解锁的 CG 名称"
+ msgstr "解锁的 CG 名称"
+ 
+-msgid "解锁的 CG 或 BGM 名称"
+-msgstr "解锁的 CG 或 BGM 名称"
+-
+-msgid "解锁鉴赏类型"
+-msgstr "解锁鉴赏类型"
+-
+ msgid "设置"
+ msgstr "设置"
+ 
+@@ -2276,9 +2261,6 @@ msgstr "选择退出动画"
+ msgid "选择退出动画文件"
+ msgstr "选择退出动画文件"
+ 
+-msgid "选择鉴赏资源文件"
+-msgstr "选择鉴赏资源文件"
+-
+ msgid "选择预设目标"
+ msgstr "选择预设目标"
+ 
+@@ -2348,8 +2330,8 @@ msgstr "鉴赏"
+ msgid "鉴赏功能"
+ msgstr "鉴赏功能"
+ 
+-msgid "鉴赏图片"
+-msgstr "鉴赏图片"
++msgid "鉴赏图片与影片"
++msgstr "鉴赏图片与影片"
+ 
+ msgid "鉴赏排序"
+ msgstr "鉴赏排序"
+@@ -2357,9 +2339,6 @@ msgstr "鉴赏排序"
+ msgid "鉴赏系列"
+ msgstr "鉴赏系列"
+ 
+-msgid "鉴赏资源文件"
+-msgstr "鉴赏资源文件"
+-
+ msgid "鉴赏音乐"
+ msgstr "鉴赏音乐"
+ 
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index d73f29263989521cfb3d4bda0d576a42112af517..61dcd964d8e47e3e402ab855f801f7872666af87 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -838,7 +838,11 @@ const SentenceRowContent = (props: SentenceRowContentProps) => {
+               {round && <span>第 {round[1]} / {round[2]} 轮</span>}
+             </> : <button type="button" onClick={() => props.onOpenAiBranch(startLine)}>{hasAiBranch ? '编辑自由表达' : '添加自由表达'}</button>}
+           </div>}
+-          {props.block?.graphicalEditable && !talk ? <SentenceEditor key={`${targetPath}:${props.historyVersion}`} sentence={sentence} index={index} onSubmit={(newSentence) => {
++          {/* Untagged rows use the line number as a fallback identity. Inserting
++              above them can reuse an unrelated form and its old field values. */}
++          {props.block?.graphicalEditable && !talk ? <SentenceEditor
++            key={`${targetPath}:${props.historyVersion}:${props.node?.nodeId ?? props.foldedSentence}`}
++            sentence={sentence} index={index} onSubmit={(newSentence) => {
+             props.onUpdate(newSentence, i);
+           }} targetPath={targetPath} sceneLabels={sceneLabels} labelNames={props.labelNames} extraOptions={argOption} /> : hasAiBranch ? <details className={styles.aiBranchSource}>
+             <summary>查看选择语句源码</summary>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx
+index ea17e8c0283458e833c7de65672183d5222a181c..358b26c90a9bdf48ffc9f31d264e540fa48c9864 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/UnlockExtra.tsx
+@@ -1,116 +1,98 @@
+-import { useFieldCommit } from "../useFieldCommit";
+-import CommonOptions from "../components/CommonOption";
+-import { ISentenceEditorProps } from "./index";
+-import styles from "./sentenceEditor.module.scss";
+-import { commandType } from "webgal-parser/src/interface/sceneInterface";
+-import { useValue } from "../../../../hooks/useValue";
+-import { getArgByKey } from "../utils/getArgByKey";
+-import ChooseFile from "../../ChooseFile/ChooseFile";
+-import CommonTips from "../components/CommonTips";
+-import {t} from "@lingui/macro";
+-import WheelDropdown from "@/pages/editor/GraphicalEditor/components/WheelDropdown";
+-import { combineSubmitString } from "@/utils/combineSubmitString";
+-import { extNameMap } from "../../ChooseFile/chooseFileConfig";
++import type { ISentenceEditorProps } from './index';
++import { commandType } from 'webgal-parser/src/interface/sceneInterface';
++import { useFieldCommit } from '../useFieldCommit';
++import { useValue } from '../../../../hooks/useValue';
++import { getArgByKey } from '../utils/getArgByKey';
++import { getFileCommand } from '../components/fileCommands';
++import { combineSubmitString } from '@/utils/combineSubmitString';
++import { assetUrlLabel } from '@/utils/encodeFilePath';
++import { isImeKeyEvent } from '@/utils/isImeKeyEvent';
++import ChooseFile from '../../ChooseFile/ChooseFile';
++import styles from './unlockExtra.module.scss';
+ 
+-export default function UnlockExtra(props: ISentenceEditorProps) {
++const options = [
++  { name: '背景', source: getFileCommand('unlockCg')! },
++  { name: '影片', source: getFileCommand('unlockCg', true)! },
++  { name: '音乐', source: getFileCommand('unlockBgm')! },
++];
+ 
+-  const extra = new Map([
+-    ["unlockCg", t`CG`],
+-    ["unlockBgm", t`BGM`],
+-  ]);
+-
+-  const unlockType = useValue(props.sentence.command === commandType.unlockCg ? "unlockCg" : "unlockBgm");
+-  const fileName = useValue(props.sentence.content);
+-  const unlockName = useValue(getArgByKey(props.sentence, "name").toString() ?? "");
+-  const unlockSeries = useValue(getArgByKey(props.sentence, "series").toString() ?? "");
+-  const unlockOrder = useValue<number | string>(getArgByKey(props.sentence, "order") as number);
+-  const submit = () => {
+-    const submitString = combineSubmitString(
+-      unlockType.value,
+-      fileName.value,
+-      props.sentence.args,
+-      [
+-        {key: "name", value: unlockName.value},
+-        {key: "series", value: unlockSeries.value},
+-        {key: "order", value: unlockType.value === "unlockCg" ? unlockOrder.value : ""},
+-      ],
+-      props.sentence.inlineComment,
+-    );
+-    props.onSubmit(submitString);
++export default function UnlockExtra({ sentence, onSubmit, extraOptions }: ISentenceEditorProps) {
++  const folder = sentence.command === commandType.unlockBgm ? 'bgm'
++    : String(getArgByKey(sentence, 'video')).toLowerCase() === 'true' ? 'video' : 'background';
++  const current = options.find(item => item.source.folder === folder)!;
++  const field = (key: string) => String(getArgByKey(sentence, key));
++  const name = useValue(field('name'));
++  const series = useValue(field('series'));
++  const order = useValue(field('order'));
++  const fields = [
++    { key: 'name', title: '解锁名称', input: name },
++    { key: 'series', title: '鉴赏系列', input: series },
++    ...(folder === 'background' ? [{ key: 'order', title: '鉴赏排序', input: order }] : []),
++  ];
++  const problem = () => fields.find(({ key, input }) => {
++    const value = input.value;
++    if (value === field(key)) return false;
++    if (key === 'order') return value.trim() && !Number.isFinite(Number(value));
++    return /[;\\\r\n\u2028\u2029]| -/.test(value);
++  });
++  const submit = (choice = current, file = sentence.content) => {
++    if (problem() || !file) return;
++    const next = choice.source;
++    const args = [
++      { key: 'name', value: name.value.trim() },
++      { key: 'series', value: series.value.trim() },
++      { key: 'order', value: next.folder === 'background' ? order.value.trim() : '' },
++      { key: 'video', value: next.folder === 'video' },
++    ];
++    onSubmit(combineSubmitString(next.command, file, sentence.args, args, sentence.inlineComment));
+   };
+-  const fieldCommit = useFieldCommit(submit);
+-
+-  return <div className={styles.sentenceEditorContent}>
+-    <CommonTips text={t`提示：在编辑结束后，如果发现有失效的鉴赏 CG/BGM ，在 WebGAL 游戏界面的选项中选择清除全部数据以清空。`}/>
+-    <div className={styles.editItem}>
+-      <CommonOptions key="1" title={t`解锁鉴赏类型`}>
+-        <WheelDropdown
+-          options={extra}
+-          value={unlockType.value}
+-          onValueChange={(newValue) => {
+-            if(newValue?.toString() !== unlockType.value){
+-              fileName.set("");
+-            }
+-            unlockType.set(newValue?.toString() ?? "");
+-            submit();
+-          }}
+-        />
+-      </CommonOptions>
+-      <CommonOptions key="2" title={t`鉴赏资源文件`}>
+-        <>
+-          {fileName.value}{"\u00a0"}
+-          <ChooseFile
+-            title={t`选择鉴赏资源文件`}
+-            basePath={[unlockType.value === "unlockCg" ? "background" : "bgm"]}
+-            selectedFilePath={fileName.value}
+-            onChange={(newFile) => {
+-              fileName.set(newFile?.name ?? "");
+-              submit();
+-            }}
+-            extNames={unlockType.value === "unlockCg" 
+-              ? extNameMap.get('image') 
+-              : extNameMap.get('audio')}
+-          />
+-        </>
+-      </CommonOptions>
+-      <CommonOptions title={t`解锁名称`}>
+-        <input value={unlockName.value}
+-          onChange={(ev) => {
+-            fieldCommit.mark();
+-            const newValue = ev.target.value;
+-            unlockName.set(newValue);
+-          }}
+-          onBlur={fieldCommit.flush}
+-          className={styles.sayInput}
+-          style={{ width: "200px" }}
+-          placeholder={t`解锁的 CG 或 BGM 名称`}
+-        />
+-      </CommonOptions>
+-      <CommonOptions title={t`鉴赏系列`}>
+-        <input value={unlockSeries.value}
+-          onChange={(ev) => {
+-            fieldCommit.mark();
+-            const newValue = ev.target.value;
+-            unlockSeries.set(newValue);
+-          }}
+-          onBlur={fieldCommit.flush}
+-          className={styles.sayInput}
+-          style={{ width: "200px" }}
+-          placeholder={t`默认 default`}
+-        />
+-      </CommonOptions>
+-      {unlockType.value === "unlockCg" && <CommonOptions title={t`鉴赏排序`}>
+-        <input
+-          type="number"
+-          value={unlockOrder.value}
+-          onChange={(ev) => { fieldCommit.mark(); unlockOrder.set(ev.target.value === "" ? "" : Number(ev.target.value)); }}
+-          onBlur={fieldCommit.flush}
+-          className={styles.sayInput}
+-          style={{ width: "200px" }}
+-          placeholder={t`默认值0`}
+-        />
+-      </CommonOptions>}
+-      {props.extraOptions}
++  const commit = useFieldCommit(() => submit());
++  const invalid = problem();
++  return (
++    <div className={styles.panel}>
++      <div className={styles.resource}>
++        <span>{current.name}</span>
++        <strong>{assetUrlLabel(sentence.content) || '未选择文件'}</strong>
++        <div role="group" aria-label="替换鉴赏文件" className={styles.actions}>
++          {options.map(item => (
++            <ChooseFile key={item.name} title={'选择' + item.name} basePath={[item.source.folder]}
++              assetUrl extNames={item.source.extensions}
++              selectedFilePath={item === current ? sentence.content : undefined}
++              button={<button type="button" disabled={!!invalid}>{'选择' + item.name}</button>}
++              onChange={file => {
++                if (file?.name && (item !== current || file.name !== sentence.content)) submit(item, file.name);
++              }} />
++          ))}
++        </div>
++      </div>
++      <div className={styles.fields}>
++        {fields.map(({ key, title, input }) => (
++          <label key={key}>{title}
++            <input value={input.value} aria-invalid={invalid?.key === key}
++              inputMode={key === 'order' ? 'decimal' : 'text'}
++              onChange={event => { commit.mark(); input.set(event.currentTarget.value); }}
++              onBlur={commit.flush}
++              onKeyDown={event => {
++                if (isImeKeyEvent(event)) return;
++                if (event.key === 'Escape') {
++                  event.preventDefault();
++                  event.stopPropagation();
++                  input.set(field(key));
++                  commit.cancel();
++                }
++                if (event.key === 'Enter') {
++                  event.preventDefault();
++                  event.stopPropagation();
++                  if (!problem()) event.currentTarget.blur();
++                }
++              }} />
++          </label>
++        ))}
++      </div>
++      {invalid && <div className={styles.warning} role="alert">
++        {invalid.key === 'order' ? '排序需要数字。' : invalid.title + '不能包含分号、反斜杠或参数分隔符。'}修改尚未应用。
++      </div>}
++      {extraOptions}
+     </div>
+-  </div>;
++  );
+ }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+index e43bea436f3bf1b9b08f9d8f546bcb00a50fa0f6..f91f2ef3d663bf3a6ed99d45cfabf4efd50e1014 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/index.tsx
+@@ -261,11 +261,11 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+   },
+   {
+     type: commandType.unlockCg,
+-    title: () => t`鉴赏图片`,
++    title: () => t`鉴赏图片与影片`,
+     initialText: () => t`unlockCg:;`,
+     component: UnlockExtra,
+     icon: <AddPicture theme="multi-color" className={styles.iconSvg} size="24"/>,
+-    descText: () => t`添加一张图片到 CG 鉴赏界面`
++    descText: () => t`解锁图片、动态背景或影片`
+   },
+   {
+     type: commandType.unlockBgm,
+@@ -273,7 +273,7 @@ export const sentenceEditorConfig: ISentenceEditorConfig[] = [
+     initialText: () => t`unlockBgm:;`,
+     component: UnlockExtra,
+     icon: <AddMusic theme="multi-color" className={styles.iconSvg} size="24"/>,
+-    descText: () => t`添加一首音乐到音乐鉴赏界面`
++    descText: () => t`解锁一首音乐`
+   },
+   {
+     type: commandType.setTextbox,
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/unlockExtra.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/unlockExtra.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1c9548cd4159b23754fbda84b93cc52e383e8d7
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/SentenceEditor/unlockExtra.module.scss
+@@ -0,0 +1,57 @@
++.panel {
++  display: grid;
++  gap: 10px;
++  width: 100%;
++  color: var(--text);
++  font-size: 13px;
++  min-width: 0;
++  box-sizing: border-box;
++  padding: 4px 0 8px;
++  :is(button, input) {
++    box-sizing: border-box;
++    font: inherit;
++    color: var(--text);
++    border: 1px solid var(--mn-rule);
++    border-radius: var(--radius-md);
++    padding: 6px 10px;
++  }
++  :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
++}
++.resource, .actions {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 6px;
++}
++.resource {
++  span { color: var(--text-sub); }
++  strong {
++    flex: 1 1 150px;
++    min-width: 0;
++    overflow-wrap: anywhere;
++    font-weight: 500;
++  }
++  button {
++    background: var(--bg-card);
++    cursor: pointer;
++    &:hover:enabled { color: var(--primary); border-color: var(--primary); }
++    &:disabled { opacity: .55; cursor: default; }
++  }
++}
++.fields {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 12px;
++  label {
++    display: grid;
++    gap: 5px;
++    flex: 1 1 148px;
++    min-width: 0;
++    color: var(--text-sub);
++    &:has([inputmode="decimal"]) { flex: .3 0 80px; }
++  }
++  input { width: 100%; min-width: 0; background-color: var(--bg-input); }
++  input[aria-invalid=true] { border-color: var(--mn-danger, #b03930); }
++}
++.warning { color: var(--mn-danger, #b03930); }
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+index 15dce897361026631237e4858fb6227682cb7ac1..4e210365903278d51ff6b896b921857264a54f05 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/AddSentence.tsx
+@@ -52,7 +52,8 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+   const [option, setOption] = useState('');
+   const [sceneError, setSceneError] = useState('');
+   const [selection, setSelection] = useState<{ title: string; statement: string }>();
+-  const fileCommand = getFileCommand(props.fileStatement ?? selection?.statement ?? '');
++  const [videoFolder, setVideoFolder] = useState(false);
++  const fileCommand = getFileCommand(props.fileStatement ?? selection?.statement ?? '', videoFolder);
+   const composing = useRef(false);
+   const search = useRef<HTMLInputElement>(null);
+   const first = useRef<HTMLButtonElement>(null);
+@@ -61,6 +62,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+       composing.current = false;
+       setSelection(undefined);
+       setOption('');
++      setVideoFolder(false);
+       setSceneError('');
+       setQuery('');
+       return;
+@@ -93,6 +95,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+     if (composing.current || !props.open) return;
+     const statement = item.initialText();
+     if (item.type !== commandType.choose && getFileCommand(statement)) {
++      setVideoFolder(false);
+       setSelection({ title: item.title(), statement });
+       return;
+     }
+@@ -124,6 +127,12 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+             <Button appearance="subtle" aria-label="关闭" icon={<DismissIcon />} />
+           </DialogTrigger>
+         </div>
++        {fileCommand?.command === 'unlockCg' && <div className={stylesAs.filter} role="group" aria-label="素材目录">
++          <Button aria-pressed={!videoFolder} appearance={videoFolder ? 'secondary' : 'primary'}
++            onClick={() => setVideoFolder(false)}>背景目录</Button>
++          <Button aria-pressed={videoFolder} appearance={videoFolder ? 'primary' : 'secondary'}
++            onClick={() => setVideoFolder(true)}>影片目录</Button>
++        </div>}
+         {fileCommand?.command === 'choose' && <label className={stylesAs.filter}>
+           选项名称
+           <input autoFocus value={option} onChange={event => setOption(event.target.value)} />
+@@ -131,7 +140,7 @@ export function AddSentenceDialog(props: IAddSentenceDialogProps) {
+           {sceneError && <span role="alert">{sceneError}</span>}
+         </label>}
+         {fileCommand ? fileCommand.command === 'choose' && !validChoiceText(option) ? null :
+-        <ChooseFile inline key={fileCommand.command} basePath={[fileCommand.folder]}
++        <ChooseFile inline key={fileCommand.command + ':' + fileCommand.folder} basePath={[fileCommand.folder]}
+           assetUrl={fileCommand.assetUrl} extNames={fileCommand.extensions} hiddenFiles={fileCommand.hidden}
+           onChange={file => {
+             if (!props.open || !file?.name) return;
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts b/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
+index b2efa0286ea55eaaeb02ceaa9708285fae5a29d3..eead147032ecb341d9129533035de21c154972e1 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/components/fileCommands.ts
+@@ -19,6 +19,10 @@ const stopActions = {
+ export type MediaCommand = keyof typeof stopActions;
+ export function mediaLabels(command: MediaCommand) { return stopActions[command]; }
+ 
++const clips = ['.mp4', '.webm', '.m4v', '.ogv', '.mov'];
++const galleryImages = [...stageImageExtensions, '.gif', '.bmp', '.apng', '.avif', ...clips];
++const galleryMusic = [...extNameMap.get('audio') ?? [], '.oga', '.aac', '.flac', '.m4a', '.webm'];
++
+ const sources = new Map<string, Source>([
+   ['changeBg', { folder: 'background', extensions: [...stageImageExtensions, ...extNameMap.get('video') ?? []], assetUrl: true }],
+   ['changeFigure', { folder: 'figure', extensions: [...stageImageExtensions, ...extNameMap.get('json') ?? []], assetUrl: true }],
+@@ -27,17 +31,18 @@ const sources = new Map<string, Source>([
+   ['bgm', { folder: 'bgm', extensions: extNameMap.get('audio') }],
+   ['playEffect', { folder: 'vocal', extensions: extNameMap.get('audio') }],
+   ['playVideo', { folder: 'video', extensions: extNameMap.get('video') }],
+-  ['unlockBgm', { folder: 'bgm', extensions: extNameMap.get('audio') }],
+-  ['unlockCg', { folder: 'background', extensions: extNameMap.get('image') }],
++  ['unlockBgm', { folder: 'bgm', extensions: galleryMusic, assetUrl: true }],
++  ['unlockCg', { folder: 'background', extensions: galleryImages, assetUrl: true }],
+   ['setAnimation', { folder: 'animation', extensions: extNameMap.get('json'), hidden: ['animationTable.json'] }],
+   ['callScene', { folder: 'scene', extensions: extNameMap.get('scene') }],
+   ['changeScene', { folder: 'scene', extensions: extNameMap.get('scene') }],
+   ['choose', { folder: 'scene', extensions: extNameMap.get('scene') }],
+ ]);
+ 
+-export function getFileCommand(statement: string) {
++export function getFileCommand(statement: string, videoFolder = false) {
+   const command = statement.split(/[:;]/, 1)[0].trim();
+-  const source = sources.get(command);
++  const clip = command === 'unlockCg' && videoFolder;
++  const source: Source | undefined = clip ? { folder: 'video', extensions: clips, assetUrl: true } : sources.get(command);
+   if (!source) return;
+   const stopAction = Object.hasOwn(stopActions, command) ? mediaLabels(command as MediaCommand)[1] : undefined;
+   return {
+@@ -46,7 +51,7 @@ export function getFileCommand(statement: string) {
+     statement(name: string, option?: string) {
+       if (command === 'choose' && !validChoiceText(option ?? '')) throw new Error('请输入有效的选项名称。');
+       const value = command === 'setAnimation' ? name.replace(/\.json$/i, '') : name;
+-      return command + ':' + (command === 'choose' ? option!.trim() + ':' : '') + value + ';';
++      return command + ':' + (command === 'choose' ? option!.trim() + ':' : '') + value + (clip ? ' -video;' : ';');
+     },
+   };
+ }
+diff --git a/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts b/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts
+index fb6fc96c04dc5212d4bcee6b557c3e48375f9d59..b9a9c60ca2fad11b5e1eaf133196dc400ecc0b82 100644
+--- a/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts
++++ b/packages/terre2/src/Modules/lsp/completion/fileSuggestion.ts
+@@ -105,7 +105,9 @@ export async function handleFileSuggestions(
+     dirPath = getPathFromSubdir(basePath, 'background', getPath(line));
+   }
+   if (sentence.command === commandType.unlockCg) {
+-    dirPath = getPathFromSubdir(basePath, 'background', getPath(line));
++    const flag = sentence.args.find(arg => arg.key === 'video')?.value;
++    const video = typeof flag === 'number' ? flag !== 0 : String(flag).trim().toLowerCase() === 'true';
++    dirPath = getPathFromSubdir(basePath, video ? 'video' : 'background', getPath(line));
+   }
+   if (
+     sentence.command === commandType.changeFigure ||
+diff --git a/packages/terre2/src/Modules/lsp/suggestionRules/getArgsKey.ts b/packages/terre2/src/Modules/lsp/suggestionRules/getArgsKey.ts
+index e0d3a607af625d43d4d3a6117005f2c6a9cdf735..11db5fa974d4915530f5632e9c1a908c5d5127ab 100644
+--- a/packages/terre2/src/Modules/lsp/suggestionRules/getArgsKey.ts
++++ b/packages/terre2/src/Modules/lsp/suggestionRules/getArgsKey.ts
+@@ -157,7 +157,7 @@ export function getArgsKey(
+       return [whenKey];
+     }
+     case commandType.unlockCg: {
+-      return [whenKey, nameKey, seriesKey];
++      return [whenKey, nameKey, seriesKey, galleryOrderKey, galleryVideoKey];
+     }
+     case commandType.unlockBgm: {
+       return [whenKey, nameKey, seriesKey];
+@@ -380,18 +380,18 @@ const notendKey: CompletionItem = {
+ 示例如下：这是一个在对话进行中切换立绘的演示。
+ 
+ \`\`\`
+-WebGAL:测试语句插演出！马上切换立绘...... -notend;
++say:第一段文本 -notend;
+ changeFigure:k1.png -next;
+-切换立绘！马上切换表情...... -notend -concat;
++say:第二段文本 -notend -concat;
+ changeFigure:k2.png -next;
+-切换表情！ -concat;
++say:最后一段文本 -concat;
+ \`\`\`
+ 
+ 你也可以只使用 \`-concat\` 参数，将下一句连接在上一句对话之后，因为 \`-notend\` 参数会在对话渐显完成后转到下一句。
+ 
+ \`\`\`
+-这是第一句......;
+-用户点击鼠标后才会转到第二句 -concat;
++say:第一段文本;
++say:后续文本 -concat;
+ \`\`\`
+   `),
+ };
+@@ -412,18 +412,18 @@ const concatKey: CompletionItem = {
+ 示例如下：这是一个在对话进行中切换立绘的演示。
+ 
+ \`\`\`
+-WebGAL:测试语句插演出！马上切换立绘...... -notend;
++say:第一段文本 -notend;
+ changeFigure:k1.png -next;
+-切换立绘！马上切换表情...... -notend -concat;
++say:第二段文本 -notend -concat;
+ changeFigure:k2.png -next;
+-切换表情！ -concat;
++say:最后一段文本 -concat;
+ \`\`\`
+ 
+ 你也可以只使用 \`-concat\` 参数，将下一句连接在上一句对话之后，因为 \`-notend\` 参数会在对话渐显完成后转到下一句。
+ 
+ \`\`\`
+-这是第一句......;
+-用户点击鼠标后才会转到第二句 -concat;
++say:第一段文本;
++say:后续文本 -concat;
+ \`\`\`
+   `),
+ };
+@@ -821,13 +821,23 @@ changeFigure:xxx.json -focus={"x":0.5,"y":0.0,"instant":false};
+   `),
+ };
+ 
++const galleryOrderKey: CompletionItem = {
++  kind: CompletionItemKind.Constant, label: 'order', insertText: 'order=', detail: '系列内排序',
++  documentation: markdown('同一系列中的图片按数值从小到大排列。同值保留解锁顺序。'),
++};
++
++const galleryVideoKey: CompletionItem = {
++  kind: CompletionItemKind.Constant, label: 'video', insertText: 'video', detail: '使用影片目录',
++  documentation: markdown('从 game/video 解锁影片。省略时从 game/background 解锁图片或动态背景。'),
++};
++
+ const unlocknameKey: CompletionItem = {
+   kind: CompletionItemKind.Constant,
+   label: 'unlockname',
+   insertText: 'unlockname=',
+   detail: '解锁名称',
+   documentation: markdown(`
+-CG或音乐解锁进鉴赏模式的命名
++在鉴赏模式中显示的名称。
+   `),
+ };
+ 
+@@ -837,7 +847,7 @@ const seriesKey: CompletionItem = {
+   insertText: 'series=',
+   detail: '鉴赏系列名称',
+   documentation: markdown(`
+-CG或音乐解锁进鉴赏模式后应当放在哪个系列
++同一系列的图片按顺序分组展示。音乐和影片可按系列检索。
+   `),
+ };
+ 
+diff --git a/packages/terre2/src/Modules/lsp/suggestionRules/getCommands.ts b/packages/terre2/src/Modules/lsp/suggestionRules/getCommands.ts
+index 922b81c04c82a00a33907a271c7d90d620bf9e53..e3ebb4b3fce05906daa58c5d1c9b6f0dd080c07e 100644
+--- a/packages/terre2/src/Modules/lsp/suggestionRules/getCommands.ts
++++ b/packages/terre2/src/Modules/lsp/suggestionRules/getCommands.ts
+@@ -17,8 +17,8 @@ const commandSuggestions: CompletionItem[] = [
+     detail: `角色对话/旁白`,
+     documentation: markdown(
+       `\`\`\`
+-say:你好，世界！ -speaker=WebGAL;
+-say:这是一句旁白 -clear;
++say:对话文本 -speaker=角色名;
++say:旁白文本 -clear;
+ say:<text>;
+ \`\`\``,
+     ),
+@@ -72,7 +72,7 @@ changeFigureDiff:<fileName> [-left] [-right] [-left13] [-right13] [-left14] [-ri
+     detail: `背景音乐（BGM）`,
+     documentation: markdown(
+       `\`\`\`
+-bgm:夏影.mp3;
++bgm:主题曲.ogg;
+ bgm:<fileName>;
+ \`\`\``,
+     ),
+@@ -123,7 +123,7 @@ pixiInit;
+       `在许多游戏中，会以黑屏显示一些文字，用来引入主题或表现人物的心理活动。你可以使用 intro 命令来演出独白。
+ 独白的分拆以分隔符(|)来分割，也就是说，每一个 | 代表一个换行。
+ \`\`\`
+-intro:回忆不需要适合的剧本，|反正一说出口，|都成了戏言。;
++intro:章节标题|副标题;
+ intro:<text> [|<text of line 2>] ...;
+ \`\`\``,
+     ),
+@@ -164,7 +164,7 @@ changeScene:<newSceneFileName>;
+       `如果你的剧本存在分支选项，你希望通过选择不同的选项进入不同的章节，请使用以下语句。
+ 其中，|是分隔符。
+ \`\`\`
+-choose:叫住她:Chapter-2.txt|回家:Chapter-3.txt;
++choose:选项一:Chapter-2.txt|选项二:Chapter-3.txt;
+ choose:<chooseText:newSceneName> [|<chooseText:newSceneName>] ...;
+ \`\`\``,
+     ),
+@@ -267,7 +267,7 @@ setVar:<expression>;
+ \`-参数名=值\` 会成为被调用场景的局部变量，\`-writeReturnTo\` 指定返回值写回调用方的哪个变量
+ \`\`\`
+ callScene:Chapter-2.txt;
+-callScene:battle.txt -enemy=史莱姆 -hp=100 -writeReturnTo=result;
++callScene:check.txt -value=100 -writeReturnTo=result;
+ callScene:<newSceneFileName> [-参数名=值] [-writeReturnTo=variableName];
+ \`\`\``,
+     ),
+@@ -283,8 +283,8 @@ callScene:<newSceneFileName> [-参数名=值] [-writeReturnTo=variableName];
+ 被调用的场景执行到末尾时会自动返回，只有需要提前返回时才用得上 return
+ \`\`\`
+ return;
+-return:胜利;
+-return:{hp}>0;
++return:完成;
++return:{value}>0;
+ \`\`\``,
+     ),
+   },
+@@ -304,11 +304,11 @@ showVars;
+     kind: CompletionItemKind.Function,
+     label: 'unlockCg',
+     insertText: makeInsertText('unlockCg'),
+-    detail: `解锁 CG 鉴赏`,
++    detail: `解锁鉴赏图片或影片`,
+     documentation: markdown(
+       `\`\`\`
+-unlockCg:xgmain.jpeg -name=星光咖啡馆与死神之蝶 -series=1;
+-unlockCg:<fileName> -name=cgName -series=serisId;
++unlockCg:画面.png -name=画面一 -series=插图 -order=1;
++unlockCg:片段.webm -video -name=影片一;
+ \`\`\``,
+     ),
+   },
+@@ -316,11 +316,10 @@ unlockCg:<fileName> -name=cgName -series=serisId;
+     kind: CompletionItemKind.Function,
+     label: 'unlockBgm',
+     insertText: makeInsertText('unlockBgm'),
+-    detail: `解锁 BGM 鉴赏`,
++    detail: `解锁鉴赏音乐`,
+     documentation: markdown(
+       `\`\`\`
+-unlockBgm:s_Title.mp3 -name=Smiling-Swinging!!;
+-unlockBgm:<fileName> -name=bgmName;
++unlockBgm:主题曲.ogg -name=主题曲 -series=配乐;
+ \`\`\``,
+     ),
+   },
+@@ -366,7 +365,7 @@ setAnimation:<animationName> -target=targetId;
+     detail: `效果音`,
+     documentation: markdown(
+       `\`\`\`
+-playEffect:xxx.mp3;
++playEffect:提示音.wav;
+ playEffect:<fileName>;
+ \`\`\``,
+     ),
+diff --git a/packages/terre2/src/Modules/scene-document/scene-analysis.ts b/packages/terre2/src/Modules/scene-document/scene-analysis.ts
+index 788753e88f48cbc1d3c5346e5c556f9bb46a37a9..584be0ee285c450981face0622de89fc284d93f7 100644
+--- a/packages/terre2/src/Modules/scene-document/scene-analysis.ts
++++ b/packages/terre2/src/Modules/scene-document/scene-analysis.ts
+@@ -129,7 +129,7 @@ const graphicalArguments: Record<string, string[]> = {
+   setVar: ['global', 'local'],
+   callScene: ['writeReturnTo'],
+   showVars: [],
+-  unlockCg: ['name', 'series', 'order'],
++  unlockCg: ['name', 'series', 'order', 'video'],
+   unlockBgm: ['name', 'series'],
+   filmMode: [],
+   setTextbox: [],
+@@ -309,6 +309,11 @@ export function analyzeScene(text: string): SceneAnalysis {
+         commonArguments.has(key) ||
+         (graphicalArguments[command ?? ''] ?? []).includes(key);
+       if (!allowed) unsafeProjection = true;
++      // A dynamic or unknown selector must survive in source form. The file
++      // picker can represent only an explicit video or background directory.
++      if (command === 'unlockCg' && key === 'video' &&
++          ((parameter.value !== undefined && !/^(true|false)$/i.test(parameter.value)) ||
++           !/\.(mp4|webm|m4v|ogv|mov|mkv)$/i.test(body))) unsafeProjection = true;
+       if (
+         key === 'when' &&
+         parameter.value !== undefined &&
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-batch-review.ts b/packages/terre2/src/Modules/webgal-fs/asset-batch-review.ts
+index 799e2a8240534c5e6906682549ead8df6dc8cdc9..f82150521d5aea33f0850a5a02d3e7f08780613e 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-batch-review.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-batch-review.ts
+@@ -3,7 +3,7 @@ import { ASSET_IMPACT_ENTRIES, AUTHOR_ASSET_LIMITS } from './asset-limits';
+ import { indexAssetImpacts, type AssetImpact } from './asset-change-impact';
+ import { BatchJournal } from './asset-batch-journal';
+ import { batchLimits, planPaths, tooMany, type BatchInput, type MappedFile, type Mapping } from './asset-batch-paths';
+-import { lineChanges, rewriteMediaBatch, type MediaEdit } from './asset-move-edits';
++import { checkGalleryUndo, lineChanges, rewriteMediaBatch, type MediaEdit } from './asset-move-edits';
+ import { digest, failMove, writableReference, type Edit, type Library, type MoveStore } from './asset-move-store';
+ import type { TextFileTransactions } from './text-file-transaction';
+ 
+@@ -130,23 +130,29 @@ export async function reviewBatch(input: BatchInput, library: Library, store: Mo
+   const files: Edit[] = [], originals = new Map<string, string>(), updated = new Map<string, string>();
+   let textBytes = 0;
+   if (saved) {
++    const reverse = mappings.map(({ path, destination }) => ({ path: destination, destination: path }));
++    const canRestore = checkGalleryUndo(reverse, index.mediaLookup(reverse));
+     for (const file of saved.record.files) {
+       const original = (await journal.backup(saved.dir, file.before)).toString('utf8');
+       const current = await transactions.read(gameName, file.path);
+       if (current.revision !== file.after && (active || current.revision !== file.before)) {
+         blockers.add(file.path + ' 已另行修改，无法安全恢复。');
+       }
++      if (current.revision === file.after && !await canRestore(file.path, current.text, original)) {
++        blockers.add(file.path + ' 的鉴赏文件已变化，请先核对同名文件。');
++      }
+       textBytes += Buffer.byteLength(original);
+       originals.set(file.path, current.text);
+       updated.set(file.path, original);
+       files.push({ path: file.path, before: current.revision, after: file.before });
+     }
+   } else {
++    const lookup = index.mediaLookup(mappings);
+     for (const [path, edits] of changes) {
+       const current = await transactions.read(gameName, path);
+       if ((textBytes += Buffer.byteLength(current.text)) > batchLimits.textBytes) tooMany('引用文件合计超过 16 MiB。');
+       try {
+-        const after = await rewriteMediaBatch(path, current.text, edits);
++        const after = await rewriteMediaBatch(path, current.text, edits, lookup);
+         originals.set(path, current.text);
+         updated.set(path, after);
+         files.push({ path, before: current.revision, after: digest(after) });
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+index 782c19eb96c4008c2c481ac03baed19b8c1843be..7b8ba157b295d5c9a7c60281544e511abe556ee9 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-change-impact.ts
+@@ -5,7 +5,7 @@ import { lstat, readFile, readdir, realpath } from 'fs/promises';
+ import { basename, join, posix, relative } from 'path';
+ import { DefaultTreeAdapterTypes, html, parse } from 'parse5';
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+-import { AssetReference, sceneAssetReferences } from './scene-asset-references';
++import { AssetReference, mediaReferenceLookup, sceneAssetReferences } from './scene-asset-references';
+ import { safeAuthorResource } from './author-config';
+ import { creditPath } from './asset-move-edits';
+ 
+@@ -69,9 +69,20 @@ function localUsage(value: string, base: string, source: AssetImpact, category?:
+ 
+ function nativeUsage(ref: AssetReference): Usage[] {
+   if (ref.status === 'external') return [];
+-  const source = location(ref.scenePath, ref.line, ref.raw, commandNames.get(ref.command) || ref.command);
+-  return ref.path ? [{ source, target: key(ref.path) }]
+-    : localUsage(ref.expression, 'game/' + ref.category, source, ref.category);
++  const label = ref.command === 'unlockCg' && (ref.category === 'video' || /\.(mp4|webm|m4v|ogv|mov|mkv)$/i.test(ref.expression))
++    ? '解锁鉴赏影片' : commandNames.get(ref.command) || ref.command;
++  const source = location(ref.scenePath, ref.line, ref.raw, label);
++  if (!ref.path) return localUsage(ref.expression, 'game/' + ref.category, source, ref.category);
++  const uses: Usage[] = [{ source, target: key(ref.path) }];
++  if ((ref.command === 'unlockCg' || ref.command === 'unlockBgm') && ref.expression.includes('%')) {
++    const literal = key('game/' + ref.category + '/' + ref.expression.replace(/\\([{}])/g, '$1'));
++    // Materializing that exact filename would redirect an existing fallback
++    // even when this scene does not reference the file being moved.
++    if (literal !== key(ref.path)) uses.push({ target: literal, source: {
++      ...source, certainty: 'possible', reason: label + '，同名文件会改变引用',
++    } });
++  }
++  return uses;
+ }
+ 
+ function unescapeCss(value: string) {
+@@ -332,6 +343,9 @@ export async function indexAssetImpacts(gameRoot: string, targets?: readonly str
+   const engineSheets = new Set<string>();
+   const projectUrl = new URL('/games/' + encodeURIComponent(basename(gameRoot)) + '/', 'https://project.invalid');
+   const hashFiles = new Set<string>();
++  const literals = new Set<string>();
++  const lookup = mediaReferenceLookup(literals);
++  const pending: { path: string; digest: string; text: string }[] = [];
+   let configText: string | undefined;
+   let bytes = 0, entries = 0;
+   const limit = (name: string): never => {
+@@ -349,6 +363,37 @@ export async function indexAssetImpacts(gameRoot: string, targets?: readonly str
+     uses.push({ source: { ...location(path, null, '', '链接内容无法确定'), certainty: 'possible' }, possibleCategory: category });
+     revision.update(JSON.stringify([path, 'link']));
+   }
++  async function inspectScene(path: string, digest: string, text: string) {
++    const references = sceneAssetReferences(path, digest, text, lookup);
++    const boundLines = new Set<string>();
++    for await (const ref of references) {
++      uses.push(...nativeUsage(ref));
++      if (forMove && ref.path && requested.has(key(ref.path))) boundLines.add(ref.line + ':' + key(ref.path));
++    }
++    if (forMove) {
++      // Unknown script forms and indirect literals must be reviewed. Never
++      // treat a fragment/percent escape as evidence of an exact file match.
++      text.split(/\r\n|\n|\r/).forEach((raw, index) => {
++        const code = raw.split(';', 1)[0];
++        const command = /^\s*([^:\s]+)\s*:/.exec(code)?.[1];
++        if (!command || commandNames.has(command)) return;
++        const lower = code.normalize('NFC').toLowerCase();
++        for (const target of candidates) {
++          if (!lower.includes(target.name) || boundLines.has((index + 1) + ':' + target.path)) continue;
++          uses.push({ target: target.path, source: { ...location(path, index + 1, raw, '可能含有间接素材路径'), certainty: 'possible' } });
++        }
++      });
++    }
++    // A saved script can also change the title screen through global game variables.
++    text.split(/\r\n|\n|\r/).forEach((raw, index) => {
++      const sentence = raw.split(';', 1)[0];
++      const setting = /^\s*setVar\s*:\s*(Title_img|Title_bgm|Game_Logo)\s*=/i.exec(sentence);
++      if (setting && / -global(?:=true)?(?:\s|$)/i.test(sentence)) {
++        uses.push({ source: { ...location(path, index + 1, raw, '剧本可在运行时更改标题素材'), certainty: 'possible' },
++          possibleCategory: setting[1].toLowerCase() === 'title_bgm' ? 'bgm' : 'background' });
++      }
++    });
++  }
+   async function visit(name: string): Promise<void> {
+     const absolute = join(gameRoot, name);
+     const listing = await readdir(absolute, { withFileTypes: true });
+@@ -374,6 +419,10 @@ export async function indexAssetImpacts(gameRoot: string, targets?: readonly str
+       }
+       if (!entry.isFile()) continue;
+       if (path.includes('#')) hashFiles.add(key(path));
++      if (path.includes('%')) {
++        literals.add(key(path));
++        revision.update(JSON.stringify([path, 'literal']));
++      }
+       if (name === figurePlans) { uses.push(...figurePlanUsages(path, (await readSource(path)).text)); continue; }
+       if (/^game\/figure\/.+\.(?:skel|json)$/i.test(path)) {
+         uses.push({ source: location(path, null, '', 'Spine 同名图集'), target: key(path.replace(/\.[^.]+$/, '.atlas')) });
+@@ -383,43 +432,18 @@ export async function indexAssetImpacts(gameRoot: string, targets?: readonly str
+       const { text, digest } = await readSource(path, scene);
+       if (path === 'game/config.txt') { configText = text; continue; }
+       if (scene) {
+-        // This index records dependencies by path, including ones missing on disk.
+-        // Resolving every referenced media file is only needed by the separate diagnostics report.
+-        const references = sceneAssetReferences(path, digest, text, async () => 'present');
+-        const boundLines = new Set<string>();
+-        for await (const ref of references) {
+-          uses.push(...nativeUsage(ref));
+-          if (forMove && ref.path && requested.has(key(ref.path))) boundLines.add(ref.line + ':' + key(ref.path));
+-        }
+-        if (forMove) {
+-          // Unknown script forms and indirect literals must be reviewed. Never
+-          // treat a fragment/percent escape as evidence of an exact file match.
+-          text.split(/\r\n|\n|\r/).forEach((raw, index) => {
+-            const code = raw.split(';', 1)[0];
+-            const command = /^\s*([^:\s]+)\s*:/.exec(code)?.[1];
+-            if (!command || commandNames.has(command)) return;
+-            const lower = code.normalize('NFC').toLowerCase();
+-            for (const target of candidates) {
+-              if (!lower.includes(target.name) || boundLines.has((index + 1) + ':' + target.path)) continue;
+-              uses.push({ target: target.path, source: { ...location(path, index + 1, raw, '可能含有间接素材路径'), certainty: 'possible' } });
+-            }
+-          });
+-        }
+-        // A saved script can also change the title screen through global game variables.
+-        text.split(/\r\n|\n|\r/).forEach((raw, index) => {
+-          const sentence = raw.split(';', 1)[0];
+-          const setting = /^\s*setVar\s*:\s*(Title_img|Title_bgm|Game_Logo)\s*=/i.exec(sentence);
+-          if (setting && / -global(?:=true)?(?:\s|$)/i.test(sentence)) {
+-            uses.push({ source: { ...location(path, index + 1, raw, '剧本可在运行时更改标题素材'), certainty: 'possible' },
+-              possibleCategory: setting[1].toLowerCase() === 'title_bgm' ? 'bgm' : 'background' });
+-          }
+-        });
++        // A later directory (notably video) can contain the exact filename.
++        // Defer only scripts where that can affect URL resolution.
++        if (text.includes('%') && /unlock(?:Cg|Bgm)/.test(text)) pending.push({ path, digest, text });
++        else await inspectScene(path, digest, text);
+       } else {
+         for (const use of fileUsages(path, text, engineSheets, projectUrl)) uses.push(use);
+       }
+     }
+   }
+   await visit('game');
++  for (const scene of pending) await inspectScene(scene.path, scene.digest, scene.text);
++  pending.length = 0;
+   if (configText !== undefined) uses.push(...fileUsages('game/config.txt', configText, engineSheets, projectUrl, hashFiles));
+   const rootEntries = await readdir(gameRoot, { withFileTypes: true });
+   if (forMove) {
+@@ -465,6 +489,12 @@ export async function indexAssetImpacts(gameRoot: string, targets?: readonly str
+     incoming.set(use.target, bucket);
+   }
+   return { revision: revision.digest('hex'), entries, catalogDirectories,
++    mediaLookup(moves: readonly { path: string; destination: string }[]) {
++      const after = new Set(literals);
++      for (const { path } of moves) after.delete(key(path));
++      for (const { destination } of moves) if (destination.includes('%')) after.add(key(destination));
++      return { before: lookup, after: mediaReferenceLookup(after) };
++    },
+     impactsFor: (path: string) => impactsFor(path, incoming, uncertain) };
+ }
+ 
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts b/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts
+index 334cbaae518c0110f47cc0f53b44f5d4e67a2416..009f82a5881bd7fe492a069ba0602233107c31f0 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-move-edits.ts
+@@ -1,7 +1,7 @@
+ import SceneParser, { SCRIPT_CONFIG } from 'webgal-parser';
+ import { isDeepStrictEqual } from 'util';
+ import { inspectAuthorConfig, patchAuthorConfig } from './author-config';
+-import { sceneAssetReferences } from './scene-asset-references';
++import { sceneAssetReferences, type mediaReferenceLookup } from './scene-asset-references';
+ import type { AssetImpact } from './asset-change-impact';
+ 
+ const commands = SCRIPT_CONFIG.filter(c => !['chooseLabel', 'if'].includes(c.scriptString));
+@@ -18,15 +18,17 @@ const parse = (text: string) => parser.parse(text.replace(/^\uFEFF/, ''), 'scene
+ // Only replace the bound media expression. Other appearances of the filename
+ // (speaker, prose, user arguments, comments and stable identities) are not edits.
+ export type MediaEdit = { from: string; to: string; impacts: AssetImpact[] };
+-async function editScene(text: string, changes: MediaEdit[]) {
++type MediaLookup = Record<'before' | 'after', ReturnType<typeof mediaReferenceLookup>>;
++async function editScene(text: string, changes: MediaEdit[], lookup: MediaLookup) {
+   const wanted = parse(text);
+   const lines = text.split(/(\r\n|\r|\n)/);
+   const bySource = new Map(changes.map(item => [fold(item.from), item]));
+   const outstanding = new Set(changes.flatMap(item => item.impacts.map(hit => item.from + ':' + hit.line)));
+   const rows = new Set(outstanding);
+   const previous = [], updated = [];
+-  const references = (value: string) => sceneAssetReferences(changes[0].impacts[0].sourcePath, '', value, async () => 'present');
+-  for await (const ref of references(text)) {
++  const references = (value: string, phase: keyof MediaLookup) =>
++    sceneAssetReferences(changes[0].impacts[0].sourcePath, '', value, lookup[phase]);
++  for await (const ref of references(text, 'before')) {
+     const change = ref.path && bySource.get(fold(ref.path));
+     const next = change ? mediaUrl(change.to) : ref.expression;
+     previous.push([ref.command, ref.line, ref.endLine, ref.category, change ? change.to : ref.path, next]);
+@@ -63,7 +65,7 @@ async function editScene(text: string, changes: MediaEdit[]) {
+     outstanding.delete(key);
+   }
+   const after = lines.join('');
+-  for await (const ref of references(after)) updated.push([ref.command, ref.line, ref.endLine, ref.category, ref.path, ref.expression]);
++  for await (const ref of references(after, 'after')) updated.push([ref.command, ref.line, ref.endLine, ref.category, ref.path, ref.expression]);
+   if (outstanding.size || !isDeepStrictEqual(previous, updated) || !isDeepStrictEqual(wanted, parse(after))) {
+     reject('修改后语句或其他引用会变化，请先在源码中核对。');
+   }
+@@ -109,14 +111,39 @@ function editMetadata(path: string, text: string, from: string, to: string) {
+   return after;
+ }
+ 
+-export async function rewriteMediaReferences(path: string, text: string, impacts: AssetImpact[], from: string, to: string) {
+-  return rewriteMediaBatch(path, text, [{ from, to, impacts }]);
++// Restoring old script bytes can bind them to a new literal %xx filename.
++// Compare the two inventories before offering undo, including a batch where
++// another file changes the meaning of an otherwise unchanged gallery command.
++export function checkGalleryUndo(moves: readonly { path: string; destination: string }[], lookup: MediaLookup) {
++  const sources = new Map(moves.map(item => [fold(item.path), fold(item.destination)]));
++  return async (path: string, current: string, original: string): Promise<boolean> => {
++    if (!/^game\/scene\/.+\.txt$/i.test(path) || !/unlock(?:Cg|Bgm)/.test(original) ||
++        (!original.includes('%') && !current.includes('%'))) return true;
++    const gallery = async (text: string, phase: keyof MediaLookup) => {
++      const rows = [];
++      for await (const ref of sceneAssetReferences(path, '', text, lookup[phase])) {
++        if (ref.command === 'unlockCg' || ref.command === 'unlockBgm') rows.push(ref);
++      }
++      return rows;
++    };
++    const from = await gallery(current, 'before'), to = await gallery(original, 'after');
++    return from.length === to.length && from.every((row, i) => {
++      const previous = to[i];
++      if (row.line !== previous.line || row.command !== previous.command) return false;
++      if (row.expression === previous.expression) return row.path === previous.path;
++      return !!row.path && !!previous.path && sources.get(fold(row.path)) === fold(previous.path);
++    });
++  };
++}
++
++export async function rewriteMediaReferences(path: string, text: string, impacts: AssetImpact[], from: string, to: string, lookup: MediaLookup) {
++  return rewriteMediaBatch(path, text, [{ from, to, impacts }], lookup);
+ }
+ 
+-export async function rewriteMediaBatch(path: string, text: string, changes: MediaEdit[]) {
++export async function rewriteMediaBatch(path: string, text: string, changes: MediaEdit[], lookup: MediaLookup) {
+   if (!changes.length || changes.some(({ impacts }) => !impacts.length ||
+     impacts.some(item => item.sourcePath !== path || item.certainty !== 'direct'))) reject('有不确定的引用。');
+-  if (/^game\/scene\/.+\.txt$/i.test(path)) return editScene(text, changes);
++  if (/^game\/scene\/.+\.txt$/i.test(path)) return editScene(text, changes, lookup);
+   // Sources and destinations are disjoint. Metadata retains its original
+   // whitespace, member order, notes and all non-path strings.
+   for (const { from, to, impacts } of changes) {
+diff --git a/packages/terre2/src/Modules/webgal-fs/asset-moves.ts b/packages/terre2/src/Modules/webgal-fs/asset-moves.ts
+index 8e6e118b8e392cbc7584aa1fb0a5396a386e80c8..aa4a9fc2b82fd312fa29c6e3718c844a88b1cf42 100644
+--- a/packages/terre2/src/Modules/webgal-fs/asset-moves.ts
++++ b/packages/terre2/src/Modules/webgal-fs/asset-moves.ts
+@@ -4,7 +4,7 @@ import { AssetImpact, collectAssetImpacts, indexAssetImpacts } from './asset-cha
+ import { BatchMoves } from './asset-batch-moves';
+ import { ASSET_IMPACT_ENTRIES } from './asset-limits';
+ import type { BatchInput } from './asset-batch-paths';
+-import { lineChanges, rewriteMediaReferences } from './asset-move-edits';
++import { checkGalleryUndo, lineChanges, rewriteMediaReferences } from './asset-move-edits';
+ import { digest, Edit, failMove, Library, MoveStore, writableReference } from './asset-move-store';
+ import { TextFileTransactions } from './text-file-transaction';
+ 
+@@ -123,10 +123,18 @@ export class AssetMoves {
+         blockers.add('移动后新增了引用，请先处理这些引用。');
+       }
+       await this.store.backup(moveId, 'media');
++      const reverse = [{ path: destination, destination: path }];
++      const canRestore = checkGalleryUndo(reverse, index.mediaLookup(reverse));
++      if (active && locations.impacts.some(hit => hit.certainty === 'possible')) {
++        blockers.add('原路径出现了新的间接引用，请先核对。');
++      }
+       for (const file of record.files) {
+         const original = (await this.store.backup(moveId, file.before)).toString('utf8');
+         const current = await this.transactions.read(gameName, file.path);
+         signatures.push(current.revision);
++        if (current.revision === file.after && !await canRestore(file.path, current.text, original)) {
++          blockers.add(file.path + ' 的鉴赏文件已变化，请先核对同名文件。');
++        }
+         if (current.revision !== file.after && (active || current.revision !== file.before)) {
+           blockers.add(file.path + ' 已另行修改，无法安全恢复。');
+         }
+@@ -139,11 +147,12 @@ export class AssetMoves {
+       if (other) blockers.add('目标文件已存在，请换一个名称。');
+       if (target.impacts.length) blockers.add('新路径已有引用或记录，请换一个名称。');
+       let used = 0;
++      const lookup = index.mediaLookup([{ path, destination }]);
+       for (const [file, rows] of group) {
+         const current = await this.transactions.read(gameName, file);
+         if ((used += Buffer.byteLength(current.text)) > 16 * 1024 * 1024) failMove('引用文件合计超过 16 MiB。', 'INSPECTION_LIMIT', 413);
+         try {
+-          const after = await rewriteMediaReferences(file, current.text, rows, path, destination);
++          const after = await rewriteMediaReferences(file, current.text, rows, path, destination, lookup);
+           originals.set(file, current.text);
+           updated.set(file, after);
+           files.push({ path: file, before: current.revision, after: digest(after) });
+diff --git a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+index ae348d8a94d5bc0553bc8d5e8f51b84bae456218..8af0fd56c9ce63ac606e5dd770af4ac785f97ddb 100644
+--- a/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
++++ b/packages/terre2/src/Modules/webgal-fs/author-assets-config-api.spec.ts
+@@ -13,6 +13,7 @@ import { ManageGameService } from '../manage-game/manage-game.service';
+ import { UserDataService } from '../user-data/user-data.service';
+ import { WebgalFsService } from './webgal-fs.service';
+ import { AUTHOR_ASSET_LIMITS, AUTHOR_ASSET_TYPES } from './author-assets';
++import { analyzeScene } from '../scene-document/scene-analysis';
+ import { AssetMoves } from './asset-moves';
+ import { TextFileTransactions } from './text-file-transaction';
+ 
+@@ -367,6 +368,98 @@ describe('Guarded asset/config author HTTP API (isolated real filesystem)', () =
+       [9, 'game/scene/b.txt', 'missing'], [10, 'game/background/literal{sky}.png', 'missing'],
+     ]);
+   });
++  it('recognizes editable gallery commands and protects unsupported selectors', () => {
++    for (const line of ['unlockCg:位移.webm -video -name=片段;', 'unlockCg:位移.webm -video=false;',
++      'unlockBgm:轨道.wav -series=配乐;', 'unlockCg:背景.png -series=画面 -order=2;']) {
++      expect(analyzeScene(line).blocks[0]).toMatchObject({ raw: line, graphicalEditable: true });
++    }
++    for (const line of ['unlockCg:画面.png -video;', 'unlockBgm:配乐.ogg -video;',
++      'unlockCg:位移.webm -video={目录};', 'unlockCg:位移.webm -video -video=false;']) {
++      expect(analyzeScene(line).blocks[0]).toMatchObject({ raw: line, graphicalEditable: false });
++    }
++  });
++
++  it('uses the right gallery folder when the clip has two copies', async () => {
++    for (const dir of ['background', 'video']) {
++      await fs.mkdir(join(game, 'game', dir));
++      await fs.writeFile(join(game, 'game', dir, '片段.webm'), dir);
++    }
++    const scene = ['unlockCg:片段.webm -video;', 'unlockCg:片段.webm;', 'unlockCg:片段.webm -video=false;'];
++    await fs.writeFile(join(game, 'game/scene/start.txt'), scene.join('\n'));
++    const { body } = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(body.references.map(ref => [ref.line, ref.path, ref.status])).toEqual([
++      [1, 'game/video/片段.webm', 'present'], [2, 'game/background/片段.webm', 'present'],
++      [3, 'game/background/片段.webm', 'present'],
++    ]);
++    for (const [dir, lines] of [['video', [1]], ['background', [2, 3]]] as const) {
++      const preview = await post('authorAssetChange', { gameName, path: 'game/' + dir + '/片段.webm',
++        expectedWorkspaceId: workspaceId, mode: 'preview', operation: 'delete' }).expect(200);
++      expect(preview.body.canCommit).toBe(false);
++      expect(preview.body.impacts.map(hit => hit.line)).toEqual(lines);
++    }
++  });
++
++  it('protects encoded gallery references and prefers a literal percent name when one exists', async () => {
++    const path = 'game/background/图 1.png', literal = 'game/background/图%201.png';
++    await fs.mkdir(join(game, 'game/background'));
++    await fs.writeFile(join(game, path), png);
++    const scene = join(game, 'game/scene/start.txt');
++    await fs.writeFile(scene, 'unlockCg:图%201.png -name=画面;\r\n');
++    const review = async (target: string) => (await post('authorAssetChange', { gameName, path: target,
++      expectedWorkspaceId: workspaceId, mode: 'preview', operation: 'delete' }).expect(200)).body;
++    expect(await review(path)).toMatchObject({ canCommit: false, impacts: [{ line: 1, certainty: 'direct' }] });
++    await fs.writeFile(join(game, literal), png);
++    expect(await review(literal)).toMatchObject({ canCommit: false, impacts: [{ line: 1, certainty: 'direct' }] });
++    expect((await review(path)).impacts).toEqual([]);
++  });
++
++  it('refuses a gallery rename that would redirect an existing escaped command or write a shadowed URL', async () => {
++    const path = 'game/background/原图.png';
++    await fs.mkdir(join(game, 'game/background'));
++    for (const media of [path, 'game/background/图 一.png', 'game/background/图%20二.png']) await fs.writeFile(join(game, media), png);
++    const scene = join(game, 'game/scene/start.txt');
++    const current = 'unlockCg:图%20一.png;\nunlockCg:原图.png;\n';
++    await fs.writeFile(scene, current);
++    for (const destination of ['game/background/图%20一.png', 'game/background/图 二.png']) {
++      const { body } = await post('authorAssetChange', { gameName, path, destination, operation: 'move',
++        expectedWorkspaceId: workspaceId, mode: 'preview' }).expect(200);
++      expect(body.canCommit).toBe(false);
++    }
++    expect(await fs.readFile(scene, 'utf8')).toBe(current);
++  });
++
++  it.each(['move', 'move-batch'])('previews, applies and undoes a gallery %s with spaces and a literal percent', async operation => {
++    const path = 'game/background/图片 #.png', destination = 'game/background/插图 %20.png';
++    const other = { path: 'game/background/旧.png', destination: 'game/background/新.png' };
++    await fs.mkdir(join(game, 'game/background'));
++    for (const name of [path, other.path]) await fs.writeFile(join(game, name), png);
++    const scene = join(game, 'game/scene/start.txt');
++    const original = '\uFEFFunlockCg:图片 %23.png -order=1; @makenovel-node image\r\nunlockCg:旧.png;\r\nsay:图片 %23.png;\r\n';
++    await fs.writeFile(scene, original);
++    const base = { path, gameName, expectedWorkspaceId: workspaceId, mode: 'preview' };
++    const change = async (request: object) => {
++      const { body } = await post('authorAssetChange', { ...base, ...request }).expect(200);
++      expect(body.blockers).toEqual([]);
++      expect(body.files).toHaveLength(1);
++      return (await post('authorAssetChange', { ...base, ...request, mode: 'commit', expectedPlanHash: body.planHash }).expect(200)).body;
++    };
++    const batch = operation === 'move-batch';
++    const moved = await change({ operation, ...(batch ? { mappings: [{ path, destination }, other] } : { destination }) });
++    const expected = original.replace('图片 %23.png', '插图%20%2520.png');
++    expect(await fs.readFile(scene, 'utf8')).toBe(batch ? expected.replace('旧.png', '新.png') : expected);
++    const { body } = await post('authorAssetReferences', { gameName }).expect(200);
++    expect(body.references[0]).toMatchObject({ line: 1, path: destination, status: 'present' });
++    const shadow = join(game, 'game/background/图片 %23.png');
++    await fs.writeFile(shadow, Buffer.from('a different image'));
++    const review = await post('authorAssetChange', { ...base, operation: 'undo-move', moveId: moved.moveId }).expect(200);
++    expect(review.body.canCommit).toBe(false);
++    expect(await fs.readFile(shadow, 'utf8')).toBe('a different image');
++    await fs.unlink(shadow);
++    await change({ operation: 'undo-move', moveId: moved.moveId });
++    expect(await fs.readFile(scene, 'utf8')).toBe(original);
++    expect(await fs.readFile(join(game, path))).toEqual(png);
++  });
++
+   it('never follows linked media or scene directories while checking references', async () => {
+     const outside = join(root, 'outside'); await fs.mkdir(outside);
+     await fs.writeFile(join(outside, 'kept.png'), png);
+diff --git a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+index 7ba93501359edfb324b59250c18b803d55843621..a8eb39dea4311541f831a38171d4b16a4bd46598 100644
+--- a/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
++++ b/packages/terre2/src/Modules/webgal-fs/scene-asset-references.ts
+@@ -17,7 +17,10 @@ const interpolation = /(?<!\\)\{.*?\}/;
+ type Sentence = ReturnType<SceneParser['parse']>['sentenceList'][number];
+ 
+ function* resources(sentence: Sentence, command: string) {
+-  const category = contentCategory.get(command);
++  const flag = sentence.args.find(item => item.key === 'video')?.value;
++  const video = typeof flag === 'number' ? flag !== 0 : String(flag).trim().toLowerCase() === 'true';
++  const category = command === 'unlockCg' && video && /\.(mp4|webm|m4v|ogv|mov|mkv)$/i.test(sentence.content)
++    ? 'video' : contentCategory.get(command);
+   if (category && sentence.content) yield { category, expression: sentence.content };
+ 
+   if (command === 'choose') {
+@@ -53,6 +56,14 @@ export interface AssetReference {
+   raw: string;
+ }
+ 
++// Only filenames containing '%' can change whether an encoded scene reference
++// binds to an exact name or to a decoded fallback. Other missing references
++// still have a known path in the dependency graph.
++export function mediaReferenceLookup(literals: ReadonlySet<string>) {
++  return async (path: string): Promise<'present' | 'missing'> =>
++    !path.includes('%') || literals.has(path.normalize('NFC').toLowerCase()) ? 'present' : 'missing';
++}
++
+ /** Parse the saved text once, keeping the runtime's folding, voice shorthand and physical source spans. */
+ export async function* sceneAssetReferences(
+   scenePath: string, sceneRevision: string, text: string,
+@@ -76,7 +87,13 @@ export async function* sceneAssetReferences(
+         const local = category === 'scene' && parts.every(part => part === '.' || part === '..' || safeAuthorResource(part))
+           ? posix.normalize(parts.join('/')) : parts.filter((part, index) => part !== '.' || index === parts.length - 1).join('/');
+         let candidate = 'game/' + category + '/' + local;
+-        if (!safeAuthorResource(candidate) || local.includes('#')) status = 'unresolved';
++        const gallery = command === 'unlockCg' || command === 'unlockBgm';
++        if (!safeAuthorResource(candidate) || (!gallery && local.includes('#'))) status = 'unresolved';
++        else if (gallery && local.includes('%') && await fileStatus(candidate) === 'present') {
++          // Match the Player's exact filename preference, including a literal %20.
++          status = 'present';
++          path = candidate;
++        } else if (gallery && /%2f/i.test(local)) status = 'unresolved';
+         else {
+           // Media arguments are URLs in saved scenes. Catalog and write paths
+           // carry physical filenames instead, so those never decode a segment.

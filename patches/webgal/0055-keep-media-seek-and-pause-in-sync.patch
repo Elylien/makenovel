@@ -1,0 +1,27 @@
+diff --git a/packages/webgal/src/UI/Extra/useMediaPreview.ts b/packages/webgal/src/UI/Extra/useMediaPreview.ts
+index c636ad4d8c2d8a03084d36fb2420dc8f0352cca5..493edfcf59c8306355fe72f9a088ec3742bc8e1f 100644
+--- a/packages/webgal/src/UI/Extra/useMediaPreview.ts
++++ b/packages/webgal/src/UI/Extra/useMediaPreview.ts
+@@ -53,7 +53,7 @@ export function useMediaPreview<T extends HTMLMediaElement>(src: string | undefi
+       ++revision;
+       el?.pause();
+       release();
+-      update({ playing: false, loading: false });
++      update({ playing: false, loading: false, time: el?.currentTime ?? 0 });
+     }
+     const fail = () => { pause(); update({ failed: true }); };
+     function start() {
+@@ -96,7 +96,12 @@ export function useMediaPreview<T extends HTMLMediaElement>(src: string | undefi
+     toggle: () => toggle.current(),
+     seek: (time: number) => {
+       const el = media.current;
+-      if (el && Number.isFinite(time) && status.duration > 0) el.currentTime = Math.max(0, Math.min(status.duration, time));
++      if (!el || !Number.isFinite(time) || status.duration <= 0) return;
++      const position = Math.max(0, Math.min(status.duration, time));
++      el.currentTime = position;
++      // The controlled range must keep the new value before the next input.
++      // The media element may deliver timeupdate after several key presses.
++      setStatus(previous => ({ ...previous, time: position }));
+     },
+   };
+ }

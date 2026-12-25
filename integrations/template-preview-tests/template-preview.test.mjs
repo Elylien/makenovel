@@ -177,3 +177,155 @@ test('ordinary players continue restoring saved language and applying configured
   configured.render(); configured.flush();
   assert.equal(configured.ctx.shown, false); assert.deepEqual(configured.ctx.languageCalls, [[5]]);
 });
+
+const game = { dir: '作品 #1', name: '作品' };
+const plan = {
+  gameDir: game.dir, action: 'apply', current: null, replacement: '模板',
+  planHash: 'a'.repeat(64), changes: { added: ['template.json'], removed: [], modified: [] },
+  changed: true, committed: false,
+};
+
+test('template review retains its target and token, and a batch retry never resubmits a successful item', async t => {
+  const { api, checkOrApply } = load('change');
+  const mock = t.mock.method(api, 'manageTemplateControllerApplyTemplateToGame', async body => ({
+    data: { ...plan, committed: body.mode === 'commit' },
+  }));
+  const review = await checkOrApply({ game }, '模板%20一', false);
+  assert.deepEqual(review.plan, plan);
+  const ok = await checkOrApply(review, '模板%20一', true);
+  assert.ok(ok.plan.committed);
+  assert.equal(await checkOrApply(ok, '模板%20一', false), ok);
+  assert.equal(await checkOrApply(ok, '模板%20一', true), ok);
+  for (const row of [{ game }, { game, issue: '请重新检查' }, { game, plan: { ...plan, changed: false } }]) {
+    assert.equal(await checkOrApply(row, '模板%20一', true), row);
+  }
+  assert.deepEqual(mock.mock.calls.map(item => item.arguments[0]), [
+    { operation: 'apply', mode: 'preview', gameDir: game.dir, templateDir: '模板%20一', expectedPlanHash: undefined },
+    { operation: 'apply', mode: 'commit', gameDir: game.dir, templateDir: '模板%20一', expectedPlanHash: plan.planHash },
+  ]);
+});
+
+test('template review does not acknowledge an empty, mismatched or stale reply', async t => {
+  const { api, checkOrApply } = load('change');
+  let data;
+  t.mock.method(api, 'manageTemplateControllerApplyTemplateToGame', async () => ({ data }));
+  for (const item of [undefined, {}, { gameDir: '别的作品' }, { action: 'restore' }, { planHash: 'old' },
+    { current: {} }, { changes: { added: [{}], removed: [], modified: [] } }]) {
+    data = item === undefined ? undefined : { ...plan, committed: true, ...item };
+    if (item && !Object.keys(item).length) data = {};
+    const result = await checkOrApply({ game, plan }, '模板', true);
+    assert.ok(result.issue);
+    assert.equal(result.plan, undefined);
+  }
+  data = { ...plan, committed: true, planHash: 'b'.repeat(64) };
+  assert.ok((await checkOrApply({ game, plan }, '模板', true)).issue);
+});
+
+test('only verified writes refresh other editors for the same project, without retrying a completed save', async t => {
+  const { api, followTemplate, checkOrApply } = load('change');
+  const prior = globalThis.window;
+  const sent = [];
+  let bus, refreshes = 0, unavailable = false;
+  globalThis.window = {
+    BroadcastChannel: class extends EventTarget {
+      constructor() { super(); bus = this; }
+      postMessage(dir) {
+        if (unavailable) throw new Error('closed');
+        sent.push(dir);
+      }
+    },
+  };
+  try {
+    const stop = followTemplate(game.dir, () => refreshes++);
+    const emit = dir => bus.dispatchEvent(new MessageEvent('message', { data: dir }));
+    emit('其他');
+    assert.equal(refreshes, 0);
+    emit(game.dir);
+    assert.equal(refreshes, 1);
+    stop();
+    emit(game.dir);
+    assert.equal(refreshes, 1);
+    let override = {};
+    t.mock.method(api, 'manageTemplateControllerApplyTemplateToGame', async body => ({
+      data: { ...plan, committed: body.mode === 'commit', ...override },
+    }));
+    const row = await checkOrApply({ game }, '来源', false);
+    override = { changed: false };
+    assert.ok((await checkOrApply(row, '来源', true)).issue);
+    assert.deepEqual(sent, []);
+    override = {};
+    assert.ok((await checkOrApply(row, '来源', true)).plan.committed);
+    assert.deepEqual(sent, [game.dir]);
+    unavailable = true;
+    assert.ok((await checkOrApply(row, '来源', true)).plan.committed);
+  } finally {
+    if (prior === undefined) delete globalThis.window;
+    else globalThis.window = prior;
+  }
+});
+
+test('template history verifies the requested page and refuses substituted, duplicate or stale entries', async t => {
+  const { api, getTemplateBackups } = load('change');
+  const entry = n => ({ id: String(n).padStart(16, '0') + '-' + 'f'.repeat(64), time: n, name: '同名' });
+  const a = entry(3), b = entry(2), c = entry(1);
+  const page = { latestId: a.id, items: [a, b], unreadable: 0, next: b.id };
+  const read = after => getTemplateBackups({ gameDir: game.dir, latestId: a.id, after });
+  let data = page;
+  t.mock.method(api, 'manageTemplateControllerTemplateBackups', async () => ({ data }));
+  assert.deepEqual(await read(), page);
+  for (const change of [
+    { latestId: b.id }, { items: [b] }, { items: [a, b, b] }, { items: [a, { ...b, time: 3 }] },
+    { items: [a, null] }, { next: '../other' }, { unreadable: -1 }, { items: [a, c], next: b.id },
+  ]) {
+    data = { ...page, ...change };
+    await assert.rejects(read(), /备份列表/);
+  }
+  data = { latestId: a.id, items: [c], unreadable: 1 };
+  assert.deepEqual(await read(b.id), data);
+  await assert.rejects(read(c.id), /备份列表/);
+});
+
+test('restore sends only the chosen ID and will not accept a different copy or newer history', async t => {
+  const { api, checkOrApply } = load('change');
+  const latestId = '0001797600000001-' + 'a'.repeat(64);
+  const backupId = '0001797600000000-' + 'b'.repeat(64);
+  let response = { ...plan, action: 'restore', backupId, latestId, backupBytes: 21 };
+  const posts = [];
+  t.mock.method(api, 'manageTemplateControllerApplyTemplateToGame', async body => {
+    posts.push(body);
+    return { data: { ...response, committed: body.mode === 'commit' } };
+  });
+  const selected = { id: backupId, latestId };
+  const reviewed = await checkOrApply({ game, selected }, undefined, false);
+  assert.equal(reviewed.plan?.backupId, backupId);
+  const result = await checkOrApply(reviewed, undefined, true);
+  assert.equal(result.plan?.committed, true);
+  assert.deepEqual(posts.map(row => [row.backupId, row.expectedPlanHash]), [[backupId, undefined], [backupId, plan.planHash]]);
+  response = { ...response, backupId: latestId };
+  const swapped = await checkOrApply(reviewed, undefined, true);
+  assert.equal(swapped.plan, undefined);
+  assert.deepEqual(swapped.selected, selected);
+  response = { ...response, backupId, latestId: '0001797600000002-' + 'c'.repeat(64) };
+  const stale = await checkOrApply(reviewed, undefined, false);
+  assert.match(stale.issue, /备份列表已变化/);
+  assert.equal(stale.selected, undefined);
+  assert.equal(await checkOrApply(stale, undefined, true), stale);
+});
+
+test('restoring a template requires no source. Only a managed relative backup path is offered on conflict', async t => {
+  const { api, checkOrApply } = load('change');
+  const location = '.makenovel-template-history/' + 'c'.repeat(64) + '/0001234567891234-' + 'd'.repeat(64) + '/before';
+  let backup;
+  t.mock.method(api, 'manageTemplateControllerApplyTemplateToGame', async data => {
+    assert.equal(data.templateDir, undefined);
+    assert.equal(data.operation, 'restore');
+    if (backup) throw { isAxiosError: true, response: { data: { message: '作品已更改', backup } } };
+    return { data: { ...plan, action: 'recover' } };
+  });
+  assert.equal((await checkOrApply({ game }, undefined, false)).plan.action, 'recover');
+  for (backup of [location, 'C:/private', '../' + location, 'https://example.invalid', location + '/../x']) {
+    const result = await checkOrApply({ game }, undefined, false);
+    assert.equal(result.issue, '作品已更改');
+    assert.equal(result.backup, backup === location ? location : undefined);
+  }
+});

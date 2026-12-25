@@ -64,7 +64,9 @@ li details small { max-height:200px; overflow:auto }
 #credit-option,#directory-option { display:flex; width:fit-content; align-items:center; gap:6px; margin-top:16px; cursor:pointer }
 #credit-option input,#directory-option input { min-height:auto; accent-color:var(--accent-button); margin:0 }
 #directory-option:not([hidden]) + .summary { margin-top:14px }
-#reason { user-select:text }
+#diagnostic-summary,#reason { user-select:text }
+#copy-diagnostic { margin-top:10px }
+#reason { margin-top:6px; max-height:14rem; overflow:auto }
 pre,output { font:13px/1.7 Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--canvas); padding:14px 16px; border-radius:6px; margin:14px 0 0; display:block; color:var(--text-main) }
 .file-controls input { flex:1; min-width:100px }
 table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; table-layout:fixed; font-variant-numeric:tabular-nums }

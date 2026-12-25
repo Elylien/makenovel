@@ -57,7 +57,9 @@ function runRelease(node, request) {
         let response;
         try { response = JSON.parse(stdout); }
         catch { return reject(new Error('未能核对发布结果，请检查目标目录。' + String(stderr || '').slice(-450))); }
-        if (error || response.error || !response.result) return reject(new Error(response.error || '发布操作未完成。'));
+        if (error || response.error || !response.result) {
+          return reject(Object.assign(new Error(response.error || '发布操作未完成。'), { copyDenial: response.copyDenial }));
+        }
         resolve(response.result);
       });
   });
@@ -270,7 +272,8 @@ function openReleaseWindow({ parent, gameName, format, origin, nodePath, manifes
         default: throw new Error('未知发布操作。');
       }
     } catch (error) {
-      return { error: error.message, stale: !plan && (action === 'check' || action === 'publish') };
+      return { error: error.message, stale: !plan && (action === 'check' || action === 'publish'),
+        copyDenial: action === 'publish' ? error.copyDenial : undefined };
     } finally { busy = false; }
   });
   void win.loadURL(url).catch(error => {

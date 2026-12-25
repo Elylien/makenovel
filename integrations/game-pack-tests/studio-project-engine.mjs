@@ -51,13 +51,17 @@ function archiveContents(asar, file) {
   return entries;
 }
 
-async function compareDeliveries(asar, directory, extracted) {
+async function compareDeliveries(asar, directory, extracted, zipOnly) {
   const archive = 'resources/app.asar';
   const direct = await snapshot(directory);
   const fromZip = await snapshot(extracted);
   const containers = [direct[archive], fromZip[archive]];
   assert(containers.every(hash => /^[a-f0-9]{64}$/.test(hash)));
   assert(fromZip['开始游戏.txt'] && direct['d3dcompiler_47.dll']);
+  if (zipOnly) {
+    sameHashes(direct, fromZip, '两次解压的自带引擎游戏');
+    delete direct['开始游戏.txt'];
+  }
   delete fromZip['开始游戏.txt'];
   delete direct[archive];
   delete fromZip[archive];
@@ -69,7 +73,7 @@ async function compareDeliveries(asar, directory, extracted) {
 
 export async function checkProjectEngine({
   studio, project, folder, snap, step, button, opened, menu, accept, closeWindow, stop, result, start,
-  extractDelivery, openGame, play, savedClose, resumeIn,
+  extractDelivery, openGame, play, savedClose, resumeIn, zipOnly,
 }) {
   const services = path.resolve(studio, 'resources/services/terre');
   const { marker, source } = await fixture(project, path.join(services, 'assets/templates'));
@@ -113,18 +117,23 @@ export async function checkProjectEngine({
   await publish('zip');
   assert.deepEqual(await fs.readdir(folder('delivery')), [path.basename(result.zip)]);
   const seal = await fs.readFile(path.join(project, MANIFEST_PATH), 'utf8');
-  await page.locator('input[name=format][value=directory]').check();
-  await idle();
-  await publish('directory');
+  if (!zipOnly) {
+    await page.locator('input[name=format][value=directory]').check();
+    await idle();
+    await publish('directory');
+  }
   assert.equal(await fs.readFile(path.join(project, MANIFEST_PATH), 'utf8'), seal);
-  assert.deepEqual(await app.evaluate(() => globalThis.deliveryChoosers), ['选择此文件夹', '选择此文件夹']);
+  assert.deepEqual(await app.evaluate(() => globalThis.deliveryChoosers),
+    zipOnly ? ['选择此文件夹'] : ['选择此文件夹', '选择此文件夹']);
   await closeWindow(page);
   await stop();
   const extracted = await extractDelivery(result.zip, '自带引擎 #100% %20');
   const index = JSON.parse(seal);
   const asar = createRequire(path.join(services, 'package.json'))('@electron/asar');
-  const compared = await compareDeliveries(asar, result.directory, extracted);
-  for (const root of [result.directory, extracted]) {
+  if (zipOnly) result.secondExtraction = await extractDelivery(result.zip, '自带引擎移交');
+  const first = zipOnly ? result.secondExtraction : result.directory;
+  const compared = await compareDeliveries(asar, first, extracted, zipOnly);
+  for (const root of [first, extracted]) {
     const file = path.join(root, 'resources/app.asar');
     const read = name => asar.extractFile(file, path.join('public', name));
     const names = asar.listPackage(file).map(name => name.replaceAll('\\', '/'));
@@ -135,12 +144,14 @@ export async function checkProjectEngine({
   }
   result.extracted = extracted;
   result.delivery = { files: index.files.length, manifestHash: index.manifestHash, compared };
-  step('Checked the custom entry point, complete sealed game and excluded author metadata in both independent Windows exports.');
+  step('Checked the custom entry point, complete sealed game and excluded author metadata in ' +
+    (zipOnly ? 'two ZIP extractions.' : 'both independent Windows exports.'));
   const profile = 'custom-engine';
-  const game = await openGame(result.directory, profile);
+  const game = await openGame(first, profile);
   assert.equal(await game.locator('html').getAttribute('data-custom-engine'), marker);
   await play(game, true, 'custom-player');
   await savedClose(game);
   await resumeIn(extracted, profile, '第一个结局', 'custom-resume');
-  step('Played the directory build and continued the same ending from the ZIP extraction after closing the game.');
+  step(zipOnly ? 'Played one extraction and continued the same ending from the other after closing the game.'
+    : 'Played the directory build and continued the same ending from the ZIP extraction after closing the game.');
 }

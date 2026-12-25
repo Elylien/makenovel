@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { verifyRuntimeParser } from '../patch-tests/verify-runtime-parser.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -16,9 +17,7 @@ await build({
   outdir: bundleRoot, outExtension: { '.js': '.mjs' }, bundle: true,
   platform: 'browser', format: 'esm', target: 'es2017',
 });
-const runtimeRoot = path.join(projectRoot, 'vendor/WebGAL');
-if (execFileSync('git', ['rev-parse', 'HEAD'], { cwd: runtimeRoot, encoding: 'utf8' }).trim() !== 'd0318e6c4cdb8b04bb5d891f40368cff3c6efc85') throw new Error('Runtime parser must be the locked upstream commit.');
-execFileSync('git', ['diff', '--exit-code', 'HEAD', '--', 'packages/parser/src'], { cwd: runtimeRoot, stdio: 'pipe' });
+await verifyRuntimeParser(projectRoot);
 const run = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./scene-identity.test.mjs', import.meta.url))], {
   stdio: 'inherit', env: { ...process.env, SCENE_IDENTITY_TEST_BUNDLE: bundleRoot },
 });

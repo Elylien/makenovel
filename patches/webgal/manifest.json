@@ -184,6 +184,42 @@
     {
       "file": "0046-scope-favorite-audition-errors.patch",
       "sha256": "a52635899cafc0fa32b5849b6b5f5ca1a1a77b66a38c178f1949b736a649e3b0"
+    },
+    {
+      "file": "0047-reload-template-styles-and-fonts-without-changing-assets.patch",
+      "sha256": "9cd2334f5ad18ebb2b22bb3e0e23c11249a2e3212532dc14ccd6e94c28b7e007"
+    },
+    {
+      "file": "0048-preview-literal-animation-paths-and-clear-the-template-canvas.patch",
+      "sha256": "6412097a6533107aa09714e90ff3cc1d36dc0a43196493e51279b08c71a8d0f5"
+    },
+    {
+      "file": "0049-navigate-unlocked-scenes-and-protect-flowchart-progress.patch",
+      "sha256": "3beee9d7ce9360eedb1b318840a0f5a2065bb6c859ad1df7f56c9aa302a363bc"
+    },
+    {
+      "file": "0050-guard-slot-overwrites-and-unify-player-menus.patch",
+      "sha256": "a68cff31b17d2d6f20b3e76eec03daa29b2eeeba7e6bdb353c6e98ee63e7d05e"
+    },
+    {
+      "file": "0051-make-player-resets-atomic-and-recoverable.patch",
+      "sha256": "95a0507b8f08da905fa6e05c8b939701e638269b12b60961fde303090d1b13f0"
+    },
+    {
+      "file": "0052-restore-node-dialogue-and-isolate-history-voice-preview.patch",
+      "sha256": "38e01727db4f9dc8a411e907f0985bffaca574712da8adaab11a5c83693b0dd3"
+    },
+    {
+      "file": "0053-isolate-appreciation-media-and-navigate-unlocked-art.patch",
+      "sha256": "79bb39e010177555e6f84db3c171db8ba5bae233ef94a88e40dd848c44e82153"
+    },
+    {
+      "file": "0054-settle-return-checkpoints-before-continuing-or-closing.patch",
+      "sha256": "5848a5a75d7a56fb522851f06d1034f91896f4053e223e49c265e65ff65dfdfa"
+    },
+    {
+      "file": "0055-keep-media-seek-and-pause-in-sync.patch",
+      "sha256": "70f37bb50c6c97e19c265e791554ee0171262e2c834d92e19fa5bbf90fbf50eb"
     }
   ]
 }

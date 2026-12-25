@@ -2,9 +2,19 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { resolveConfig, classifyNavigation, currentGameUrl } = require('./config.cjs');
+const { resolveConfig, classifyNavigation, libraryHelpTopic, currentGameUrl } = require('./config.cjs');
 const root = path.resolve(__dirname, '..');
 const defaults = { resourcesPath: path.join(root, 'resources'), appData: path.join(root, '.scratch', 'appdata'), appPath: __dirname };
+
+test('library help follows the trusted dashboard or template route without relying on rendered tabs', () => {
+  const origin = 'http://127.0.0.1:3011';
+  for (const route of ['/#/dashboard/template', '/index.html#/template/%E7%A9%BA%20%23%25', '/#/template/game'])
+    assert.equal(libraryHelpTopic(origin + route, origin), 'templates');
+  for (const url of [origin + '/#/dashboard/game', origin + '/#/game/template', origin + '/#/template/',
+    origin + '/games/test/#/dashboard/template', origin + '/#/dashboard/templates',
+    'http://user@127.0.0.1:3011/#/dashboard/template', 'https://example.org/#/dashboard/template', 'about:blank', ''])
+    assert.equal(libraryHelpTopic(url, origin), 'library');
+});
 
 test('packaged configuration uses bundled services and writable per-user author data', () => {
   const config = resolveConfig({ ...defaults, env: {} });

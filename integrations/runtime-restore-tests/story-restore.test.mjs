@@ -48,6 +48,46 @@ test('production close checks version, keeps A after write failure and continues
   assert.equal(p.h.stage.showText, 'B');
 });
 
+test('a guarded manual slot checks the exact displayed save even if the save time is unchanged', async t => {
+  const p = await page(t, new Map([['game/scene/start.txt', 'say:A;\nsay:B;\nend;']]));
+  await p.advance();
+  const index = 7;
+  const key = p.h.WebGAL.gameKey + '-saves' + index;
+  const first = p.runtime.generateCurrentStageData(index, false);
+  await p.runtime.writeSaveSlot(index, first, null);
+  const next = structuredClone(first);
+  next.nowStageState.showText = 'Other window';
+  p.h.disk.set(key, structuredClone(next));
+  const count = p.h.storageWrites.length;
+  for (const previous of [null, first]) {
+    await assert.rejects(p.runtime.writeSaveSlot(index, first, previous), /存档 7 已变化/);
+    assert.deepEqual(p.h.disk.get(key), next);
+    assert.deepEqual(p.h.storeState.saveData.saveData[index], next);
+    assert.equal(p.h.storageWrites.length, count);
+  }
+  await p.runtime.writeSaveSlot(index, first, next);
+  assert.deepEqual(p.h.disk.get(key), first);
+  p.h.disk.delete(key);
+  await assert.rejects(p.runtime.writeSaveSlot(index, first, first), /本次未覆盖/);
+  assert.equal(p.h.disk.has(key), false);
+  assert.equal(p.h.storeState.saveData.saveData[index], null);
+});
+
+test('two saves from the same empty preview cannot silently replace one another', async t => {
+  const p = await page(t, new Map([['game/scene/start.txt', 'say:A;\nend;']]));
+  await p.advance();
+  const key = p.h.WebGAL.gameKey + '-saves200';
+  const wanted = p.runtime.generateCurrentStageData(200, false);
+  const later = structuredClone(wanted);
+  later.nowStageState.showText = 'Later';
+  const first = p.runtime.writeSaveSlot(200, wanted, null);
+  const second = assert.rejects(p.runtime.writeSaveSlot(200, later, null), /本次未覆盖/);
+  await Promise.all([first, second]);
+  assert.deepEqual(p.h.disk.get(key), wanted);
+  assert.deepEqual(p.h.storageWrites.filter(k => k === key), [key]);
+  assert.deepEqual(p.h.storeState.saveData.saveData[200], wanted);
+});
+
 test('exit waits for a queued slot write and observes its rejection, even at the title', async t => {
   const p = await page(t, new Map([['game/scene/start.txt', 'say:A;\nend;']]));
   await p.advance();

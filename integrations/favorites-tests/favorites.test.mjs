@@ -316,6 +316,29 @@ test('voice verification supplies decoded canonical filename to the manifest rea
   const entry=(await h.api.favoriteBacklog(item))[0];const url=await h.api.verifyFavoriteVoice(entry);
   URL.revokeObjectURL(url);assert.equal(h.voicePath,'game/vocal/a#b%.wav');
 });
+test('history auditions use the current edition and verified local audio without writing favorites', async () => {
+  const h = await harness(), item = h.item();
+  item.currentStageState.vocal = './game/vocal/a%23b%25.wav';
+  const url = await h.api.verifyHistoryVoice(item);
+  try {
+    const audio = await fetch(url);
+    assert.equal(audio.headers.get('content-type'), 'audio/wav');
+    assert.deepEqual([...new Uint8Array(await audio.arrayBuffer())], [1, 2, 3]);
+    assert.equal(h.voicePath, 'game/vocal/a#b%.wav');
+  } finally { URL.revokeObjectURL(url); }
+  h.voicePath = '';
+  for (const path of ['https://example.test/a.wav', './game/vocal/../bgm/a.wav', './game/vocal/a%2fb.wav', '']) {
+    item.currentStageState.vocal = path;
+    await assert.rejects(h.api.verifyHistoryVoice(item), /路径无效|不属于当前作品/);
+  }
+  const stale = h.item();
+  stale.makenovel.manifestHash = 'b'.repeat(64);
+  await assert.rejects(h.api.verifyHistoryVoice(stale), /当前版本无法试听/);
+  assert.equal(h.voicePath, '');
+  h.readVerifiedVocalAsset = async () => { throw Error('语音内容已经改变'); };
+  await assert.rejects(h.api.verifyHistoryVoice(h.item()), /已经改变/);
+  assert.deepEqual(await h.api.loadFavorites(), []);
+});
 test('changed/missing voice is reported without deleting a text favorite',async()=>{
   const h=await harness();const entry=await add(h);h.readVerifiedVocalAsset=async()=>{throw new Error('语音内容已经改变');};
   await assert.rejects(()=>h.api.verifyFavoriteVoice(entry),/已经改变/);assert.deepEqual(await h.api.loadFavorites(),[entry]);

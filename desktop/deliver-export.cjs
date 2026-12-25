@@ -195,7 +195,9 @@ async function deliverExport({ verified, parent, logRoot, gamesRoot, credits }) 
       try { await fs.copyFile(input, output, constants.COPYFILE_EXCL); }
       catch (error) {
         if (!['EPERM', 'EACCES'].includes(error.code)) throw error;
-        throw new Error(`Windows 拒绝复制“${path.basename(input)}”（${error.code}）。请检查写入权限和防护记录。\n${error.message}`);
+        const copyDenial = { stage: 'delivery', at: new Date().toISOString(), code: error.code, file: path.basename(input) };
+        const message = `Windows 拒绝复制“${copyDenial.file}”（${error.code}）。请检查写入权限和防护记录。\n${error.message}`;
+        throw Object.assign(new Error(message), { copyDenial });
       }
       if (await digest(output, destination) !== hash) throw new Error(`交付副本校验失败：${name}`);
     }
@@ -220,9 +222,10 @@ async function deliverExport({ verified, parent, logRoot, gamesRoot, credits }) 
     // Never clean an old export, another delivery, or any player data.
     await plainDirectory(destination);
     const markerStat = await fs.lstat(marker).catch(() => null);
+    const reason = error.copyDenial ? error.copyDenial.at + ' ' + error.message.split('\n', 1)[0] : String(error.message);
     if (!markerStat || (markerStat.isFile() && !markerStat.isSymbolicLink()))
-      await fs.writeFile(marker, initial + String(error.message) + '\n', { flag: markerStat ? 'w' : 'wx' }).catch(() => {});
-    throw new Error(`交付未完成。诊断目录：${destination}\n${error.message}`);
+      await fs.writeFile(marker, initial + reason + '\n', { flag: markerStat ? 'w' : 'wx' }).catch(() => {});
+    throw Object.assign(new Error(`交付未完成。诊断目录：${destination}\n${error.message}`), { copyDenial: error.copyDenial });
   }
 }
 

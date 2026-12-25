@@ -1,0 +1,28 @@
+diff --git a/packages/terre2/src/Modules/manage-game/desktop-export.ts b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+index 73710187d734243aa95827d104b20301e67e5fd2..bbdff21581b8047c6b663a91940e28b569b21c41 100644
+--- a/packages/terre2/src/Modules/manage-game/desktop-export.ts
++++ b/packages/terre2/src/Modules/manage-game/desktop-export.ts
+@@ -239,10 +239,19 @@ export async function exportDesktopGame(options: DesktopExportOptions): Promise<
+     await fs.writeFile(path.join(outputDirectory, 'makenovel-export.json'), JSON.stringify({ schemaVersion: 1, ...receipt }, null, 2) + '\n', { flag: 'wx' });
+     return receipt;
+   } catch (error) {
+-    // Keep the incomplete new directory for diagnosis; never reuse it or remove another export.
+-    if (error.syscall === 'copyfile' && (error.code === 'EPERM' || error.code === 'EACCES')) {
+-      const name = path.basename(error.path || error.dest || '文件');
+-      throw new Error(`Windows 拒绝复制“${name}”（${error.code}），导出未完成。请检查目标目录的写入权限和安全软件的拦截记录，处理后重新导出。请勿分发此目录。诊断目录：${outputDirectory}。${error.message}`);
++    const at = new Date().toISOString();
++    const copyDenied = error.syscall === 'copyfile' && (error.code === 'EPERM' || error.code === 'EACCES');
++    // This fresh folder may already contain an executable. Mark it without
++    // writing local paths, replacing any file or masking the original failure.
++    try {
++      await plainDirectory(outputDirectory);
++      await fs.writeFile(path.join(outputDirectory, 'MAKENOVEL_EXPORT_INCOMPLETE.txt'),
++        `导出未完成，请勿运行或分发此目录。\n${at}${copyDenied ? ' ' + error.code : ''}\n`, { flag: 'wx' });
++    } catch { /* The output folder itself may be unwritable. */ }
++    if (copyDenied) {
++      const file = path.basename(error.path || error.dest || '文件');
++      const message = `Windows 拒绝复制“${file}”（${error.code}），导出未完成。请检查目标目录的写入权限和安全软件的拦截记录，处理后重新导出。请勿分发此目录。诊断目录：${outputDirectory}。${error.message}`;
++      throw Object.assign(new Error(message), { copyDenial: { stage: 'export', at, code: error.code, file } });
+     }
+     throw new Error(`Windows 导出未通过校验，未报告成功。诊断目录：${outputDirectory}。${error.message}`);
+   }

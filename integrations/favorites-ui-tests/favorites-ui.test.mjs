@@ -41,7 +41,7 @@ const load=name=>import(pathToFileURL(path.join(process.env.FAVORITES_UI_BUNDLE,
 const {FavoriteVoicePlayer}=await load('voice');
 const {useFavorites}=await load('hook');
 const {Favorites,selectFavorites}=await load('panel');
-const {Backlog}=await load('backlog');
+const {Backlog,historyResults}=await load('backlog');
 const {System}=await load('system');
 
 // Bundles retain WebGAL's singleton reference, exactly like a live page. New
@@ -56,13 +56,13 @@ class Audio {
   removeAttribute(){this.src='';}
   load(){}
 }
-function voiceFixture(){const voice=new Audio('game/vocal/current.wav');voice.paused=false;const audios=[],events=[],released=[];let context='one',current=voice,history=0;
+function voiceFixture(){const voice=new Audio('game/vocal/current.wav');voice.paused=false;const audios=[],events=[],released=[];let context='one',current=voice;
   const player=new FavoriteVoicePlayer({createAudio:url=>{const a=new Audio(url);audios.push(a);return a;},currentVoice:()=>current,
-    releaseAudioUrl:url=>released.push(url),stopHistory:()=>history++,volume:()=>.4,context:()=>context,onState:(...args)=>events.push(args)});
-  return{player,voice,audios,events,released,get history(){return history;},setContext:value=>{context=value;},setCurrent:value=>{current=value;}};}
+    releaseAudioUrl:url=>released.push(url),volume:()=>.4,context:()=>context,onState:(...args)=>events.push(args)});
+  return{player,voice,audios,events,released,setContext:value=>{context=value;},setCurrent:value=>{current=value;}};}
 
 test('audition only mutes original voice, preserving its play state and clock',async()=>{const h=voiceFixture();await h.player.play('one','game/vocal/one.wav');
-  assert.equal(h.voice.muted,true);assert.equal(h.voice.paused,false);assert.equal(h.voice.currentTime,2);assert.equal(h.audios[0].volume,.4);assert.equal(h.history,1);
+  assert.equal(h.voice.muted,true);assert.equal(h.voice.paused,false);assert.equal(h.voice.currentTime,2);assert.equal(h.audios[0].volume,.4);
   h.player.stop();await tick();assert.equal(h.audios[0].paused,true);assert.equal(h.voice.muted,false);assert.equal(h.voice.playCalls,0);assert.equal(h.voice.pauseCalls,0);assert.deepEqual(h.released,['game/vocal/one.wav']);});
 test('switching favorites keeps original voice muted until explicit stop',async()=>{const h=voiceFixture();await h.player.play('one','one');await h.player.play('two','two');
   assert.equal(h.audios[0].paused,true);assert.equal(h.voice.muted,true);h.player.stop();assert.equal(h.voice.muted,false);assert.equal(h.voice.playCalls,0);});
@@ -70,8 +70,8 @@ test('late rejection from cancelled audio cannot stop a newer favorite',async()=
   h.player.env.createAudio=url=>{const a=new Audio(url);if(!h.audios.length)a.promise=d.promise;h.audios.push(a);return a;};
   const first=h.player.play('one','one');await h.player.play('two','two');d.reject(Error('late'));await first;
   assert.equal(h.audios[1].paused,false);assert.deepEqual(h.events.at(-1),['two','']);h.player.dispose();});
-test('decode failure stops audition, restores mute, and reports text remains',async()=>{const h=voiceFixture();await h.player.play('one','bad');h.audios[0].onerror();
-  assert.equal(h.audios[0].paused,true);assert.equal(h.voice.muted,false);assert.equal(h.voice.playCalls,0);assert.match(h.events.at(-1)[1],/文本收藏仍保留/);});
+test('decode failure stops audition, restores mute, and reports the audio failure',async()=>{const h=voiceFixture();await h.player.play('one','bad');h.audios[0].onerror();
+  assert.equal(h.audios[0].paused,true);assert.equal(h.voice.muted,false);assert.equal(h.voice.playCalls,0);assert.match(h.events.at(-1)[1],/语音无法播放/);});
 test('normal audio end releases element and restores original mute value',async()=>{const h=voiceFixture();h.voice.muted=true;await h.player.play('one','one');h.audios[0].onended();
   assert.equal(h.audios[0].src,'');assert.equal(h.voice.muted,true);assert.equal(h.voice.playCalls,0);assert.deepEqual(h.events.at(-1),['','']);});
 test('session change and disposal releases only owned media and mute',async()=>{const h=voiceFixture();await h.player.play('one','one');h.setContext('two');h.player.dispose();
@@ -150,7 +150,37 @@ function historyRows(s, count) {
     id, currentStageState: { showText: 'line ' + id, showName: '', vocal: '' }, saveScene: { currentSentenceId: id },
   }));
   s.WebGAL.backlogManager.getBacklog = () => rows;
+  return rows;
 }
+
+test('history search preserves the original index and refuses to jump to a changed row', async () => {
+  const s = fixture(), rows = historyRows(s, 58);
+  rows[3].currentStageState.showName = '甲';
+  rows[15].saveScene.sceneName = 'ChapterA.txt';
+  assert.deepEqual(historyResults(rows, ' 甲 ').map(r => r.index), [3]);
+  assert.deepEqual(historyResults(rows, 'CHAPTERa').map(r => r.index), [15]);
+  assert.deepEqual(historyResults(rows, 'line 5').map(r => r.index), [57,56,55,54,53,52,51,50,5]);
+  globalThis.IntersectionObserver = undefined;
+  globalThis.document = {};
+  const h = new Hooks(), render = () => h.render(Backlog);
+  const filter = value => find(render(), n => n.type === 'input').props.onChange({target:{value}});
+  render(); await tick();
+  assert.equal(all(render(), n => n.type === 'article').length, 20);
+  button(render(), '加载更早记录').props.onClick();
+  assert.equal(all(render(), n => n.type === 'article').length, 40);
+  filter('不存在');
+  assert.match(text(render()), /无匹配台词/);
+  filter('甲');
+  button(render(), '回到此句').props.onClick(); await tick();
+  assert.equal(s.jumpIndex, 3);
+  const stale = button(render(), '回到此句');
+  rows[3] = structuredClone(rows[3]);
+  stale.props.onClick(); await tick();
+  assert.equal(s.jumps, 1);
+  filter('');
+  assert.equal(all(render(), n => n.type === 'article').length, 20);
+  h.unmount();
+});
 
 test('returning from favorites attaches the next page observer to the new history rows', async () => {
   const s = fixture();
@@ -373,6 +403,41 @@ for(const boundary of ['session','scene','scene-lock','blur','hidden','inactive'
   if(boundary==='new-native-voice')h.handlers.get('play')({target:{id:'currentVocal'}});
   assert.equal(h.audios[0].paused,true);assert.equal(h.vocal.muted,false);assert.equal(h.vocal.playCalls,0);assert.equal(h.vocal.pauseCalls,0);assert.deepEqual(h.released,['blob:a']);h.h.unmount();assert.equal(h.s.visualListeners.size,0);
 });
+test('history revokes superseded previews on filtering, blur and tab switches', async () => {
+  const h = panelFixture(controller()), rows = historyRows(h.s, 2);
+  for (const item of rows) item.currentStageState.vocal = 'local.wav';
+  const render = () => h.h.render(Backlog);
+  const filter = value => find(render(), n => n.type === 'input').props.onChange({target:{value}});
+  const pending = deferred();
+  h.s.verifyVoice = item => item === rows[1] ? pending.promise : Promise.resolve('blob:earlier');
+  render(); await tick();
+  button(render(), '试听语音').props.onClick();
+  assert.ok(button(render(), '取消载入'));
+  button(render(), '试听语音').props.onClick(); await tick();
+  pending.resolve('blob:later'); await tick();
+  assert.equal(h.vocal.muted, true);
+  assert.deepEqual(h.released, ['blob:later']);
+  assert.equal(h.audios.length, 1);
+  filter('line 1'); render();
+  assert.equal(h.vocal.muted, false);
+  assert.equal(h.audios[0].paused, true);
+  assert.deepEqual(h.released, ['blob:later', 'blob:earlier']);
+  h.s.verifyVoice = async () => 'blob:active';
+  button(render(), '试听语音').props.onClick(); await tick();
+  assert.equal(h.vocal.muted, true);
+  h.windowHandlers.get('blur')();
+  assert.equal(h.vocal.muted, false);
+  const delayed = deferred();
+  h.s.verifyVoice = () => delayed.promise;
+  button(render(), '试听语音').props.onClick();
+  button(render(), '收藏列表').props.onClick(); render();
+  delayed.resolve('blob:cancelled'); await tick();
+  assert.deepEqual(h.released, ['blob:later', 'blob:earlier', 'blob:active', 'blob:cancelled']);
+  assert.equal(h.audios.length, 2);
+  assert.equal(h.handlers.size, 0);
+  h.h.unmount();
+});
+
 test('native history exposes collection toggles while preserving original return action',async()=>{const s=fixture();s.WebGAL.backlogManager.getBacklog=()=>[{id:'a',currentStageState:{showText:'台词',showName:'林',vocal:''},saveScene:{currentSentenceId:2}}];
   globalThis.IntersectionObserver=class{observe(){}disconnect(){}};globalThis.document={querySelector:()=>null};const h=new Hooks();const render=()=>h.render(Backlog);render();await tick();
   const tree=render();assert.ok(button(tree,'收藏'));assert.ok(button(tree,'收藏列表'));assert.ok(find(tree,n=>n.type==='Return'));button(tree,'收藏').props.onClick({stopPropagation(){}});await tick();
@@ -385,12 +450,29 @@ test('history collection and tab keyboard path blocks game shortcuts but permits
   assert.equal(s.actions.length,0);
   for(const input of [true,false]){root.props.onKeyDown({key:'Escape',nativeEvent:{isComposing:input},target:{closest:()=>input?{}:null},stopPropagation(){},preventDefault(){}});}
   assert.deepEqual(s.actions,[{component:'showBacklog',visibility:false},{component:'showTextBox',visibility:true}]);h.unmount();});
-test('reset settings explicitly replaces only the persisted options',async()=>{const s=fixture();const h=new Hooks();const tree=h.render(System);
-  const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.resetSettings'));
-  reset.props.functionList[1]();s.dialog.leftFunc();assert.equal(s.actions[0].type,'resetOptions');assert.equal(s.userResetScope,'reset-options');h.unmount();});
-test('clear-all waits for collection persistence before clearing native data',async()=>{const s=fixture();const d=deferred();s.clear=()=>d.promise;const h=new Hooks();const tree=h.render(System);
-  const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.clearAll'));
-  reset.props.functionList[2]();s.dialog.leftFunc();assert.equal(s.actions.length,0);d.resolve([]);await tick();assert.equal(s.actions[0].type,'resetAll');assert.equal(s.userResetScope,'reset-all');assert.equal(s.writes,4);h.unmount();});
-test('failed collection clear stops native clear and reports failure',async()=>{const s=fixture();s.clear=async()=>{throw Error('损坏数据');};const h=new Hooks();const tree=h.render(System);
-  const reset=find(tree,n=>n.type==='NormalButton'&&Array.isArray(n.props.textList)&&n.props.textList.includes('resetData.options.clearAll'));
-  reset.props.functionList[2]();s.dialog.leftFunc();await tick();assert.equal(s.actions.length,0);assert.equal(s.writes,0);assert.deepEqual(s.errors,['损坏数据']);h.unmount();});
+test('reset settings is separate from clearing slots or all player data', () => {
+  const s = fixture();
+  const h = new Hooks();
+  const tree = h.render(System);
+  const controls = find(tree, n => n.type === 'SaveDataTools').props.controls;
+  assert.equal(controls.all, 'resetData.options.clearAll');
+  assert.equal(controls.saves, 'resetData.options.clearGameSave');
+  controls.resetSettings();
+  assert.equal(s.actions.length, 0);
+  s.dialog.leftFunc();
+  assert.equal(s.actions[0].type, 'resetOptions');
+  assert.equal(s.userResetScope, 'reset-options');
+  assert.equal(s.writes, 1);
+  h.unmount();
+});
+test('the menu never starts individual collection, flowchart or slot deletes', () => {
+  const s = fixture();
+  const h = new Hooks();
+  const tree = h.render(System);
+  assert.equal(find(tree, n => n.type === 'NormalButton' && n.props.textList.includes('resetData.options.clearAll')), undefined);
+  const controls = find(tree, n => n.type === 'SaveDataTools').props.controls;
+  assert.deepEqual(Object.keys(controls).filter(k => typeof controls[k] === 'function'), ['resetSettings']);
+  assert.equal(s.writes, 0);
+  assert.equal(s.actions.length, 0);
+  h.unmount();
+});

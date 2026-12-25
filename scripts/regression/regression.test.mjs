@@ -1,12 +1,16 @@
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { verifyRuntimeParser } from '../../integrations/patch-tests/verify-runtime-parser.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { commands, inventory, missing, readJson, root, select, sharedResources, suites } from './suites.mjs';
+import { commands, inventory, missing, readJson, root, select, selectStudioZips, sharedResources, suites } from './suites.mjs';
 import { analyze, redact, summarize } from './results.mjs';
 import { parseOptions, runRows, runSuite } from './run.mjs';
 import { localBrowser } from '../../integrations/game-pack-tests/help-browser.cjs';
+import { captureEvidence } from '../../integrations/game-pack-tests/browser-state.mjs';
 
 const scripts = readJson(path.join(root, 'package.json')).scripts;
 const tap = (passed, failed = 0, skipped = 0) => [
@@ -19,6 +23,49 @@ const temp = (t, parent = os.tmpdir()) => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
+
+test('parser checks replay reviewed sources in a private index and reject missing, added or edited files', async t => {
+  const folder = temp(t);
+  const runtime = path.join(folder, 'vendor/WebGAL');
+  const source = path.join(runtime, 'packages/parser/src');
+  const patches = path.join(folder, 'patches/webgal');
+  fs.mkdirSync(source, { recursive: true });
+  fs.mkdirSync(patches, { recursive: true });
+  const git = (...args) => execFileSync('git', [
+    '-c', 'core.autocrlf=false', '-c', 'user.name=MakeNovel test', '-c', 'user.email=test@example.invalid',
+    '-c', 'core.hooksPath=' + path.join(folder, 'hooks'), '-c', 'commit.gpgSign=false', ...args,
+  ], { cwd: runtime, stdio: 'pipe', encoding: 'utf8' });
+  git('init', '-q');
+  const write = (name, contents) => fs.writeFileSync(path.join(source, name), contents);
+  write('style.ts', 'old\n');
+  write('script.ts', 'untouched\n');
+  git('add', '.');
+  git('commit', '-qm', 'fixture');
+  const baseCommit = git('rev-parse', 'HEAD').trim();
+  fs.writeFileSync(path.join(folder, 'upstream.lock.json'), JSON.stringify({ upstreams: [{ name: 'WebGAL', commit: baseCommit }] }));
+  write('style.ts', 'reviewed\n');
+  const bytes = git('diff', '--binary');
+  const file = '0001-style.patch';
+  fs.writeFileSync(path.join(patches, file), bytes);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  fs.writeFileSync(path.join(patches, 'manifest.json'), JSON.stringify({ baseCommit, patches: [{ file, sha256 }] }));
+  fs.writeFileSync(path.join(runtime, 'outside.txt'), 'unrelated user changes\n');
+  git('add', 'outside.txt');
+  const staged = git('diff', '--cached');
+  await Promise.all([verifyRuntimeParser(folder), verifyRuntimeParser(folder)]);
+  write('style.ts', 'old\n');
+  await assert.rejects(verifyRuntimeParser(folder), /style\.ts/);
+  write('style.ts', 'reviewed\n');
+  write('extra.ts', 'new\n');
+  await assert.rejects(verifyRuntimeParser(folder), /extra\.ts/);
+  fs.unlinkSync(path.join(source, 'extra.ts'));
+  fs.unlinkSync(path.join(source, 'script.ts'));
+  await assert.rejects(verifyRuntimeParser(folder), /script\.ts/);
+  write('script.ts', 'untouched\n');
+  fs.appendFileSync(path.join(patches, file), '\n');
+  await assert.rejects(verifyRuntimeParser(folder), /digest changed/);
+  assert.equal(git('diff', '--cached'), staged);
+});
 
 test('every root test has one inventory entry and adding, losing or duplicating scripts is visible', () => {
   inventory(scripts);
@@ -101,6 +148,18 @@ test('installer verifies the player once and window automation follows the selec
   assert.deepEqual(commands(blank.at(-1), scripts, { studio: 'S', player: 'P' }, root)[0].slice(-3), ['S', '--blank', 'P']);
   assert.deepEqual(blank.at(-1).scenarios, ['blank']);
   assert.ok(plan.find(s => s.id === 'test:studio-blank-native').after.includes('installer'));
+  const templates = select('windows', ['studio-templates-native']);
+  assert.deepEqual(templates.map(s => s.id), ['desktop:verify', 'test:studio-templates-native']);
+  assert.deepEqual(commands(templates.at(-1), scripts, { studio: 'S' }, root)[0].slice(-2), ['S', '--templates']);
+  assert.deepEqual(templates.at(-1).scenarios, ['templates']);
+  const json = select('windows', ['studio-json-native']);
+  assert.deepEqual(json.map(s => s.id), ['desktop:verify', 'player:verify', 'test:studio-json-native']);
+  assert.deepEqual(commands(json.at(-1), scripts, { studio: 'S', player: 'P' }, root)[0].slice(-3), ['S', '--json', 'P']);
+  assert.deepEqual(json.at(-1).scenarios, ['json']);
+  const flow = select('windows', ['studio-flowchart-native']);
+  assert.deepEqual(flow.map(s => s.id), ['desktop:verify', 'player:verify', 'test:studio-flowchart-native']);
+  assert.deepEqual(commands(flow.at(-1), scripts, { studio: 'S', player: 'P' }, root)[0].slice(-3), ['S', '--flowchart', 'P']);
+  assert.deepEqual(flow.at(-1).scenarios, ['flowchart']);
   const custom = select('windows', ['studio-custom-native']);
   assert.deepEqual(custom.map(s => s.id), ['desktop:verify', 'test:studio-custom-native']);
   assert.deepEqual(commands(custom.at(-1), scripts, { studio: 'S' }, root)[0].slice(-2), ['S', '--custom-engine']);
@@ -120,6 +179,98 @@ test('installer verifies the player once and window automation follows the selec
   assert.deepEqual(favorites.scenarios, ['favorites']);
   assert.notDeepEqual(production.at(-1).scenarios, plan.find(s => s.id === 'test:studio-experience-native').scenarios);
   assert.deepEqual(select('windows', ['player:verify']).map(s => s.id), ['player:verify']);
+});
+
+test('Studio ZIP-only validation is opt-in, keeps prerequisites and cannot provide directory evidence', t => {
+  assert.equal(parseOptions(['windows', '--studio-zip-only']).studioZipOnly, true);
+  assert.throws(() => parseOptions(['full', '--studio-zip-only']), /仅适用于 windows/);
+  assert.throws(() => selectStudioZips(select('windows', ['studio-json-native'])), /需要选择/);
+  const regular = select('windows', []);
+  const zip = selectStudioZips(regular);
+  assert.deepEqual(zip.map(s => s.id), regular.map(s => s.id));
+  assert.deepEqual(zip.filter(s => s.args?.includes('--zip-only')).flatMap(s => s.scenarios),
+    ['experience-zip-only', 'flowchart-zip-only', 'custom-engine-zip-only']);
+  const scratch = path.join(root, '.scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  const parent = temp(t, scratch);
+  const run = path.join(parent, 'run-sample');
+  fs.mkdirSync(run);
+  const write = scenario => fs.writeFileSync(path.join(run, 'result.json'),
+    JSON.stringify({ passed: true, scenario, errors: [], steps: ['verified'] }));
+  for (const [i, item] of regular.entries()) {
+    if (!item.zipOnlyScenario) {
+      assert.deepEqual(zip[i], item);
+      continue;
+    }
+    const base = { ...item, evidenceDir: path.basename(parent) };
+    const one = { ...zip[i], evidenceDir: path.basename(parent) };
+    const argv = s => commands(s, scripts, { studio: 'S', player: 'P' }, root)[0];
+    assert.deepEqual(one.after, base.after);
+    assert.deepEqual(argv(one), [...argv(base), '--zip-only']);
+    write(one.scenarios[0]);
+    assert.equal(analyze(one, run).checks, 1);
+    assert.throws(() => analyze(base, run), /缺少场景/);
+    write(base.scenarios[0]);
+    assert.equal(analyze(base, run).checks, 1);
+    assert.throws(() => analyze(one, run), /缺少场景/);
+  }
+  assert.deepEqual(select('windows', []), regular);
+});
+
+test('Electron captures restore a minimized window before reading pixels and leave a visible one alone', async () => {
+  const zero = { x: -21333, y: -21333, width: 0, height: 0 };
+  const normal = { x: 200, y: 100, width: 1266, height: 764 };
+  const calls = [];
+  let rect = zero;
+  const win = {
+    evaluate: read => read(win),
+    isMinimized: () => rect === zero, getContentBounds: () => rect,
+    restore() { calls.push('restore'); rect = normal; },
+  };
+  const page = {
+    url: () => 'file:///play.html',
+    waitForFunction: (_, bounds) => { assert.equal(bounds, normal); calls.push('visible'); },
+    screenshot: () => { assert.equal(rect, normal); calls.push('capture'); },
+  };
+  const result = {};
+  for (const path of ['first.png', 'second.png']) await captureEvidence(page, { path }, result, win);
+  assert.deepEqual(calls, ['restore', 'visible', 'capture', 'capture']);
+  assert.deepEqual(result.restoredWindows, [{ name: 'first.png', before: { minimized: true, bounds: zero }, after: normal }]);
+});
+
+test('a timed-out capture retries the same visible page once and reports the filename', async () => {
+  const options = { path: path.join('isolated', 'history.png'), scale: 'css' };
+  const timeout = Object.assign(new Error('capture'), { name: 'TimeoutError' });
+  const result = {};
+  const calls = [];
+  const page = {
+    url: () => 'file:///play.html', isClosed: () => false,
+    bringToFront: async () => calls.push('focus'),
+    waitForFunction: async () => calls.push('visible'),
+    screenshot: async arg => {
+      assert.equal(arg, options);
+      calls.push('capture');
+      if (calls.length === 1) throw timeout;
+      return 'image';
+    },
+  };
+  assert.equal(await captureEvidence(page, options, result), 'image');
+  assert.deepEqual(result.screenshotRetries, ['history.png']);
+  assert.deepEqual(calls, ['capture', 'focus', 'visible', 'capture']);
+  calls.length = 0;
+  page.screenshot = async () => { calls.push('capture'); throw timeout; };
+  await assert.rejects(captureEvidence(page, options, {}), e => e === timeout);
+  assert.deepEqual(calls, ['capture', 'focus', 'visible', 'capture']);
+  calls.length = 0;
+  page.bringToFront = async () => { page.url = () => 'file:///another.html'; };
+  await assert.rejects(captureEvidence(page, options, {}), e => e === timeout);
+  assert.deepEqual(calls, ['capture', 'visible']);
+  page.isClosed = () => true;
+  await assert.rejects(captureEvidence(page, options, {}), e => e === timeout);
+  page.isClosed = () => false;
+  page.screenshot = async () => { throw new Error('write failed'); };
+  await assert.rejects(captureEvidence(page, options, {}), /write failed/);
+  assert.deepEqual(calls, ['capture', 'visible', 'capture']);
 });
 
 test('Windows dialogue coverage requires four distinct passing reports, including offline playback', t => {

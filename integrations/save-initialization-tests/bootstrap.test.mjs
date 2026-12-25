@@ -107,6 +107,63 @@ test('a sealed story without optional animation or style files is still playable
   assert.ok(ctx.events.every(([name, value]) => name !== 'style-link' && !(name === 'http' && value.includes('animationTable'))));
 });
 
+test('author preview chooses the exact animation name before an encoded legacy path, including BOM JSON', async t => {
+  const { ctx, initializeScript } = await fixture();
+  const name = '分组/位移 #1 %20';
+  const literal = './game/animation/分组/位移 %231 %2520.json';
+  const requests = [];
+  const saved = globalThis.fetch;
+  t.after(() => { globalThis.fetch = saved; });
+  globalThis.fetch = async (url, init) => {
+    requests.push([url, init.method]);
+    return new Response('', { status: url === literal ? 200 : 404, headers: { 'Content-Type': 'application/json' } });
+  };
+  ctx.httpOverride = url => {
+    if (url === './game/animation/animationTable.json') return '\uFEFF' + JSON.stringify([name, 'old%20path']);
+    if (url === literal) return '\uFEFF[\r\n  {"duration": 75}\r\n]';
+    if (url === './game/animation/old%20path.json') return [{ duration: 50 }];
+    if (url === './game/template/template.json') return { name: 'template', fonts: [] };
+    if (stylePaths.includes(url)) return '';
+    throw new Error('unexpected: ' + url);
+  };
+  initializeScript(); await ctx.finished.promise;
+  assert.equal(ctx.enabled, true);
+  assert.deepEqual(requests, [[literal, 'HEAD'], ['./game/animation/old%2520path.json', 'HEAD']]);
+  const added = ctx.events.filter(([kind]) => kind === 'animation').map(([, animation]) => animation);
+  assert.deepEqual(added.find(item => item.name === name), { name, effects: [{ duration: 75 }] });
+  assert.deepEqual(added.find(item => item.name === 'old%20path'), { name: 'old%20path', effects: [{ duration: 50 }] });
+});
+
+test('sealed playback uses only verified animation bytes for literal and encoded entries', async t => {
+  const { ctx, initializeScript } = await fixture();
+  const name = '分组/位移 #1 %20';
+  const requests = [];
+  const saved = globalThis.fetch;
+  t.after(() => { globalThis.fetch = saved; });
+  globalThis.fetch = async url => { requests.push(url); throw new Error('unexpected network'); };
+  ctx.sealed = true;
+  ctx.cache.set('game/animation/animationTable.json', JSON.stringify([name, 'old%20path']));
+  ctx.cache.set('game/animation/' + name + '.json', '[{"duration":75}]');
+  ctx.cache.set('game/animation/分组/位移 #1  .json', '[{"duration":15}]');
+  ctx.cache.set('game/animation/old path.json', '[{"duration":50}]');
+  initializeScript(); await ctx.finished.promise;
+  assert.equal(ctx.enabled, true);
+  assert.deepEqual(requests, []);
+  assert.ok(ctx.events.every(([kind]) => kind !== 'http'));
+  const added = ctx.events.filter(([kind]) => kind === 'animation').map(([, animation]) => animation);
+  assert.deepEqual(added.find(item => item.name === name), { name, effects: [{ duration: 75 }] });
+  assert.deepEqual(added.find(item => item.name === 'old%20path'), { name: 'old%20path', effects: [{ duration: 50 }] });
+});
+
+test('a missing entry in a sealed animation table never falls back to unverified bytes', async () => {
+  const { ctx, initializeScript } = await fixture();
+  ctx.sealed = true;
+  ctx.cache.set('game/animation/animationTable.json', '["missing #1"]');
+  initializeScript(); await ctx.finished.promise;
+  assert.equal(ctx.enabled, false);
+  assert.ok(ctx.events.every(([kind]) => kind !== 'http' && kind !== 'animation'));
+});
+
 test('verified animation and template bytes are used without a second network request', async () => {
   const { ctx, initializeScript } = await fixture();
   ctx.cache.set('game/animation/animationTable.json', JSON.stringify(['cached']));
@@ -119,6 +176,87 @@ test('verified animation and template bytes are used without a second network re
   assert.deepEqual(ctx.events.find(e => e[0] === 'animation')[1], { name: 'cached', effects: [{ sealed: true }] });
   assert.equal(ctx.WebGAL.template.name, 'sealed-template');
   assert.equal(ctx.WebGAL.styleObjects.get('title').others, `sealed:${stylePaths[0]}`);
+});
+
+test('verified template fonts use literal asset names, escape CSS, and disappear with their template', async () => {
+  const { ctx, initializeScript } = await fixture();
+  ctx.sealed = true;
+  const styles = [];
+  const head = document.head;
+  head.querySelector = selector => selector === 'style[data-webgal-template-fonts]' ? styles[0] : null;
+  head.appendChild = element => {
+    if (!element.textContent) return;
+    element.remove = () => styles.splice(styles.indexOf(element), 1);
+    styles.push(element);
+  };
+  const font = { 'font-family': "Font 'A'", url: 'assets/字体 #1 %20.ttf', type: 'truetype' };
+  const path = 'game/template/template.json';
+  ctx.cache.set(path, '\uFEFF' + JSON.stringify({ name: 'Fonts', fonts: [null, font, {}, { ...font, url: 3 }] }));
+  ctx.cache.set('game/template/' + font.url, '');
+  ctx.cache.set(stylePaths[0], 'first');
+  initializeScript(); await ctx.finished.promise;
+  assert.equal(styles.length, 1);
+  assert.equal(styles[0].textContent.split('@font-face').length, 2);
+  assert.ok(styles[0].textContent.includes("font-family: 'Font \\'A\\''"));
+  assert.ok(styles[0].textContent.includes("url('./game/template/assets/字体 %231 %2520.ttf')"));
+  const lastFonts = () => ctx.events.findLast(e => e[0] === 'dispatch' && e[1] === 'fonts')[2];
+  assert.equal(lastFonts()[0].family, "'Font \\'A\\'', serif");
+  assert.deepEqual([...ctx.WebGAL.styleObjects.keys()], ['title']);
+  ctx.cache.set(path, JSON.stringify({ name: 'Other', fonts: [{ ...font, url: 'assets/legacy%20font.ttf' }] }));
+  ctx.cache.set('game/template/assets/legacy font.ttf', '');
+  ctx.cache.delete(stylePaths[0]);
+  ctx.cache.set(stylePaths[1], 'second');
+  await ctx.styleReload();
+  assert.equal(styles.length, 1);
+  assert.ok(styles[0].textContent.includes('/legacy%20font.ttf'));
+  assert.deepEqual([...ctx.WebGAL.styleObjects.keys()], ['textbox']);
+  ctx.cache.delete(path);
+  ctx.state.userData.optionData.textboxFont = 3;
+  await ctx.styleReload();
+  assert.equal(styles.length, 0);
+  assert.equal(ctx.WebGAL.template, null);
+  assert.equal(ctx.WebGAL.styleObjects.size, 0);
+  assert.equal(lastFonts().length, 3);
+  assert.ok(lastFonts().every(option => option.source === 'default'));
+  assert.deepEqual(ctx.events.findLast(e => e[1] === 'option')[2], { key: 'textboxFont', value: 0 });
+  assert.equal(ctx.events.filter(e => e[0] === 'flush-style' && e[1] === 'webgal-template').length, 2);
+  assert.ok(ctx.events.every(e => e[0] !== 'http'));
+});
+
+test('slow metadata and late styles cannot overwrite a newer preview, even when startup had no template', async () => {
+  const { ctx, initializeScript } = await fixture();
+  ctx.sealed = true;
+  initializeScript(); await ctx.finished.promise;
+  ctx.sealed = false;
+  const meta = deferred(), style = deferred();
+  const metadata = './game/template/template.json';
+  ctx.httpOverride = url => url === metadata ? meta.promise : 'obsolete';
+  const first = ctx.styleReload();
+  await tick();
+  ctx.httpOverride = url => url === metadata ? { name: 'Waiting for style' } : url === stylePaths[0] ? style.promise : 'old';
+  const second = ctx.styleReload();
+  await tick();
+  assert.equal(ctx.events.filter(e => e[0] === 'http' && e[1] === stylePaths[0]).length, 1);
+  ctx.httpOverride = url => {
+    if (url === metadata) return { name: 'Latest' };
+    if (url === stylePaths[2]) throw Object.assign(new Error('missing'), { response: { status: 404 } });
+    return 'latest';
+  };
+  await ctx.styleReload();
+  meta.resolve({ name: 'Stale' }); style.resolve('stale');
+  await Promise.all([first, second]);
+  assert.equal(ctx.WebGAL.template.name, 'Latest');
+  assert.deepEqual([...ctx.WebGAL.styleObjects.keys()], ['title', 'textbox']);
+  assert.equal(ctx.WebGAL.styleObjects.get('title').others, 'latest');
+  assert.deepEqual(ctx.events.filter(e => e[0] === 'inject-style').map(e => e[1]), ['latest', 'latest']);
+  ctx.httpOverride = () => '{';
+  await ctx.styleReload();
+  assert.equal(ctx.WebGAL.template.name, 'Latest');
+  ctx.httpOverride = () => { throw Object.assign(new Error('removed'), { response: { status: 404 } }); };
+  await ctx.styleReload();
+  assert.equal(ctx.WebGAL.template, null);
+  assert.equal(ctx.WebGAL.styleObjects.size, 0);
+  assert.equal(ctx.events.filter(e => e[0] === 'style-listener').length, 1);
 });
 
 test('information failure disables persistence, releases render and finishes initialization without loading playable data', async () => {

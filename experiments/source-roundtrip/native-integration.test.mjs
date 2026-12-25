@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { verifyRuntimeParser } from '../../integrations/patch-tests/verify-runtime-parser.mjs';
 import { applyDialogueEdits, contentHash, SceneEditError } from './source-roundtrip.mjs';
 
 // Deliberately fail if the actual pinned parser has not been built. A local
 // parser imitation or a skipped integration test would not prove compatibility.
+await verifyRuntimeParser(fileURLToPath(new URL('../../', import.meta.url)));
 const parserURL = new URL('../../vendor/WebGAL/packages/parser/build/es/index.js', import.meta.url);
 let native;
 try {
@@ -14,12 +15,15 @@ try {
 } catch (cause) {
   throw new Error('Build the pinned vendor/WebGAL parser before running native-integration.test.mjs. See README.md.', { cause });
 }
-const upstreamPath = fileURLToPath(new URL('../../vendor/WebGAL', import.meta.url));
-assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: upstreamPath, encoding: 'utf8' }).trim(),
-  'd0318e6c4cdb8b04bb5d891f40368cff3c6efc85', 'The evidence requires the pinned upstream commit.');
-execFileSync('git', ['diff', '--exit-code', 'HEAD', '--', 'packages/parser/src'], { cwd: upstreamPath, stdio: 'pipe' });
 const parser = new native.default(undefined, (name) => name, native.ADD_NEXT_ARG_LIST, native.SCRIPT_CONFIG);
 const parse = (source) => parser.parse(source, 'experiment', 'experiment.txt').sentenceList;
+
+test('the built parser retains data URIs and nested rules in the reviewed template syntax', () => {
+  const rule = 'background-image: url("data:image/svg+xml,%3Csvg%3E{}%3C/svg%3E"); &:hover { color: red; }';
+  const styles = parser.parseScssToWebgalStyleObj('/* } */ .line, .name { ' + rule + ' }\n.line { opacity: .8; }');
+  assert.equal(styles.classNameStyles.name, rule);
+  assert.equal(styles.classNameStyles.line, rule + ';\nopacity: .8;');
+});
 const semantic = (sentences) => sentences.filter((item) => item.commandRaw !== 'comment').map((item) => ({
   command: item.command, commandRaw: item.commandRaw, content: item.content, args: item.args, inlineComment: item.inlineComment,
 }));

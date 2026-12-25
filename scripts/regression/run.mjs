@@ -4,12 +4,13 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { commands, inventory, manual, missing, readJson, root, select, sharedResources } from './suites.mjs';
+import { commands, inventory, manual, missing, readJson, root, select, selectStudioZips, sharedResources } from './suites.mjs';
 import { analyze, redact, summarize } from './results.mjs';
 
 const usage = `npm.cmd run test:quick   -- [--list | --check] [--only <id,id>] [--bail] [--reason <说明>]
 npm.cmd run test:full    -- [同上]
 npm.cmd run test:windows -- --studio <Studio目录> --player <Player目录> --pack <作品.mnpkg> --game <.local/exports 中的游戏目录>
+--studio-zip-only 在 Studio 中只验证独立 ZIP，目录发布另验。此项仅用于 Windows。
 --list 只列清单，--check 只核对前提。Windows 实跑会启动真实窗口，MSI 从 Player 同名目录旁读取。
 --only 按清单 ID 选测，重复选择只执行一次。--bail 遇到首个失败或阻塞即停。`;
 
@@ -17,6 +18,11 @@ export function parseOptions([group, ...args]) {
   const options = { group, inputs: {}, only: [] };
   while (args.length) {
     const flag = args.shift();
+    if (flag === '--studio-zip-only') {
+      if (group !== 'windows') throw new Error('--studio-zip-only 仅适用于 windows');
+      options.studioZipOnly = true;
+      continue;
+    }
     if (['--list', '--check', '--bail', '--help'].includes(flag)) {
       options[flag.slice(2)] = true;
       continue;
@@ -152,9 +158,13 @@ export function main(argv) {
   if (options.help) { console.log(usage); return 0; }
   const scripts = readJson(path.join(root, 'package.json')).scripts;
   inventory(scripts);
-  const selected = select(options.group, options.only);
+  const suites = select(options.group, options.only);
+  const selected = options.studioZipOnly ? selectStudioZips(suites) : suites;
   const manualItems = options.group === 'windows' ? manual : [];
-  const runId = `${options.group}-${new Date().toISOString().replaceAll(/[-:.]/g, '')}-${randomUUID().slice(0, 8)}`;
+  const scope = options.studioZipOnly ? 'windows-studio-zip-only' : options.group;
+  const limitation = 'Studio 仅验证独立 ZIP。未验证 Windows 目录及随 ZIP 生成试玩目录。';
+  if (options.studioZipOnly) console.log(limitation);
+  const runId = `${scope}-${new Date().toISOString().replaceAll(/[-:.]/g, '')}-${randomUUID().slice(0, 8)}`;
   const dir = path.join(root, 'docs/evidence/local/regression', runId);
   const env = options.list ? {} : environment();
   const rows = selected.map(suite => {
@@ -180,7 +190,8 @@ export function main(argv) {
   const summary = path.join(dir, 'summary.json');
   console.log(`本次报告 ${path.relative(root, summary)}`);
   const report = {
-    schemaVersion: 1, runId, group: options.group, selection: options.only.length ? 'partial' : 'all',
+    schemaVersion: 1, runId, group: options.group, selection: options.only.length || options.studioZipOnly ? 'partial' : 'all',
+    ...(options.studioZipOnly ? { studioZipOnly: true, limitation } : {}),
     reason: options.reason, environment: env, source: provenance(selected, options.inputs),
     startedAt: new Date().toISOString(), rows, manual: manualItems,
   };
@@ -210,6 +221,7 @@ export function main(argv) {
   report.finishedAt = new Date().toISOString();
   persist();
   console.log(report.result);
+  if (options.studioZipOnly) console.log(limitation);
   if (options.only.length) console.log('以上仅覆盖选中入口及其前置检查。');
   console.log(`报告 ${path.relative(root, summary)}`);
   return report.result.exitCode;

@@ -1,6 +1,6 @@
 # 测试入口与证据
 
-更新于 2026-12-19，开发版本 `0.0.35`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
+更新于 2026-12-23，开发版本 `0.0.35`。本页维护测试入口、构建顺序和证据解释。逐轮完整结果见[历史证据索引](evidence/README.md)，当前产物见[交接](HANDOFF.md)。
 
 ## 如何选测
 
@@ -9,7 +9,7 @@
 - 判断脚本结果时检查退出码和实际输出，区分通过、失败、跳过和未执行。补测替换原结果，同一用例只计一次。
 - 构建和文件校验说明产物的来源与完整性。编辑、预览和游玩体验看实际程序窗口。输入法、听感和异常恢复分别说明使用的输入、设备与故障场景。
 
-近期记录见 [0.0.35 创作、发布与恢复](evidence/STUDIO_PLAYER_0035.md)、[双作品交接](evidence/AUTHOR_HANDOFF_0035.md)、[0.0.34 舞台、素材与交付](evidence/STUDIO_PLAYER_0034.md)、[0.0.33 创作、帮助与退出存档](evidence/STUDIO_PLAYER_0033.md)、[0.0.32 作品包与独立播放器](evidence/GAME_PACKAGE_PLAYER.md)、[Windows 导出与交付](evidence/REVIEW_WINDOWS_DELIVERY.md)。早期的模板、预设和 ZIP 验证见[第三十一轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
+近期记录见 [模板、资源与玩家菜单](evidence/TEMPLATES_0035.md)、[0.0.35 创作、发布与恢复](evidence/STUDIO_PLAYER_0035.md)、[双作品交接](evidence/AUTHOR_HANDOFF_0035.md)、[0.0.34 舞台、素材与交付](evidence/STUDIO_PLAYER_0034.md)、[0.0.33 创作、帮助与退出存档](evidence/STUDIO_PLAYER_0033.md)、[0.0.32 作品包与独立播放器](evidence/GAME_PACKAGE_PLAYER.md)、[Windows 导出与交付](evidence/REVIEW_WINDOWS_DELIVERY.md)。早期的模板、预设和 ZIP 验证见[第三十一轮报告](evidence/ROUND31_TEMPLATE_PRESETS_AND_DELIVERY.md)。
 
 ### 并行测试的共享资源
 
@@ -48,9 +48,9 @@ npm.cmd run desktop:build
 if ($LASTEXITCODE -ne 0) { throw 'Studio build failed' }
 ```
 
-- Runtime 构建核验锁定来源、补丁及非 game 产物摘要，写入 `.local/runtime-sync/runtime-build.json`。Editor 构建检查收据，串行构建前后端，再同步已核验 runtime；缺失、过期或产物变动的收据拒绝同步。
+- Runtime 构建核验锁定来源、补丁及非 game 产物摘要，写入 `.local/runtime-sync/runtime-build.json`。编辑器先核对收据，再串行构建前后端。后端保留上游 `prebuild` 清理编译目录的步骤，避免过期 JS、类型声明和增量缓存进入成品。跳过上游重装引擎的命令，仅由 `Sync-Runtime` 同步已核实的引擎。收据缺失、过期或产物有变时停止同步。
 - 模板同步保留 game 与非管理文件，不遍历或改写作者作品。普通作品若无自带 index.html，会使用共享模板；更新因此影响其实际引擎。自带入口/衍生引擎需单独验证。
-- Terre 两个 workspace 共用构建产物，按脚本顺序执行。若上游构建刷新了 npm 引擎模板，执行 `pwsh -NoLogo -NoProfile -File scripts/Sync-Runtime.ps1 -Action Sync`。仅核查用 `-Action Check`；源码/产物改变时先重建 runtime。
+- Terre 前后端共用构建目录。`npm.cmd run editor:build` 编译协议和编辑器服务，使用已核对的本机 WebGAL 产物。同步前逐项比较，内容与回执都相同时不会重写共享模板。运行时源码或产物改变时先执行 `npm.cmd run baseline:build`。只核查同步状态可运行 `pwsh -NoLogo -NoProfile -File scripts/Sync-Runtime.ps1 -Action Check`。
 - Runtime 重建会删除并重新生成 `packages/parser/build`。这时在同一目录封存、生成样片或运行依赖解析器的测试，可能触发 `PARSER_UNAVAILABLE`。
 
 具体同步、备份与失败边界见[运行时补丁](integrations/RUNTIME_PATCHES.md)。
@@ -96,7 +96,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Suite ZIP verification failed' }
 
 `npm.cmd run test:desktop-packaging` 从不可压缩的测试文件构造跨块 ZIP，用 Node.js 独立比对生成的清单。`npm.cmd run test:delivery-check` 已接入 `test:windows`，在离线浏览器验证同大小且前缀相同的两份文件、内容损坏、取消与替换、改名、名称与内容冲突、键盘操作、窄窗及不支持摘要计算时的提示。还会选择游戏目录，检查缺少 DLL、归档被改动、多出文件、选错层级和空文件。禁用脚本后仍可展开完整摘要。验收实际交付时还应分别选择本批次 ZIP 和 MSI，确认结果与完整摘要一致。
 
-该组还会在离线浏览器中模拟发布接口。目录复制返回 `EPERM`、ZIP 附带的试玩目录复制返回 `EACCES` 时，确认错误页默认隐藏路径，按回车只能发起新的 ZIP 检查，必须重新选择试玩目录和公开署名并再次确认发布。单独生成 ZIP 或遇到普通写入错误时不应显示此入口。此项不改变本机权限和防护设置，实际拒绝的复测见[原生检查](#统一回归入口)。
+该组还在离线浏览器中模拟发布接口。Windows 目录返回 `EPERM` 或 ZIP 的试玩目录返回 `EACCES` 时，检查默认隐藏路径、键盘焦点和重新检查。诊断摘要用两种时区核对本地时间，测试复制成功和剪贴板不可用两种情况。不得复制作品名、任意素材名或原始路径。只有错误文案、单独生成 ZIP 和普通写入错误都不能触发目录复制的恢复操作。检查成功后需重新选择署名和试玩目录并再次确认发布。
 
 先逐文件验证两个程序，再[比对](../scripts/desktop/check-pair.mjs)产品版本、Electron 主程序、引擎源码与补丁摘要、实际引擎文件、解析器、作品包读取器和帮助。Player 省略浏览器使用的 Service Worker。Studio 在构建时记录同批 Player 文件路径和内容的总摘要。生成套件时检查该摘要，发布页试开时再从实际程序目录计算一次。解压时重新验证两份收据、全部文件和说明。用 `extracted` 下的两个子目录执行 `studio-blank-native`，串联新建、发布和收件试玩。测试给配套程序附加隔离的玩家目录和断网代理，验证已经打开的书架能收到同一作品包。单独版测试只截获系统关联请求，避免写入个人资料。Studio 的收据用 `@node/node.exe` 和 `@node/LICENSE` 表示本机构建用的 Node.js 发行文件，保留版本与 SHA-256。
 
@@ -137,6 +137,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect the run directory and retain the failu
 3. **恢复期间关窗**　在 A 导出备份，玩到 B 后恢复 A。确认后暂停最后一次版本核对，在标题页关窗应提示正在恢复。返回后能完成恢复。重启再从「本机副本」找回 B，核对取消、下载和重开继续。
 4. **旧副本损坏**　在隔离资料中加入损坏的历史副本。完整导出应停止。仅导出当前版本后，核对本版数据与损坏前一致，文件不含历史副本。用这个文件恢复到 B，损坏副本仍在原处。
 5. **独立进程退出**　重新打开游戏选项，读完上述副本立即关窗，用同一份测试资料连续执行四次。查看 `closes` 记录中的窗口关闭时间、进程退出时间和退出码，再核对续玩点 B。普通 Windows 导出应保留图形加速选项并解除强制进程内 GPU，实际设备状态见 `graphics`。[Steam 适用范围](../integrations/player-shell/README.md#关闭游戏窗口)
+6. **返回标题时关窗**　在 A 记录快档与普通档。延迟真实清单请求，推进到 B 并返回标题，连续关窗两次。应只收到一次保存请求，窗口在写入期间不可操作。放开清单读取再启动，应从 B 继续，手动两档仍为 A。另测 B 写入失败时返回、再次关窗并重试，核对同一结果。
 
 只测 Player 可执行 `npm.cmd run test:player-progress-native -- "$player"`。注入配额失败和限制测试进程联网的结果不能代替真实磁盘满、断电或整机断网验收。
 
@@ -144,7 +145,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect the run directory and retain the failu
 
 单独复验 [K-56](KNOWN_ISSUES.md) 时，执行 `npm.cmd run test:windows -- --only player-calls-native --player "$player"`。只测免安装版可执行 `npm.cmd run test:player-progress-native -- "$player" --calls`。
 
-[测试剧本](../integrations/game-pack-tests/nested-progress.mjs)在主场景、外层和内层使用同名变量。普通槽 1 保留外层 21，快档保留内层 31，普通槽 2 保留内层更新后的 32。关窗后继续，从内层返回 32。只对第二个普通槽注入一次写入失败，确认旧档和其他手动槽的完整记录摘要没有变化。重启后分别读回快档和两个普通档，核对每次逐层返回后主场景仍为 11，计算结果为 53。拒绝覆盖取证使用合成故障，不改动个人存档或真实磁盘配额。
+[测试剧本](../integrations/game-pack-tests/nested-progress.mjs)在主场景、外层和内层使用同名变量。普通槽 1 保留外层 21，快档保留内层 31，普通槽 2 保留内层更新后的 32。只对第二个普通槽注入一次写入失败，确认旧档和其他手动槽的完整记录摘要没有变化。模拟故障不改动个人存档或实际磁盘配额。
+
+在两层调用内的自由表达分支，外层同名变量不能影响选项。检查隐藏、禁用和可选项，离线时不提供自由输入。普通槽 1 重走原路线，结果为 53。读回内层快档，在选择时关窗并点「返回游戏」，改走另一条路线。返回值变为 33，重启后从内层继续，两层返回结果为 54。普通槽 2 仍为 32，读回后结果为 53。每次复查手动槽和快档摘要。
+
+用同一作品导出完整备份，再增加第 3 档。在恢复确认页用额外的共享锁模拟另一窗口占用。第二次尝试在备份、删档和自动进度写入请求已成功、整个事务还未提交时主动中止。两次均需明确说明原因。逐次比对本版记录与本机副本摘要，确认没有部分写入。随后重试，检查第 3 档已移除，再从操作前副本找回并读档，核对两层返回。此处没有同时启动两个游戏进程。
 
 ### 可选专项 · 收藏批量整理和恢复
 
@@ -180,7 +185,7 @@ if ($LASTEXITCODE -ne 0) { throw '请检查本次 Studio 跨版本测试的 resu
 
 此项已接入 `test:windows`。可单独执行 `npm.cmd run test:help-layout`。如果 Node 无法直接解析 `playwright-core`，将 `MAKENOVEL_PLAYWRIGHT_CORE` 指向它的已安装目录。`MAKENOVEL_CHROMIUM` 可指定本地 Chromium 可执行文件的绝对路径。未指定时先查 Playwright 的浏览器，再查系统安装的 Edge。脚本不会下载浏览器。
 
-[布局脚本](../integrations/game-pack-tests/help-layout.cjs)直接离线打开本机手册，覆盖 Studio、Player 和独立游戏的目录及全部主题。检查六种窗口尺寸、主题、历史、搜索、快捷键、目录键盘交互、搜索组件故障、合成输入法事件和模拟剪贴板。截图、文件摘要与 `summary.json` 在 `docs/evidence/local/help-at41/run-…`。刻意阻断 `search.js` 时会有一次资源加载错误，目录应保持可用。真实输入法、实际剪贴板与 F1 桌面集成另行验证。
+[布局脚本](../integrations/game-pack-tests/help-layout.cjs)直接离线打开本机手册，覆盖 Studio、Player 和独立游戏的目录及全部主题（29、10、10）。检查六种窗口尺寸、主题、历史、搜索、快捷键、目录键盘交互、搜索组件故障、合成输入法事件和模拟剪贴板。截图、文件摘要与 `summary.json` 在 `docs/evidence/local/help-at41/run-…`。刻意阻断 `search.js` 时会有一次资源加载错误，目录应保持可用。真实输入法、实际剪贴板与 F1 桌面集成另行验证。
 
 ## 自动化入口
 
@@ -272,7 +277,7 @@ HTTP 与两个 WebSocket gateway 共用 loopback listener 并检查 Host、Origi
 | --- | --- | --- |
 | `npm.cmd run test:quick` | 日常修改 | 入口自测、源码往返、身份与写回、基础分支、路线、封存、存档兼容与恢复、退出存档、离线选项、作品包、桌面命令和玩家外壳 |
 | `npm.cmd run test:full` | 跨模块集成、迁移前后对照 | 包含 quick，加测前后端、作者工具、保存预览、演出、模拟服务、打包与故障恢复、补丁重放、构建收据、素材数量与容量上限和 Windows 输出格式。真实窗口另跑 windows |
-| `npm.cmd run test:windows -- …` | 交付候选版 | 18 组。核验 Studio、Player、MSI、作品包和独立游戏。检查两套 Electron 存储、练习与帮助、从空白工程创作和发布、图形编辑、网页试玩和静态站点存取、共享及自带引擎的 Windows 目录与 ZIP 互读、离线核对页、双播放器关窗、恢复、多层调用与收藏整理、互动分支及短对话。另列六类[人工验收](#计划中的-windows-验收) |
+| `npm.cmd run test:windows -- …` | 交付候选版 | 21 组。核验 Studio、Player、MSI、作品包和独立游戏。检查两套 Electron 存储、练习与帮助、从空白工程创作和发布、图形编辑、模板切换与修复、JSON 和动画、流程图和鉴赏、存档并发与重置、网页试玩和静态站点存取、共享及自带引擎的 Windows 目录与 ZIP 互读、离线核对页、双播放器关窗、恢复、多层调用与收藏整理、互动分支及短对话。另列六类[人工验收](#计划中的-windows-验收) |
 
 ```powershell
 npm.cmd run test:quick -- --list
@@ -295,8 +300,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows automation incomplete or failed' }
 
 仅验证 Player 目录可用 `--only player:verify --player "$player"`。只跑双端作品包流程可用 `--only game-pack-native --studio "$studio" --player "$player"`，会先核对两个程序目录，任一失败都不会启动该流程。真实安装、离线机器、中文输入与听感等人工项分别记录结果。
 
+使用 `--only` 可单独核对下列流程。三者各自新建测试资料库。`studio-templates-native` 传入 `--studio`，后两组同时传入 `--studio` 和 `--player`。
+
+| 选择器 | 验证内容 |
+| --- | --- |
+| `studio-templates-native` | 源码与属性编辑、字体和背景、差异审阅。移动源文件、单独编辑或写入中断后保护原件。从配置页选择更早的备份，查看 F1，恢复再撤回，逐文件核对 |
+| `studio-json-native` | 动画和 JSON 文件、外部冲突、草稿、预览和封存。独立 Player 核对字体和动画路径 |
+| `studio-flowchart-native` | 流程图编辑、节点显示策略、历史与语音、玩家菜单、存档冲突与重置。鉴赏语句在 Studio 编辑后封装，Player 和独立游戏核对音视频暂停、连续按方向键定位、恢复标题音乐、立即继续、重启及保存失败后重试 |
+
 `test:studio-experience-native` 在隔离资料库从练习和空白项目开始。检查首次引导、F1、切换主题、键盘插入与删除、模拟输入法、命令素材导入、短对话空白字段和保存重开、配置与脚本草稿冲突、F6、带前文预览、路线定位和素材撤销。用 Tab 经过未编辑的输入框，保存和撤销应保持禁用。只改等待时长后逐字核对变量开关、注释和原换行。
 
+- [窄窗功能区](../integrations/game-pack-tests/studio-ribbon.mjs)。`studio-blank-native` 先在十种窗口尺寸核对 33 个中文命令和按钮边界。按 Tab 走到最后，空格插入，撤销后检查文件未变。设置和配置页检查左右翻页，模拟深浅两种系统对比色。切到英文后，依次按 Tab 和 Shift+Tab 检查长标签与焦点框是否完整可见。切回中文再创作和发布。可在独立资料目录运行 `npm.cmd run test:studio-experience-native -- "$studio" --blank "$player"`。
 - 轻量包和网页。实际取消和确认快捷导出、发布页的离线提示。展开交付说明，核对固定选项。两种入口对同一封存版本生成的包应逐字节一致。网页从编辑器功能区进入，核对清单后在隔离窗口试玩。
 - [正式网页](../integrations/game-pack-tests/web-published.mjs)。用回环地址从带中文和特殊字符的子目录发布同一份文件。四次打开独立浏览器进程，共用测试数据目录。带完整预览参数进入时正常保存，使用 gzip 和原始文件。只在响应中改动一个字节，核对禁用续玩、自动档和快档的键与内容保持原样。恢复文件后分别用两份存档进入两个结局。检查无编辑器连接、外部请求和资源错误。
 - 打包的 Studio 还需从发布页生成 Windows 目录和 ZIP，实际解压、核对文件、走到不同结局并重启。交换两份测试资料目录，确认双方都能继续对方的结局。比对轻量包、目录版和解压版的封存清单和作品文件，将结果写入 `delivery`。开发模式缺少成品外壳时不覆盖这个流程。
@@ -306,6 +320,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows automation incomplete or failed' }
 `test:studio-custom-native` 给临时作品的引擎入口加唯一标记。从快捷制包进入不兼容提示，再切换到 Windows ZIP。选定交付位置前，检查没有生成清单或成品。分别发布 ZIP 和 Windows 目录，核对两个归档内的引擎入口、所有作品文件和作者资料排除情况。逐项比较播放器文件、归档内容及原生模块的加载标记。两条打包路径的归档顺序可能不同，整包摘要单独记录。用目录版保存，再从 ZIP 解压版续玩。单独运行用 `npm.cmd run test:windows -- --only studio-custom-native --studio "$studio"`。
 
 如果系统实际拒绝了 Studio 复制 Windows 文件，保留失败日志和目录。用 `npm.cmd run test:studio-experience-native -- "$studio" "$player" --check-copy-denial` 单独复核失败处理。此项要求从界面实际收到 `EPERM` 或 `EACCES`，检查提示与诊断，再从检查页单独生成 ZIP。在两个新目录解压、逐文件比对、分别走完两个结局并交换资料目录续玩。此项通过不能计为直接目录发布通过。默认 Windows 回归仍要求直接发布目录和勾选试玩目录的 ZIP 都成功。
+
+若需独立核验 ZIP，可在上文的 `@candidates` 前加 `--studio-zip-only`。例如在 PowerShell 中运行下列命令。
+
+```powershell
+npm.cmd run test:windows -- --studio-zip-only --check @candidates
+if ($LASTEXITCODE -ne 0) { throw 'Windows prerequisites missing' }
+npm.cmd run test:windows -- --studio-zip-only @candidates
+if ($LASTEXITCODE -ne 0) { throw 'ZIP checks incomplete or failed' }
+```
+
+这个选项保留原有前置条件。共享引擎和自带引擎分别只发 ZIP，独立解压两次，核对内容并跨目录续玩。流程图和鉴赏场景修复缺失文件后也从 ZIP 解压运行。其他入口不变。只复核这三组可加 `--only studio-experience-native,studio-flowchart-native,studio-custom-native`。三组原生脚本也可在末尾添加 `--zip-only`，共享引擎和流程图须传入配套 Player。
+
+即使 21 组均通过，带 `--studio-zip-only` 的汇总仍标为 `selection: partial`、`studioZipOnly: true`，列出未核验的目录发布。三个场景名以 `-zip-only` 结尾，普通 Windows 回归不接受这些报告。两种入口均不更改防护或权限。
+
+要稳定复现两次拒绝，可在 Windows 运行 `npm.cmd run test:studio-experience-native -- "$studio" "$player" --simulate-copy-denial`。需为一份 Studio 副本和测试产物预留空间。[测试工具](../integrations/game-pack-tests/copy-denial.mjs)复制完整 Studio，在校验后仅改动测试副本的发布入口。首次发布目录时模拟 `EPERM`，附带试玩目录时模拟 `EACCES`。核对作品内容、出错文件、诊断和未完成标识，再只生成 ZIP，解压两次并启动。结果中的 `scenario` 为 `simulated-copy-denial`。没有更改系统权限或防护设置，该结果单列。
 
 `test:studio-blank-native` 关闭教程，从常规新建入口开始，经文件选择器导入三张素材，写对白、布置舞台、添加分支和预览两个结局。重启后核对发布页素材分组、定位、草稿保护与保存后的刷新。选中模拟 Player 子目录时应拦截写入，保留检查结果。重新选址后分别生成轻量包和仅 ZIP，在两个不同路径解压并交叉续玩。单独运行用 `npm.cmd run test:windows -- --only studio-blank-native --studio "$studio" --player "$player"`。这是自动回归。真人试用另按[计时任务卡](evidence/AT50_TRIAL.md)记录。
 
@@ -334,6 +363,8 @@ npm.cmd run test:studio-experience-native -- "$studio" "$player"
 保存与互动测试都只导出新建的测试工程。`--game` 供独立游戏启动检查使用。保存故障验证需同时拿到 Player 和独立游戏的成功记录，且无外发请求。[退出与恢复](#可选专项--双播放器退出存档与离线选项)、[多层调用](#可选专项--两层调用与多槽覆盖)和[收藏](#可选专项--收藏批量整理和恢复)可以分别复验。互动测试需有独立游戏分支、独立游戏短对话、离线 Player 短对话和第二部作品四份报告，见结果中的 `evidenceFiles`。中途失败时保留已生成的报告位置，任一缺失、失败或场景不符均不能通过。
 
 **读报告。** 每次实跑在 `docs/evidence/local/regression/<运行编号>/` 留下 `summary.json` 和分项日志。记录提交与改动状态、环境、输入摘要、命令、耗时和证据路径。日志会替换工作区、用户目录、临时目录和常见密钥字段，分享前仍需人工审查。保留首次失败，重跑时用 `--reason` 说明原因，同一项只计一次。用例数与包校验、重放及界面步骤分开统计。
+
+拍摄 Studio 或玩家进度的测试窗口前，遇到最小化或内容区为零时，先等窗口还原，核对原生尺寸与页面尺寸。`result.json` 的 `restoredWindows` 记录还原过程。截图超时可在原页面可见且字体加载完后重试一次。`result.json` 的 `screenshotRetries` 列出重试的文件名。再次超时、页面已关闭或地址改变时，检查失败。断言、发布、写入和关窗动作均不随截图重试。
 
 - 实跑退出码 `1` 表示失败，含用例未发现或缺少成功证据。`2` 表示条件不足、跳过或未执行、清单或参数异常。失败与阻塞同时发生时以失败为准。
 - 退出码 `0` 表示所选自动项通过。Windows 报告仍标为 `manual-pending`，待人工项不计入通过数。清单或预检的 `0` 只表示该命令成功。
@@ -364,7 +395,7 @@ npm.cmd run test:studio-experience-native -- "$studio" "$player"
 ## 尚需扩展的验证
 
 - 保存预览的源码模式与断线竞态、更多模板组件、全部预设与站位。配置草稿已在同一 profile 下验证编辑窗口异常结束、Studio 重启和冲突恢复，物理断电与存储故障另需覆盖。[配置恢复记录](evidence/ROUND38_CONFIG_AND_MEDIA.md)
-- 嵌套 `callScene` 已覆盖两层调用、同名局部变量、两个普通槽、手动快档 `saves0`、自动继续 `saves-fast`、覆盖失败与逐层返回。继续扩展更深调用、并发导入和跨版本组合。
+- 嵌套 `callScene` 已覆盖两层调用、同名局部变量、条件分支改选、两个普通槽、手动快档 `saves0`、自动继续 `saves-fast`、覆盖失败、逐层返回、恢复时锁冲突及事务中止。继续扩展更深调用、多进程并发导入和跨版本组合。
 - 更多真实 IME 与焦点/快捷键组合，真实音频设备和听感，复杂演出/历史/收藏/流程图及资源故障。
 - 干净机器、普通用户、全机断网、DPI/全屏、存储权限/容量、写入中强杀、大素材 hash 成本及正式许可/签名/安装交付。
 - [自由分支样片](evidence/ROUND34_RUNTIME_AI_BRANCH.md)已补充[本机真实模型结果](evidence/RUNTIME_AI_0035.md)。独立复标、其他作者的样本和不同服务的语义表现仍待验证。

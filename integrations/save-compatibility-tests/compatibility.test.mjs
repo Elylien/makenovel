@@ -775,6 +775,7 @@ test('bootstrap text getter binds verified animation/template bytes without cach
   const f = await fixture();
   const texts = {
     'game/animation/wave.json': '\uFEFF{"name":"挥手","frames":[]}\r\n',
+    'game/animation/Upper #1 %20.JsOn': '\uFEFF[{"duration":75}]\r\n',
     'game/template/ui.json': '{"label":"按钮"}\r\n',
     'game/template/nested/theme.scss': '.title { color: #abc; }\r\n',
   };
@@ -791,6 +792,7 @@ test('bootstrap text getter binds verified animation/template bytes without cach
   for (const name of ['game/template/picture.bin', 'game/animation/not-json.txt', 'game/scene/start.txt', 'game/config.txt', './game/template/ui.json', 'game/template/missing.json']) {
     assert.equal(runtime.getVerifiedBootstrapText(name), undefined);
   }
+  assert.equal(runtime.getVerifiedBootstrapText('game/animation/Upper #1 %20.json'), '[{"duration":75}]\r\n');
   const before = runtime.getVerifiedBootstrapText('game/animation/wave.json');
   await fs.writeFile(path.join(f.directory, 'game/animation/wave.json'), '{"name":"changed"}');
   assert.equal(runtime.getVerifiedBootstrapText('game/animation/wave.json'), before);

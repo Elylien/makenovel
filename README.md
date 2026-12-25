@@ -8,6 +8,9 @@
 
 - 默认新建空白作品。首次引导可关闭，练习工程独立保存。按 **F1** 查阅当前工具的离线帮助，在「窗口 → 外观」选择浅色、深色或跟随系统。
 - 图形编辑器可按名称或命令[查找和插入语句](docs/DESKTOP_GUIDE.md#写对白)，直接导入素材，创建对白、分支、短对话和场景跳转。图形与源码共享草稿、撤销和重做。
+- 在[模板编辑器](docs/DESKTOP_GUIDE.md#编辑模板样式和字体)调整样式、图片和字体，应用前检查逐个作品的变化。可从[历史备份](docs/DESKTOP_GUIDE.md#给作品应用或恢复模板)恢复指定版本。[动画和 JSON](docs/DESKTOP_GUIDE.md#编辑动画与-json-文件)支持格式检查、版本比较和草稿恢复。
+- 在[流程图编辑器](docs/DESKTOP_GUIDE.md#编辑流程图)关联场景、安排支线并检查玩家可返回的节点。未保存时切换文件会保留修改。
+- 为[鉴赏模式](docs/DESKTOP_GUIDE.md#设置与浏览鉴赏内容)添加画面、音乐与影片。玩家可搜索已解锁的内容、回看和收藏台词。通过标题页继续游戏时会等待刚才的进度保存完成。
 - 同一 Studio 同时打开不同作品，各自拥有编辑器、工作台和预览。保存后可预览当前句，F6 打开独立预览、F7 返回所属编辑器。
 - 作品检查可保存并复跑路线用例，按顺序核对场景、对白、说话人和变量，定位改稿后的首处偏差。可带前文预览指定句，从那里继续试玩。[路线检查点](docs/ROUTE_CHECKPOINTS.md)
 - [舞台](docs/DESKTOP_GUIDE.md#在时间轴上编排动作)可拖放立绘、校准表情、编辑移动终点和衔接，在局部时间轴重播动作或整段。按 F6 核对实际演出。
@@ -24,7 +27,7 @@
 
 [免安装套件](docs/TESTING.md#校验并生成免安装交付包)完整解压后，运行 `Studio/MakeNovel.exe` 创作。发布轻量包后点 **打开作品包** 就能试玩，无需设置文件关联。单独游玩可运行 `Player/MakeNovel Player.exe`。两个程序各有独立 ZIP，Player 另有当前用户 MSI。开发包尚未签名。
 
-[本机程序与交接](docs/HANDOFF.md) · [当前版本验证](docs/evidence/STUDIO_PLAYER_0035.md) · [独立作品创作与试玩记录](docs/evidence/ROUND35_MISTLINE.md)
+[本机程序与交接](docs/HANDOFF.md) · [当前版本验证](docs/evidence/TEMPLATES_0035.md) · [独立作品创作与试玩记录](docs/evidence/ROUND35_MISTLINE.md)
 
 ## 游戏内 AI
 

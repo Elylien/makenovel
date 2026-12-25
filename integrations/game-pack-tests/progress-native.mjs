@@ -10,7 +10,7 @@ import { writePack } from '../game-manifest/pack-writer.mjs';
 import { callScenes, checkNestedProgress } from './nested-progress.mjs';
 import { createFavoritesFixture, checkFavoriteProgress } from './favorite-progress.mjs';
 import { stageText } from './stage-text.mjs';
-import { enterTitleMenu, waitForSavedLine } from './browser-state.mjs';
+import { captureEvidence, enterTitleMenu, waitForSavedLine } from './browser-state.mjs';
 import { checkTestExport, exportTestGame } from './export-fixture.mjs';
 
 const args = process.argv.slice(2);
@@ -54,8 +54,12 @@ async function prepare() {
     await fs.writeFile(path.join(gameRoot, 'game/scene', name), lines.join('\n'));
   }
   const preflight = await reviewOfflineBranches(gameRoot);
-  assert.equal(preflight.total, scenario === 'progress' ? 1 : 0);
+  assert.equal(preflight.total, favorites ? 0 : 1);
   if (scenario === 'progress') assert.match(preflight.locations[0], /start\.txt 第 4 行/);
+  if (nested) {
+    assert.equal(preflight.uncertain, 1);
+    assert.match(preflight.locations[0], /inner\.txt 第 3 行.*固定可选 1.*条件或路径待试玩 3/);
+  }
   await sealGame(gameRoot, { init: true, backupRoot: path.join(dir, 'backups') });
   const summary = await writePack({ gameRoot, output: path.join(dir, packName) });
   console.log(JSON.stringify({ dir, gameRoot, preflight, summary }, null, 2));
@@ -94,6 +98,7 @@ async function run(fixturePath, playerPath, gamePath) {
   const text = regex => page.getByText(regex).first();
   const marker = id => stageText(page, 'CHECKPOINT_' + id);
   const show = id => marker(id).waitFor();
+  const screenshot = name => captureEvidence(page, { path: path.join(test, host + '-' + name + '.png') }, result, win);
   async function launch(action, checkpoint, position = 1) {
     const profile = path.join(test, host);
     const cwd = path.resolve(packed ? playerPath : gamePath);
@@ -211,6 +216,25 @@ async function run(fixturePath, playerPath, gamePath) {
   }
 
   const answer = response => app.evaluate((_, response) => globalThis.answer(response), response);
+  async function openBranch() {
+    const menu = page.locator('#chooseContainer');
+    await advance(menu.locator('button').first());
+    assert.equal(await menu.getByText('隐藏路线', { exact: true }).count(), 0);
+    assert(await menu.getByText('尚未解锁', { exact: true }).isDisabled());
+    if (packed) {
+      assert.match(await menu.innerText(), /离线游玩/);
+      assert.doesNotMatch(await menu.textContent(), /密钥|测试连接|自由表达|接口地址/);
+      assert.equal(await menu.locator('textarea,input').count(), 0);
+    } else {
+      await menu.locator('textarea').waitFor();
+      assert.match(await menu.textContent(), /测试连接/);
+    }
+    return menu;
+  }
+  async function cancelBranchClose() {
+    await prompt(1, /演出|选择/);
+    await answer(0);
+  }
   async function finish(operation = () => closeWindow()) {
     // An empty window list does not prove the standalone process exited.
     // Keep the individual signals in the run report, including on a timeout.
@@ -250,7 +274,6 @@ async function run(fixturePath, playerPath, gamePath) {
   function backupTools() {
     const button = name => page.getByRole('button', { name, exact: true });
     const modal = name => page.getByRole('dialog', { name, exact: true });
-    const screenshot = name => page.screenshot({ path: path.join(test, host + '-' + name + '.png') });
     async function download(label, filename, root = page) {
       await win.evaluate((w, file) => {
         w.latestDownload = '';
@@ -333,7 +356,7 @@ async function run(fixturePath, playerPath, gamePath) {
     await persisted('-saves-fast', 'A');
     await button('本机副本').click();
     await modal('本机副本').waitFor();
-    const prior = modal('本机副本').getByRole('listitem').filter({ hasText: '恢复前' });
+    const prior = modal('本机副本').getByRole('listitem').filter({ hasText: '操作前' });
     await prior.getByText(/CHECKPOINT_B/).waitFor();
     await screenshot('local-copies');
     await prior.getByRole('button', { name: '查看并恢复' }).click();
@@ -418,6 +441,76 @@ async function run(fixturePath, playerPath, gamePath) {
     step('Retained damaged history, refused a complete export, restored only this edition and continued at B after restart.');
   }
 
+  async function checkCloseAtTitle() {
+    const returnToTitle = async () => {
+      await text(/^标题$/).locator('..').click();
+      await page.getByRole('button', { name: '是', exact: true }).click();
+      await page.getByRole('button', { name: '继续游戏', exact: true }).waitFor();
+    };
+    const checkRestart = async () => {
+      await launch('continue', 'B');
+      await persisted('-saves-fast', 'B');
+      await persisted('-saves0', 'A');
+      await persisted('-saves1', 'A');
+      await text(/^(快速读档|Quick Load)$/i).click();
+      await show('A');
+      await finish();
+    };
+
+    await launch('continue', 'A');
+    await persisted('-saves-fast', 'A');
+    // Only delay the manifest response. Leave the native close handler,
+    // validation, storage writes and the engine's receipt in place.
+    await page.evaluate(() => {
+      const fetchFile = window.fetch;
+      const pause = new Promise(resolve => { window.resumeValidation = resolve; });
+      window.fetch = async (...args) => {
+        if (String(args[0]).endsWith('/game/makenovel-manifest.json')) {
+          window.waitingForManifest = true;
+          await pause;
+        }
+        return fetchFile(...args);
+      };
+      const flush = window.__makenovelFlushPlayerProgress;
+      window.closeAttempts = 0;
+      window.__makenovelFlushPlayerProgress = id => {
+        window.closeAttempts++;
+        return flush(id);
+      };
+    });
+    await advance(marker('B'));
+    await returnToTitle();
+    await page.waitForFunction(() => window.waitingForManifest);
+    await page.locator('[aria-busy="true"]').filter({ hasText: '继续游戏' }).first().waitFor();
+    await finish(async () => {
+      await closeWindow(true);
+      await page.waitForFunction(() => window.closeAttempts > 0);
+      assert.equal(await win.evaluate(w => !w.isDestroyed() && !w.isEnabled()), true);
+      assert.equal(await page.evaluate(() => window.closeAttempts), 1);
+      await persisted('-saves-fast', 'A');
+      await page.evaluate(() => window.resumeValidation());
+    });
+    await checkRestart();
+    step('Closed twice during the return to title, waited for one real save and resumed B with both manual slots at A.');
+
+    await launch('continue', 'A');
+    await quota(true);
+    await advance(marker('B'));
+    await returnToTitle();
+    const warning = page.getByRole('alert').filter({ hasText: '续玩点未保存' });
+    await warning.waitFor();
+    await prompt(1, /空间不足/);
+    await answer(0);
+    await warning.waitFor();
+    await persisted('-saves-fast', 'A');
+    const retry = await prompt(2, /空间不足/);
+    assert.equal(retry.buttons[1], '重试保存');
+    await quota(false);
+    await finish(() => answer(1));
+    await checkRestart();
+    step('Returned to title after a failed close, kept A, retried from the native prompt and recovered B on restart.');
+  }
+
   async function exercise() {
     await launch('start', 'A');
     const opening = app.waitForEvent('window', { timeout: 10000 });
@@ -467,21 +560,9 @@ async function run(fixturePath, playerPath, gamePath) {
     await persisted('-saves0', 'A');
     await persisted('-saves1', 'A');
     step('retry after quota restored, restarted at B, both manual slots remain A');
-    await advance(page.locator('#chooseContainer button').first());
-    const branchUI = page.locator('#chooseContainer');
-    assert.equal(await branchUI.getByText('隐藏路线', { exact: true }).count(), 0);
-    assert.ok(await branchUI.getByText('尚未解锁', { exact: true }).isDisabled());
-    if (packed) {
-      assert.match(await branchUI.innerText(), /离线游玩/);
-      assert.doesNotMatch(await branchUI.textContent(), /密钥|测试连接|自由表达|接口地址/);
-      assert.equal(await branchUI.locator('textarea,input').count(), 0);
-    } else {
-      await branchUI.locator('textarea').waitFor();
-      assert.match(await branchUI.textContent(), /测试连接/);
-    }
-    await page.screenshot({ path: path.join(test, host + '-branch.png') });
-    await prompt(1, /演出|选择/);
-    await answer(0);
+    const branchUI = await openBranch();
+    await screenshot('branch');
+    await cancelBranchClose();
     await branchUI.getByText('留下', { exact: true }).click();
     await show('C');
     await finish();
@@ -520,10 +601,11 @@ async function run(fixturePath, playerPath, gamePath) {
       } else if (nested) {
         await checkNestedProgress({
           page: () => page, launch, advance, marker, persisted, show, text, finish, step,
-          screenshot: name => page.screenshot({ path: path.join(test, host + '-' + name + '.png') }),
+          screenshot, openBranch, cancelBranchClose, backupTools, file: path.join(test, host + '-nested.json'),
         });
       } else {
         await exercise();
+        await checkCloseAtTitle();
         await restoreCopies();
       }
       result.hosts.push(mode);

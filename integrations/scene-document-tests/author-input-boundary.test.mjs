@@ -119,6 +119,16 @@ const variants = [
   ['synthetic keyCode 229 fallback', { keyCode: 229 }],
 ];
 
+test('a native asset picker button is the focusable trigger, including for gallery video', () => {
+  const render = props => new Hooks().render(ChooseFile, { basePath: ['video'], onChange: assert.fail, ...props });
+  const button = { type: 'button', props: { type: 'button', children: '影片目录' } };
+  assert.equal(first(render({ button }), type('PopoverTrigger')).props.children, button);
+  const caption = first(render({ button: '选择文件' }), type('PopoverTrigger')).props.children;
+  assert.equal(caption.type, 'div');
+  assert.equal(caption.props.children, '选择文件');
+  assert.equal(nodes(render({ inline: true }), type('PopoverTrigger')).length, 0);
+});
+
 test('asset upload retains original percent names and previews address each file separately', async t => {
   const uploads = [];
   globalThis.__authorInputUploads = uploads;

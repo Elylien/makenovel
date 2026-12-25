@@ -33,8 +33,9 @@ try {
             if ($Target -eq 'WebGAL') {
                 & (Join-Path $PSScriptRoot 'Sync-Runtime.ps1') -Action Build
             } else {
-                # Reject missing/stale runtime output before upstream's build
-                # replaces the default template with its npm engine dependency.
+                # Only Sync-Runtime may update the engine in the active template.
+                # The upstream "build" script first deletes that engine and copies
+                # its npm dependency, even if compilation then fails.
                 & (Join-Path $PSScriptRoot 'Sync-Runtime.ps1') -Action Check
                 # Lingui extraction updates tracked PO inputs; stabilize them
                 # before capture. The normal build repeats extraction, and any
@@ -44,7 +45,11 @@ try {
                 $editorBuildInput = Join-Path $projectRoot ('.local/runtime-sync/editor-build-input-' + [Guid]::NewGuid().ToString('N') + '.json')
                 Invoke-Checked 'node' @((Join-Path $PSScriptRoot 'desktop/editor-build-receipt.mjs'), 'capture', $editorBuildInput)
                 Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-origine-2', 'build')
-                Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-terre-2', 'build')
+                # Running Nest directly skips Yarn's prebuild hook. Restore the
+                # clean dist so stale JS and incremental declarations cannot ship.
+                Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-terre-2', 'run', 'prebuild')
+                Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-terre-2', 'run', 'sync:editor-preview-protocol')
+                Invoke-Checked 'corepack.cmd' @('yarn', 'workspace', 'webgal-terre-2', 'run', 'nest', 'build')
                 & (Join-Path $PSScriptRoot 'Sync-Runtime.ps1') -Action Sync
                 Invoke-Checked 'node' @((Join-Path $PSScriptRoot 'desktop/editor-build-receipt.mjs'), 'record', $editorBuildInput)
             }

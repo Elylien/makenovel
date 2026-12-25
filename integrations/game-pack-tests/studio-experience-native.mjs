@@ -11,25 +11,37 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { MANIFEST_PATH, REPO_ROOT } from '../game-manifest/manifest.mjs';
 import { makeToneWav } from '../stage-demo/generate.mjs';
 import { stageContains, stageText } from './stage-text.mjs';
+import { captureEvidence } from './browser-state.mjs';
 
 const inputs = process.argv.slice(2);
-const checkCopyDenial = inputs.at(-1) === '--check-copy-denial';
-if (checkCopyDenial) inputs.pop();
+const simulateCopyDenial = inputs.at(-1) === '--simulate-copy-denial';
+const checkCopyDenial = simulateCopyDenial || inputs.at(-1) === '--check-copy-denial';
+const zipOnly = inputs.at(-1) === '--zip-only';
+const twoExtractions = zipOnly || checkCopyDenial;
+if (twoExtractions) inputs.pop();
 const scaleOption = inputs.at(-1)?.startsWith('--scale=') ? inputs.pop() : undefined;
 const [studio, mode, previousStudio, ...rest] = inputs;
 const upgrade = mode === '--upgrade-from';
 const customEngine = mode === '--custom-engine';
+const templates = mode === '--templates';
+const resources = mode === '--json';
+const flowchart = mode === '--flowchart';
+const editorWithPack = resources || flowchart;
+const independentEditor = templates || editorWithPack;
 const production = mode === '--production';
 const blank = mode === '--blank';
 const packagedPair = previousStudio && !previousStudio.startsWith('--') && studio !== '--development';
-if (!studio || rest.length || (customEngine ? studio === '--development' || previousStudio
+if (zipOnly && (!studio || studio.startsWith('--') || !(customEngine || (flowchart && packagedPair) || (mode && !mode.startsWith('--'))))) {
+  throw new Error('Expected <Studio> <Player> --zip-only, <Studio> --flowchart <Player> --zip-only or <Studio> --custom-engine --zip-only.');
+}
+if (!studio || rest.length || (templates ? previousStudio : editorWithPack ? previousStudio?.startsWith('--') : customEngine ? studio === '--development' || previousStudio
     : upgrade || blank ? !packagedPair : !production && (previousStudio || mode?.startsWith('--'))) ||
-    (checkCopyDenial && (customEngine || upgrade || production || blank || studio === '--development' || !mode)) ||
+    (checkCopyDenial && (independentEditor || customEngine || upgrade || production || blank || studio === '--development' || !mode)) ||
     (scaleOption !== undefined && (!production || !/^--scale=(?:1|1\.25|1\.5|1\.75|2)$/.test(scaleOption)))) {
-  throw new Error('Expected <Studio folder|--development> [Player folder] [--check-copy-denial] or <Studio> --production [Player folder] [--scale=1.5] or <Studio> --blank <Player folder> or <Studio> --custom-engine or <Studio folder> --upgrade-from <older Studio folder>');
+  throw new Error('Expected <Studio folder|--development> [Player folder] [--check-copy-denial|--simulate-copy-denial] or <Studio> --production [Player folder] [--scale=1.5] or <Studio> --blank <Player folder> or <Studio> --custom-engine or <Studio> --templates or <Studio> --json [Player folder] or <Studio> --flowchart [Player folder] or <Studio folder> --upgrade-from <older Studio folder>');
 }
 const scale = scaleOption ? Number(scaleOption.split('=')[1]) : null;
-const player = upgrade || customEngine ? null : production || blank ? previousStudio : mode;
+const player = upgrade || customEngine || templates ? null : production || blank || editorWithPack ? previousStudio : mode;
 const { _electron } = createRequire(import.meta.url)(process.env.MAKENOVEL_PLAYWRIGHT_CORE || 'playwright-core');
 const scratch = path.join(REPO_ROOT, '.scratch', 'studio-experience');
 await fs.mkdir(scratch, { recursive: true });
@@ -45,16 +57,21 @@ const env = { ...process.env, APPDATA: folder('roaming'), LOCALAPPDATA: folder('
 for (const name of ['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'MAKENOVEL_REPO_ROOT', 'MAKENOVEL_NODE_PATH',
   'MAKENOVEL_AUTHOR_DATA', 'MAKENOVEL_DESKTOP_DATA', 'MAKENOVEL_DESKTOP_PORT']) delete env[name];
 for (const dir of [env.APPDATA, env.LOCALAPPDATA, author, folder('studio'), folder('delivery')]) await fs.mkdir(dir);
-const scenario = upgrade ? 'upgrade' : customEngine ? 'custom-engine' : checkCopyDenial ? 'copy-denial' : production ? 'production' : blank ? 'blank' : 'experience';
-const result = { run, scenario, steps: [], dialogs: [], errors: [], external: [] };
+const scenario = independentEditor ? mode.slice(2) : upgrade ? 'upgrade' : customEngine ? 'custom-engine'
+  : simulateCopyDenial ? 'simulated-copy-denial' : checkCopyDenial ? 'copy-denial' : production ? 'production' : blank ? 'blank' : 'experience';
+const result = { run, scenario: zipOnly ? scenario + '-zip-only' : scenario, steps: [], dialogs: [], errors: [], external: [] };
+const denial = simulateCopyDenial ? await import('./copy-denial.mjs') : null;
 const readerDeliveries = [];
 const step = note => { result.steps.push(note); console.log(note); };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const visible = (page, name) => page.getByText(name, { exact: true }).first().waitFor();
 const snap = async (page, name) => {
+  const win = app?.windows().includes(page) ? await app.browserWindow(page) : null;
   await page.evaluate(() => document.fonts.ready.then(() => true));
+  await captureEvidence(page, { path: folder(name + '.png'), animations: 'disabled', scale: 'css' }, result, win);
   if (scale) {
-    const content = await (await app.browserWindow(page)).evaluate(win => win.getContentBounds());
+    const content = await win.evaluate(win => win.getContentBounds());
+    assert(content.width > 0 && content.height > 0, name + ' content size');
     const area = await app.evaluate(({ screen }, bounds) => screen.getDisplayMatching(bounds).workArea, content);
     const ratio = await page.evaluate(() => devicePixelRatio);
     (result.displays ??= []).push({ name, ratio, content, area });
@@ -64,7 +81,6 @@ const snap = async (page, name) => {
         name + ' extends beyond the work area on ' + axis);
     }
   }
-  await page.screenshot({ path: folder(name + '.png'), animations: 'disabled', scale: 'css' });
 };
 const exists = name => fs.stat(name).then(() => true, e => { if (e.code !== 'ENOENT') throw e; return false; });
 async function until(fn, label, timeout = 20000) {
@@ -106,7 +122,7 @@ function packagedEnvironment(source) {
   return isolated;
 }
 async function launch(options, previous = false) {
-  const packaged = process.platform === 'win32' && studio !== '--development';
+  const packaged = process.platform === 'win32' && path.basename(options.executablePath).toLowerCase() !== 'electron.exe';
   const environment = packaged ? packagedEnvironment(options.env) : options.env;
   const args = scale ? [...options.args, '--force-device-scale-factor=' + scale] : options.args;
   app = await _electron.launch({ ...options, args, env: environment, timeout: 60000 });
@@ -164,7 +180,7 @@ async function stop() {
   await running.close();
 }
 async function startStudio({ previous = false } = {}) {
-  const program = previous ? previousStudio : studio;
+  const program = previous ? previousStudio : result.simulation?.root ?? studio;
   const dev = program === '--development';
   const cwd = dev ? REPO_ROOT : path.resolve(program);
   const studioEnv = { ...env, MAKENOVEL_AUTHOR_DATA: author, MAKENOVEL_DESKTOP_PORT: port,
@@ -226,8 +242,8 @@ async function opened(action) {
 async function closeWindow(page, action = () => page.close()) {
   await Promise.all([page.waitForEvent('close', { timeout: 25000 }), action()]);
 }
-async function help(page, topic, query = 'F6') {
-  const book = await opened(() => key(page, 'F1'));
+async function help(page, topic, query = 'F6', open = () => key(page, 'F1')) {
+  const book = await opened(open);
   await book.locator('#reading h1').first().waitFor();
   assert.equal(new URL(book.url()).searchParams.get('topic'), topic);
   assert.equal(new URL(book.url()).protocol, 'file:');
@@ -293,6 +309,13 @@ async function createLesson() {
   await expectStep(2);
   await editor.getByRole('tab', { name: '导出', exact: true }).waitFor({ timeout: 45000 });
   await (await focus(editor)).evaluate(win => { win.unmaximize(); win.setContentSize(1024, 680); });
+  // Capture the same system appearance a native Studio session supplies to the preview.
+  await editor.emulateMedia({ colorScheme: null });
+  await editor.waitForFunction(() => {
+    const frame = document.querySelector('#gamePreviewIframe');
+    const entry = frame?.contentDocument?.querySelector('.html-body__title-enter');
+    return entry && getComputedStyle(entry).getPropertyValue('--entry-paper').trim() === '#181a1f';
+  });
   await snap(editor, 'editor-narrow');
   await (await focus(editor)).evaluate(win => win.setContentSize(1460, 900));
   step('Incomplete step rejected, F1 and Ctrl+W, pause and resume after restart, list search and theme.');
@@ -305,9 +328,16 @@ const branch = [
   'label:route_2;', 'say:第二个结局。 -speaker=角色乙;', 'jumpLabel:route_merge;', 'label:route_merge;', 'end;', '',
 ].join('\n');
 const source = stage + dialogue + branch;
+async function focusSceneText(lines, text) {
+  // Monaco translates the virtual line surface as it scrolls. Click a rendered
+  // token in this scene instead of an offset from the entire surface.
+  await focus(editor);
+  await lines.getByText(text).first().click();
+  assert(await lines.evaluate(el => el.closest('.monaco-editor').contains(document.activeElement)));
+}
 async function saveScene(content) {
   const view = editor.locator('.monaco-editor:visible').first();
-  await view.locator('.view-lines').click({ position: { x: 5, y: 7 } });
+  await focusSceneText(view.locator('.view-lines'), /第一句对白/);
   await editor.keyboard.press('Control+a');
   // Electron's EditContext forwards only the first character of CDP's
   // multi-line insertText to Monaco. Type into the real editor without
@@ -498,8 +528,6 @@ async function writeStory() {
   await button(editor, '打开 start.txt').click();
   await visible(editor, '脚本编辑器');
   await button(editor, '添加对白').waitFor();
-  // Use Electron's theme rather than the browser driver's default emulated light scheme.
-  await editor.emulateMedia({ colorScheme: null });
   const theme = await app.evaluate(({ nativeTheme }) => ({ name: nativeTheme.themeSource, dark: nativeTheme.shouldUseDarkColors }));
   result.preview = await editor.locator('#gamePreviewIframe').evaluate(frame => ({
     element: getComputedStyle(frame).colorScheme,
@@ -718,20 +746,18 @@ async function tryAssetMove(workbench) {
   await snap(workbench, 'move-review');
   assert(!await exists(next));
   const before = (await calls()).length;
-  await focus(editor);
-  await lines.click({ position: { x: 5, y: 7 } });
+  await focusSceneText(lines, /changeBg/);
   await editor.keyboard.press('Control+Home');
   await editor.keyboard.type('x');
   await editor.keyboard.press('Escape');
   await lines.filter({ hasText: 'xchangeBg' }).waitFor();
   await focus(workbench);
   await submit();
-  await status.filter({ hasText: '请先保存剧本和配置' }).waitFor();
+  await status.filter({ hasText: /请先保存剧本、配置[^。]*关闭编辑中的对话框后重试/ }).waitFor();
   assert.equal((await calls()).length, before, 'No confirmation yet for a dirty editor');
   assert.equal(await fs.readFile(scene, 'utf8'), script);
   assert(!await exists(next));
-  await focus(editor);
-  await lines.click({ position: { x: 5, y: 7 } });
+  await focusSceneText(lines, /changeBg/);
   await editor.keyboard.press('Control+z');
   await lines.filter({ hasText: 'xchangeBg' }).waitFor({ state: 'hidden' });
   await focus(workbench);
@@ -862,28 +888,39 @@ async function tryRelease(legacyPack) {
   assert.match(instructions, /MakeNovel Player/);
   assert.ok(instructions.includes(path.basename(output) + '-署名.txt'));
   assert(!instructions.includes(destination));
-  // Exercise the clipboard failure path without changing the user's clipboard.
-  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
-    configurable: true, value: { writeText: async () => { throw new Error('not permitted'); } },
-  }));
-  await control('copy').click(); await idle();
-  assert.match(await control('feedback').innerText(), /Ctrl\+C/);
-  assert.equal(await page.evaluate(() => getSelection().toString()), instructions);
-  await page.evaluate(() => { delete navigator.clipboard; getSelection().removeAllRanges(); });
+  // Exercise both clipboard fallbacks without changing the user's clipboard.
+  async function manualCopy(id, expected) {
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async () => { throw new Error('not permitted'); } },
+    }));
+    try {
+      await control(id).press('Enter'); await idle();
+      assert.match(await control('feedback').innerText(), /Ctrl\+C/);
+      assert.equal(await page.evaluate(() => getSelection().toString()), expected);
+    } finally {
+      await page.evaluate(() => { delete navigator.clipboard; getSelection().removeAllRanges(); });
+    }
+  }
+  await manualCopy('copy', instructions);
   await control('handoff').locator('summary').click();
   await snap(page, 'publish-done');
   await createReaderCheck(output, 'pack');
   step('Reviewed delivery inventory and public credits at two window sizes. Cancel and a late edit preserved the seal. Generated an identical verified pack and a separate public credit file.');
   if (studio !== '--development') {
-    for (const kind of ['directory', 'zip']) {
+    const attempts = denial ? [['directory', 'EPERM'], ['zip', 'EACCES'], ['zip']]
+      : zipOnly ? [['zip']] : [['directory'], ['zip']];
+    const filesBefore = denial && await fs.readdir(destination);
+    const sourceBefore = denial && await snapshot(path.join(project, 'game'));
+    for (const [kind, injected] of attempts) {
       if (checkCopyDenial && kind === 'zip') await control('review-zip').click();
       else await page.locator('input[name=format][value=' + kind + ']').check();
       await ready();
       assert(await page.locator('input[name=format][value=' + kind + ']').isChecked());
       assert.equal(await control('directory-option').isVisible(), kind === 'zip');
+      assert.equal(await control('diagnostic-summary').textContent(), '');
       if (kind === 'zip') {
         assert(!await control('keep-directory').isChecked());
-        if (!checkCopyDenial) await control('keep-directory').check();
+        if (!twoExtractions || injected) await control('keep-directory').check();
       }
       await button(page, '公开署名').click();
       assert(!await control('include-credits').isChecked());
@@ -907,22 +944,41 @@ async function tryRelease(legacyPack) {
       assert.equal(await page.locator('#rows tr').count(), 0);
       await control('filter').fill('');
       await control('publish').click(); await idle(180000);
-      if (checkCopyDenial && kind === 'directory') {
+      if (injected || (checkCopyDenial && kind === 'directory')) {
         // A distinct, opt-in denial case. The normal Windows suite still
         // requires both real directories. Do not turn an unexpected error green.
-        assert(!await control('completed').isVisible());
+        assert(!await control('completed').isVisible(), injected
+          ? 'Injected ' + injected + ' was expected to prevent publication.'
+          : 'Directory publication succeeded. Windows did not refuse the copy, so this run cannot verify denial handling.');
         const notice = await control('waiting').innerText();
-        assert.match(notice, /Windows 拒绝复制“[^”]+”（(?:EPERM|EACCES)）/);
+        assert.match(notice, /Windows 拒绝复制(?:“[^”]+”|文件)（(?:EPERM|EACCES)）/);
         assert(!notice.includes(run));
         assert(await control('review-zip').isVisible());
+        assert(await control('review-zip').evaluate(button => button === document.activeElement));
+        assert.match(await control('feedback').innerText(), /解压时仍需系统允许写入/);
         assert(!await control('reason').isVisible());
+        await snap(page, injected ? 'publish-denied-' + injected : 'publish-denied');
         await control('diagnostic').locator('summary').click();
         assert((await control('reason').innerText()).includes(run));
+        const summary = await control('diagnostic-summary').textContent();
+        assert.match(summary, /\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC[+-]\d{2}:\d{2} · (EPERM|EACCES)/);
+        assert(!summary.includes(run) && !summary.includes('练习项目') && !/[\\/]/.test(summary));
+        if (injected) {
+          assert(summary.includes(injected + ' · d3dcompiler_47.dll'));
+          assert(summary.includes(kind === 'directory' ? 'Windows 目录 · 生成播放器' : 'Windows ZIP + 试玩目录 · 复制到交付目录'));
+        }
+        (result.copyDiagnostics ??= []).push(summary);
+        await snap(page, injected ? 'publish-diagnostic-' + injected : 'publish-diagnostic');
+        await manualCopy('copy-diagnostic', summary);
         await control('diagnostic').locator('summary').click();
-        await snap(page, 'publish-denied');
+        assert(!await control('reason').isVisible());
         assert.deepEqual(await fs.readFile(sealed), before);
-        result.directoryDenied = notice;
-        step('Windows denied the directory export. Confirmed no success indication and a separate diagnostic panel.');
+        if (kind === 'directory') result.directoryDenied = notice;
+        if (injected) {
+          (result.faults ??= []).push(await denial.checkRefusal({ run, author, destination, filesBefore, code: injected, notice }));
+          sameHashes(await snapshot(path.join(project, 'game')), sourceBefore, 'Source after refused copy');
+          step('Simulated ' + injected + ' in a private Studio copy. Checked original files, incomplete output and diagnostics.');
+        } else step('Windows denied the directory export. Confirmed no success indication and a separate diagnostic panel.');
         continue;
       }
       assert(await control('completed').isVisible(), await control('waiting').innerText());
@@ -937,7 +993,7 @@ async function tryRelease(legacyPack) {
       assert.equal(instructions.includes('完整解压'), kind === 'zip');
       if (kind === 'zip') assert((await fs.stat(output)).size > 1000000);
       const directory = kind === 'zip' ? output.slice(0, -4) : output;
-      if (checkCopyDenial) {
+      if (twoExtractions) {
         assert(!await exists(directory));
         assert(!await control('play').isVisible());
         assert(!await control('diagnostic').isVisible());
@@ -1149,6 +1205,21 @@ async function resumeIn(cwd, profile, ending, screenshot) {
   await until(async () => (await resume.getAttribute('aria-disabled')) === 'false', screenshot);
   await resume.click();
   await stageText(restarted, ending).waitFor();
+  if (!customEngine && screenshot === 'unpacked-resumed') {
+    // The first child is the visible fill. The second child is the independent white stroke.
+    // A line can start with an empty formatting run. Check the actual glyphs
+    // of the restored ending, including the fill on each visible segment.
+    const top = restarted.locator('#textBoxMain > div:last-child span[id] > span > span:first-of-type')
+      .filter({ hasText: /\S/u });
+    await until(async () => await top.evaluateAll((nodes, expected) =>
+      nodes.filter(node => node.getBoundingClientRect().width > 0 && getComputedStyle(node).visibility === 'visible')
+        .map(node => node.textContent).join('').includes(expected), ending), 'restored ending text is visible');
+    result.readDialogue = await top.evaluateAll(nodes => [...new Set(nodes.map(node => {
+      const style = getComputedStyle(node);
+      return style.color + ' / ' + style.backgroundImage;
+    }))]);
+    assert.deepEqual(result.readDialogue, ['rgb(52, 66, 86) / none']);
+  }
   await snap(restarted, screenshot);
   await savedClose(restarted);
 }
@@ -1165,8 +1236,9 @@ async function playPublishedWindows(packPath) {
     assert.match(await fs.readFile(path.join(extracted, '素材署名.txt'), 'utf8'), /练习插画/);
   }
   let first = result.directory;
-  if (checkCopyDenial || blank) {
-    assert(!first && (blank || result.directoryDenied));
+  if (twoExtractions || blank) {
+    assert(!first);
+    if (checkCopyDenial) assert(result.directoryDenied);
     first = await extractDelivery(result.zip, '另一位置');
     sameHashes(extractedFiles, await snapshot(first), '迁移解压位置');
     result.secondExtraction = first;
@@ -1176,9 +1248,10 @@ async function playPublishedWindows(packPath) {
     sameHashes(extractedFiles, await snapshot(result.zip.slice(0, -4)), '解压的游戏');
   }
   result.extracted = extracted;
+  if (denial) await denial.checkRetry(result);
   result.delivery = await verifySameWork(packPath, [first, extracted]);
   step('Compared the complete game manifest and game files in the portable pack and ' +
-    (checkCopyDenial || blank ? 'two ZIP extractions.' : 'the directory and ZIP.'));
+    (twoExtractions || blank ? 'two ZIP extractions.' : 'the directory and ZIP.'));
 
   const direct = await openGame(first, 'directory');
   await play(direct, true, 'directory');
@@ -2099,6 +2172,9 @@ async function createBlankProject() {
   await editor.waitForFunction(() =>
     getComputedStyle(document.querySelector('.monaco-editor .monaco-editor-background')).backgroundColor === 'rgb(255, 255, 255)');
   await snap(library, 'library-populated');
+  // Keep the editor in the background until its theme checks above have passed.
+  await focus(editor);
+  await editor.waitForFunction(() => document.visibilityState === 'visible');
   await snap(editor, 'editor-light');
   await help(library, 'library');
   await focus(library);
@@ -2237,7 +2313,9 @@ async function checkBlankJourney() {
   if (!await button(editor, '添加对白').isVisible()) await button(editor, '打开 start.txt').click();
   await button(editor, '添加对白').waitFor();
   await snap(editor, 'regular');
-  step('Started in an empty library. Closed onboarding and opened a blank project without a lesson.');
+  const { checkRibbon } = await import('./studio-ribbon.mjs');
+  await checkRibbon({ editor, scene, result, button, snap, until, resizeProduction });
+  step('Started in an empty library. Closed onboarding, opened a blank project and checked its ribbon at ten sizes, in two languages and in system colors.');
   await writeDialogues();
   await arrangeStage();
   await createBranch();
@@ -2272,12 +2350,12 @@ async function checkStudioAndPlayer() {
   if (result.zip) {
     await playPublishedWindows(file);
     const { checkReaderDelivery } = await import('./reader-handoff.mjs');
-    assert.deepEqual(Object.keys(result.readerChecks), checkCopyDenial ? ['pack', 'zip'] : ['pack', 'directory', 'zip']);
+    assert.deepEqual(Object.keys(result.readerChecks), twoExtractions ? ['pack', 'zip'] : ['pack', 'directory', 'zip']);
     result.readerVerified = await checkReaderDelivery(readerDeliveries.map(item => ({
       ...item, directory: item.kind === 'zip' ? result.extracted : item.kind === 'directory' ? result.directory : undefined,
     })), snap);
     assert.equal(result.readerVerified.filter(item => item.sha256).length, 3);
-    assert.equal(result.readerVerified.filter(item => item.count).length, checkCopyDenial ? 1 : 2);
+    assert.equal(result.readerVerified.filter(item => item.count).length, twoExtractions ? 1 : 2);
     step('Checked the actual pack, credits, Windows ZIP and game folders on the offline reader pages after closing Studio.');
   }
   if (player) {
@@ -2289,12 +2367,41 @@ async function checkStudioAndPlayer() {
 }
 
 try {
+  if (denial) {
+    result.simulation = await denial.prepareCopyDenial(path.resolve(studio), run);
+    step('Verified the disposable Studio copy before simulating two denied writes. Real directory export is checked separately.');
+  }
   if (upgrade) await checkStudioUpgrade();
+  else if (independentEditor) {
+    const check = templates ? (await import('./studio-templates.mjs')).checkTemplates
+      : flowchart ? (await import('./studio-flowchart.mjs')).checkFlowchart : (await import('./studio-json.mjs')).checkJson;
+    await check({
+      author, studio, folder, result, button, snap, step, until, focus, stop, menu, opened, closeWindow, resizeProduction,
+      accept, calls, stageText, advance, help, key, openGame, zipOnly, extractDelivery,
+      openPack: editorWithPack && player ? async file => {
+        await stop();
+        const cwd = path.resolve(player);
+        const shelf = await launch({ cwd, executablePath: path.join(cwd, 'MakeNovel Player.exe'), env,
+          args: ['--user-data-dir=' + folder('player'), proxy, file] });
+        return until(() => app.windows().find(page => page !== shelf), 'Player window');
+      } : null,
+      async start() {
+        await startStudio();
+        await button(library, '新建作品').waitFor();
+        const welcome = library.locator('section[aria-label="新手教程"]');
+        if (await welcome.isVisible()) {
+          await library.keyboard.press('Escape');
+          await welcome.waitFor({ state: 'detached' });
+        }
+        return library;
+      },
+    });
+  }
   else if (customEngine) {
     const { checkProjectEngine } = await import('./studio-project-engine.mjs');
     await checkProjectEngine({
       studio, project, folder, snap, step, button, opened, menu, accept, closeWindow, stop, result,
-      extractDelivery, openGame, play, savedClose, resumeIn,
+      extractDelivery, openGame, play, savedClose, resumeIn, zipOnly,
       async start() {
         await startStudio();
         await button(library, '新建作品').waitFor();
@@ -2354,7 +2461,7 @@ try {
   result.failure = error.stack;
   if (app) {
     for (const [i, page] of app.windows().entries()) {
-      await snap(page, 'failure-' + i).catch(() => {});
+      await page.screenshot({ path: folder('failure-' + i + '.png'), timeout: 3000, scale: 'css' }).catch(() => {});
       console.log(page.url(), (await page.locator('body').innerText({ timeout: 1000 }).catch(() => '')).slice(0, 550));
     }
     console.log(await calls().catch(() => []));

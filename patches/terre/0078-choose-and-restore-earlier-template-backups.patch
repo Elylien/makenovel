@@ -1,0 +1,984 @@
+diff --git a/packages/origine2/src/api/Api.ts b/packages/origine2/src/api/Api.ts
+index d01e0810297edb535c4c587d92a3641a89151b8c..3d32aecbd46f9d28d53884407b812f4845c3ab91 100644
+--- a/packages/origine2/src/api/Api.ts
++++ b/packages/origine2/src/api/Api.ts
+@@ -293,6 +293,7 @@ export interface ApplyTemplateToGameDto {
+   operation: "apply" | "restore";
+   mode: "preview" | "commit";
+   expectedPlanHash?: string;
++  backupId?: string;
+ }
+ 
+ export interface TemplateFileChanges {
+@@ -317,7 +318,29 @@ export interface TemplateDocumentDto {
+   text: string;
+ }
+ 
++export interface TemplateBackupRequest {
++  gameDir: string;
++  latestId: string;
++  after?: string;
++}
++
++export interface TemplateBackupItem {
++  id: string;
++  time: number;
++  name: string | null;
++}
++
++export interface TemplateBackupPage {
++  latestId: string;
++  items: TemplateBackupItem[];
++  unreadable: number;
++  next?: string;
++}
++
+ export interface TemplateChangeResult {
++  backupId?: string;
++  latestId?: string;
++  backupBytes?: number;
+   gameDir: string;
+   action: "apply" | "restore" | "recover";
+   planHash: string;
+@@ -1439,6 +1462,21 @@ export class Api<
+         ...params,
+       }),
+ 
++    /**
++     * @tags Manage Template
++     * @name ManageTemplateControllerTemplateBackups
++     * @summary List previous templates of one game, newest first
++     * @request POST:/api/manageTemplate/templateBackups
++     */
++    manageTemplateControllerTemplateBackups: (data: TemplateBackupRequest, params: RequestParams = {}) =>
++      this.request<TemplateBackupPage, void>({
++        path: "/api/manageTemplate/templateBackups",
++        method: "POST",
++        body: data,
++        type: ContentType.Json,
++        ...params,
++      }),
++
+     /**
+      * No description
+      *
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index b938cc76589338d53642c420c39a1e899685c2f9..b7361b51ea630af88e8d36abed97dce0cfe08e13 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -1034,7 +1034,7 @@ msgstr ""
+ msgid "忽略此版本"
+ msgstr "Ignore this version"
+ 
+-msgid "恢复上个模板"
++msgid "恢复模板"
+ msgstr ""
+ 
+ msgid "恢复默认目录"
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 51bfe5ee921668fcaa199c6a73310e246a9dc4a4..e6ea7216865f8b6ec12cfbfab7b7cee5538121f7 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -1034,7 +1034,7 @@ msgstr ""
+ msgid "忽略此版本"
+ msgstr "このバージョンを無視する"
+ 
+-msgid "恢复上个模板"
++msgid "恢复模板"
+ msgstr ""
+ 
+ msgid "恢复默认目录"
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 7c374448c240e74866c57e19ef00d56e0fc2e397..9f1fdaf4a1411cc71a2e7451035eef4b6ab1143a 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -1034,7 +1034,7 @@ msgstr ""
+ msgid "忽略此版本"
+ msgstr "이 버전 무시"
+ 
+-msgid "恢复上个模板"
++msgid "恢复模板"
+ msgstr ""
+ 
+ msgid "恢复默认目录"
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index 118d08664bbb4836f46b5aebf3fcfcb0c910b18d..abfb51b72b4d51a79856ad7ba8773cd9dc393956 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -1034,8 +1034,8 @@ msgstr "忽略提示"
+ msgid "忽略此版本"
+ msgstr "忽略此版本"
+ 
+-msgid "恢复上个模板"
+-msgstr "恢复上个模板"
++msgid "恢复模板"
++msgstr "恢复模板"
+ 
+ msgid "恢复默认目录"
+ msgstr "恢复默认目录"
+diff --git a/packages/origine2/src/pages/dashboard/GameElement.tsx b/packages/origine2/src/pages/dashboard/GameElement.tsx
+index 1d13881989e0ad3bc14e68a45a631f617553e78a..8937aa741e67ff78eaccf4ba5758ab39b29aca87 100644
+--- a/packages/origine2/src/pages/dashboard/GameElement.tsx
++++ b/packages/origine2/src/pages/dashboard/GameElement.tsx
+@@ -165,7 +165,7 @@ export default function GameElement(props: IGameElementProps) {
+                     icon={<RenameIcon />}
+                     onClick={() => isShowRenameDialog.set(true)}
+                   >{t`重命名游戏目录`}</MenuItem>
+-                  <MenuItem icon={<ArrowUndo24Regular />} onClick={() => setRestoringTemplate(true)}>{t`恢复上个模板`}</MenuItem>
++                  <MenuItem icon={<ArrowUndo24Regular />} onClick={() => setRestoringTemplate(true)}>{t`恢复模板`}</MenuItem>
+                   <MenuItem icon={<DeleteIcon />} onClick={() => isShowDeleteDialog.set(true)}>{t`删除游戏`}</MenuItem>
+                 </MenuList>
+               </MenuPopover>
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+index f60a375d191933aa7974b3dd0f74e1f983972b8a..c06bc3991b4b4db0bd78ebdc5cdc1ae7a3abe79a 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/GameConfig/GameConfig.tsx
+@@ -276,7 +276,7 @@ export default function GameConfig({ mode = 'full', openRecovery }: GameConfigPr
+               {(templateList ?? []).map(template => <Option key={template.dir} value={template.dir}>{template.name}</Option>)}
+             </Dropdown>
+             <Button disabled={!selectedTemplate} onClick={() => setTemplateChange(selectedTemplate)}>{t`检查改动`}</Button>
+-            <Button onClick={() => setTemplateChange('restore')}>{t`恢复上个模板`}</Button>
++            <Button onClick={() => setTemplateChange('restore')}>{t`恢复模板`}</Button>
+           </div>
+           {templateChange === 'restore' ? (
+             <TemplateChangeDialog game={target} onClose={closeTemplateChange} />
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateBackupSelect.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateBackupSelect.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b74af8e2987279338616ec36d68773216e7a561
+--- /dev/null
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateBackupSelect.tsx
+@@ -0,0 +1,70 @@
++import { useEffect, useState } from 'react';
++import { Button } from '@fluentui/react-components';
++import type { TemplateBackupItem, TemplateBackupPage } from '@/api/Api';
++import { getTemplateBackups } from './templateChange';
++import styles from './templateChange.module.scss';
++
++type Props = {
++  gameDir: string;
++  latestId: string;
++  selected: string;
++  disabled: boolean;
++  onSelect: (id: string) => void;
++};
++
++const clock = new Intl.DateTimeFormat('zh-CN', {
++  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
++});
++
++function label(item: TemplateBackupItem, latest: boolean) {
++  const name = item.name ?? '无模板';
++  return (latest ? '最近 · ' : '') + clock.format(item.time) + ' · ' + item.id.slice(-6) + ' · ' + name;
++}
++
++// The parent remounts this picker if the project or its latest change differs.
++// Loading another page must never change the review or submit a restore.
++export default function TemplateBackupSelect({ gameDir, latestId, selected, disabled, onSelect }: Props) {
++  const [history, setHistory] = useState<TemplateBackupPage>();
++  const [request, setRequest] = useState<{ after?: string }>({});
++  const [status, setStatus] = useState<'loading' | 'failed' | 'ready'>('loading');
++
++  useEffect(() => {
++    let active = true;
++    setStatus('loading');
++    void getTemplateBackups({ gameDir, latestId, after: request.after }).then(page => {
++      if (!active) return;
++      setHistory(previous => previous && request.after ? {
++        ...page,
++        items: previous.items.concat(page.items),
++        unreadable: previous.unreadable + page.unreadable,
++      } : page);
++      setStatus('ready');
++    }).catch(() => {
++      if (active) setStatus('failed');
++    });
++    return () => { active = false; };
++  }, [gameDir, latestId, request]);
++
++  return (
++    <div className={styles.versions}>
++      {history && (
++        <label>
++          <span>备份版本</span>
++          <select value={selected} disabled={disabled} onChange={event => onSelect(event.currentTarget.value)}>
++            {history.items.map(item => <option key={item.id} value={item.id}>{label(item, item.id === latestId)}</option>)}
++          </select>
++        </label>
++      )}
++      {status === 'loading' ? <span role="status">正在读取备份…</span> :
++        status === 'failed' ? (
++          <div role="alert" className={styles.issue}>
++            无法核对备份列表。
++            <Button size="small" disabled={disabled} onClick={() => setRequest({ ...request })}>重试</Button>
++          </div>
++        ) : history?.next && (
++          <Button size="small" disabled={disabled} onClick={() => setRequest({ after: history.next })}>加载更早的备份</Button>
++        )}
++      {!!history?.unreadable && <span role="status">有 {history.unreadable} 条记录无法读取。</span>}
++    </div>
++  );
++}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx
+index 966848506f0d6a001e2366110a3b704dfb83d50e..83458a6f9735d30017165b1a59f9d4eb3585bf8b 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/TemplateChangeDialog.tsx
+@@ -3,6 +3,7 @@ import { Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface
+ import { api } from '@/api';
+ import type { GameInfoDto } from '@/api/Api';
+ import { checkOrApply, type ReviewRow, type GameTarget } from './templateChange';
++import TemplateBackupSelect from './TemplateBackupSelect';
+ import styles from './templateChange.module.scss';
+ 
+ type Props = {
+@@ -12,6 +13,11 @@ type Props = {
+   | { game: GameTarget; templateDir?: never; templateName?: never }
+ );
+ 
++function formatSize(bytes: number) {
++  if (bytes < 1024) return bytes + ' B';
++  return bytes < 1024 * 1024 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1024 / 1024).toFixed(1) + ' MB';
++}
++
+ function Result({ row }: { row: ReviewRow }) {
+   const { game, plan, issue } = row;
+   const changes = plan?.changes;
+@@ -34,7 +40,12 @@ function Result({ row }: { row: ReviewRow }) {
+       )}
+       {plan && (plan.changed ? (
+         <>
+-          <div>{plan.current ?? '无模板'} → {plan.replacement ?? '无模板'}</div>
++          <div className={styles.direction}>
++            <span title={plan.current ?? undefined}>{plan.current ?? '无模板'}</span>
++            {' → '}
++            <span title={plan.replacement ?? undefined}>{plan.replacement ?? '无模板'}</span>
++            {plan.backupBytes !== undefined && plan.replacement && <small>{formatSize(plan.backupBytes)}</small>}
++          </div>
+           {plan.action === 'recover' && !plan.committed && <div>上次切换中断，可恢复原模板。</div>}
+           {affected?.length ? (
+             <details>
+@@ -97,10 +108,11 @@ export default function TemplateChangeDialog({ templateDir, templateName, game,
+     value?.toLowerCase().includes(query.trim().toLowerCase())));
+   const close = () => { if (!running.current) onClose(changed.length > 0); };
+ 
+-  const run = async (write: boolean) => {
++  const run = async (write: boolean, choice?: ReviewRow) => {
+     if (running.current || progress) return;
+     running.current = true;
+-    const pending: ReviewRow[] = phase === 'pick'
++    if (choice) setRows([choice]);
++    const pending: ReviewRow[] = choice ? [choice] : phase === 'pick'
+       ? games.filter(g => selected.includes(g.dir)).map(game => ({ game }))
+       : rows;
+     const results: ReviewRow[] = [];
+@@ -116,7 +128,8 @@ export default function TemplateChangeDialog({ templateDir, templateName, game,
+       setProgress('');
+       requestAnimationFrame(() => {
+         if (scroll.current) scroll.current.scrollTop = 0;
+-        closeButton.current?.focus();
++        if (choice) scroll.current?.querySelector('select')?.focus();
++        else closeButton.current?.focus();
+       });
+     }
+   };
+@@ -124,10 +137,11 @@ export default function TemplateChangeDialog({ templateDir, templateName, game,
+   const picking = phase === 'pick';
+   const done = phase === 'done';
+   const restore = templateDir === undefined;
+-  const title = restore ? '恢复上个模板' : picking ? '应用到作品' : done ? '应用结果' : '检查模板改动';
++  const current = restore && !changed.length ? rows[0]?.selected : undefined;
++  const title = restore ? '恢复模板' : picking ? '应用到作品' : done ? '应用结果' : '检查模板改动';
+   return (
+     <Dialog open onOpenChange={(_, data) => { if (!data.open) close(); }}>
+-      <DialogSurface className={styles.surface}>
++      <DialogSurface className={styles.surface} data-template-change="true">
+         <DialogBody className={styles.body}>
+           <DialogTitle>{title}</DialogTitle>
+           <DialogContent ref={scroll} className={styles.content}>
+@@ -161,10 +175,18 @@ export default function TemplateChangeDialog({ templateDir, templateName, game,
+               </>
+             ) : (
+               <>
++                {game && current && (
++                  <TemplateBackupSelect key={game.dir + '/' + current.latestId}
++                    gameDir={game.dir} latestId={current.latestId} selected={current.id}
++                    disabled={!!progress}
++                    onSelect={id => void run(false, { game, selected: { id, latestId: current.latestId } })} />
++                )}
+                 {ready.length > 0 && !done && (
+-                  <p>{restore ? '仅恢复模板文件，剧本与存档保持不变。' : '原模板会自动备份，可在作品库的「更多」中恢复。'}</p>
++                  <p>{!restore ? '原模板会自动备份，可在作品库的「更多」中恢复。'
++                    : ready[0].plan?.replacement === null ? '此版本没有模板。确认后将移除当前模板文件。'
++                    : '仅恢复模板，剧本与存档保持不变。'}</p>
+                 )}
+-                <ul className={styles.list} aria-label="逐项结果">
++                <ul className={styles.list} aria-label="逐项结果" aria-busy={!!progress}>
+                   {[...failed, ...rows.filter(row => !row.issue)].map(row => (
+                     <Result key={phase + row.game.dir} row={row} />
+                   ))}
+@@ -175,6 +197,7 @@ export default function TemplateChangeDialog({ templateDir, templateName, game,
+           <DialogActions className={styles.actions}>
+             <div className={styles.status} role="status">
+               {progress || (loadFailed ? '' : picking ? '已选 ' + selected.length + ' 个作品'
++                : current ? '备份编号 ' + current.id.slice(-6)
+                 : [done ? '已完成 ' + changed.length : ready.length ? '待更改 ' + ready.length : '',
+                   failed.length ? '未通过 ' + failed.length : ''].filter(Boolean).join(' · '))}
+             </div>
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss
+index 3cf91043c4e1e8ae29eca4c2a3c9c00ac21469ed..32a15a7d21adf6ea69973345835fbf0fabe0fcd7 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.module.scss
+@@ -20,6 +20,37 @@
+   .issue { color: var(--danger); }
+ }
+ 
++.versions {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 8px;
++  margin: 0 0 12px;
++  font-size: 13px;
++
++  label {
++    display: flex;
++    align-items: center;
++    gap: 10px;
++    flex: 1 1 330px;
++    min-width: 0;
++    span { white-space: nowrap; }
++  }
++
++  select {
++    flex: 1;
++    min-width: 0;
++    width: 0;
++    padding: 6px;
++    font: inherit;
++    text-overflow: ellipsis;
++    border-radius: var(--radius-md);
++    background: var(--bg-card);
++    color: var(--text);
++    border: 1px solid var(--text-weak);
++  }
++}
++
+ .search {
+   width: 100%;
+   box-sizing: border-box;
+@@ -64,6 +95,7 @@
+ .result {
+   padding: 12px 14px;
+   display: grid;
++  grid-template-columns: minmax(0, 1fr);
+   gap: 4px;
+ 
+   .label { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+@@ -71,6 +103,21 @@
+   summary { color: var(--primary); cursor: pointer; padding: 4px 0; }
+ }
+ 
++.direction {
++  display: flex;
++  align-items: baseline;
++  gap: 7px;
++
++  span[title] {
++    max-width: 38%;
++    overflow: hidden;
++    text-overflow: ellipsis;
++    white-space: nowrap;
++    color: var(--text);
++  }
++  small { font-size: 12px; color: var(--text-sub); white-space: nowrap; }
++}
++
+ .backup {
+   display: block;
+   font-size: 13px;
+@@ -87,7 +134,7 @@
+   code { font-size: 13px; }
+ }
+ 
+-.content :is(input, summary):focus-visible {
++.content :is(input, summary, select):focus-visible {
+   outline: 2px solid var(--primary);
+   outline-offset: 1px;
+ }
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts
+index f8a17f6f5d2fa24810614e319cf3f899a3bc8e23..62675d70b0a5f5dc876082c8edb3701d1ae1bfb4 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorSidebar/templateChange.ts
+@@ -1,15 +1,40 @@
+ import { isAxiosError } from 'axios';
+ import { api } from '@/api';
+ import { templateCommitted } from '@/utils/templateUpdates';
+-import type { GameInfoDto, TemplateChangeResult } from '@/api/Api';
++import type { GameInfoDto, TemplateBackupRequest, TemplateChangeResult } from '@/api/Api';
+ 
+ export type GameTarget = Pick<GameInfoDto, 'dir' | 'name'>;
+-export type ReviewRow = { game: GameTarget; plan?: TemplateChangeResult; issue?: string; backup?: string };
++export type ReviewRow = {
++  game: GameTarget;
++  plan?: TemplateChangeResult;
++  issue?: string;
++  backup?: string;
++  selected?: { id: string; latestId: string };
++};
++
++const validId = (id: unknown): id is string => typeof id === 'string' && /^\d{16}-[a-f0-9]{64}$/.test(id);
++export async function getTemplateBackups(request: TemplateBackupRequest) {
++  const { data } = await api.manageTemplateControllerTemplateBackups(request);
++  const { latestId, after } = request;
++  let previous = after;
++  if (!data || data.latestId !== latestId || !validId(latestId) || !Array.isArray(data.items) ||
++      data.items.length > 24 || (!after && data.items[0]?.id !== latestId) ||
++      !Number.isSafeInteger(data.unreadable) || data.unreadable < 0 ||
++      !data.items.every(item => {
++        if (!validId(item?.id) || item.id > latestId || (previous && item.id >= previous) ||
++            !Number.isFinite(new Date(item.time).valueOf()) || item.time !== Number(item.id.slice(0, 16)) ||
++            (item.name !== null && typeof item.name !== 'string')) return false;
++        previous = item.id;
++        return true;
++      }) || (data.next !== undefined && (!validId(data.next) || (after && data.next >= after) ||
++        (previous && data.next > previous)))) throw new Error('无法核对备份列表。');
++  return data;
++}
+ 
+ export async function checkOrApply(
+   row: ReviewRow, templateDir: string | undefined, commit: boolean
+ ): Promise<ReviewRow> {
+-  const { game, plan } = row;
++  const { game, plan, selected } = row;
+   if (plan?.committed || (commit && (!plan?.changed || row.issue))) return row;
+   try {
+     const { data } = await api.manageTemplateControllerApplyTemplateToGame({
+@@ -18,19 +43,29 @@ export async function checkOrApply(
+       operation: templateDir === undefined ? 'restore' : 'apply',
+       mode: commit ? 'commit' : 'preview',
+       expectedPlanHash: commit ? plan?.planHash : undefined,
++      ...(selected && { backupId: selected.id }),
+     });
+     const valid = data && (templateDir === undefined
+       ? data.action === 'restore' || data.action === 'recover'
+       : data.action === 'apply');
+     const paths = [data?.changes?.added, data?.changes?.modified, data?.changes?.removed];
++    if (selected && data?.latestId && selected.latestId !== data.latestId) {
++      return { game, issue: '备份列表已变化，请重新检查并选择版本。' };
++    }
+     if (!valid || data.gameDir !== game.dir || data.committed !== commit || typeof data.changed !== 'boolean' ||
++        (selected && (data.action !== 'restore' || data.backupId !== selected.id || !data.latestId)) ||
++        (data.action === 'restore' && (!validId(data.backupId) || !validId(data.latestId) ||
++          (!selected && data.backupId !== data.latestId) || typeof data.backupBytes !== 'number' ||
++          !Number.isSafeInteger(data.backupBytes) || data.backupBytes < 0)) ||
+         !/^[a-f0-9]{64}$/.test(data.planHash) || (commit && (plan?.planHash !== data.planHash || plan.changed !== data.changed)) ||
+         ![data.current, data.replacement].every(value => value === null || typeof value === 'string') ||
+         !paths.every(items => Array.isArray(items) && items.every(item => typeof item === 'string'))) {
+-      return { game, issue: '未能确认结果，请重新检查作品。' };
++      return { game, selected, issue: '未能确认结果，请重新检查作品。' };
+     }
+     if (commit && data.changed) templateCommitted(game.dir);
+-    return { game, plan: data };
++    return data.action === 'restore' && data.backupId && data.latestId
++      ? { game, plan: data, selected: { id: data.backupId, latestId: data.latestId } }
++      : { game, plan: data };
+   } catch (error) {
+     const detail = isAxiosError(error) ? error.response?.data : undefined;
+     const issue = detail?.committed ? '文件已写入，请检查作品后再操作。'
+@@ -40,6 +75,6 @@ export async function checkOrApply(
+     const backup = typeof detail?.backup === 'string' &&
+       /^\.makenovel-template-history\/[a-f0-9]{64}\/\d{16}-[a-f0-9]{64}\/before$/.test(detail.backup)
+       ? detail.backup : undefined;
+-    return { game, issue, backup };
++    return { game, selected, issue, backup };
+   }
+ }
+diff --git a/packages/terre2/src/Modules/assets/assets.dto.ts b/packages/terre2/src/Modules/assets/assets.dto.ts
+index 8888c20f2b9dddd6fd823fb4956bc4deb82c2fa5..aca9244bdf7ba90a5924592e44344a295f504394 100644
+--- a/packages/terre2/src/Modules/assets/assets.dto.ts
++++ b/packages/terre2/src/Modules/assets/assets.dto.ts
+@@ -80,6 +80,9 @@ export class ApplyTemplateToGameDto {
+ 
+   @ApiProperty({ description: 'Required for commit. Returned by preview.', required: false })
+   expectedPlanHash?: string;
++
++  @ApiProperty({ description: 'Optional reviewed backup identifier for restore only.', required: false })
++  backupId?: string;
+ }
+ 
+ export class ImageDimensionsResponseDto {
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.controller.ts b/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
+index 1438a51816108474faf85ab46f2ae4b9969003f0..824a4db84d56a9ad30f1572f3bc333b4ffb5abc4 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
+@@ -20,6 +20,8 @@ import {
+   ImportTemplateDto,
+   OutputTemplateDto,
+   TemplateChangeResult,
++  TemplateBackupRequest,
++  TemplateBackupPage,
+   TemplateDocumentDto,
+   TemplateDocumentRequest,
+   TemplateConfigDto,
+@@ -206,6 +208,14 @@ export class ManageTemplateController {
+     }
+   }
+ 
++  @Post('templateBackups')
++  @HttpCode(200)
++  @ApiOperation({ summary: 'List previous templates of one game, newest first' })
++  @ApiResponse({ status: 200, type: TemplateBackupPage })
++  async templateBackups(@Body() request: TemplateBackupRequest) {
++    return this.manageTemplate.templateBackups(request);
++  }
++
+   @Post('applyTemplateToGame')
+   @HttpCode(200)
+   @ApiOperation({ summary: 'Review or apply a template change to one game' })
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.dto.ts b/packages/terre2/src/Modules/manage-template/manage-template.dto.ts
+index 3124f5ec04086d3c88390bc1792ac4df02f7b011..e93be255854dc0dffabfaea5e3a37b206145d14d 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.dto.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.dto.ts
+@@ -87,7 +87,52 @@ export class TemplateFileChanges {
+   removed: string[];
+ }
+ 
++export class TemplateBackupRequest {
++  @ApiProperty()
++  gameDir: string;
++
++  @ApiProperty()
++  latestId: string;
++
++  @ApiProperty({ required: false })
++  after?: string;
++}
++
++export class TemplateBackupItem {
++  @ApiProperty()
++  id: string;
++
++  @ApiProperty()
++  time: number;
++
++  @ApiProperty({ type: String, nullable: true })
++  name: string | null;
++}
++
++export class TemplateBackupPage {
++  @ApiProperty()
++  latestId: string;
++
++  @ApiProperty({ type: [TemplateBackupItem] })
++  items: TemplateBackupItem[];
++
++  @ApiProperty()
++  unreadable: number;
++
++  @ApiProperty({ required: false })
++  next?: string;
++}
++
+ export class TemplateChangeResult {
++  @ApiProperty({ required: false })
++  backupId?: string;
++
++  @ApiProperty({ required: false })
++  latestId?: string;
++
++  @ApiProperty({ required: false })
++  backupBytes?: number;
++
+   @ApiProperty()
+   gameDir: string;
+ 
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.service.ts b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+index ed7cb4e1435ebc9d12d5594076e85959a68f4526..1cb8ca55109873ee099b0a4c596b46d55ba3ba00 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.service.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+@@ -10,7 +10,8 @@ import { UserDataService } from '../user-data/user-data.service';
+ import { _open } from '../../util/open';
+ import { dirname } from 'path';
+ import { safeAuthorSegment } from '../webgal-fs/author-config';
+-import { changeTemplate, TemplateRequest } from './template-application';
++import { changeTemplate, listTemplateBackups, TemplateRequest } from './template-application';
++import type { TemplateBackupRequest } from './manage-template.dto';
+ 
+ @Injectable()
+ export class ManageTemplateService {
+@@ -140,6 +141,10 @@ export class ManageTemplateService {
+     return this.webgalFs.withAuthorProjectWrite(gameDir, () => changeTemplate(gameDir, templateDir, request));
+   }
+ 
++  async templateBackups(request: TemplateBackupRequest) {
++    return this.webgalFs.withAuthorProjectWrite(request?.gameDir, () => listTemplateBackups(request));
++  }
++
+   async document(request: TemplateDocumentRequest) {
+     return templateDocument(request);
+   }
+diff --git a/packages/terre2/src/Modules/manage-template/template-application.spec.ts b/packages/terre2/src/Modules/manage-template/template-application.spec.ts
+index 2b3353cedd7cda9c58843efbd0f4aefd16a03d2a..07f3556cf84ed7bdf6839f3f5e0fa3d1c47648b2 100644
+--- a/packages/terre2/src/Modules/manage-template/template-application.spec.ts
++++ b/packages/terre2/src/Modules/manage-template/template-application.spec.ts
+@@ -86,6 +86,117 @@ it('reviews without writing, preserves a private backup and restores bytes even
+   expect((await commit('restore')).replacement).toBe('新样式');
+ });
+ 
++const reviewBackup = (backupId: string, expectedPlanHash?: string) => controller.applyTemplateToGame({
++  gameDir, operation: 'restore', backupId, mode: expectedPlanHash ? 'commit' : 'preview', expectedPlanHash,
++});
++
++it('lists named originals, restores a selected older copy and can undo that operation', async () => {
++  await commit();
++  const older = (await api('restore')).backupId;
++  const first = await revision();
++  await fs.writeFile(join(source, 'style.scss'), 'same name, different design');
++  await commit();
++  const latest = await api('restore');
++  const currentVersion = await revision();
++  expect(currentVersion).not.toBe(first);
++  const page = await controller.templateBackups({ gameDir, latestId: latest.latestId });
++  expect(page.items.map(item => item.name)).toEqual(['新样式', '原样式']);
++  expect(page.items.map(item => item.id)).toEqual([latest.backupId, older]);
++  expect(page.unreadable).toBe(0);
++  expect(page.next).toBeUndefined();
++  expect(JSON.stringify(page)).not.toContain('.makenovel-template-history');
++  expect((await reviewBackup(latest.backupId)).planHash).toBe(latest.planHash);
++  const selected = await reviewBackup(older);
++  expect(selected).toMatchObject({ backupId: older, latestId: latest.latestId, replacement: '原样式', committed: false });
++  expect(selected.backupBytes).toBeGreaterThan(0);
++  expect(await revision()).toBe(currentVersion);
++  await expect(reviewBackup(latest.backupId, selected.planHash)).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe(currentVersion);
++  await reviewBackup(older, selected.planHash);
++  expect(await revision()).toBe(initial);
++  expect((await api('restore')).backupId).not.toBe(latest.backupId);
++  await expect(controller.templateBackups({ gameDir, latestId: latest.latestId })).rejects.toMatchObject({ status: 409 });
++  await expect(reviewBackup(older, selected.planHash)).rejects.toMatchObject({ status: 409 });
++  await commit('restore');
++  expect(await revision()).toBe(currentVersion);
++});
++
++it('does not let a substituted ID reuse a review when the files match', async () => {
++  await commit();
++  const first = (await api('restore')).backupId;
++  await commit('restore');
++  await commit();
++  const last = await api('restore');
++  const old = await reviewBackup(first);
++  expect(last.replacement).toBe(old.replacement);
++  expect(last.changes).toEqual(old.changes);
++  expect(last.planHash).not.toBe(old.planHash);
++  await expect(reviewBackup(first, last.planHash)).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe((await readTemplate(source)).revision);
++});
++
++it('does not hash media to list versions, but checks every file before restoring one', async () => {
++  await commit();
++  const archived = await archivePath();
++  const id = (await api('restore')).backupId;
++  await fs.writeFile(join(source, 'style.scss'), 'next');
++  await commit();
++  const review = await reviewBackup(id);
++  const currentVersion = await revision();
++  await fs.writeFile(join(archived, 'before', 'assets', 'custom.dat'), 'modified');
++  expect((await controller.templateBackups({ gameDir, latestId: review.latestId })).items).toHaveLength(2);
++  await expect(reviewBackup(id, review.planHash)).rejects.toMatchObject({ status: 409 });
++  await expect(reviewBackup(id)).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe(currentVersion);
++  await fs.writeFile(join(archived, 'record.json'), 'damaged');
++  const page = await controller.templateBackups({ gameDir, latestId: review.latestId });
++  expect(page.unreadable).toBe(1);
++  expect(page.items.map(item => item.id)).toEqual([review.latestId]);
++  await expect(reviewBackup(id)).rejects.toMatchObject({ status: 409 });
++  expect((await api('restore')).backupId).toBe(review.latestId);
++});
++
++it('requires the active template to match the latest change even when an older copy was selected', async () => {
++  await commit();
++  const id = (await api('restore')).backupId;
++  await fs.writeFile(join(source, 'style.scss'), 'next');
++  await commit();
++  const selected = await reviewBackup(id);
++  await fs.writeFile(join(current, 'style.scss'), '外部修改');
++  const edited = await revision();
++  await expect(reviewBackup(id, selected.planHash)).rejects.toMatchObject({ status: 409 });
++  expect(await revision()).toBe(edited);
++  await expect(reviewBackup('../record.json')).rejects.toMatchObject({ status: 400 });
++  await expect(reviewBackup('1'.repeat(16) + '-' + 'b'.repeat(64))).rejects.toMatchObject({ status: 409 });
++  await expect(controller.applyTemplateToGame({ gameDir, templateDir, backupId: id, operation: 'apply', mode: 'preview' }))
++    .rejects.toMatchObject({ status: 400 });
++  await expect(controller.templateBackups({ gameDir, latestId: id, after: '../' })).rejects.toMatchObject({ status: 400 });
++});
++
++it('paginates without rereading a page and includes the version before a first template was added', async () => {
++  await fs.rename(current, join(root, 'aside'));
++  const expected: string[] = [];
++  for (let number = 0; number < 26; number++) {
++    await fs.writeFile(join(source, 'style.scss'), String(number));
++    await commit();
++    expected.unshift((await api('restore')).backupId);
++  }
++  const latestId = expected[0];
++  const page = await controller.templateBackups({ gameDir, latestId });
++  expect(page.items).toHaveLength(24);
++  expect(page.next).toBe(expected[23]);
++  const tail = await controller.templateBackups({ gameDir, latestId, after: page.next });
++  expect(tail.next).toBeUndefined();
++  expect([...page.items, ...tail.items].map(item => item.id)).toEqual(expected);
++  expect(tail.items[1].name).toBeNull();
++  const original = await reviewBackup(tail.items[1].id);
++  expect(original.replacement).toBeNull();
++  await reviewBackup(original.backupId, original.planHash);
++  expect(await exists(current)).toBe(false);
++  await commit('restore');
++  expect(await fs.readFile(join(current, 'style.scss'), 'utf8')).toBe('25');
++}, 30000);
++
+ it('never applies without an explicit, matching review or silently accepts a missing source', async () => {
+   await expect(service.applyTemplateToGame(templateDir, gameDir)).rejects.toMatchObject({ status: 400 });
+   await expect(api('restore')).rejects.toMatchObject({ status: 404 });
+@@ -187,6 +298,9 @@ it.each([false, true])('recovers if replacement is denied, including rollback fa
+     await fs.rename(source, source + '-moved');
+     const retry = await api('restore');
+     expect(retry.action).toBe('recover');
++    await expect(controller.templateBackups({ gameDir, latestId: retry.latestId })).rejects.toMatchObject({ status: 409 });
++    await expect(reviewBackup('1'.repeat(16) + '-' + 'a'.repeat(64))).rejects.toMatchObject({ status: 409 });
++    expect(await exists(current)).toBe(false);
+     expect((await api('restore', retry.planHash)).committed).toBe(true);
+     expect((await library.getGameList())[0]).not.toHaveProperty('templateRecoveryPending');
+   }
+@@ -240,6 +354,10 @@ it('recognizes a renamed project but does not hand its backup to a copy at the o
+   await expect(api('restore')).rejects.toMatchObject({ status: 404 });
+   const request = { gameDir: renamed, operation: 'restore' as const };
+   const preview = await controller.applyTemplateToGame({ ...request, mode: 'preview' });
++  await expect(controller.templateBackups({ gameDir, latestId: preview.latestId })).rejects.toMatchObject({ status: 409 });
++  await expect(reviewBackup(preview.backupId)).rejects.toMatchObject({ status: 404 });
++  const page = await controller.templateBackups({ gameDir: renamed, latestId: preview.latestId });
++  expect(page.items[0].name).toBe('原样式');
+   await controller.applyTemplateToGame({ ...request, mode: 'commit', expectedPlanHash: preview.planHash });
+   expect((await readTemplate(join(games, renamed, 'game', 'template'))).revision).toBe(initial);
+   expect((await readTemplate(current)).name).toBe('新样式');
+@@ -299,6 +417,11 @@ it('uses the two-step HTTP contract and reports conflicts to the caller', async
+     const next = await post({ ...base, mode: 'preview' }).expect(200);
+     const saved = await post({ ...apply, expectedPlanHash: next.body.planHash }).expect(200);
+     expect(saved.body.committed).toBe(true);
++    const review = (await post({ gameDir, operation: 'restore', mode: 'preview' }).expect(200)).body;
++    const history = await request(app.getHttpServer()).post('/api/manageTemplate/templateBackups')
++      .send({ gameDir, latestId: review.latestId }).expect(200);
++    expect(history.body.items).toMatchObject([{ id: review.backupId, name: '原样式' }]);
++    expect(doc.components.schemas.TemplateBackupRequest).toMatchObject({ required: ['gameDir', 'latestId'] });
+     await post(apply).expect(409);
+   } finally { await app.close(); }
+ });
+diff --git a/packages/terre2/src/Modules/manage-template/template-application.ts b/packages/terre2/src/Modules/manage-template/template-application.ts
+index c78b712730e8732bf57efa4faaa70e1efd8841cf..f9c69f3961c8fef014dd2c15eae0b1b58decaa98 100644
+--- a/packages/terre2/src/Modules/manage-template/template-application.ts
++++ b/packages/terre2/src/Modules/manage-template/template-application.ts
+@@ -4,13 +4,15 @@ import { join } from 'path';
+ import { UserDataService } from '../user-data/user-data.service';
+ import { safeAuthorGameName, safeAuthorSegment } from '../webgal-fs/author-config';
+ import { digest, directory, hash, mediaId, stat, unsafe } from '../webgal-fs/asset-move-store';
+-import { TemplateHistory } from './template-history';
++import { isBackupId, TemplateHistory } from './template-history';
++import type { TemplateBackupRequest } from './manage-template.dto';
+ import { readTemplate, refused, templateChanges } from './template-tree';
+ 
+ export type TemplateRequest = {
+   mode?: 'preview' | 'commit';
+   operation?: 'apply' | 'restore';
+   expectedPlanHash?: string;
++  backupId?: string;
+ };
+ 
+ async function projectHistory(gameDir: string) {
+@@ -45,19 +47,35 @@ export async function templateRecoveryPending(gameDir: string) {
+   }
+ }
+ 
+-async function prepare(gameDir: string, templateDir: string, restore: boolean) {
++export async function listTemplateBackups(request: TemplateBackupRequest) {
++  const { gameDir, latestId, after } = request ?? {};
++  if (!safeAuthorGameName(gameDir) || !isBackupId(latestId) || (after !== undefined && !isBackupId(after))) {
++    refused('备份选择无效，请重新检查。', 'INVALID_TEMPLATE_REQUEST', 400);
++  }
++  try {
++    const { history } = await projectHistory(gameDir);
++    return await history.page(latestId, after);
++  } catch (error) {
++    if (error instanceof HttpException) throw error;
++    refused('无法读取备份列表，请检查目录权限。', 'TEMPLATE_IO', 500);
++  }
++}
++
++async function prepare(gameDir: string, templateDir: string, restore: boolean, backupId?: string) {
+   const { game, history } = await projectHistory(gameDir);
+   const before = await readTemplate(join(game, 'template'));
+   const record = await history.latest();
+   if (!restore && record?.interrupted) refused('上次应用未完成，请先恢复原模板。', 'TEMPLATE_PENDING');
+   const after = restore
+-    ? await history.previous(record, before)
++    ? await history.previous(record, before, backupId)
+     : await readTemplate(UserDataService.getTemplateRoot(templateDir), true);
+   const action = !restore ? 'apply' : record.interrupted ? 'recover' : 'restore';
++  const selected = restore ? backupId ?? record.id : undefined;
+   const planHash = digest(JSON.stringify([history.project, gameDir, action, restore ? null : templateDir, record?.id ?? null,
+-    before.revision, after?.revision ?? null]));
++    before.revision, after?.revision ?? null, selected ?? null]));
+   const plan = {
+     gameDir, action, planHash,
++    ...(restore && { backupId: selected, latestId: record.id, backupBytes: after?.totalBytes ?? 0 }),
+     current: before.revision ? before.name || '未命名模板' : null,
+     replacement: after ? after.name || '未命名模板' : null,
+     changed: before.revision !== (after?.revision ?? null),
+@@ -67,15 +85,16 @@ async function prepare(gameDir: string, templateDir: string, restore: boolean) {
+ }
+ 
+ export async function changeTemplate(gameDir: string, templateDir: string, request: TemplateRequest) {
+-  const { mode, operation, expectedPlanHash } = request ?? {};
++  const { mode, operation, expectedPlanHash, backupId } = request ?? {};
+   if (!safeAuthorGameName(gameDir) || !['apply', 'restore'].includes(operation) ||
++      (backupId !== undefined && (operation !== 'restore' || !isBackupId(backupId))) ||
+       (operation === 'apply' && !safeAuthorSegment(templateDir)) || !['preview', 'commit'].includes(mode)) {
+     refused('请选择作品和模板，先检查改动。', 'INVALID_TEMPLATE_REQUEST', 400);
+   }
+   if (mode === 'commit' && (typeof expectedPlanHash !== 'string' || !hash.test(expectedPlanHash))) {
+     refused('请先检查本次改动。', 'MISSING_PLAN', 400);
+   }
+-  const inspect = () => prepare(gameDir, templateDir, operation === 'restore');
++  const inspect = () => prepare(gameDir, templateDir, operation === 'restore', backupId);
+   try {
+     const { before, after, plan, history } = await inspect();
+     if (mode === 'preview') return { ...plan, committed: false };
+diff --git a/packages/terre2/src/Modules/manage-template/template-history.ts b/packages/terre2/src/Modules/manage-template/template-history.ts
+index 53ff0f587c3f7342bcd05923d82e1c491245e744..334213ab8e94686ca3194de12fd9aba196a29e9e 100644
+--- a/packages/terre2/src/Modules/manage-template/template-history.ts
++++ b/packages/terre2/src/Modules/manage-template/template-history.ts
+@@ -2,7 +2,8 @@ import { HttpException } from '@nestjs/common';
+ import * as fs from 'fs/promises';
+ import { dirname, join, relative } from 'path';
+ import { checkedBytes, digest, directory, hash, mediaId, stat, unsafe, write } from '../webgal-fs/asset-move-store';
+-import { readTemplate, refused, TemplateTree } from './template-tree';
++import type { TemplateBackupPage } from './manage-template.dto';
++import { readTemplate, refused, templateMetadata, TemplateTree } from './template-tree';
+ 
+ type RecordData = {
+   version: 1;
+@@ -13,6 +14,8 @@ type RecordData = {
+ };
+ type Entry = { id: string; folder: string; data: RecordData; interrupted: boolean };
+ const recordName = /^\d{16}-[a-f0-9]{64}$/;
++export const isBackupId = (value: unknown): value is string =>
++  typeof value === 'string' && recordName.test(value);
+ const invalid = (): never => refused('模板备份不完整，请保留原文件并检查备份目录。', 'TEMPLATE_BACKUP_INVALID');
+ const changed = (): never => refused('作品或模板已变化，请重新检查。');
+ const unfinished = (): never => refused('上次应用未完成，请先恢复原模板。', 'TEMPLATE_PENDING');
+@@ -34,35 +37,87 @@ export class TemplateHistory {
+     return (await fs.readdir(this.home)).filter(s => recordName.test(s)).sort().reverse();
+   }
+ 
++  private async entry(id: string): Promise<Entry | null> {
++    if (!isBackupId(id)) invalid();
++    const folder = join(this.home, id);
++    if (!await directory(folder)) invalid();
++    const { bytes, revision } = await checkedBytes(join(folder, 'record.json'), 2048);
++    if (revision !== id.slice(17)) invalid();
++    const data: RecordData = JSON.parse(bytes.toString());
++    if (data?.version !== 1 || data.project !== this.project || data.sequence !== Number(id.slice(0, 16)) ||
++        ![data.before, data.after].every(r => r === null || (typeof r === 'string' && hash.test(r))) ||
++        data.before === data.after) invalid();
++    const moved = await directory(join(folder, 'before'));
++    const staged = await directory(join(folder, 'next'));
++    if ((!data.before && moved) || (!data.after && staged)) invalid();
++    if (data.before && !moved) {
++      // Not started, rolled back, or recovered. A published change must retain its backup.
++      if (data.after && !staged) invalid();
++      return null;
++    }
++    if (!data.before && staged) return null;
++    return { id, folder, data, interrupted: staged };
++  }
++
+   async latest(): Promise<Entry | null> {
+     for (const id of await this.records()) {
+-      const folder = join(this.home, id);
+-      if (!await directory(folder)) invalid();
+-      const { bytes, revision } = await checkedBytes(join(folder, 'record.json'), 2048);
+-      if (revision !== id.slice(17)) invalid();
+-      const data: RecordData = JSON.parse(bytes.toString());
+-      if (data?.version !== 1 || data.project !== this.project || data.sequence !== Number(id.slice(0, 16)) ||
+-          ![data.before, data.after].every(r => r === null || (typeof r === 'string' && hash.test(r))) ||
+-          data.before === data.after) invalid();
+-      const moved = await directory(join(folder, 'before'));
+-      const staged = await directory(join(folder, 'next'));
+-      if ((!data.before && moved) || (!data.after && staged)) invalid();
+-      if (data.before && !moved) {
+-        // Not started, rolled back, or recovered. A published change must retain its backup.
+-        if (data.after && !staged) invalid();
+-        continue;
+-      }
+-      if (!data.before && staged) continue;
+-      return { id, folder, data, interrupted: staged };
++      const entry = await this.entry(id);
++      if (entry) return entry;
+     }
+     return null;
+   }
+ 
+-  async previous(record: Entry, current: TemplateTree): Promise<TemplateTree | null> {
+-    if (!record) refused('没有可恢复的模板。', 'NO_TEMPLATE_BACKUP', 404);
++  // Listing does not read or hash the media. Never use the label for restore.
++  // An incomplete or malformed template.json in an original is still restorable byte for byte.
++  private async label(record: Entry) {
++    if (!record.data.before) return null;
++    try {
++      const { bytes } = await checkedBytes(join(record.folder, 'before', 'template.json'), 64 * 1024);
++      return templateMetadata(bytes).name.trim().replace(/\s+/g, ' ').slice(0, 96);
++    } catch {
++      return '未命名模板';
++    }
++  }
++
++  async page(latestId: string, after?: string): Promise<TemplateBackupPage> {
++    const latest = await this.latest();
++    if (!latest || latest.id !== latestId || latest.interrupted) changed();
++    const ids = await this.records();
++    const start = ids.indexOf(after ?? latestId);
++    if (start < 0 || (after && after > latestId)) changed();
++    const offset = after ? start + 1 : start;
++    const batch = ids.slice(offset, offset + 24);
++    const items: TemplateBackupPage['items'] = [];
++    let unreadable = 0;
++    for (const id of batch) {
++      try {
++        const record = await this.entry(id);
++        if (record && !record.interrupted) {
++          items.push({ id, time: record.data.sequence, name: await this.label(record) });
++        }
++      } catch {
++        // A damaged older record must never silently resolve to another copy.
++        if (id === latestId) invalid();
++        unreadable++;
++      }
++    }
++    const next = offset + batch.length < ids.length ? batch[batch.length - 1] : undefined;
++    return { latestId, items, unreadable, next };
++  }
++
++  async previous(latest: Entry, current: TemplateTree, backupId?: string): Promise<TemplateTree | null> {
++    if (!latest) refused('没有可恢复的模板。', 'NO_TEMPLATE_BACKUP', 404);
++    let record = latest;
++    if (backupId && backupId !== latest.id) {
++      if (latest.interrupted) refused('上次应用未完成，请先恢复原模板。', 'TEMPLATE_PENDING');
++      if (!(await this.records()).includes(backupId)) changed();
++      const selected = await this.entry(backupId);
++      if (!selected || selected.interrupted) invalid();
++      record = selected;
++    }
+     const tree = record.data.before ? await readTemplate(join(record.folder, 'before')) : null;
+     if ((tree?.revision ?? null) !== record.data.before) invalid();
+-    if (current.revision !== (record.interrupted ? null : record.data.after)) {
++    if (current.revision !== (latest.interrupted ? null : latest.data.after)) {
+       throw new HttpException({
+         code: 'TEMPLATE_CHANGED',
+         message: '作品模板已单独修改，无法直接恢复。请先备份并核对文件。',

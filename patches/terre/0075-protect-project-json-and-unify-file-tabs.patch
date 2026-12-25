@@ -1,0 +1,3073 @@
+diff --git a/packages/origine2/public/monaco-iframe/monaco.html b/packages/origine2/public/monaco-iframe/monaco.html
+index 2bc3eef817660fa4008c3868c83f7dcde76d5fa7..a863d040518dfea0ec15c77fd66d5272baf055dc 100644
+--- a/packages/origine2/public/monaco-iframe/monaco.html
++++ b/packages/origine2/public/monaco-iframe/monaco.html
+@@ -39,6 +39,9 @@
+       if (!message || typeof message !== 'object' || Array.isArray(message)) return;
+ 
+       switch (message.type) {
++        case 'setReadOnly':
++          if (message.value === true) editor.updateOptions({ readOnly: true });
++          break;
+         case 'setLanguage':
+           if (typeof message.language !== 'string') return;
+           monaco.editor.setModelLanguage(editor.getModel(), message.language);
+diff --git a/packages/origine2/src/components/Assets/Assets.tsx b/packages/origine2/src/components/Assets/Assets.tsx
+index ef05ee08d36ca0dab168d249e601ecabb462f1df..790ff0e6229976074c2d44971a026d50e527d225 100644
+--- a/packages/origine2/src/components/Assets/Assets.tsx
++++ b/packages/origine2/src/components/Assets/Assets.tsx
+@@ -89,6 +89,7 @@ export type IFileConfig = Map<
+ 
+ export interface IFileFunction {
+   open?: (file: IFile, type: 'scene' | 'asset') => Promise<void>;
++  beforePathChange?: (source: string) => string | undefined;
+   create?: (source: string, name: string, type: 'file' | 'dir') => Promise<void>;
+   backup?: (source: string) => Promise<void>;
+   rename?: (source: string, newName: string) => Promise<void>;
+@@ -181,8 +182,9 @@ export default function Assets({
+     if (!animationGameDir) return;
+     try {
+       await api.manageGameControllerUpdateAnimationTable({ gameName: animationGameDir });
+-    } catch (_) {
+-      return;
++    } catch (error) {
++      const detail = axios.isAxiosError(error) && error.response?.data?.message;
++      setNotice({ directory: directoryKey, message: typeof detail === 'string' ? detail : '动画索引更新失败，请刷新目录重试。' });
+     }
+   };
+ 
+@@ -363,6 +365,7 @@ export default function Assets({
+     try {
+       const response = await axios.post('/api/assets/upload', form);
+       if (!response.data) throw new Error();
++      if (!pickerImport) handleRefresh();
+       if (pickerImport) {
+         const listing = await reloadFiles().catch(() => undefined);
+         if (upload.current !== ticket) return;
+@@ -393,8 +396,8 @@ export default function Assets({
+         setNotice({ directory: directoryKey, message: typeof detail === 'string' ? detail : t`导入失败，请检查文件与目录。` });
+       }
+       if (pickerImport) void reloadFiles().catch(() => {});
++      else void mutate(directoryKey);
+     } finally {
+-      if (!pickerImport) handleRefresh();
+       if (upload.current === ticket) {
+         upload.current = null;
+         setImporting(false);
+@@ -443,10 +446,18 @@ export default function Assets({
+   const handleBackupFile = (source: string) => editEntry(
+     () => api.assetsControllerCopyFileWithIncrement({ source }), () => fileFunction?.backup?.(source));
+ 
+-  const handleRenameFile = (source: string, newName: string) => editEntry(
+-    () => api.assetsControllerRename({ source, newName }), () => fileFunction?.rename?.(source, newName));
++  function blocked(source: string) {
++    const message = fileFunction?.beforePathChange?.(source);
++    if (message) setNotice({ directory: directoryKey, message });
++    return !!message;
++  }
++  const handleRenameFile = async (source: string, newName: string) => {
++    if (blocked(source)) return;
++    await editEntry(() => api.assetsControllerRename({ source, newName }), () => fileFunction?.rename?.(source, newName));
++  };
+ 
+   const handleDeleteFile = async (source: string) => {
++    if (blocked(source)) return;
+     try {
+       if (isTrash) await api.assetsControllerTrashFileOrDir({ source });
+       else await api.assetsControllerDeleteFileOrDir({ source });
+@@ -566,6 +577,7 @@ export default function Assets({
+                 open={createNewFilePopoverOpen.value}
+                 onOpenChange={() => {
+                   createNewFilePopoverOpen.set(!createNewFilePopoverOpen.value);
++                  newFileExtensionName.set(isInAnimationDirectory() ? '.json' : extNameTypes?.includes('scene') ? '.txt' : '');
+                   newFileName.set('');
+                 }}
+               >
+diff --git a/packages/origine2/src/components/Studio/FileTabs.tsx b/packages/origine2/src/components/Studio/FileTabs.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a8539eda6ab4c50f250e1f9756f96856d33537e
+--- /dev/null
++++ b/packages/origine2/src/components/Studio/FileTabs.tsx
+@@ -0,0 +1,120 @@
++import { useEffect, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
++import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
++import { Dismiss16Regular } from '@fluentui/react-icons';
++import { getFileIcon } from '@/utils/getFileIcon';
++import IconWrapper from '@/components/iconWrapper/IconWrapper';
++import type { BufferedTextFile } from '@/pages/editor/SceneDocument/bufferedTextFile';
++import styles from './fileTabs.module.scss';
++
++interface Tab { name: string; path: string; class?: string }
++interface Props<T extends Tab> {
++  id: string;
++  label: string;
++  panel: string;
++  tabs: T[];
++  current: T | null;
++  select: (tab: T | null) => void;
++  getFile: (tab: T) => BufferedTextFile | undefined;
++  latest: () => { tabs: T[]; currentTab: T | null; updateTabs: (tabs: T[]) => void };
++}
++
++function same(a: Tab, b: Tab | null) {
++  return !!b && a.path === b.path && a.class === b.class;
++}
++
++function FileStatus({ file }: { file: BufferedTextFile }) {
++  const { status } = useSyncExternalStore(file.document.subscribe, file.document.getSnapshot);
++  if (status === 'loading' || status === 'saved') return null;
++  const labels = { dirty: '未保存', saving: '保存中', conflict: '版本冲突', error: '文件错误' };
++  return <span className={styles.marker} data-status={status} role="img" aria-label={labels[status]} title={labels[status]} />;
++}
++
++export default function FileTabs<T extends Tab>({ id, panel, label, tabs, current, select, getFile, latest }: Props<T>) {
++  const list = useRef<HTMLDivElement | null>(null);
++  const active = Math.max(0, tabs.findIndex(tab => same(tab, current)));
++  const tabAt = (index: number) => list.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[index];
++  useEffect(() => {
++    tabAt(active)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
++  }, [active, tabs]);
++
++  function reorder({ source, destination }: DropResult) {
++    if (!destination || source.index === destination.index) return;
++    const next = tabs.slice();
++    next.splice(destination.index, 0, ...next.splice(source.index, 1));
++    latest().updateTabs(next);
++  }
++
++  async function close(tab: T, focus: boolean) {
++    const file = getFile(tab);
++    if (file?.needsAttention()) await file.flush();
++    // The user may have opened, closed or reordered tabs during the write.
++    const { tabs: open, currentTab, updateTabs } = latest();
++    const index = open.findIndex(other => same(other, tab));
++    if (!list.current || index < 0) return;
++    if (file?.needsAttention() && !open.some((other, i) => i !== index && getFile(other) === file)) {
++      select(tab);
++      tabAt(index)?.focus();
++      return;
++    }
++    const remaining = open.filter((_, i) => i !== index);
++    const target = same(tab, currentTab) ? remaining[index] ?? remaining[index - 1] ?? null : currentTab;
++    if (currentTab !== target) select(target);
++    updateTabs(remaining);
++    if (focus) requestAnimationFrame(() => {
++      if (target) tabAt(remaining.findIndex(item => same(item, target)))?.focus();
++      else document.getElementById(panel)?.querySelector<HTMLButtonElement>('button')?.focus();
++    });
++  }
++
++  function navigate(event: KeyboardEvent, index: number) {
++    if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
++    const positions: Record<string, number> = {
++      ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
++      Home: 0, End: tabs.length - 1,
++    };
++    if (event.key === 'Delete') { event.preventDefault(); void close(tabs[index], true); return; }
++    const target = positions[event.key];
++    if (typeof target !== 'number') return;
++    event.preventDefault();
++    select(tabs[target]);
++    tabAt(target)?.focus();
++  }
++
++  if (!tabs.length) return null;
++  return <DragDropContext onDragEnd={reorder}>
++    <Droppable droppableId={id} direction="horizontal">
++      {drop => (
++        <div className={styles.tabsContainer} role="tablist" id={id} aria-label={label}
++          onWheel={event => { if (!event.deltaX) event.currentTarget.scrollLeft += event.deltaY; }}
++          {...drop.droppableProps} ref={node => { list.current = node; drop.innerRef(node); }}>
++          {tabs.map((item, index) => {
++            const dragKey = encodeURIComponent(JSON.stringify([item.path, item.class]));
++            const file = getFile(item);
++            return <Draggable key={dragKey} draggableId={dragKey} index={index}>
++              {drag => (
++                <div className={styles.tab} data-active={index === active} role="presentation"
++                  title={item.path} ref={drag.innerRef} {...drag.draggableProps}
++                  onMouseDown={event => {
++                    if (event.button === 1) { event.preventDefault(); void close(item, false); }
++                  }}>
++                  <span {...drag.dragHandleProps} aria-label={'拖动排序 ' + item.name} className={styles.handle}>
++                    <IconWrapper src={getFileIcon(item.path)} size={22} iconSize={16} />
++                  </span>
++                  <button type="button" role="tab" className={styles.name} aria-selected={index === active}
++                    tabIndex={index === active ? 0 : -1} aria-controls={panel}
++                    onClick={() => select(item)} onKeyDown={event => navigate(event, index)}>
++                    {item.name}
++                  </button>
++                  {file && <FileStatus file={file} />}
++                  <button type="button" aria-label={'关闭 ' + item.name} className={styles.closeIcon}
++                    onClick={() => void close(item, true)}><Dismiss16Regular /></button>
++                </div>
++              )}
++            </Draggable>;
++          })}
++          {drop.placeholder}
++        </div>
++      )}
++    </Droppable>
++  </DragDropContext>;
++}
+diff --git a/packages/origine2/src/components/Studio/fileTabs.module.scss b/packages/origine2/src/components/Studio/fileTabs.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..94ee16bbdc5c7c39df1ec4e21ed701fc766b9051
+--- /dev/null
++++ b/packages/origine2/src/components/Studio/fileTabs.module.scss
+@@ -0,0 +1,68 @@
++.tabsContainer {
++  display: flex;
++  flex: 0 0 auto;
++  overflow: auto hidden;
++  max-width: 100%;
++  border-bottom: var(--border-sm);
++  font-size: 13px;
++  scrollbar-width: thin;
++  scrollbar-color: var(--bg-scrollbar-thumb) var(--bg-scrollbar);
++}
++
++.tab {
++  flex: 0 0 auto;
++  display: flex;
++  align-items: center;
++  gap: 4px;
++  padding: 2px 4px;
++  border-bottom: 2px solid transparent;
++  border-right: var(--border-sm);
++  user-select: none;
++
++  &:hover { background: var(--bg-card-hover); }
++  &[data-active='true'] {
++    background: var(--bg-card);
++    border-bottom-color: var(--primary);
++    color: var(--primary);
++  }
++  button {
++    background: transparent;
++    color: inherit;
++    padding: 0;
++    border: none;
++    cursor: pointer;
++    font: inherit;
++  }
++  button:focus-visible, .handle:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: -2px; }
++}
++
++.handle { display: inline-flex; align-items: center; cursor: grab; }
++.name {
++  min-height: 26px;
++  max-width: min(220px, 30vw);
++  white-space: nowrap;
++  text-overflow: ellipsis;
++  overflow: hidden;
++}
++
++button.closeIcon {
++  display: grid;
++  place-items: center;
++  width: 24px;
++  height: 24px;
++  border-radius: 5px;
++  visibility: hidden;
++
++  &:hover { background: var(--bg-button-hover); }
++}
++
++.tab:is(:hover, :focus-within, [data-active='true']) .closeIcon { visibility: visible; }
++
++.marker {
++  background: var(--primary);
++  width: 7px;
++  height: 7px;
++  border-radius: 50%;
++  &[data-status='saving'] { background: var(--mn-muted); }
++  &[data-status='conflict'], &[data-status='error'] { background: var(--danger); }
++}
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+index 9686c7a85f429ff3c0dd508da3ed819158e2296e..ceb1bfab1b613dd15844e4cac3f9f4dd3eb3ee45 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
++++ b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+@@ -191,6 +191,8 @@ export default function EditorSideBar() {
+   const fileConfig: IFileConfig = new Map([
+     [`animation`, { desc: t`动画`, extNameTypes: ['json'], isProtected: true }],
+     [`animation/animationTable.json`, { isProtected: true }],
++    ['flowchart.json', { isProtected: true }],
++    ['makenovel-manifest.json', { isProtected: true }],
+     [`background`, { desc: t`背景`, extNameTypes: ['image', 'video'], isProtected: true }],
+     [`bgm`, { desc: t`音乐`, extNameTypes: ['audio'], isProtected: true }],
+     [`se`, { desc: t`其他音频`, extNameTypes: ['audio'], isProtected: true }],
+@@ -220,6 +222,15 @@ export default function EditorSideBar() {
+ 
+   const fileFunction: IFileFunction = {
+     open: handleOpen,
++    beforePathChange(source) {
++      const prefix = 'games/' + gameDir + '/game/';
++      const affected = tags.find(tag => {
++        if (tag.type !== 'asset' || !/\.json$/i.test(tag.path)) return false;
++        const full = tag.path.startsWith(prefix) ? tag.path : prefix + tag.path;
++        return full === source || full.startsWith(source + '/');
++      });
++      if (affected) return '请先关闭文件 ' + affected.name + ' 再操作。';
++    },
+   };
+ 
+   const assetsTabs = (
+diff --git a/packages/origine2/src/pages/editor/MainArea/EditArea.tsx b/packages/origine2/src/pages/editor/MainArea/EditArea.tsx
+index d97f81f299bb4c8cf9cf30dc5ae0eb2824730445..18604d5f57d40d7211ffce8ef91bdae0b286a169 100644
+--- a/packages/origine2/src/pages/editor/MainArea/EditArea.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/EditArea.tsx
+@@ -29,7 +29,7 @@ export default function EditArea() {
+   const getTagPage = (tag: ITag) => {
+     const targetPath = [
+       ...basePath,
+-      tag.path.startsWith(basePath.join('/'))
++      tag.path.startsWith(basePath.join('/') + '/')
+         ? tag.path.slice(basePath.join('/').length + 1) // 兼容旧版本路径
+         : tag.path,
+     ].join('/');
+@@ -58,7 +58,7 @@ export default function EditArea() {
+   const tagPage = tag ? getTagPage(tag) : "";
+ 
+   return <>
+-    <div className={styles.editArea_main}>
++    <div className={styles.editArea_main} id="game-editor-panel" role={tag ? 'tabpanel' : undefined} aria-label={tag?.name}>
+       {tag?.path ? tagPage : getDesktopBridge()?.studio
+         ? <EditorStart />
+         : <div className={styles.none_text}>{t`目前没有打开任何文件`}</div>}
+diff --git a/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx b/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx
+index c8a8d554b4478980b4430645113fff63f130bb38..a4b244e8daca60c74aded2c8bc801a6566204f59 100644
+--- a/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/TagsManager.tsx
+@@ -1,134 +1,20 @@
+-import { DragDropContext, Draggable, Droppable } from "@hello-pangea/dnd";
+-import styles from "./tagsManager.module.scss";
+-import { cloneDeep } from "lodash";
+-import { CloseSmall } from "@icon-park/react";
+-import IconWrapper from "@/components/iconWrapper/IconWrapper";
+-import { getFileIcon } from "@/utils/getFileIcon";
+-import React, { useRef } from "react";
+-import { useGameEditorContext } from "@/store/useGameEditorStore";
+-import { ITag } from "@/types/gameEditor";
+-import { Tooltip } from "@fluentui/react-components";
++import { useContext } from 'react';
++import FileTabs from '@/components/Studio/FileTabs';
++import useEditorStore from '@/store/useEditorStore';
++import { GameEditorContext, useGameEditorContext } from '@/store/useGameEditorStore';
++import { jsonTabFile } from '../ResourceDisplay/JsonResourceDisplay/jsonFile';
+ 
+ export default function TagsManager() {
+-  // 获取 Tags 数据
+-  const tags = useGameEditorContext((state) => state.tags);
+-  const currentTag = useGameEditorContext((state) => state.currentTag);
+-  const updateTags = useGameEditorContext((state) => state.updateTags);
+-  const updateCurrentTag = useGameEditorContext((state) => state.updateCurrentTag);
+-
+-  // 重新记录数组顺序
+-  const reorder = (list: Array<ITag>, startIndex: number, endIndex: number): Array<ITag> => {
+-    const result = Array.from(list);
+-    const [removed] = result.splice(startIndex, 1);
+-    result.splice(endIndex, 0, removed);
+-    return result;
+-  };
+-
+-  function onDragEnd(result: any) {
+-    if (!result.destination) {
+-      return;
+-    }
+-    const newList = cloneDeep(reorder(
+-      tags,
+-      result.source.index,
+-      result.destination.index
+-    ));
+-    updateTags(newList);
+-  }
+-
+-  function selectTag(tag: ITag) {
+-    updateCurrentTag(tag);
+-  }
+-
+-  function closeTag(ev: MouseEvent, tagTarget: ITag) {
+-    // 先设法确定新的 target 是什么
+-    // 删除的是尾部，就是前一个，删除的不是尾部，就是后一个
+-    const targetIndex = tags.findIndex((e) => e.path === tagTarget.path);
+-    let newTarget;
+-    if (tags.length > 1) {
+-      // 是最后一个
+-      if (targetIndex === tags.length - 1) {
+-        newTarget = tags[tags.length - 2];
+-      } else { // 不是最后一个
+-        newTarget = tags[targetIndex + 1];
+-      }
+-    }
+-    const newTags = Array.from(tags);
+-    newTags.splice(targetIndex, 1);
+-    console.log(newTags);
+-    console.log(newTarget);
+-    // 关闭这个标签并设置新的激活标签
+-    if (tagTarget.path === currentTag?.path)
+-      updateCurrentTag(newTarget as ITag);
+-    updateTags(newTags);
+-    ev.stopPropagation();
+-  }
+-
+-  const handleScroll = (event: React.WheelEvent<HTMLDivElement>) => {
+-    const deltaY = event.deltaY;
+-    console.log(`滚动距离：${deltaY}px`);
+-    const element = document.getElementById('tags-container');
+-    if (element) {
+-      const x = element.scrollLeft;
+-      const toX = x + deltaY;
+-      element.scrollTo(toX, 0);
+-    }
+-  };
+-
+-  const containerRef = useRef<HTMLDivElement>(null);
+-
+-  return (
+-    <>
+-      {
+-        (tags.length > 0) &&
+-        <DragDropContext onDragEnd={onDragEnd}>
+-          <Droppable droppableId="droppable" direction="horizontal">
+-            {(provided, snapshot) => (
+-              // 下面开始书写容器
+-              <div className={styles.tagsContainer}
+-                id="tags-container"
+-                onWheel={handleScroll}
+-                // provided.droppableProps应用的相同元素.
+-                {...provided.droppableProps}
+-                // 为了使 droppable 能够正常工作必须 绑定到最高可能的DOM节点中provided.innerRef.
+-                ref={provided.innerRef}
+-              >
+-                {tags.map((item, index) => (
+-                  <Draggable key={item.path} draggableId={item.path} index={index}>
+-                    {(provided, snapshot) => (
+-                      // 下面开始书写可拖拽的元素
+-                      <Tooltip content={item.path} relationship='label' positioning='below-start'>
+-                        <div
+-                          onClick={() => selectTag(item)}
+-                          onMouseDown={(event: any) => {
+-                            if (event.button === 1) {
+-                              closeTag(event, item);
+-                            }
+-                          }}
+-                          className={item.path === currentTag?.path ? `${styles.tag} ${styles.tag_active}` : styles.tag}
+-                          ref={provided.innerRef}
+-                          {...provided.draggableProps}
+-                          {...provided.dragHandleProps}
+-                        >
+-                          <IconWrapper src={getFileIcon(item.path)} size={24} iconSize={18} />
+-                          <div>
+-                            {item.name}
+-                          </div>
+-                          <div className={styles.closeIcon} onClick={(event: any) => closeTag(event, item)}>
+-                            <CloseSmall theme="outline" size="15" strokeWidth={3} />
+-                          </div>
+-                        </div>
+-                      </Tooltip>
+-                    )}
+-                  </Draggable>
+-                ))}
+-                {provided.placeholder}
+-              </div>
+-            )}
+-          </Droppable>
+-        </DragDropContext>
+-      }
+-    </>
+-
+-  );
++  const store = useContext(GameEditorContext)!;
++  const game = useEditorStore.use.subPage();
++  const tabs = useGameEditorContext(state => state.tags);
++  const current = useGameEditorContext(state => state.currentTag);
++  const select = useGameEditorContext(state => state.updateCurrentTag);
++  return <FileTabs id="tags-container" label="作品文件" panel="game-editor-panel"
++    tabs={tabs} current={current} select={select}
++    getFile={item => item.type === 'asset' ? jsonTabFile(game, item.path) : undefined}
++    latest={() => {
++      const { tags, currentTag, updateTags } = store.getState();
++      return { tabs: tags, currentTab: currentTag, updateTabs: updateTags };
++    }} />;
+ }
+diff --git a/packages/origine2/src/pages/editor/MainArea/tagsManager.module.scss b/packages/origine2/src/pages/editor/MainArea/tagsManager.module.scss
+deleted file mode 100644
+index 07fd2e1aaf1f9cd175e10eae9bc47d43eceafc56..0000000000000000000000000000000000000000
+--- a/packages/origine2/src/pages/editor/MainArea/tagsManager.module.scss
++++ /dev/null
+@@ -1,85 +0,0 @@
+-.tagsContainer {
+-  display: flex;
+-  overflow: auto;
+-  width: 100%;
+-  max-width: 100%;
+-  border-bottom: var(--border-sm);
+-
+-  &::-webkit-scrollbar {
+-    width: 2px;
+-    height: 2px;
+-    background-color: var(--bg-scrollbar);
+-  }
+-
+-  &::-webkit-scrollbar-thumb {
+-    border-radius: 10px;
+-    background-color: var(--bg-scrollbar-thumb);
+-
+-    &:hover {
+-      background-color: var(--bg-scrollbar-thumb-hover);
+-    }
+-  }
+-
+-  &::-webkit-scrollbar-track {
+-    border-radius: 10px;
+-    background-color: transparent;
+-  }
+-
+-  & {
+-    scrollbar-width: thin; /* Firefox */
+-    scrollbar-color: var(--bg-scrollbar-thumb) var(--bg-scrollbar); /* Firefox */
+-  }
+-}
+-
+-.tag {
+-  padding: 2px 4px;
+-  cursor: pointer !important;
+-  -webkit-user-select: none;
+-  user-select: none !important;
+-  display: flex;
+-  border-bottom: var(--border-trans-lg);
+-  border-right: var(--border-sm);
+-  //transition: all 0.33s;
+-  align-items: center;
+-  flex-shrink: 0;
+-  gap: 4px;
+-}
+-
+-.tag_active {
+-  background: var(--bg-card) !important;
+-  border-bottom: var(--border-primary-lg);
+-  color: var(--primary);
+-  //font-style: italic;
+-  //font-weight: 700;
+-}
+-
+-.tag:hover {
+-  background: var(--bg-card-hover);
+-}
+-
+-.closeIcon {
+-  border-radius: 100px;
+-  display: grid;
+-  grid: 1 1;
+-  transition: all 0.33s;
+-  justify-items: center;
+-  align-items: center;
+-  width: 22px;
+-  aspect-ratio: 1 / 1;
+-}
+-
+-.closeIcon:hover {
+-  background: var(--bg-button-hover);
+-}
+-
+-.tag>.closeIcon {
+-  visibility: hidden;
+-}
+-
+-.tag:hover>.closeIcon {
+-  visibility: visible;
+-}
+-
+-.tag_active>.closeIcon {
+-  visibility: visible;
+-}
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx
+index 5ab07b0b959c29a9e333d7c8db4b994b37622ef3..a09eb60e298692b433beb971b5c4fc3bb6679ec7 100644
+--- a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/JsonResourceDisplay.tsx
+@@ -1,71 +1,38 @@
+-import React, {useEffect, useMemo, useRef, useState} from 'react';
+-import useSWR from 'swr';
+-import axios from 'axios';
+-import { encodeFilePath } from '@/utils/encodeFilePath';
+-import { api } from '@/api';
+-import useEditorStore from '@/store/useEditorStore';
+-
+-export function JsonResourceDisplay(props: { url: string }) {
+-  const { url } = props;
+-  const fileResp = useSWR(`json-${url}`, async () => {
+-    const resp = await axios.get(encodeFilePath(url), { responseType: 'text', transformResponse: [(data) => data] });
+-    return resp.data as string;
+-  });
+-
+-  const isDarkMode = useEditorStore.use.isDarkMode();
+-
+-  async function update(text: string) {
+-    await api.manageGameControllerEditTextFile({ textFile: text, path: url });
+-    fileResp.mutate();
+-  }
+-
+-  const iframeRef = useRef<HTMLIFrameElement>(null);
+-  const [editorReady, setEditorReady] = useState(false);
+-
+-  // 使用 useMemo 缓存 iframe 元素
+-  const memoizedIframe = useMemo(() => {
+-    return (
+-      // eslint-disable-next-line react/iframe-missing-sandbox
+-      <iframe
+-        ref={iframeRef}
+-        src="/monaco-iframe/monaco.html"
+-        width="100%"
+-        height="100%"
+-        style={{ border: 'none' }}
+-        key={url} // 仍然保留 key 属性
+-      />
+-    );
+-  }, [url]); // 只有当 url 变化时才会重新创建 iframe 元素
+-
+-  useEffect(() => {
+-    const iframe = iframeRef.current;
+-    if (!iframe) return;
+-
+-    const handleMessage = (event: MessageEvent) => {
+-      if (event.origin !== window.location.origin || event.source !== iframe.contentWindow) return;
+-      const message = event.data;
+-      if (!message || typeof message !== 'object' || Array.isArray(message)) return;
+-      if (message.type === 'editorReady') {
+-        setEditorReady(true);
+-      } else if (message.type === 'valueChanged' && typeof message.value === 'string') {
+-        update(message.value);
+-      }
+-    };
+-
+-    window.addEventListener('message', handleMessage);
+-
+-    return () => window.removeEventListener('message', handleMessage);
+-  }, [url]);
++import { useEffect, useSyncExternalStore } from 'react';
++import { Button } from '@fluentui/react-components';
++import { FileReadError } from '../../SceneDocument/FileReadError';
++import SourceEditor from '../../SceneDocument/SourceEditor';
++import { FileToolbar } from '../../SceneDocument/FileToolbar';
++import { getJsonFile } from './jsonFile';
++import styles from './jsonResource.module.scss';
++
++export function JsonResourceDisplay({ url }: { url: string }) {
++  let file;
++  try { file = getJsonFile(url); }
++  catch { return <div className={styles.center} role="alert">无法识别作品文件。</div>; }
++  return <JsonEditor key={url} file={file} />;
++}
+ 
++function JsonEditor({ file }: { file: ReturnType<typeof getJsonFile> }) {
++  const { document, readOnlyReason, path } = file;
++  const state = useSyncExternalStore(document.subscribe, document.getSnapshot);
+   useEffect(() => {
+-    const iframe = iframeRef.current;
+-    if (!iframe || !fileResp.data || !editorReady) return;
+-
+-    iframe.contentWindow?.postMessage({ type: 'setValue', value: fileResp.data }, window.location.origin);
+-    iframe.contentWindow?.postMessage({ type: 'setLanguage', language: 'json' }, window.location.origin);
+-    iframe.contentWindow?.postMessage({ type: 'setTheme', theme: isDarkMode ? 'vs-dark' : 'vs' }, window.location.origin);
+-  }, [fileResp.data, editorReady, isDarkMode]);
+-
+-  // 返回缓存的 iframe 元素
+-  return memoizedIframe;
++    void file.open();
++    return () => { void file.flush(); };
++  }, [file]);
++
++  if (!state.revision) return <div className={styles.center}><FileReadError file={file} /></div>;
++
++  const label = <span className={styles.path} title={path}>{path.slice(5)}</span>;
++  return <div className={styles.panel}>
++    {readOnlyReason ? <div className={styles.readOnly}>
++      {label}
++      <span role="status">只读 · {readOnlyReason}</span>
++      <Button size="small" onClick={() => void document.load()}>重新读取</Button>
++      {state.message && <span role="alert">{state.message}</span>}
++    </div> : <FileToolbar file={file} state={state}>{label}</FileToolbar>}
++    <div className={styles.source}>
++      <SourceEditor key={state.historyVersion} file={file} title="JSON 源码" readOnly={!!readOnlyReason} />
++    </div>
++  </div>;
+ }
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a9623916ecd713c7dceea3dc3c3181b09b3cdee
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonFile.ts
+@@ -0,0 +1,121 @@
++import axios from 'axios';
++import { BufferedTextFile } from '../../SceneDocument/bufferedTextFile';
++import { documentDrafts } from '../../SceneDocument/draftVault';
++import { TextDocument } from '../../SceneDocument/textDocument';
++
++const files = new Map<string, JsonFile>();
++const digest = /^[a-f0-9]{64}$/;
++const messages: Record<string, string> = {
++  WORKSPACE_CHANGED: '资料库已切换。请下载草稿，重新打开作品。',
++  EDIT_TARGET_CHANGED: '文件位置已变化，请重新打开。',
++  TEXT_FILE_MISSING: '找不到该文件，请刷新目录。',
++  TEXT_FILE_IO_ERROR: '无法读写该文件，请检查目录和文件权限。',
++  REVISION_CONFLICT: '磁盘内容已更改。请核对两个版本。',
++  INVALID_UTF8: '只能编辑 UTF-8 文本。',
++  WRITE_LOCKED: '文件正被其他操作使用，请稍后重试。',
++  ASSET_PLAN_REQUIRED: '请在素材管理中替换此文件。',
++};
++
++export function jsonAddress(url: string) {
++  const parts = url.replace(/^\//, '').split('/');
++  if (parts[0] !== 'games' || parts[2] !== 'game' || parts.length < 4 || !/\.json$/i.test(url)
++    || parts.some(name => !name || name === '.' || name === '..' || /[\0\\]/.test(name))) {
++    throw new Error('无法识别作品文件。');
++  }
++  // Asset tabs use literal directory entries, not URLs. In particular %20 is not a space.
++  return { gameName: parts[1], path: parts.slice(2).join('/') };
++}
++
++function protection(path: string) {
++  const key = path.toLowerCase();
++  if (key === 'game/animation/animationtable.json') return '动画索引由编辑器自动生成。';
++  if (key === 'game/makenovel-manifest.json') return '作品清单由版本登记生成。';
++  if (key === 'game/flowchart.json') return '请在流程图编辑器中修改。';
++  if (/^game\/(figure|background|bgm|se|vocal|video)\//.test(key)) return '请在素材管理中替换此文件。';
++  if (key.startsWith('game/scene/')) return '剧本目录中的 JSON 仅供查看。';
++  return '';
++}
++
++function validate(path: string, text: string) {
++  let data;
++  const input = text.replace(/^\uFEFF/, '');
++  try { data = JSON.parse(input); }
++  catch (error) {
++    const offset = /position (\d+)/.exec((error as Error).message);
++    const line = offset ? input.slice(0, Number(offset[1])).split(/\r\n?|\n/).length : undefined;
++    throw new Error((line ? '第 ' + line + ' 行 ' : '') + 'JSON 格式无效，草稿已保留。');
++  }
++  if (/^game\/animation\//i.test(path) &&
++    (!Array.isArray(data) || data.some(frame => !frame || typeof frame !== 'object' || Array.isArray(frame)))) {
++    throw new Error('动画需要由关键帧对象组成的数组。');
++  }
++}
++
++class JsonFile extends BufferedTextFile {
++  readonly readOnlyReason: string;
++
++  constructor(url: string, readonly gameName: string, path: string) {
++    const readOnly = protection(path);
++    const recovery = documentDrafts(url, 'json');
++    let scope: string | undefined;
++    const request = async (edit?: { text: string; expectedRevision: string }) => {
++      if (edit) {
++        if (readOnly) throw new Error(readOnly);
++        validate(path, edit.text);
++      }
++      const endpoint = edit ? 'saveTextSnapshot' : 'textSnapshot';
++      try {
++        const { data } = await axios.post('/api/manageGame/' + endpoint, {
++          gameName, path, ...(edit ? { ...edit, expectedWorkspaceId: scope } : {}),
++        });
++        if (typeof data?.text !== 'string' || !digest.test(data.revision) || !digest.test(data.workspaceId) ||
++            (edit && data.text !== edit.text)) throw new Error('无法核对文件版本，请重新读取。');
++        if (scope && scope !== data.workspaceId) throw new Error(messages.WORKSPACE_CHANGED);
++        if (!scope) {
++          if (!readOnly) recovery.attach(document, data.workspaceId);
++          scope = data.workspaceId;
++        }
++        return { revision: data.revision, text: data.text };
++      } catch (error) {
++        if (!axios.isAxiosError(error)) throw error;
++        const info = error.response?.data;
++        const message = messages[info?.code] || (typeof info?.message === 'string' && /[\u4e00-\u9fff]/.test(info.message)
++          ? info.message : '无法读写文件，请检查编辑器连接和文件权限。');
++        throw Object.assign(new Error(message), { code: info?.code });
++      }
++    };
++    const document: TextDocument = new TextDocument({
++      read: () => request(),
++      save: (text, expectedRevision) => request({ text, expectedRevision }),
++    }, recovery.drafts, { analyze: () => ({ previewable: true }) }, gameName);
++    super(path, document);
++    this.readOnlyReason = readOnly;
++  }
++}
++
++export function getJsonFile(url: string) {
++  const { gameName, path } = jsonAddress(url);
++  const key = 'games/' + gameName + '/' + path;
++  let file = files.get(key);
++  if (!file) {
++    file = new JsonFile(key, gameName, path);
++    files.set(key, file);
++  }
++  return file;
++}
++
++export async function flushJsonFiles(gameName: string) {
++  await Promise.all([...files.values()].filter(file => file.gameName === gameName && file.needsAttention()).map(file => file.flush()));
++  return pendingJsonPaths(gameName);
++}
++
++export function pendingJsonPaths(gameName?: string) {
++  return [...files].filter(([, file]) => (!gameName || file.gameName === gameName) && file.needsAttention()).map(([url]) => url);
++}
++
++export function jsonTabFile(gameName: string, tabPath: string) {
++  if (!/\.json$/i.test(tabPath)) return undefined;
++  const prefix = 'games/' + gameName + '/game/';
++  try { return getJsonFile(tabPath.startsWith(prefix) ? tabPath : prefix + tabPath); }
++  catch { return undefined; }
++}
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonResource.module.scss b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonResource.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf45c2561a3f952a663086f769f9afe9687a1eaf
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/JsonResourceDisplay/jsonResource.module.scss
+@@ -0,0 +1,45 @@
++.panel, .center {
++  height: 100%;
++  display: flex;
++  flex-direction: column;
++  min-width: 0;
++  text-align: left;
++  color: var(--text);
++}
++
++.center {
++  align-items: center;
++  justify-content: center;
++  padding: 16px;
++  gap: 12px;
++  font-size: 13px;
++}
++
++.readOnly {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: 8px;
++  background: var(--bg-card);
++  border-bottom: var(--border-sm);
++  padding: 5px 10px;
++  font-size: 13px;
++  color: var(--text-weak);
++}
++
++.path {
++  color: var(--text);
++  flex: 0 1 auto;
++  min-width: 0;
++  max-width: min(45%, 320px);
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  font-size: 13px;
++  margin-right: 6px;
++}
++.source {
++  flex: 1;
++  min-height: 0;
++  overflow: hidden;
++}
+diff --git a/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx b/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx
+index ee66ad9b9a1aba1b22d3db2cf505c7ab112aa71a..06b2525ba354c391f452b88b52e1994401e1cc07 100644
+--- a/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx
++++ b/packages/origine2/src/pages/editor/ResourceDisplay/ResourceDisplay.tsx
+@@ -37,8 +37,6 @@ function getComponent(resourceType: ResourceType, resourceUrl: string, revision?
+           Your browser does not support the audio tag.
+       </audio>
+     );
+-  case ResourceType.Animation:
+-    return () => <JsonResourceDisplay url={resourceUrl} />;
+   default:
+     return () => <div>Invalid resource type</div>;
+   }
+@@ -49,7 +47,7 @@ const ResourceDisplay: React.FC<IResourceDisplayProps> = ({resourceType, resourc
+ 
+   return (
+     <div className={`${styles.resourceDisplay} ${isHidden ? styles.hidden : ""}`}>
+-      <Component/>
++      {resourceType === ResourceType.Animation ? <JsonResourceDisplay url={resourceUrl} /> : <Component />}
+     </div>
+   );
+ };
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+index 36726a96b179c51532ebbf7b689372ce3832dfd7..df935357e930438fd03492d86c8e5e45ee51793c 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+@@ -9,7 +9,7 @@ export function DocumentBar({ document, state, onLocate, onRegisterNodes, onSave
+   const [panel, setPanel] = useState<{ owner: SceneDocument; compare: boolean }>();
+   const conflict = state.status === 'conflict' || state.status === 'error';
+   return <div className={styles.bar} data-status={state.status}>
+-    <div role="status" aria-live="polite"><strong>{labels[state.status]}</strong>{!state.analysis.valid ? <span>脚本有错误 · 保存与预览暂停</span> : state.analysis.hasAdvanced && <span>含高级代码 · 预览暂停</span>}{state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>预览暂停，请先处理其他脚本：{pendingScenePaths(document.gameName).join('、')}</span>}{state.message && <span>{state.message}</span>}{state.recoveryWarning && <span>{state.recoveryWarning}</span>}</div>
++    <div role="status" aria-live="polite"><strong>{labels[state.status]}</strong>{!state.analysis.valid ? <span>脚本有错误 · 保存与预览暂停</span> : state.analysis.hasAdvanced && <span>含高级代码 · 预览暂停</span>}{state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>请先处理未保存的文件或预览问题 {pendingScenePaths(document.gameName).join('、')}</span>}{state.message && <span>{state.message}</span>}{state.recoveryWarning && <span>{state.recoveryWarning}</span>}</div>
+     <div className={styles.actions}>
+       {state.isComposing && <span role="status">正在输入，请先完成候选文字</span>}
+       <button type="button" disabled={state.isComposing || !state.canUndo} onClick={() => document.undo()} title="撤销本场景上一步修改，不自动保存">撤销</button>
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/DraftRecovery.tsx b/packages/origine2/src/pages/editor/SceneDocument/DraftRecovery.tsx
+index 3aa20b9da6490960a65d32a870e8c9dee51f1876..b723a61a52ee46ede6d3e0b98419522f3f830b5a 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/DraftRecovery.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/DraftRecovery.tsx
+@@ -139,16 +139,28 @@ export function DraftRecovery({ document, state, fileName, compare, onRegisterNo
+         <button type="button" onClick={() => { onClose(); void document.load(); }}>检查磁盘版本</button>
+         <button type="button" disabled={!state.revision} onClick={() => setComparing(true)}>比较版本…</button>
+         <button type="button" disabled={!state.revision} onClick={() => download(state.text, draftName + Date.now() + '.txt')}>下载草稿</button>
++        {fileName && state.revision && (state.status === 'conflict' ||
++          (state.status === 'error' && document.hasUnsavedChanges())) &&
++          <button type="button" disabled={busy || state.isComposing} onClick={() => {
++            if (!document.archiveDraft()) {
++              setError(document.getSnapshot().recoveryWarning || '请等待当前操作完成，或先下载草稿。');
++              return;
++            }
++            onClose();
++            void document.load();
++          }}>保留副本并重新读取</button>}
+         {onRegisterNodes && <button type="button" disabled={!state.revision || state.status === 'conflict'}
+           onClick={() => { onClose(); onRegisterNodes(); }}>登记节点身份</button>}
+       </div>
+       <header><h3>本机恢复副本</h3><button type="button" onClick={refresh}>刷新列表</button></header>
+       {!error && copies.length === 0 && <p>当前文件没有可恢复的副本。</p>}
+-      {!canRecover && !!copies.length && <p>请先保存当前草稿或比较版本。</p>}
++      {!canRecover && !!copies.length && <p>{state.revision
++        ? '请先保存当前草稿或比较版本。'
++        : '可下载副本。原文件可用后，请重新读取再恢复草稿。'}</p>}
+       <ul>{copies.map(copy => <li key={copy.id}>
+         <strong>{copy.legacy ? '旧版草稿，请核对作品' : new Date(copy.updatedAt).toLocaleString()}</strong>
+         <span>{copy.reason === 'draft' ? '切换前的草稿' : copy.reason === 'disk' ? '切换前的磁盘版本' : '自动暂存'}</span>
+-        {copy.revision !== state.revision && <span>基于其他版本</span>}
++        {state.revision && copy.revision !== state.revision && <span>基于其他版本</span>}
+         <pre>{copy.text.slice(0, 240)}{copy.text.length > 240 ? '…' : ''}</pre>
+         <div className={styles.actions}>
+           <button type="button" disabled={!canRecover} onClick={() => {
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/FileReadError.tsx b/packages/origine2/src/pages/editor/SceneDocument/FileReadError.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9026284f050e7b95317cb3a0916983eae23595fd
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/FileReadError.tsx
+@@ -0,0 +1,20 @@
++import { useState, useSyncExternalStore } from 'react';
++import { Button, Spinner } from '@fluentui/react-components';
++import { DraftRecovery } from './DraftRecovery';
++import { listRecoveryDrafts } from './draftVault';
++import type { BufferedTextFile } from './bufferedTextFile';
++
++export function FileReadError({ file }: { file: BufferedTextFile }) {
++  const state = useSyncExternalStore(file.document.subscribe, file.document.getSnapshot);
++  const [view, setView] = useState(false);
++  if (state.status === 'loading') return <Spinner size="small" label="正在读取" />;
++  let archived = false;
++  try { archived = listRecoveryDrafts(file.document).length > 0; } catch { /* Storage unavailable. */ }
++  return <>
++    <span role="alert">{state.message}</span>
++    <Button onClick={() => void file.open()}>重新读取</Button>
++    {archived && <Button onClick={() => setView(true)}>本机副本</Button>}
++    {view && <DraftRecovery document={file.document} state={state} fileName={file.path.split('/').pop()}
++      compare={false} onClose={() => setView(false)} />}
++  </>;
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx b/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff516d682fb523dd896f58b9a601b3d90a57e6e2
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
+@@ -0,0 +1,50 @@
++import { type ReactNode, useEffect, useState } from 'react';
++import { Button } from '@fluentui/react-components';
++import { ArrowRedo16Regular, ArrowUndo16Regular } from '@fluentui/react-icons';
++import { DraftRecovery } from './DraftRecovery';
++import { listRecoveryDrafts } from './draftVault';
++import type { TextDocumentState } from './textDocument';
++import type { BufferedTextFile } from './bufferedTextFile';
++import styles from './fileToolbar.module.scss';
++
++interface Props { file: BufferedTextFile; state: TextDocumentState; children?: ReactNode }
++const labels = { loading: '读取中', dirty: '未保存', saving: '保存中', saved: '已保存', conflict: '版本冲突', error: '保存失败' };
++
++export function FileToolbar({ file, state, children }: Props) {
++  const [versions, setVersions] = useState<'compare' | 'list'>();
++  const [recoverable, setRecoverable] = useState(false);
++  const busy = state.isComposing || state.status === 'saving';
++  const conflict = state.status === 'conflict';
++  const message = state.recoveryWarning || state.message;
++  useEffect(() => {
++    const refresh = () => {
++      try { setRecoverable(listRecoveryDrafts(file.document).some(c => !c.reason && c.text !== state.text)); }
++      catch { setRecoverable(false); }
++    };
++    refresh();
++    window.addEventListener('storage', refresh);
++    return () => window.removeEventListener('storage', refresh);
++  }, [file, versions, state.revision]);
++  const review = async (mode: 'compare' | 'list') => {
++    await file.flush();
++    setVersions(mode);
++  };
++
++  return <>
++    <div className={styles.editorToolbar}>
++      {children}
++      <Button size="small" appearance="subtle" aria-label="撤销" title="撤销" icon={<ArrowUndo16Regular />}
++        disabled={state.isComposing || !state.canUndo} onClick={() => file.history('undo')} />
++      <Button size="small" appearance="subtle" aria-label="重做" title="重做" icon={<ArrowRedo16Regular />}
++        disabled={state.isComposing || !state.canRedo} onClick={() => file.history('redo')} />
++      <span className={styles.status} role="status" data-status={state.status} title={file.path}>{labels[state.status]}</span>
++      {conflict ? <Button size="small" appearance="primary" disabled={busy} onClick={() => void review('compare')}>比较版本</Button>
++        : <Button size="small" disabled={busy || state.status === 'saved'} onClick={() => void file.flush(true)}>保存</Button>}
++      <Button size="small" appearance={recoverable ? 'primary' : 'subtle'} disabled={busy}
++        onClick={() => void review('list')}>{recoverable ? '本机草稿' : '版本与恢复'}</Button>
++    </div>
++    {message && <div role="alert" className={styles.message}>{message}</div>}
++    {versions && <DraftRecovery document={file.document} state={state} fileName={file.path.split('/').pop()}
++      compare={versions === 'compare'} onClose={() => setVersions(undefined)} />}
++  </>;
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/SourceEditor.tsx b/packages/origine2/src/pages/editor/SceneDocument/SourceEditor.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5b25979934c4108498cfa2788e23f4daefa8adb
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/SourceEditor.tsx
+@@ -0,0 +1,79 @@
++import { useEffect, useRef, useState } from 'react';
++import useEditorStore from '@/store/useEditorStore';
++import type { BufferedTextFile } from './bufferedTextFile';
++
++const lf = (text: string) => text.replace(/\r\n?/g, '\n');
++const plain = (text: string) => text.replace(/^\uFEFF/, '');
++
++// Monaco uses one newline convention per model. Keep the original BOM and
++// untouched portions of mixed-EOL files, even after a single-character edit.
++export function sourceEdit(previous: string, input: string) {
++  const original = plain(previous);
++  const before = lf(original), next = lf(input);
++  if (before === next) return previous;
++  const bom = previous.slice(0, previous.length - original.length);
++  const delimiter = original.match(/\r\n?|\n/)?.[0] ?? '\n';
++  if (!original.includes('\r')) return bom + next;
++  let start = 0, oldEnd = before.length, end = next.length;
++  while (start < oldEnd && start < end && before[start] === next[start]) start++;
++  while (oldEnd > start && end > start && before[oldEnd - 1] === next[end - 1]) { oldEnd--; end--; }
++  const offset = (pos: number) => {
++    let index = 0;
++    for (let count = 0; count < pos; count++) {
++      index += original[index] === '\r' && original[index + 1] === '\n' ? 2 : 1;
++    }
++    return index;
++  };
++  return bom + original.slice(0, offset(start)) + next.slice(start, end).replace(/\n/g, delimiter) + original.slice(offset(oldEnd));
++}
++
++interface Props { file: BufferedTextFile; title: string; readOnly?: boolean }
++
++export default function SourceEditor({ file, title, readOnly = false }: Props) {
++  const isDarkMode = useEditorStore.use.isDarkMode();
++  const iframeRef = useRef<HTMLIFrameElement>(null);
++  const [editorReady, setEditorReady] = useState(false);
++
++  useEffect(() => {
++    const iframe = iframeRef.current;
++    if (!iframe) return;
++    const handleMessage = (event: MessageEvent) => {
++      if (event.origin !== window.location.origin || event.source !== iframe.contentWindow) return;
++      const message = event.data;
++      if (!message || typeof message !== 'object' || Array.isArray(message)) return;
++      if (readOnly && message.type !== 'editorReady') return;
++      switch (message.type) {
++      case 'editorReady': setEditorReady(true); break;
++      case 'valueChanged':
++        if (typeof message.value === 'string') file.edit(sourceEdit(file.document.getSnapshot().text, message.value), true);
++        break;
++      case 'composition':
++        if (typeof message.active === 'boolean') file.setComposing(message.active);
++        break;
++      case 'saveRequested': void file.flush(true); break;
++      }
++    };
++    window.addEventListener('message', handleMessage);
++    return () => {
++      window.removeEventListener('message', handleMessage);
++      if (!readOnly) file.setComposing(false);
++    };
++  }, [file, readOnly]);
++
++  // A file switch, disk replacement or undo changes the parent's key. Normal
++  // input, save responses and a theme change never reset the caret or history.
++  useEffect(() => {
++    const child = iframeRef.current?.contentWindow;
++    if (!child || !editorReady) return;
++    if (readOnly) child.postMessage({ type: 'setReadOnly', value: true }, window.location.origin);
++    const ext = file.path.split('.').pop()?.toLowerCase() ?? '';
++    child.postMessage({ type: 'setValue', value: plain(file.document.getSnapshot().text) }, window.location.origin);
++    child.postMessage({ type: 'setLanguage', language: ext === 'js' ? 'javascript' : ext === 'ts' ? 'typescript' : ext }, window.location.origin);
++  }, [file, editorReady, readOnly]);
++  useEffect(() => {
++    if (editorReady) iframeRef.current?.contentWindow?.postMessage({ type: 'setTheme', theme: isDarkMode ? 'vs-dark' : 'vs' }, window.location.origin);
++  }, [editorReady, isDarkMode]);
++
++  // eslint-disable-next-line react/iframe-missing-sandbox
++  return <iframe title={title} ref={iframeRef} src="/monaco-iframe/monaco.html" width="100%" height="100%" style={{ border: 'none' }} />;
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts b/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..016b2e01a67044762164ea20b9da61c55d063a86
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/bufferedTextFile.ts
+@@ -0,0 +1,71 @@
++import type { TextDocument } from './textDocument';
++
++// Buffer normal typing across tab changes. Disk reads, comparisons and
++// restored copies never schedule a write on their own.
++export class BufferedTextFile {
++  private opening?: Promise<void>;
++  private pending?: Promise<boolean>;
++  private timer?: ReturnType<typeof setTimeout>;
++  private scheduled = false;
++
++  constructor(readonly path: string, readonly document: TextDocument) {}
++
++  open = () => {
++    if (this.opening) return this.opening;
++    const current = this.document.getSnapshot();
++    if (!current.revision || (current.status === 'saved' && !this.pending)) {
++      this.opening = this.document.load().finally(() => { this.opening = undefined; });
++      return this.opening;
++    }
++    return Promise.resolve();
++  };
++
++  edit = (text: string, typing = false) => {
++    if (this.document.getSnapshot().text === text) return;
++    this.document.edit(text, typing ? { historyGroup: 'typing' } : {});
++    this.schedule();
++  };
++
++  history = (action: 'undo' | 'redo') => {
++    if (this.document[action]()) this.schedule();
++  };
++
++  private schedule() {
++    clearTimeout(this.timer);
++    const state = this.document.getSnapshot();
++    this.scheduled = state.status === 'dirty' || state.status === 'saving';
++    if (this.scheduled && !state.isComposing) {
++      this.timer = setTimeout(() => void this.flush(), 350);
++    }
++  }
++
++  setComposing = (active: boolean) => {
++    this.document.setComposing(active);
++    if (!active && this.scheduled) this.schedule();
++  };
++
++  // Only user edits schedule a write. Reading an earlier draft, resolving a
++  // comparison and switching tabs must never publish a recovered copy.
++  flush = async (explicit = false): Promise<boolean> => {
++    clearTimeout(this.timer);
++    if (this.opening) await this.opening;
++    // A concurrent flush may have started the next write while we were
++    // waiting. Close/export must wait for that write as well.
++    while (this.pending) {
++      await this.pending;
++      if (!this.pending && !this.scheduled) return this.document.getSnapshot().status === 'saved';
++    }
++    const state = this.document.getSnapshot();
++    if (!state.revision) return false;
++    if (state.status === 'saved') return true;
++    if (state.isComposing || state.status === 'conflict' || (!this.scheduled && !explicit)) return false;
++    this.scheduled = false;
++    this.pending = this.document.save().finally(() => { this.pending = undefined; });
++    await this.pending;
++    if (this.scheduled) return this.flush();
++    return this.document.getSnapshot().status === 'saved';
++  };
++
++  needsAttention = () => this.document.hasUnsavedChanges() ||
++    ['conflict', 'saving', 'dirty'].includes(this.document.getSnapshot().status);
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/draftVault.ts b/packages/origine2/src/pages/editor/SceneDocument/draftVault.ts
+index c538e7b5116a8d16db8d2c0a32658e7fcc3d0f7a..1c4cecb43bd3f3a5e6328ee843db5fac37e025ea 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/draftVault.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/draftVault.ts
+@@ -1,5 +1,7 @@
+ import type { ArchiveReason, DraftStorage, TextDocument, TextSnapshot } from './textDocument';
+ 
++type DraftKind = 'scene' | 'template' | 'json';
++
+ export interface KeyValueStorage {
+   readonly length: number;
+   key(index: number): string | null;
+@@ -16,9 +18,9 @@ export class DraftVault implements DraftStorage {
+   private ownKey: string;
+   private legacyKey?: string;
+   constructor(private durable: KeyValueStorage, private session: KeyValueStorage, workspaceId: string,
+-    path: string, owner: string, private now: () => number = Date.now, kind: 'template' | 'scene' = 'scene') {
++    path: string, owner: string, private now: () => number = Date.now, kind: DraftKind = 'scene') {
+     if (!/^[a-f0-9]{64}$/.test(workspaceId) || !owner) throw new Error('无法确定草稿所属工作区。');
+-    const namespace = kind === 'scene' ? 'makenovel.scene-recovery.v2' : 'makenovel.template-recovery.v1';
++    const namespace = kind === 'scene' ? 'makenovel.scene-recovery.v2' : `makenovel.${kind}-recovery.v1`;
+     this.prefix = `${namespace}:${workspaceId}:${encodeURIComponent(path)}:`;
+     this.sessionKey = `${this.prefix}session`;
+     this.ownKey = `${this.prefix}${owner}`;
+@@ -109,7 +111,7 @@ const vaults = new WeakMap<TextDocument, DraftVault>();
+ 
+ // Attach only after the server has identified the actual directory. Never use
+ // a display name or a route on its own as the identity of a recovery copy.
+-export function documentDrafts(path: string, kind: 'template' | 'scene') {
++export function documentDrafts(path: string, kind: DraftKind) {
+   let vault: DraftVault | undefined;
+   const drafts: DraftStorage = {
+     read: () => vault?.read() ?? null,
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/fileToolbar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/fileToolbar.module.scss
+new file mode 100644
+index 0000000000000000000000000000000000000000..81933a3403142f137faf318b9eb1c4aea9a1e637
+--- /dev/null
++++ b/packages/origine2/src/pages/editor/SceneDocument/fileToolbar.module.scss
+@@ -0,0 +1,47 @@
++.editorToolbar, .mode {
++  display: flex;
++  align-items: center;
++  gap: 4px;
++}
++
++.editorToolbar {
++  flex-wrap: wrap;
++  flex-shrink: 0;
++  padding: 5px 10px;
++  background: var(--bg-card);
++  border-bottom: var(--border-sm);
++}
++
++.mode {
++  gap: 1px;
++  padding: 2px;
++  border-radius: var(--radius-md);
++  background: var(--bg-button-hover);
++  margin-right: 6px;
++
++  button[aria-pressed=true] {
++    color: var(--primary);
++    background: var(--bg-card);
++  }
++}
++
++.status {
++  margin-left: auto;
++  margin-right: 6px;
++  color: var(--text-weak);
++  font-size: 12px;
++
++  &[data-status=conflict], &[data-status=error] {
++    color: var(--colorPaletteRedForeground1, var(--text));
++    font-weight: 600;
++  }
++}
++
++.message {
++  padding: 6px 12px;
++  font-size: 13px;
++  overflow-wrap: anywhere;
++  max-height: 88px;
++  overflow: auto;
++  border-bottom: var(--border-sm);
++}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts b/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
+index 0837aaf602d00a7345d621884b482b209666b644..bd856be05cb372e34d1e63f7a3c38cd504747368 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
+@@ -1,3 +1,4 @@
++import { pendingJsonPaths } from '../ResourceDisplay/JsonResourceDisplay/jsonFile';
+ import axios from 'axios';
+ import { SceneDocument, parseScenePath, type TextSnapshot } from './sceneDocument';
+ import { documentDrafts } from './draftVault';
+@@ -43,12 +44,12 @@ export function getDocument(path: string) {
+ 
+ // One listener for the application; drafts remain separate across files and projects.
+ window.addEventListener('beforeunload', event => {
+-  if (previewHolds.size || [...documents.values()].some(doc => doc.hasUnsavedChanges())) { event.preventDefault(); event.returnValue = ''; }
++  if (pendingJsonPaths().length || previewHolds.size || [...documents.values()].some(doc => doc.hasUnsavedChanges())) { event.preventDefault(); event.returnValue = ''; }
+ });
+ 
+-export function canPreviewDocuments(gameName?: string) { return ![...previewHolds.values()].some(hold => !gameName || hold.gameName === gameName) && [...documents.values()].filter(document => !gameName || document.gameName === gameName).every(document => document.canPreview()); }
++export function canPreviewDocuments(gameName?: string) { return !pendingJsonPaths(gameName).length && ![...previewHolds.values()].some(hold => !gameName || hold.gameName === gameName) && [...documents.values()].filter(document => !gameName || document.gameName === gameName).every(document => document.canPreview()); }
+ export function mediaReferencesSaved(gameName: string) {
+-  return ![...previewHolds.values()].some(hold => hold.gameName === gameName)
++  return !pendingJsonPaths(gameName).length && ![...previewHolds.values()].some(hold => hold.gameName === gameName)
+     && [...documents.values()].every(doc => doc.gameName !== gameName ||
+       (doc.getSnapshot().status === 'saved' && !doc.getSnapshot().isComposing && !doc.hasUnsavedChanges()));
+ }
+@@ -63,6 +64,7 @@ export function refreshMediaReferences(gameName: string, files: string[]) {
+ 
+ export function pendingScenePaths(gameName?: string) {
+   return [...new Set([
++    ...pendingJsonPaths(gameName),
+     ...[...documents.entries()].filter(([, document]) => (!gameName || document.gameName === gameName) && !document.canPreview()).map(([path]) => path),
+     ...[...previewHolds.values()].filter(hold => !gameName || hold.gameName === gameName).map(hold => hold.path),
+   ])];
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/textDocument.ts b/packages/origine2/src/pages/editor/SceneDocument/textDocument.ts
+index cf9172c07b6cd45179f6d0ef4241838b6ef9b4f1..37d9aa04f60fd33f5075269f3470562b4c137dee 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/textDocument.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/textDocument.ts
+@@ -284,6 +284,31 @@ export class TextDocument<A extends TextAnalysis = TextAnalysis> {
+     await this.pendingRead;
+     return accepted;
+   }
++  // When the original disappeared or cannot be read, comparison cannot
++  // resolve a draft. Only abandon the live copy after verifying its archive.
++  archiveDraft() {
++    const { revision, status, text, isComposing } = this.state;
++    if (!revision || this.pendingSave || this.pendingRead || isComposing ||
++        !['conflict', 'error'].includes(status) || (!this.hasUnsavedChanges() && status !== 'conflict')) return false;
++    try {
++      if (this.preserveUnknownDraft) this.storage.archive({ text: this.preserveUnknownDraft, revision }, 'draft');
++      this.storage.archive({ text, revision: this.conflictingDraftRevision ?? revision }, 'draft');
++      this.storage.clear();
++    } catch {
++      this.publish({ recoveryWarning: '未能核对本机副本，已保留草稿。请下载草稿。' });
++      return false;
++    }
++    this.comparison = undefined;
++    this.comparisonSequence++;
++    this.initialized = false;
++    this.preserveUnknownDraft = null;
++    this.conflictingDraftRevision = null;
++    this.savedText = '';
++    this.resetHistory();
++    this.publish({ revision: null, status: 'loading', text: '', message: '', recoveryWarning: '',
++      historyVersion: this.state.historyVersion + 1 });
++    return true;
++  }
+   reloadDisk = (): Promise<void> => {
+     this.breakHistoryGroup();
+     if (this.state.isComposing) return Promise.resolve();
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+index 85a824db82719bd2677a54d9fdd34d0ad9fbd345..e680432b9de9103d0d5c88e7051a48d9042b57c9 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/Export/ExportTab.tsx
+@@ -1,3 +1,4 @@
++import { flushJsonFiles } from '../../../ResourceDisplay/JsonResourceDisplay/jsonFile';
+ import TopbarTab from '@/pages/editor/Topbar/components/TopbarTab';
+ import { TabItem } from '@/pages/editor/Topbar/components/TabItem';
+ import { IconWithTextItem } from '@/pages/editor/Topbar/components/IconWithTextItem';
+@@ -31,6 +32,8 @@ export function ExportTab() {
+     busy.current = true;
+     dismissAllToasts();
+     try {
++      const pending = await flushJsonFiles(gameDir);
++      if (pending.length) throw new Error('请先处理未保存的 JSON 文件 ' + pending.map(path => path.split('/').slice(3).join('/')).join('、'));
+       if (studio) {
+         await studio('publish', format);
+         return;
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx
+index 04e548b1c2c557a4e6f310f2ab920744cbcf68b5..ea47afb6a2d11300a97b4cc4fef3040a7d29691f 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TabsManager.tsx
+@@ -1,24 +1,7 @@
+-import { useContext, useEffect, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
+-import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
+-import { Dismiss16Regular } from '@fluentui/react-icons';
+-import { getFileIcon } from '@/utils/getFileIcon';
+-import IconWrapper from '@/components/iconWrapper/IconWrapper';
++import { useContext } from 'react';
++import FileTabs from '@/components/Studio/FileTabs';
+ import { TemplateEditorContext, useTemplateEditorContext } from '@/store/useTemplateEditorStore';
+-import type { ITab } from '@/types/templateEditor';
+ import { useTemplateFiles } from '../TemplateWorkspace';
+-import type { TemplateFile } from '../templateFiles';
+-import styles from './tabsManager.module.scss';
+-
+-function same(a: ITab, b: ITab | null) {
+-  return !!b && a.path === b.path && a.class === b.class;
+-}
+-
+-function FileStatus({ file }: { file: TemplateFile }) {
+-  const { status } = useSyncExternalStore(file.document.subscribe, file.document.getSnapshot);
+-  if (status === 'loading' || status === 'saved') return null;
+-  const labels = { dirty: '未保存', saving: '保存中', conflict: '版本冲突', error: '文件错误' };
+-  return <span className={styles.marker} data-status={status} role="img" aria-label={labels[status]} title={labels[status]} />;
+-}
+ 
+ export default function TabsManager() {
+   const store = useContext(TemplateEditorContext)!;
+@@ -26,90 +9,7 @@ export default function TabsManager() {
+   const current = useTemplateEditorContext(state => state.currentTab);
+   const select = useTemplateEditorContext(state => state.updateCurrentTab);
+   const files = useTemplateFiles();
+-  const list = useRef<HTMLDivElement | null>(null);
+-  const active = Math.max(0, tabs.findIndex(tab => same(tab, current)));
+-  const tabAt = (index: number) => list.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[index];
+-  useEffect(() => {
+-    tabAt(active)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+-  }, [active, tabs]);
+-
+-  function reorder({ source, destination }: DropResult) {
+-    if (!destination || source.index === destination.index) return;
+-    const next = tabs.slice();
+-    next.splice(destination.index, 0, ...next.splice(source.index, 1));
+-    store.getState().updateTabs(next);
+-  }
+-
+-  async function close(tab: ITab, focus: boolean) {
+-    const file = files.get(tab.path);
+-    if (file.needsAttention()) await file.flush();
+-    // The user may have opened, closed or reordered tabs during the write.
+-    const { tabs: open, currentTab, updateTabs } = store.getState();
+-    const index = open.findIndex(other => same(other, tab));
+-    if (!list.current || index < 0) return;
+-    if (file.needsAttention() && !open.some((other, i) => i !== index && files.get(other.path) === file)) {
+-      select(tab);
+-      tabAt(index)?.focus();
+-      return;
+-    }
+-    const remaining = open.filter((_, i) => i !== index);
+-    const target = same(tab, currentTab) ? remaining[index] ?? remaining[index - 1] ?? null : currentTab;
+-    if (currentTab !== target) select(target);
+-    updateTabs(remaining);
+-    if (focus) requestAnimationFrame(() => {
+-      if (target) tabAt(remaining.findIndex(item => same(item, target)))?.focus();
+-      else document.querySelector<HTMLButtonElement>('#templateEditorAria button')?.focus();
+-    });
+-  }
+-
+-  function navigate(event: KeyboardEvent, index: number) {
+-    if (event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+-    const positions: Record<string, number> = {
+-      ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
+-      Home: 0, End: tabs.length - 1,
+-    };
+-    if (event.key === 'Delete') { event.preventDefault(); void close(tabs[index], true); return; }
+-    const target = positions[event.key];
+-    if (typeof target !== 'number') return;
+-    event.preventDefault();
+-    select(tabs[target]);
+-    tabAt(target)?.focus();
+-  }
+-
+-  if (!tabs.length) return null;
+-  return <DragDropContext onDragEnd={reorder}>
+-    <Droppable droppableId="template-tabs" direction="horizontal">
+-      {drop => (
+-        <div className={styles.tabsContainer} role="tablist" aria-label="模板文件"
+-          onWheel={event => { if (!event.deltaX) event.currentTarget.scrollLeft += event.deltaY; }}
+-          {...drop.droppableProps} ref={node => { list.current = node; drop.innerRef(node); }}>
+-          {tabs.map((item, index) => {
+-            const id = encodeURIComponent(JSON.stringify([item.path, item.class]));
+-            return <Draggable key={id} draggableId={id} index={index}>
+-              {drag => (
+-                <div className={styles.tab} data-active={index === active} role="presentation"
+-                  title={item.path} ref={drag.innerRef} {...drag.draggableProps}
+-                  onMouseDown={event => {
+-                    if (event.button === 1) { event.preventDefault(); void close(item, false); }
+-                  }}>
+-                  <span {...drag.dragHandleProps} aria-label={'拖动排序 ' + item.name} className={styles.handle}>
+-                    <IconWrapper src={getFileIcon(item.path)} size={22} iconSize={16} />
+-                  </span>
+-                  <button type="button" role="tab" className={styles.name} aria-selected={index === active}
+-                    tabIndex={index === active ? 0 : -1} aria-controls="template-editor-panel"
+-                    onClick={() => select(item)} onKeyDown={event => navigate(event, index)}>
+-                    {item.name}
+-                  </button>
+-                  <FileStatus file={files.get(item.path)} />
+-                  <button type="button" aria-label={'关闭 ' + item.name} className={styles.closeIcon}
+-                    onClick={() => void close(item, true)}><Dismiss16Regular /></button>
+-                </div>
+-              )}
+-            </Draggable>;
+-          })}
+-          {drop.placeholder}
+-        </div>
+-      )}
+-    </Droppable>
+-  </DragDropContext>;
++  return <FileTabs id="tabs-container" label="模板文件" panel="template-editor-panel"
++    tabs={tabs} current={current} select={select}
++    getFile={item => files.get(item.path)} latest={store.getState} />;
+ }
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorMainAria.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorMainAria.tsx
+index fc4e7e439f929aaf20675d449690b6a6e3d42a47..e00bef675ab78e1416d209fd53b646a72c6ec42b 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorMainAria.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorMainAria.tsx
+@@ -1,10 +1,11 @@
+-import { Button, Spinner } from '@fluentui/react-components';
++import { Button } from '@fluentui/react-components';
++import { FileReadError } from '../../editor/SceneDocument/FileReadError';
+ import { useTemplateEditorContext } from '@/store/useTemplateEditorStore';
+ import TemplateEditorToolbar from './TemplateEditorToolbar';
+ import TemplateGraphicalEditor from '../TemplateGraphicalEditor/TemplateGraphicalEditor';
+ import TemplatePreview from './TemplatePreview';
+ import TabsManager from './TabsManager';
+-import TextEditor from '../TextEditor/TextEditor';
++import SourceEditor from '../../editor/SceneDocument/SourceEditor';
+ import { useComponentTreeChoose, useComponentTreeTextbox, useComponentTreeTitle } from '../TemplateEditorSidebar/ComponentTree/ComponentTree';
+ import { useOpenTemplateTab, useTemplateFile, useTemplateFiles } from '../TemplateWorkspace';
+ import type { TemplateFile } from '../templateFiles';
+@@ -13,7 +14,7 @@ import styles from './templateEditorMainAria.module.scss';
+ function StartEditing() {
+   const open = useOpenTemplateTab();
+   const trees = [useComponentTreeTitle(), useComponentTreeTextbox(), useComponentTreeChoose()];
+-  return <div className={styles.start}>
++  return <div className={styles.start} id="template-editor-panel">
+     <strong>编辑组件</strong>
+     <div>{trees.map(tree => <Button key={tree.path} onClick={() => open(tree.path, tree.nodes[0].name, tree.nodes[0].class)}>
+       {tree.name}
+@@ -24,18 +25,12 @@ function StartEditing() {
+ function FileEditor({ file, cssClass }: { file: TemplateFile; cssClass?: string }) {
+   const state = useTemplateFile(file);
+   const code = useTemplateEditorContext(s => s.isCodeMode) || !cssClass;
+-  if (!state.revision) {
+-    if (state.status === 'loading') return <div className={styles.start}><Spinner size="small" label="读取中" /></div>;
+-    return <div className={styles.start}>
+-      <span role="alert">{state.message}</span>
+-      <Button onClick={() => void file.open()}>重新读取</Button>
+-    </div>;
+-  }
++  if (!state.revision) return <div id="template-editor-panel" className={styles.start}><FileReadError file={file} /></div>;
+   return <div className={styles.panel} role="tabpanel" id="template-editor-panel" aria-label={cssClass ?? file.path}>
+     <TemplateEditorToolbar file={file} state={state} canSwitch={!!cssClass} />
+     <div className={styles.editorContent}>
+       {code
+-        ? <TextEditor file={file} key={state.historyVersion} />
++        ? <SourceEditor file={file} title="模板源码" key={state.historyVersion} />
+         : <TemplateGraphicalEditor key={cssClass + ':' + state.historyVersion}
+           text={state.text} className={cssClass!} onChange={file.edit} />}
+     </div>
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorToolbar.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorToolbar.tsx
+index 9947a67baf7895ad620a8b481663c4f164654651..188d749379b3695e5c8b114b18a204035695fd0e 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorToolbar.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplateEditorToolbar.tsx
+@@ -1,56 +1,18 @@
+-import { useEffect, useState } from 'react';
+ import { Button } from '@fluentui/react-components';
+-import { ArrowRedo16Regular, ArrowUndo16Regular } from '@fluentui/react-icons';
+ import { useTemplateEditorContext } from '@/store/useTemplateEditorStore';
+-import { DraftRecovery } from '../../editor/SceneDocument/DraftRecovery';
+-import { listRecoveryDrafts } from '../../editor/SceneDocument/draftVault';
++import { FileToolbar } from '../../editor/SceneDocument/FileToolbar';
+ import type { TextDocumentState } from '../../editor/SceneDocument/textDocument';
+ import type { TemplateFile } from '../templateFiles';
+-import styles from './templateEditorToolbar.module.scss';
++import styles from '../../editor/SceneDocument/fileToolbar.module.scss';
+ 
+ interface Props { file: TemplateFile; state: TextDocumentState; canSwitch: boolean }
+-const labels = { loading: '读取中', dirty: '未保存', saving: '保存中', saved: '已保存', conflict: '版本冲突', error: '保存失败' };
+-
+ export default function TemplateEditorToolbar({ file, state, canSwitch }: Props) {
+   const code = useTemplateEditorContext(s => s.isCodeMode);
+   const setCode = useTemplateEditorContext(s => s.updateIsCodeMode);
+-  const [versions, setVersions] = useState<'compare' | 'list'>();
+-  const [recoverable, setRecoverable] = useState(false);
+-  const busy = state.isComposing || state.status === 'saving';
+-  const conflict = state.status === 'conflict';
+-  const message = state.recoveryWarning || state.message;
+-  useEffect(() => {
+-    const refresh = () => {
+-      try { setRecoverable(listRecoveryDrafts(file.document).some(c => !c.reason && c.text !== state.text)); }
+-      catch { setRecoverable(false); }
+-    };
+-    refresh();
+-    window.addEventListener('storage', refresh);
+-    return () => window.removeEventListener('storage', refresh);
+-  }, [file, versions, state.revision]);
+-  const review = async (mode: 'compare' | 'list') => {
+-    await file.flush();
+-    setVersions(mode);
+-  };
+-
+-  return <>
+-    <div className={styles.editorToolbar}>
+-      {canSwitch && <div role="group" aria-label="编辑模式" className={styles.mode}>
+-        <Button size="small" appearance="subtle" aria-pressed={!code} onClick={() => setCode(false)}>属性</Button>
+-        <Button size="small" appearance="subtle" aria-pressed={code} onClick={() => setCode(true)}>源码</Button>
+-      </div>}
+-      <Button size="small" appearance="subtle" aria-label="撤销" title="撤销" icon={<ArrowUndo16Regular />}
+-        disabled={state.isComposing || !state.canUndo} onClick={() => file.history('undo')} />
+-      <Button size="small" appearance="subtle" aria-label="重做" title="重做" icon={<ArrowRedo16Regular />}
+-        disabled={state.isComposing || !state.canRedo} onClick={() => file.history('redo')} />
+-      <span className={styles.status} role="status" data-status={state.status} title={file.path}>{labels[state.status]}</span>
+-      {conflict ? <Button size="small" appearance="primary" disabled={busy} onClick={() => void review('compare')}>比较版本</Button>
+-        : <Button size="small" disabled={busy || state.status === 'saved'} onClick={() => void file.flush(true)}>保存</Button>}
+-      <Button size="small" appearance={recoverable ? 'primary' : 'subtle'} disabled={busy}
+-        onClick={() => void review('list')}>{recoverable ? '本机草稿' : '版本与恢复'}</Button>
+-    </div>
+-    {message && <div role="alert" className={styles.message}>{message}</div>}
+-    {versions && <DraftRecovery document={file.document} state={state} fileName={file.path.split('/').pop()}
+-      compare={versions === 'compare'} onClose={() => setVersions(undefined)} />}
+-  </>;
++  return <FileToolbar file={file} state={state}>
++    {canSwitch && <div role="group" aria-label="编辑模式" className={styles.mode}>
++      <Button size="small" appearance="subtle" aria-pressed={!code} onClick={() => setCode(false)}>属性</Button>
++      <Button size="small" appearance="subtle" aria-pressed={code} onClick={() => setCode(true)}>源码</Button>
++    </div>}
++  </FileToolbar>;
+ }
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx
+index 4b6277dc331eb914401a3253a2301601119b0fbc..b894dfa4a2f6c569a49666909e89a5536c84c6a2 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/TemplatePreview.tsx
+@@ -1,11 +1,12 @@
+ /* eslint-disable react/iframe-missing-sandbox */
+ import useEditorStore from '@/store/useEditorStore';
+ import { useTemplateEditorContext } from '@/store/useTemplateEditorStore';
+-import React, { useRef, useState, useEffect } from 'react';
++import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
+ import styles from './templatePreview.module.scss';
+ import { useTemplatePreview } from '../TemplatePreviewContext';
+ import { templatePreviewUrl } from '../templatePreviewSession';
+ import { createPreviewBootstrapProvide, isPreviewBootstrapRequest } from '@/utils/editorPreviewBootstrap';
++import { ArrowMaximize16Regular, ArrowMinimize16Regular } from '@fluentui/react-icons';
+ import { Button } from '@fluentui/react-components';
+ 
+ export default function TemplatePreview() {
+@@ -24,96 +25,123 @@ export default function TemplatePreview() {
+     return () => window.removeEventListener('message', bootstrap);
+   }, [session]);
+ 
+-  const previewHeight = useTemplateEditorContext((state) => state.previewHeight);
+-  const updatePreviewHeight = useTemplateEditorContext((state) => state.updatePreviewHeight);
++  const previewHeight = useTemplateEditorContext(state => state.previewHeight);
++  const updatePreviewHeight = useTemplateEditorContext(state => state.updatePreviewHeight);
++  const panelRef = useRef<HTMLDivElement>(null);
++  const toggle = useRef<HTMLButtonElement>(null);
++  const [expanded, setExpanded] = useState(false);
++  const drag = useRef<{ pointer: number; y: number; height: number } | undefined>(undefined);
++  const [dragging, setDragging] = useState(false);
++  const min = 96;
++  const [max, setMax] = useState(400);
++  const height = Math.round(Math.min(max, Math.max(min, previewHeight)));
+ 
+-  const previewRef = useRef<HTMLDivElement | null>(null);
+-  const previewWidth = previewRef.current?.offsetWidth;
+-  const previewMinHight = 36;
+-  const previewMaxHeight = previewWidth ? (previewWidth / 16 * 9) : innerHeight - previewMinHight;
+-  const [isDragging, setIsDragging] = useState(false);
+-  const [initY, setInitY] = useState(0);
+-
+-  const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
+-    setIsDragging(true);
+-    setInitY(event.clientY);
+-    const previewFrame = document.getElementById("templatePreviewIframe");
+-    if (previewFrame) {
+-      previewFrame.style.pointerEvents = 'none';
+-    }
+-  };
+-
+-  useEffect(
+-    () => {
+-      const moveHandler = (event: any) => {
+-        if (!isDragging) return;
+-        const deltaY = event.clientY - initY;
+-        const newHeight = Math.min(previewMaxHeight, Math.max(previewMinHight, previewHeight + deltaY));
+-        updatePreviewHeight(newHeight);
+-      };
++  useLayoutEffect(() => {
++    const area = panelRef.current?.parentElement;
++    if (!area) return;
++    const measure = () => {
++      // Reserve the toolbar and a usable editor even after a window resize.
++      setMax(Math.max(min, Math.floor(Math.min(area.clientWidth * 9 / 16, area.clientHeight - 300))));
++    };
++    const observer = new ResizeObserver(measure);
++    observer.observe(area);
++    measure();
++    return () => observer.disconnect();
++  }, []);
+ 
+-      const upHandler = () => {
+-        setIsDragging(false);
+-        const previewFrame = document.getElementById("templatePreviewIframe");
+-        if (previewFrame) {
+-          previewFrame.style.pointerEvents = 'auto';
++  // Keep the same frame mounted. Neither resizing nor returning from a
++  // larger view should reconnect a session or discard the current component.
++  useLayoutEffect(() => {
++    if (!expanded) return;
++    const hidden: HTMLElement[] = [];
++    let current: HTMLElement | null = panelRef.current;
++    while (current && current !== document.body && current.id !== 'root' && current.parentElement) {
++      for (const sibling of Array.from(current.parentElement.children)) {
++        if (sibling instanceof HTMLElement && sibling !== current && !sibling.inert) {
++          sibling.inert = true;
++          hidden.push(sibling);
+         }
+-      };
+-
+-      document.addEventListener("mousemove", moveHandler);
+-      document.addEventListener("mouseup", upHandler);
+-
+-      return () => {
+-        document.removeEventListener("mousemove", moveHandler);
+-        document.removeEventListener("mouseup", upHandler);
+-      };
+-    },
+-    [isDragging, initY]
+-  );
++      }
++      current = current.parentElement;
++    }
++    const escape = (event: KeyboardEvent) => {
++      if (event.key === 'Escape' && !event.isComposing) {
++        event.preventDefault();
++        event.stopPropagation();
++        setExpanded(false);
++      }
++    };
++    const frame = iframeRef.current;
++    const listen = () => frame?.contentWindow?.addEventListener('keydown', escape, true);
++    window.addEventListener('keydown', escape, true);
++    frame?.addEventListener('load', listen);
++    listen();
++    toggle.current?.focus({ preventScroll: true });
++    return () => {
++      window.removeEventListener('keydown', escape, true);
++      frame?.removeEventListener('load', listen);
++      frame?.contentWindow?.removeEventListener('keydown', escape, true);
++      hidden.forEach(element => { element.inert = false; });
++      toggle.current?.focus({ preventScroll: true });
++    };
++  }, [expanded]);
+ 
+-  useEffect(
+-    () => {
+-      previewHeight > previewMaxHeight && updatePreviewHeight(previewMaxHeight);
+-    },
+-    [previewMaxHeight]
+-  );
++  const resize = (value: number) => updatePreviewHeight(Math.round(Math.max(min, Math.min(max, value))));
++  function resizeKey(event: React.KeyboardEvent<HTMLDivElement>) {
++    if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
++    const step = event.shiftKey ? 64 : 16;
++    const sizes: Record<string, number> = {
++      ArrowDown: height + step, ArrowUp: height - step, Home: min, End: max, Enter: 280,
++    };
++    if (typeof sizes[event.key] !== 'number') return;
++    event.preventDefault();
++    resize(sizes[event.key]);
++  }
+ 
+   return (
+-    <>
++    <div ref={panelRef} className={styles.panel} data-expanded={expanded}
++      role={expanded ? 'dialog' : 'region'} aria-modal={expanded || undefined} aria-label="模板预览">
+       <div className={styles.statusBar}>
+-        <span role="status" aria-live="polite">
++        <span role="status" aria-live="polite" title="使用独立样例，不读取或写入玩家数据。">
+           {state === 'ready' ? '模板预览' : state === 'error' ? '预览断开，正在重连' : '正在载入预览'}
+         </span>
+-        <Button size="small" disabled={!session} onClick={() => {
++        <Button size="small" appearance="subtle" disabled={!session} onClick={() => {
+           session?.frameLoading();
+           iframeRef.current?.contentWindow?.location.reload();
+         }}>刷新预览</Button>
++        <Button ref={toggle} size="small" icon={expanded ? <ArrowMinimize16Regular /> : <ArrowMaximize16Regular />}
++          title={expanded ? '返回编辑（Esc）' : '放大预览'} onClick={() => setExpanded(value => !value)}>
++          {expanded ? '返回编辑' : '放大预览'}
++        </Button>
+       </div>
+-      <div
+-        className={styles.preview}
+-        style={{
+-          height: `${previewHeight}px`,
+-          // minHeight: `${previewMinHight}px`,
+-          maxHeight: `${previewMaxHeight}px`,
+-        }}
+-        ref={previewRef}
+-      >
++      <div id="template-preview-stage" className={styles.preview} style={expanded ? undefined : { height }}>
+         {session && <iframe
+           ref={iframeRef}
+           title={templateName}
+           frameBorder={0}
+           className={styles.previewWindow}
+-          id='templatePreviewIframe'
++          style={dragging ? { pointerEvents: 'none' } : undefined}
++          id="templatePreviewIframe"
+           src={templatePreviewUrl(templateName, session.sessionId)}
+           onLoad={() => session.checkReady()}
+         />}
+       </div>
+-      <div
+-        className={`${styles.divider} ${isDragging ? styles.dividerActive : ''}`}
+-        onMouseDown={handleMouseDown}
+-      >
+-        <div className={styles.dividerLine} />
+-      </div>
+-    </>
++      {!expanded && <div role="separator" aria-orientation="horizontal" aria-label="调整模板预览高度"
++        aria-controls="template-preview-stage" tabIndex={0} aria-valuemin={min} aria-valuemax={max} aria-valuenow={height}
++        title="拖动调整高度，双击恢复默认" className={styles.divider} data-dragging={dragging}
++        onKeyDown={resizeKey} onDoubleClick={() => resize(280)}
++        onPointerDown={event => {
++          if (event.button !== 0 || !event.isPrimary) return;
++          drag.current = { pointer: event.pointerId, y: event.clientY, height };
++          event.currentTarget.setPointerCapture(event.pointerId);
++          setDragging(true);
++        }}
++        onPointerMove={event => {
++          const start = drag.current;
++          if (start?.pointer === event.pointerId) resize(start.height + event.clientY - start.y);
++        }}
++        onLostPointerCapture={() => { drag.current = undefined; setDragging(false); }}
++      />}
++    </div>
+   );
+ }
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/tabsManager.module.scss b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/tabsManager.module.scss
+deleted file mode 100644
+index 94ee16bbdc5c7c39df1ec4e21ed701fc766b9051..0000000000000000000000000000000000000000
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/tabsManager.module.scss
++++ /dev/null
+@@ -1,68 +0,0 @@
+-.tabsContainer {
+-  display: flex;
+-  flex: 0 0 auto;
+-  overflow: auto hidden;
+-  max-width: 100%;
+-  border-bottom: var(--border-sm);
+-  font-size: 13px;
+-  scrollbar-width: thin;
+-  scrollbar-color: var(--bg-scrollbar-thumb) var(--bg-scrollbar);
+-}
+-
+-.tab {
+-  flex: 0 0 auto;
+-  display: flex;
+-  align-items: center;
+-  gap: 4px;
+-  padding: 2px 4px;
+-  border-bottom: 2px solid transparent;
+-  border-right: var(--border-sm);
+-  user-select: none;
+-
+-  &:hover { background: var(--bg-card-hover); }
+-  &[data-active='true'] {
+-    background: var(--bg-card);
+-    border-bottom-color: var(--primary);
+-    color: var(--primary);
+-  }
+-  button {
+-    background: transparent;
+-    color: inherit;
+-    padding: 0;
+-    border: none;
+-    cursor: pointer;
+-    font: inherit;
+-  }
+-  button:focus-visible, .handle:focus-visible { outline: 2px solid var(--mn-focus); outline-offset: -2px; }
+-}
+-
+-.handle { display: inline-flex; align-items: center; cursor: grab; }
+-.name {
+-  min-height: 26px;
+-  max-width: min(220px, 30vw);
+-  white-space: nowrap;
+-  text-overflow: ellipsis;
+-  overflow: hidden;
+-}
+-
+-button.closeIcon {
+-  display: grid;
+-  place-items: center;
+-  width: 24px;
+-  height: 24px;
+-  border-radius: 5px;
+-  visibility: hidden;
+-
+-  &:hover { background: var(--bg-button-hover); }
+-}
+-
+-.tab:is(:hover, :focus-within, [data-active='true']) .closeIcon { visibility: visible; }
+-
+-.marker {
+-  background: var(--primary);
+-  width: 7px;
+-  height: 7px;
+-  border-radius: 50%;
+-  &[data-status='saving'] { background: var(--mn-muted); }
+-  &[data-status='conflict'], &[data-status='error'] { background: var(--danger); }
+-}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templateEditorToolbar.module.scss b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templateEditorToolbar.module.scss
+deleted file mode 100644
+index 81933a3403142f137faf318b9eb1c4aea9a1e637..0000000000000000000000000000000000000000
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templateEditorToolbar.module.scss
++++ /dev/null
+@@ -1,47 +0,0 @@
+-.editorToolbar, .mode {
+-  display: flex;
+-  align-items: center;
+-  gap: 4px;
+-}
+-
+-.editorToolbar {
+-  flex-wrap: wrap;
+-  flex-shrink: 0;
+-  padding: 5px 10px;
+-  background: var(--bg-card);
+-  border-bottom: var(--border-sm);
+-}
+-
+-.mode {
+-  gap: 1px;
+-  padding: 2px;
+-  border-radius: var(--radius-md);
+-  background: var(--bg-button-hover);
+-  margin-right: 6px;
+-
+-  button[aria-pressed=true] {
+-    color: var(--primary);
+-    background: var(--bg-card);
+-  }
+-}
+-
+-.status {
+-  margin-left: auto;
+-  margin-right: 6px;
+-  color: var(--text-weak);
+-  font-size: 12px;
+-
+-  &[data-status=conflict], &[data-status=error] {
+-    color: var(--colorPaletteRedForeground1, var(--text));
+-    font-weight: 600;
+-  }
+-}
+-
+-.message {
+-  padding: 6px 12px;
+-  font-size: 13px;
+-  overflow-wrap: anywhere;
+-  max-height: 88px;
+-  overflow: auto;
+-  border-bottom: var(--border-sm);
+-}
+diff --git a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss
+index ba17d3a346beddb0d7069c4f40dc342cf26c519d..49b01ec3989131839132bbe2ae072bf78c6c7714 100644
+--- a/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss
++++ b/packages/origine2/src/pages/templateEditor/TemplateEditorMainAria/templatePreview.module.scss
+@@ -1,63 +1,74 @@
+-.preview {
++.panel {
+   display: flex;
+-  justify-content: center;
+-  align-items: center;
++  flex: 0 1 auto;
++  flex-direction: column;
++  min-height: 0;
++
++  &[data-expanded=true] {
++    position: fixed;
++    inset: 0;
++    z-index: 1400;
++    background: var(--bg-base);
++    padding: 4px 12px 12px;
++
++    .preview { flex: 1; }
++    .statusBar { padding: 6px 0 10px; }
++  }
++}
++
++.preview {
++  container-type: size;
++  min-height: 0;
++  display: grid;
++  place-items: center;
+   overflow: hidden;
+   width: 100%;
+-  padding: 4px 4px 0 0;
+ }
+ 
+ .statusBar {
+   display: flex;
+   align-items: center;
+-  justify-content: space-between;
+   flex-wrap: wrap;
+-  gap: 6px 12px;
++  gap: 4px 8px;
+   padding: 6px 10px;
+   color: var(--text-weak);
+   font-size: 12px;
++
++  span[role=status] { margin-right: auto; }
+ }
+ 
+ .previewWindow {
+-  height: 100%;
+-  max-width: 100%;
++  width: min(100%, 177.77778cqh);
++  height: auto;
+   aspect-ratio: 16 / 9;
++  box-sizing: border-box;
+   border: var(--border-md);
+   border-radius: var(--radius-md);
+ }
+ 
+ .divider {
+-  width: 100%;
+-  height: 4px;
+-  overflow: hidden;
+-  -webkit-user-select: none;
+-  user-select: none;
+-  display: table-cell;
+-  vertical-align: middle;
+-  text-align: center;
+-  padding: 0.75px 4px;
+-
+-  & .dividerLine {
+-    visibility: hidden;
+-    height: 100%;
+-    width: 100%;
+-    background: var(--primary);
+-    border-radius: var(--radius-md);
+-  }
+-}
+-
+-.divider:hover {
++  display: grid;
++  flex: 0 0 9px;
++  place-items: center;
+   cursor: ns-resize;
++  touch-action: none;
++  user-select: none;
+ 
+-  & .dividerLine {
+-    visibility: visible;
++  &::after {
++    content: '';
++    width: 48px;
++    height: 3px;
++    border-radius: 3px;
++    background: var(--text-weak);
++    opacity: .45;
+   }
+-}
+ 
+-.dividerActive {
+-  cursor: ns-resize;
++  &:focus-visible {
++    outline: 2px solid var(--primary);
++    outline-offset: -2px;
++  }
+ 
+-  & .dividerLine {
+-    visibility: visible;
++  &:hover, &:focus-visible, &[data-dragging=true] {
++    &::after { opacity: 1; background: var(--primary); }
+   }
+ }
+diff --git a/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx b/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx
+deleted file mode 100644
+index 7e4f3e2ce63b29fa01b72001b29881913fd049c7..0000000000000000000000000000000000000000
+--- a/packages/origine2/src/pages/templateEditor/TextEditor/TextEditor.tsx
++++ /dev/null
+@@ -1,75 +0,0 @@
+-import { useEffect, useRef, useState } from 'react';
+-import useEditorStore from '@/store/useEditorStore';
+-import type { TemplateFile } from '../templateFiles';
+-
+-const lf = (text: string) => text.replace(/\r\n?/g, '\n');
+-const plain = (text: string) => text.replace(/^\uFEFF/, '');
+-
+-// Monaco uses one newline convention per model. Keep the original BOM and
+-// untouched portions of mixed-EOL files, even after a single-character edit.
+-export function sourceEdit(previous: string, input: string) {
+-  const original = plain(previous);
+-  const before = lf(original), next = lf(input);
+-  if (before === next) return previous;
+-  const bom = previous.slice(0, previous.length - original.length);
+-  const delimiter = original.match(/\r\n?|\n/)?.[0] ?? '\n';
+-  if (!original.includes('\r')) return bom + next;
+-  let start = 0, oldEnd = before.length, end = next.length;
+-  while (start < oldEnd && start < end && before[start] === next[start]) start++;
+-  while (oldEnd > start && end > start && before[oldEnd - 1] === next[end - 1]) { oldEnd--; end--; }
+-  const offset = (pos: number) => {
+-    let index = 0;
+-    for (let count = 0; count < pos; count++) {
+-      index += original[index] === '\r' && original[index + 1] === '\n' ? 2 : 1;
+-    }
+-    return index;
+-  };
+-  return bom + original.slice(0, offset(start)) + next.slice(start, end).replace(/\n/g, delimiter) + original.slice(offset(oldEnd));
+-}
+-
+-export default function TextEditor({ file }: { file: TemplateFile }) {
+-  const isDarkMode = useEditorStore.use.isDarkMode();
+-  const iframeRef = useRef<HTMLIFrameElement>(null);
+-  const [editorReady, setEditorReady] = useState(false);
+-
+-  useEffect(() => {
+-    const iframe = iframeRef.current;
+-    if (!iframe) return;
+-    const handleMessage = (event: MessageEvent) => {
+-      if (event.origin !== window.location.origin || event.source !== iframe.contentWindow) return;
+-      const message = event.data;
+-      if (!message || typeof message !== 'object' || Array.isArray(message)) return;
+-      switch (message.type) {
+-      case 'editorReady': setEditorReady(true); break;
+-      case 'valueChanged':
+-        if (typeof message.value === 'string') file.edit(sourceEdit(file.document.getSnapshot().text, message.value), true);
+-        break;
+-      case 'composition':
+-        if (typeof message.active === 'boolean') file.setComposing(message.active);
+-        break;
+-      case 'saveRequested': void file.flush(true); break;
+-      }
+-    };
+-    window.addEventListener('message', handleMessage);
+-    return () => {
+-      window.removeEventListener('message', handleMessage);
+-      file.setComposing(false);
+-    };
+-  }, [file]);
+-
+-  // A file switch, disk replacement or undo changes the parent's key. Normal
+-  // input, save responses and a theme change never reset the caret or history.
+-  useEffect(() => {
+-    const child = iframeRef.current?.contentWindow;
+-    if (!child || !editorReady) return;
+-    const ext = file.path.split('.').pop()?.toLowerCase() ?? '';
+-    child.postMessage({ type: 'setValue', value: plain(file.document.getSnapshot().text) }, window.location.origin);
+-    child.postMessage({ type: 'setLanguage', language: ext === 'js' ? 'javascript' : ext === 'ts' ? 'typescript' : ext }, window.location.origin);
+-  }, [file, editorReady]);
+-  useEffect(() => {
+-    if (editorReady) iframeRef.current?.contentWindow?.postMessage({ type: 'setTheme', theme: isDarkMode ? 'vs-dark' : 'vs' }, window.location.origin);
+-  }, [editorReady, isDarkMode]);
+-
+-  // eslint-disable-next-line react/iframe-missing-sandbox
+-  return <iframe title="模板源码" ref={iframeRef} src="/monaco-iframe/monaco.html" width="100%" height="100%" style={{ border: 'none' }} />;
+-}
+diff --git a/packages/origine2/src/pages/templateEditor/templateFiles.ts b/packages/origine2/src/pages/templateEditor/templateFiles.ts
+index 6560955f461be1b2c2238e942a443e3a1c6c6eae..1c882ae3ce67bec97b3a4376b2e5f027eafde6ae 100644
+--- a/packages/origine2/src/pages/templateEditor/templateFiles.ts
++++ b/packages/origine2/src/pages/templateEditor/templateFiles.ts
+@@ -1,4 +1,5 @@
+ import { api } from '@/api';
++import { BufferedTextFile } from '../editor/SceneDocument/bufferedTextFile';
+ import { TextDocument } from '../editor/SceneDocument/textDocument';
+ import { documentDrafts } from '../editor/SceneDocument/draftVault';
+ 
+@@ -9,14 +10,8 @@ export function relativeTemplatePath(dir: string, requested: string) {
+ 
+ const id = /^[a-f0-9]{64}$/;
+ 
+-export class TemplateFile {
+-  readonly document: TextDocument;
+-  private opening?: Promise<void>;
+-  private pending?: Promise<boolean>;
+-  private timer?: ReturnType<typeof setTimeout>;
+-  private scheduled = false;
+-
+-  constructor(readonly path: string, templateDir: string, verifyScope: (value: string) => void, saved: () => void) {
++export class TemplateFile extends BufferedTextFile {
++  constructor(path: string, templateDir: string, verifyScope: (value: string) => void, saved: () => void) {
+     const recovery = documentDrafts(path, 'template');
+     let attached = false;
+     const request = async (mode: 'read' | 'save', text?: string, expectedRevision?: string) => {
+@@ -29,7 +24,7 @@ export class TemplateFile {
+         }
+         verifyScope(data.scope);
+         if (!attached) {
+-          recovery.attach(this.document, data.scope);
++          recovery.attach(document, data.scope);
+           attached = true;
+         }
+         return { text: data.text, revision: data.revision };
+@@ -42,7 +37,7 @@ export class TemplateFile {
+         throw error;
+       }
+     };
+-    this.document = new TextDocument({
++    const document: TextDocument = new TextDocument({
+       read: () => request('read'),
+       save: async (text, revision) => {
+         const result = await request('save', text, revision);
+@@ -51,64 +46,8 @@ export class TemplateFile {
+         return result;
+       },
+     }, recovery.drafts, { analyze: () => ({ previewable: true }) });
++    super(path, document);
+   }
+-
+-  open = () => {
+-    if (this.opening) return this.opening;
+-    const current = this.document.getSnapshot();
+-    if (!current.revision || (current.status === 'saved' && !this.pending)) {
+-      this.opening = this.document.load().finally(() => { this.opening = undefined; });
+-      return this.opening;
+-    }
+-    return Promise.resolve();
+-  };
+-
+-  edit = (text: string, typing = false) => {
+-    if (this.document.getSnapshot().text === text) return;
+-    this.document.edit(text, typing ? { historyGroup: 'typing' } : {});
+-    this.schedule();
+-  };
+-
+-  history = (action: 'undo' | 'redo') => {
+-    if (this.document[action]()) this.schedule();
+-  };
+-
+-  private schedule() {
+-    clearTimeout(this.timer);
+-    const state = this.document.getSnapshot();
+-    this.scheduled = state.status === 'dirty' || state.status === 'saving';
+-    if (this.scheduled && !state.isComposing) {
+-      this.timer = setTimeout(() => void this.flush(), 350);
+-    }
+-  }
+-
+-  setComposing = (active: boolean) => {
+-    this.document.setComposing(active);
+-    if (!active && this.scheduled) this.schedule();
+-  };
+-
+-  // Only user edits schedule a write. Reading an earlier draft, resolving a
+-  // comparison and switching tabs must never publish a recovered copy.
+-  flush = async (explicit = false): Promise<boolean> => {
+-    clearTimeout(this.timer);
+-    if (this.opening) await this.opening;
+-    if (this.pending) {
+-      await this.pending;
+-      if (!this.scheduled) return this.document.getSnapshot().status === 'saved';
+-    }
+-    const state = this.document.getSnapshot();
+-    if (!state.revision) return false;
+-    if (state.status === 'saved') return true;
+-    if (state.isComposing || state.status === 'conflict' || (!this.scheduled && !explicit)) return false;
+-    this.scheduled = false;
+-    this.pending = this.document.save().finally(() => { this.pending = undefined; });
+-    await this.pending;
+-    if (this.scheduled && this.document.getSnapshot().status === 'dirty') return this.flush();
+-    return this.document.getSnapshot().status === 'saved';
+-  };
+-
+-  needsAttention = () => this.document.hasUnsavedChanges() ||
+-    ['conflict', 'saving', 'dirty'].includes(this.document.getSnapshot().status);
+ }
+ 
+ export class TemplateFiles {
+diff --git a/packages/terre2/src/Modules/assets/assets.controller.ts b/packages/terre2/src/Modules/assets/assets.controller.ts
+index 27f2e5ee6e31607ea1ec5b0f875729ae32d7a4b4..79d464adcae88aec7ba279b67a90dfdc87f28a8b 100644
+--- a/packages/terre2/src/Modules/assets/assets.controller.ts
++++ b/packages/terre2/src/Modules/assets/assets.controller.ts
+@@ -184,9 +184,7 @@ export class AssetsController {
+   @ApiResponse({ status: 200, description: 'File edited successfully.' })
+   @ApiResponse({ status: 400, description: 'Failed to edit the text.' })
+   async editTextFile(@Body() editTextFileData: EditTextFileDto) {
+-    const path = editTextFileData.path;
+-    const filePath = this.webgalFs.getPathFromRoot(`public/${path}`);
+-    return this.webgalFs.updateTextFile(filePath, editTextFileData.textFile);
++    return this.webgalFs.editUnversionedText(editTextFileData.path, editTextFileData.textFile);
+   }
+ 
+   @Get('getImageDimensions/:imagePath(*)')
+diff --git a/packages/terre2/src/Modules/manage-game/animation-index.ts b/packages/terre2/src/Modules/manage-game/animation-index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5f9e55e84508da028eefa7bed5a41f66d5a7a76
+--- /dev/null
++++ b/packages/terre2/src/Modules/manage-game/animation-index.ts
+@@ -0,0 +1,57 @@
++import { BadRequestException, HttpException } from '@nestjs/common';
++import * as fs from 'fs/promises';
++import { join } from 'path';
++import { UserDataService } from '../user-data/user-data.service';
++import { safeAuthorSegment } from '../webgal-fs/author-config';
++import { directory, stat, unsafe, write } from '../webgal-fs/asset-move-store';
++import { validateProjectJson } from '../webgal-fs/project-json';
++import { TextFileTransactions } from '../webgal-fs/text-file-transaction';
++
++const folder = 'game/animation';
++const table = folder + '/animationTable.json';
++
++// Serialize scans as well as writes. Otherwise a slower scan can undo a newer
++// refresh after a rename, and a player can observe a truncated index.
++export async function refreshAnimationTable(gameName: string) {
++  if (!safeAuthorSegment(gameName)) throw new BadRequestException('作品目录无效。');
++  const root = UserDataService.getGameRoot();
++  const transaction = new TextFileTransactions(() => UserDataService.getGameRoot());
++  return transaction.withProjectWrite(gameName, async () => {
++    const project = join(root, gameName);
++    const path = join(project, table);
++    if (!await directory(project) || !await directory(join(project, 'game')) || !await directory(join(project, folder))) {
++      return false;
++    }
++    const previous = await stat(path) ? await transaction.read(gameName, table) : undefined;
++    const names: string[] = [];
++    async function visit(dir: string) {
++      const absolute = join(project, dir);
++      if (!await directory(absolute)) unsafe();
++      for (const entry of await fs.readdir(absolute, { withFileTypes: true })) {
++        if (entry.name.startsWith('.')) continue;
++        if (entry.isSymbolicLink()) unsafe();
++        const file = dir + '/' + entry.name;
++        if (entry.isDirectory()) {
++          await visit(file);
++        } else if (entry.isFile() && /\.json$/i.test(entry.name) && file.toLowerCase() !== table.toLowerCase()) {
++          const local = file.slice(folder.length + 1);
++          const { text } = await transaction.read(gameName, file);
++          validateProjectJson(file.toLowerCase(), text, local + ' ');
++          names.push(local.slice(0, -5));
++        }
++      }
++    }
++    await visit(folder);
++    const next = JSON.stringify(names.sort((a, b) => a.localeCompare(b)), null, 2) + '\n';
++    if (root !== UserDataService.getGameRoot()) {
++      throw new HttpException({ code: 'WORKSPACE_CHANGED', message: '资料库已切换，请重新打开作品。' }, 409);
++    }
++    if (previous) {
++      if (previous.text !== next) await transaction.save(gameName, table, next, previous.revision);
++    } else {
++      if (!await directory(join(project, folder))) unsafe();
++      await write(path, next);
++    }
++    return true;
++  });
++}
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+index 33a37a212c9c06a19d68850988ec8d0406c3b34a..6e39d31085fd0c648d52e42d0f40c315474fd485 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.controller.ts
+@@ -359,9 +359,7 @@ export class ManageGameController {
+   @ApiResponse({ status: 200, description: 'File edited successfully.' })
+   @ApiResponse({ status: 400, description: 'Failed to edit the file.' })
+   async editTextFile(@Body() editTextFileData: EditTextFileDto) {
+-    const path = editTextFileData.path;
+-    const filePath = this.webgalFs.getPathFromRoot(`public/${path}`);
+-    return this.webgalFs.updateTextFile(filePath, editTextFileData.textFile);
++    return this.webgalFs.editUnversionedText(editTextFileData.path, editTextFileData.textFile);
+   }
+ 
+   @Post('updateAnimationTable')
+diff --git a/packages/terre2/src/Modules/manage-game/manage-game.service.ts b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+index db9e65d8dc7482704039aa5d4e7c6c12dd776295..d204594906f4c2da4934ceb88b56a1cf8e309b83 100644
+--- a/packages/terre2/src/Modules/manage-game/manage-game.service.ts
++++ b/packages/terre2/src/Modules/manage-game/manage-game.service.ts
+@@ -1,4 +1,5 @@
+ import { BadRequestException, ConsoleLogger, Injectable } from '@nestjs/common';
++import { refreshAnimationTable } from './animation-index';
+ import { _open } from '../../util/open';
+ import { IFileInfo, WebgalFsService } from '../webgal-fs/webgal-fs.service';
+ import * as process from 'process';
+@@ -233,94 +234,7 @@ export class ManageGameService {
+   }
+ 
+   async updateAnimationTable(gameName: string): Promise<boolean> {
+-    const animationDir = this.webgalFs.getPathFromRoot(
+-      `/public/games/${gameName}/game/animation`,
+-    );
+-    if (!(await this.webgalFs.existsDir(animationDir))) {
+-      return false;
+-    }
+-    const animationList = await this.collectAnimationList(animationDir);
+-    await this.writeAnimationTable(gameName, animationList);
+-    return true;
+-  }
+-
+-  private async collectAnimationList(
+-    animationRootDir: string,
+-  ): Promise<string[]> {
+-    // Collect first, then sort once to keep output stable.
+-    const animationList = await this.collectAnimationListFromDir(
+-      animationRootDir,
+-      '',
+-    );
+-    return animationList.sort((a, b) => a.localeCompare(b));
+-  }
+-
+-  /**
+-   * Depth-first traversal of the animation directory tree.
+-   * Returns paths relative to `game/animation` without `.json` suffix.
+-   */
+-  private async collectAnimationListFromDir(
+-    currentDir: string,
+-    currentRelativeDir: string,
+-  ): Promise<string[]> {
+-    const entries = await this.webgalFs.getDirInfo(currentDir);
+-    const result: string[] = [];
+-
+-    for (const entry of entries) {
+-      if (this.shouldIgnoreAnimationEntry(entry.name)) {
+-        continue;
+-      }
+-
+-      const relativeEntryPath = this.joinRelativePath(
+-        currentRelativeDir,
+-        entry.name,
+-      );
+-
+-      if (entry.isDir) {
+-        const childResult = await this.collectAnimationListFromDir(
+-          join(currentDir, entry.name),
+-          relativeEntryPath,
+-        );
+-        result.push(...childResult);
+-        continue;
+-      }
+-
+-      if (!this.isAnimationJsonFile(entry)) {
+-        continue;
+-      }
+-
+-      result.push(this.stripJsonExtension(relativeEntryPath));
+-    }
+-
+-    return result;
+-  }
+-
+-  private shouldIgnoreAnimationEntry(name: string): boolean {
+-    return name.startsWith('.');
+-  }
+-
+-  private isAnimationJsonFile(file: IFileInfo): boolean {
+-    if (file.isDir) return false;
+-    if (file.name.toLowerCase() === 'animationtable.json') return false;
+-    return file.extName.toLowerCase() === '.json';
+-  }
+-
+-  private joinRelativePath(parent: string, child: string): string {
+-    return parent ? `${parent}/${child}` : child;
+-  }
+-
+-  private stripJsonExtension(path: string): string {
+-    return path.replace(/\.json$/i, '');
+-  }
+-
+-  private async writeAnimationTable(gameName: string, animationList: string[]) {
+-    const animationTablePath = this.webgalFs.getPathFromRoot(
+-      `/public/games/${gameName}/game/animation/animationTable.json`,
+-    );
+-    await this.webgalFs.updateTextFile(
+-      animationTablePath,
+-      `${JSON.stringify(animationList, null, 2)}\n`,
+-    );
++    return refreshAnimationTable(gameName);
+   }
+ 
+   async getIcons(gameDir: string): Promise<IconsDto> {
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.controller.ts b/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
+index 72530e460b6daaec75574fe7d77e72c51ce36b4b..1438a51816108474faf85ab46f2ae4b9969003f0 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.controller.ts
+@@ -24,7 +24,6 @@ import {
+   TemplateDocumentRequest,
+   TemplateConfigDto,
+   TemplateInfoDto,
+-  UpdateTemplateConfigDto,
+ } from './manage-template.dto';
+ import {
+   ApiTags,
+@@ -144,45 +143,10 @@ export class ManageTemplateController {
+   }
+ 
+   @Put('updateTemplateConfig')
+-  @ApiOperation({ summary: 'Update template configuration' })
+-  @ApiResponse({
+-    status: 200,
+-    description: 'Template configuration updated successfully.',
+-  })
+-  @ApiResponse({ status: 400, description: 'Invalid input data.' })
+-  @ApiResponse({
+-    status: 404,
+-    description: 'Template configuration not found.',
+-  })
+-  @ApiResponse({ status: 500, description: 'Internal server error.' })
+-  @HttpCode(200)
+-  async updateTemplateConfig(
+-    @Body() updateTemplateConfigDto: UpdateTemplateConfigDto,
+-  ) {
+-    try {
+-      const result = await this.manageTemplate.updateTemplateConfig(
+-        updateTemplateConfigDto.templateDir,
+-        updateTemplateConfigDto.newTemplateConfig,
+-      );
+-
+-      if (!result) {
+-        throw new HttpException(
+-          { status: 'error', message: 'Template configuration not found.' },
+-          HttpStatus.NOT_FOUND,
+-        );
+-      }
+-
+-      return {
+-        status: 'success',
+-        message: 'Template configuration updated successfully.',
+-      };
+-    } catch (error) {
+-      console.error('Error updating template configuration:', error);
+-      throw new HttpException(
+-        { status: 'error', message: 'Internal server error.' },
+-        HttpStatus.INTERNAL_SERVER_ERROR,
+-      );
+-    }
++  @ApiOperation({ summary: 'Use the template document endpoint with a revision', deprecated: true })
++  @ApiResponse({ status: 428, description: 'A template revision is required.' })
++  updateTemplateConfig(): never {
++    throw new HttpException({ code: 'TEMPLATE_REVISION_REQUIRED', message: '请重新打开模板，在新版编辑器中保存。' }, 428);
+   }
+ 
+   @Delete('delete/:templateDir')
+diff --git a/packages/terre2/src/Modules/manage-template/manage-template.service.ts b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+index c7a88fa9eeda214e3f083135bd9460367b8b33f0..ed7cb4e1435ebc9d12d5594076e85959a68f4526 100644
+--- a/packages/terre2/src/Modules/manage-template/manage-template.service.ts
++++ b/packages/terre2/src/Modules/manage-template/manage-template.service.ts
+@@ -113,35 +113,6 @@ export class ManageTemplateService {
+     return templateMetadata(templateConfigString as string);
+   }
+ 
+-  /**
+-   * 更新模板配置
+-   * @param templateDir 模板文件夹
+-   * @param newTemplateConfig 模板配置
+-   */
+-  async updateTemplateConfig(
+-    templateDir: string,
+-    newTemplateConfig: TemplateConfigDto,
+-  ): Promise<boolean> {
+-    const templateConfig = await this.getTemplateConfig(templateDir);
+-
+-    if (!templateConfig) {
+-      return false;
+-    }
+-
+-    const newConfig = { ...templateConfig, ...newTemplateConfig };
+-
+-    const templateConfigText = JSON.stringify(newConfig, undefined, 2);
+-
+-    const saved = await this.webgalFs.updateTextFile(
+-      this.webgalFs.getPathFromRoot(
+-        `/public/templates/${templateDir}/template.json`,
+-      ),
+-      templateConfigText,
+-    );
+-
+-    return saved === 'Updated.';
+-  }
+-
+   /**
+    * 删除模板
+    * @param templateDir 模板名称
+diff --git a/packages/terre2/src/Modules/manage-template/template-document.ts b/packages/terre2/src/Modules/manage-template/template-document.ts
+index e9349373076f68ddb33c0a882e7c085706d5d462..62df4798377250a6d54fa55b914e401daddd84a2 100644
+--- a/packages/terre2/src/Modules/manage-template/template-document.ts
++++ b/packages/terre2/src/Modules/manage-template/template-document.ts
+@@ -7,7 +7,7 @@ import { safeAuthorSegment } from '../webgal-fs/author-config';
+ import { checkedBytes, digest, directory, fold, mediaId, stat, unsafe, write } from '../webgal-fs/asset-move-store';
+ import { TextFileTransactions } from '../webgal-fs/text-file-transaction';
+ import { withTemplateScratch } from './template-library';
+-import { refused, templateMetadata, readTemplate, maxBytes, maxEntries } from './template-tree';
++import { refused, validateEditedTemplate, readTemplate, maxBytes, maxEntries } from './template-tree';
+ import type { TemplateDocumentDto, TemplateDocumentRequest } from './manage-template.dto';
+ 
+ const maxText = 2 * 1024 * 1024;
+@@ -68,13 +68,7 @@ function validateUpdate(path: string, text: string) {
+   if (extname(path).toLowerCase() !== '.json') return;
+   try {
+     const value = JSON.parse(text.replace(/^\uFEFF/, ''));
+-    if (fold(path) === 'template.json') {
+-      templateMetadata(text);
+-      if (value.fonts !== undefined && (!Array.isArray(value.fonts) || value.fonts.some((font: any) =>
+-        ['font-family', 'type', 'url'].some(k => typeof font?.[k] !== 'string' || !font[k].trim())))) {
+-        refused('请检查字体名称、类型和路径。', 'INVALID_TEMPLATE', 422);
+-      }
+-    }
++    if (fold(path) === 'template.json') validateEditedTemplate(value);
+   } catch (error) {
+     if (error instanceof HttpException) throw error;
+     refused('JSON 格式无效，草稿已保留。', 'INVALID_JSON', 422);
+diff --git a/packages/terre2/src/Modules/manage-template/template-tree.ts b/packages/terre2/src/Modules/manage-template/template-tree.ts
+index d41ec95313a8c80081b96eaae9cea34eedc37a18..b5803f56556dccf30974f24d2e009326bb0221c3 100644
+--- a/packages/terre2/src/Modules/manage-template/template-tree.ts
++++ b/packages/terre2/src/Modules/manage-template/template-tree.ts
+@@ -26,10 +26,22 @@ export const maxEntries = 10000;
+ 
+ export function templateMetadata(bytes: string | Buffer): TemplateConfigDto {
+   const config = JSON.parse(bytes.toString().replace(/^\uFEFF/, ''));
++  requireTemplateName(config);
++  return config;
++}
++
++export function validateEditedTemplate(config: TemplateConfigDto) {
++  requireTemplateName(config);
++  if (config.fonts !== undefined && (!Array.isArray(config.fonts) || config.fonts.some(font =>
++    (['font-family', 'type', 'url'] as const).some(k => typeof font?.[k] !== 'string' || !font[k].trim())))) {
++    refused('请检查字体名称、类型和路径。', 'INVALID_TEMPLATE', 422);
++  }
++}
++
++function requireTemplateName(config: TemplateConfigDto) {
+   if (typeof config?.name !== 'string' || !config.name.trim()) {
+     refused('模板名称无效。', 'INVALID_TEMPLATE', 422);
+   }
+-  return config;
+ }
+ 
+ export async function readTemplate(root: string, required = false, copyTo?: string): Promise<TemplateTree> {
+diff --git a/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts b/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1a5cce4e9f9dd2fa68d04e37ece6b2e3b19befb
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/json-resources.spec.ts
+@@ -0,0 +1,226 @@
++import { ConsoleLogger, INestApplication } from '@nestjs/common';
++import { Test } from '@nestjs/testing';
++import * as fs from 'fs/promises';
++import { tmpdir } from 'os';
++import { basename, dirname, join, resolve } from 'path';
++import request = require('supertest');
++import { AssetsController } from '../assets/assets.controller';
++import { AssetsService } from '../assets/assets.service';
++import { ManageGameController } from '../manage-game/manage-game.controller';
++import { ManageGameService } from '../manage-game/manage-game.service';
++import { ManageTemplateController } from '../manage-template/manage-template.controller';
++import { ManageTemplateService } from '../manage-template/manage-template.service';
++import { UserDataService } from '../user-data/user-data.service';
++import { WebgalFsService } from './webgal-fs.service';
++
++jest.mock('trash', () => ({ __esModule: true, default: jest.fn() }));
++
++describe('Studio JSON documents', () => {
++  let root: string, app: INestApplication;
++  const gameName = '作品 #1 %20';
++  const file = 'game/animation/分组/移动 #1 %20.json';
++  const original = '\uFEFF[\r\n  {"duration": 250, "x":0}\r\n]\r\n';
++  const previous = process.env.WEBGAL_USER_DATA_ROOT;
++  const post = (method: string, data: object) => request(app.getHttpServer()).post('/api/manageGame/' + method).send(data);
++  const target = (path = file) => join(root, 'games', gameName, path);
++  const read = async (path = file) => (await post('textSnapshot', { gameName, path }).expect(200)).body;
++  const update = (snapshot: any, text: string, path = file) => post('saveTextSnapshot', {
++    gameName, path, text, expectedRevision: snapshot.revision, expectedWorkspaceId: snapshot.workspaceId,
++  });
++  const create = async (path: string, text: string) => {
++    await fs.mkdir(dirname(target(path)), { recursive: true });
++    await fs.writeFile(target(path), text, { flag: 'wx' });
++  };
++
++  beforeEach(async () => {
++    root = await fs.mkdtemp(join(tmpdir(), 'makenovel-json-'));
++    process.env.WEBGAL_USER_DATA_ROOT = root;
++    await UserDataService.initialize();
++    await create(file, original);
++    const module = await Test.createTestingModule({
++      controllers: [ManageGameController, AssetsController, ManageTemplateController],
++      providers: [ConsoleLogger, WebgalFsService, ManageGameService, AssetsService, ManageTemplateService],
++    }).compile();
++    app = module.createNestApplication();
++    await app.init();
++  });
++  afterEach(async () => {
++    await app?.close();
++    if (previous === undefined) delete process.env.WEBGAL_USER_DATA_ROOT;
++    else process.env.WEBGAL_USER_DATA_ROOT = previous;
++    (UserDataService as any).state = null;
++    if (dirname(resolve(root)) === resolve(tmpdir()) && basename(root).startsWith('makenovel-json-')) {
++      await fs.rm(root, { recursive: true, force: true });
++    }
++  });
++
++  it('creates valid empty animations, leaves text alone and reserves the generated table', async () => {
++    const source = 'games/' + gameName + '/game/animation/分组';
++    const add = (source: string, name: string) => request(app.getHttpServer()).post('/api/assets/createNewFile').send({ source, name });
++    await add(source, '新建 #2 %21.JSON').expect(201);
++    const next = 'game/animation/分组/新建 #2 %21.JSON';
++    expect(await fs.readFile(target(next), 'utf8')).toBe('[]\n');
++    await update(await read(next), '[{"duration":0}]', next).expect(200);
++    await add(source, '新建 #2 %21.JSON').expect(400);
++    expect(await fs.readFile(target(next), 'utf8')).toBe('[{"duration":0}]');
++    await add('games/' + gameName + '/game/animation', 'animationTable.json').expect(409);
++    await add('games/' + gameName + '/game/custom', '数据.json').expect(201);
++    expect(await fs.readFile(target('game/custom/数据.json'), 'utf8')).toBe('{}\n');
++    await add(source, '注释.txt').expect(201);
++    expect(await fs.readFile(target('game/animation/分组/注释.txt'), 'utf8')).toBe('');
++  });
++
++  it('indexes literal animation paths under the project lock and keeps a valid prior index on failure', async () => {
++    const table = 'game/animation/animationTable.json';
++    const refresh = () => post('updateAnimationTable', { gameName });
++    await create('game/animation/.hidden/skipped.json', 'not part of the index');
++    await create('game/animation/other.JsOn', '[]');
++    await Promise.all([refresh().expect(201), refresh().expect(201)]);
++    const first = await fs.readFile(target(table), 'utf8');
++    expect(JSON.parse(first).sort()).toEqual(['other', '分组/移动 #1 %20'].sort());
++    const originalTime = (await fs.stat(target(table), { bigint: true })).mtimeNs;
++    await refresh().expect(201);
++    expect((await fs.stat(target(table), { bigint: true })).mtimeNs).toBe(originalTime);
++
++    const bad = 'game/animation/分组/broken.json';
++    await create(bad, '{}');
++    expect((await refresh().expect(422)).body.message).toContain('分组/broken.json');
++    expect(await fs.readFile(target(table), 'utf8')).toBe(first);
++    await fs.writeFile(target(bad), '[{}]');
++    await refresh().expect(201);
++    const second = await fs.readFile(target(table), 'utf8');
++    expect(JSON.parse(second)).toContain('分组/broken');
++    await fs.unlink(target(bad));
++    await refresh().expect(201);
++    expect(await fs.readFile(target(table), 'utf8')).toBe(first);
++    await post('updateAnimationTable', { gameName: '..' }).expect(400);
++  });
++
++  it('does not follow a linked animation directory or overwrite the last index on failure', async () => {
++    const table = 'game/animation/animationTable.json';
++    await create(table, '["prior"]\n');
++    const extra = join(root, 'outside');
++    const link = target('game/animation/子目录');
++    await fs.mkdir(extra);
++    await fs.writeFile(join(extra, 'unrelated.json'), '[]');
++    await fs.symlink(extra, link, process.platform === 'win32' ? 'junction' : 'dir');
++    try {
++      const entries = await app.get(WebgalFsService).getDirInfo(target('game/animation'));
++      expect(entries.map(entry => entry.name)).not.toContain('子目录');
++      await post('updateAnimationTable', { gameName }).expect(403);
++      expect(await fs.readFile(target(table), 'utf8')).toBe('["prior"]\n');
++      expect(await fs.readFile(join(extra, 'unrelated.json'), 'utf8')).toBe('[]');
++    } finally { await fs.unlink(link); }
++  });
++
++  it('preflights a complete animation upload and leaves no partial additions on invalid frames or encoding', async () => {
++    const add = (second: Buffer) => request(app.getHttpServer()).post('/api/assets/upload')
++      .field('targetDirectory', 'games/' + gameName + '/game/animation/分组')
++      .attach('files', Buffer.from(original), 'first.json')
++      .attach('files', second, 'second.JSON');
++    for (const [bytes, code] of [
++      [Buffer.from('['), 'INVALID_JSON'], [Buffer.from('[0]'), 'INVALID_ANIMATION'], [Buffer.from([0xff]), 'INVALID_UTF8'],
++    ] as const) {
++      const error = (await add(bytes).expect(422)).body;
++      expect(error.code).toBe(code);
++      expect(error.message).toContain('second.JSON');
++      expect(await fs.readdir(dirname(target()))).toEqual([basename(file)]);
++    }
++    await add(Buffer.from('[]')).expect(201);
++    expect(await fs.readFile(join(dirname(target()), 'first.json'), 'utf8')).toBe(original);
++    expect(await fs.readFile(join(dirname(target()), 'second.JSON'), 'utf8')).toBe('[]');
++  });
++
++  it('keeps original bytes on partial input or bad frames and accepts a precise update', async () => {
++    const base = await read();
++    expect(base.text).toBe(original);
++    for (const [text, code] of [['[{"x":', 'INVALID_JSON'], ['{}', 'INVALID_ANIMATION'], ['[null]', 'INVALID_ANIMATION'],
++      ['[[]]', 'INVALID_ANIMATION']]) {
++      expect((await update(base, text).expect(422)).body.code).toBe(code);
++      expect(await fs.readFile(target(), 'utf8')).toBe(original);
++    }
++    const next = original.replace('250', '900');
++    const saved = (await update(base, next).expect(200)).body;
++    expect(saved.revision).not.toBe(base.revision);
++    expect(saved).toEqual(await read());
++    expect(await fs.readFile(target(), 'utf8')).toBe(next);
++    expect(await fs.readdir(dirname(target()))).toEqual([basename(file)]);
++  });
++
++  it('compares revisions and workspace identity even when the content would be valid', async () => {
++    const base = await read();
++    await update({ ...base, workspaceId: undefined }, '[]').expect(428);
++    expect((await update({ ...base, workspaceId: '0'.repeat(64) }, '[]').expect(409)).body.code).toBe('WORKSPACE_CHANGED');
++    const result = await Promise.all(['[{"x":2}]', '[{"x":3}]'].map(value => update(base, value)));
++    expect(result.map(r => r.status).sort()).toEqual([200, 409]);
++    expect(await fs.readFile(target(), 'utf8')).toEqual(result.find(r => r.status === 200)!.body.text);
++    const external = '[{"duration":100,"external":true}]';
++    await fs.writeFile(target(), external);
++    expect((await update(base, '[]').expect(409)).body.code).toBe('REVISION_CONFLICT');
++    expect(await fs.readFile(target(), 'utf8')).toBe(external);
++  });
++
++  it('preserves arbitrary JSON data while protecting index, flowchart, manifest and managed model files', async () => {
++    const path = 'game/自定义/数据.JSON';
++    const next = '{"long": 999999999999999992, "text":"作者"}';
++    await create(path, '{}');
++    await update(await read(path), next, path).expect(200);
++    expect(await fs.readFile(target(path), 'utf8')).toBe(next);
++    for (const special of ['animation/animationTable.json', 'flowchart.json', 'makenovel-manifest.json', 'figure/model.json', 'scene/a.json']) {
++      const owned = 'game/' + special;
++      await create(owned, '{}');
++      const base = await read(owned);
++      await update(base, '[]', owned).expect(409);
++      expect(await fs.readFile(target(owned), 'utf8')).toBe('{}');
++    }
++  });
++
++  it('keeps the project copy of template.json valid without rewriting unknown properties', async () => {
++    const path = 'game/template/template.json';
++    const source = '{"name":"模板"}';
++    await create(path, source);
++    const base = await read(path);
++    for (const text of ['null', '{}', '{"name":" "}', '{"name":"模板","fonts":[{}]}']) {
++      expect((await update(base, text, path).expect(422)).body.code).toBe('INVALID_TEMPLATE');
++      expect(await fs.readFile(target(path), 'utf8')).toBe(source);
++    }
++    const edited = '{"name":"模板", "fonts":[], "custom":999999999999999998}';
++    await update(base, edited, path).expect(200);
++    expect(await fs.readFile(target(path), 'utf8')).toBe(edited);
++  });
++
++  it('protects generated JSON on rename and removal through both asset routes and direct file operations', async () => {
++    for (const part of ['animation/animationTable.json', 'flowchart.json', 'makenovel-manifest.json']) {
++      const path = 'game/' + part;
++      const source = 'games/' + gameName + '/' + path;
++      await create(path, '[]');
++      for (const [route, data] of [
++        ['assets/delete', { source }], ['assets/trash', { source }], ['assets/rename', { source, newName: 'moved.json' }],
++        ['manageGame/deleteFile', { path: target(path) }],
++      ] as const) {
++        await request(app.getHttpServer()).post('/api/' + route).send(data).expect(409);
++        expect(await fs.readFile(target(path), 'utf8')).toBe('[]');
++      }
++    }
++  });
++
++  it('rejects stale unversioned editor routes for both project JSON and template sources', async () => {
++    const theme = join(root, 'templates', '副本');
++    await fs.mkdir(theme, { recursive: true });
++    await fs.writeFile(join(theme, 'template.json'), '{"name":"副本"}');
++    await fs.writeFile(join(theme, 'theme.scss'), '.A {}');
++    for (const controller of ['manageGame', 'assets']) {
++      await request(app.getHttpServer()).post('/api/' + controller + '/editTextFile')
++        .send({ textFile: 'missing' }).expect(400);
++      for (const path of [`games/${gameName}/${file}`, 'templates/副本/theme.scss']) {
++        await request(app.getHttpServer()).post('/api/' + controller + '/editTextFile')
++          .send({ path, textFile: 'overwritten' }).expect(428);
++      }
++    }
++    await request(app.getHttpServer()).put('/api/manageTemplate/updateTemplateConfig')
++      .send({ templateDir: '副本', newTemplateConfig: { name: '旧界面' } }).expect(428);
++    expect(await fs.readFile(target(), 'utf8')).toBe(original);
++    expect(await fs.readFile(join(theme, 'template.json'), 'utf8')).toBe('{"name":"副本"}');
++    expect(await fs.readFile(join(theme, 'theme.scss'), 'utf8')).toBe('.A {}');
++  });
++});
+diff --git a/packages/terre2/src/Modules/webgal-fs/project-json.ts b/packages/terre2/src/Modules/webgal-fs/project-json.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c56a8e78d934339210d975d8c73da7a5932123e
+--- /dev/null
++++ b/packages/terre2/src/Modules/webgal-fs/project-json.ts
+@@ -0,0 +1,27 @@
++import { HttpException } from '@nestjs/common';
++import { validateEditedTemplate } from '../manage-template/template-tree';
++
++export function isAnimationFile(key: string) {
++  return key.startsWith('game/animation/') && key.endsWith('.json');
++}
++
++// Parse for validation only. The submitted text (including BOM, whitespace
++// and numbers outside JavaScript's safe integer range) is what gets written.
++export function validateProjectJson(key: string, text: string, label = '') {
++  let value;
++  try { value = JSON.parse(text.replace(/^\uFEFF/, '')); }
++  catch { throw new HttpException({ code: 'INVALID_JSON', message: label + 'JSON 格式无效，未写入文件。' }, 422); }
++  if (key === 'game/template/template.json') validateEditedTemplate(value);
++  if (isAnimationFile(key) && (!Array.isArray(value) ||
++      value.some(item => !item || typeof item !== 'object' || Array.isArray(item)))) {
++    throw new HttpException({ code: 'INVALID_ANIMATION', message: label + '动画需要由关键帧对象组成的数组。' }, 422);
++  }
++}
++
++export function checkAnimationBytes(key: string, bytes: Buffer, name: string) {
++  if (!isAnimationFile(key)) return;
++  let text: string;
++  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
++  catch { throw new HttpException({ code: 'INVALID_UTF8', message: name + ' 需要 UTF-8 编码。' }, 422); }
++  validateProjectJson(key, text, name + ' ');
++}
+diff --git a/packages/terre2/src/Modules/webgal-fs/project-uploads.ts b/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
+index 3bbb44001b47834c5e1b76a6216fe9d4e27e8c99..9a776e06dde7b1b7244aaa8d10c1c364b3d29fb6 100644
+--- a/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
++++ b/packages/terre2/src/Modules/webgal-fs/project-uploads.ts
+@@ -3,12 +3,13 @@ import * as fs from 'fs/promises';
+ import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'path';
+ import { constants } from 'fs';
+ import { safeAuthorSegment } from './author-config';
++import { checkAnimationBytes, isAnimationFile } from './project-json';
+ import { managedAssetLocation } from './asset-management-path';
+ 
+ type Upload = { fileName: string; file: Buffer };
+ const fold = (name: string) => name.normalize('NFC').toLowerCase();
+ const reserved = new Set(['game/config.txt', 'game/userstylesheet.css', 'game/animation/animationtable.json',
+-  'game/makenovel-manifest.json', 'makenovel-asset-credits.json', 'makenovel-export.json']);
++  'game/makenovel-manifest.json', 'game/flowchart.json', 'makenovel-asset-credits.json', 'makenovel-export.json']);
+ 
+ function conflict(root: string, target: string, key: string): never {
+   if (key.startsWith('game/scene/')) {
+@@ -54,6 +55,13 @@ function projectKey(root: string, file: string) {
+   return isAbsolute(local) || segments[0] === '..' ? '' : segments.slice(1).map(fold).join('/');
+ }
+ 
++export function initialProjectFile(root: string, path: string) {
++  const key = projectKey(root, path);
++  if (isAnimationFile(key)) return Buffer.from('[]\n');
++  if (key.startsWith('game/') && key.endsWith('.json')) return Buffer.from('{}\n');
++  return Buffer.alloc(0);
++}
++
+ export async function createProjectDirectory(root: string, dir: string, name: string) {
+   if (!safeAuthorSegment(name)) throw new BadRequestException('目录名无效。');
+   const target = join(dir, name);
+@@ -74,6 +82,8 @@ export async function renameProjectEntry(root: string, source: string, name: str
+   if ((await siblings(root, dir)).has(fold(name))) nameConflict();
+   const before = await fs.lstat(source, { bigint: true }).catch(() => null);
+   if (!before || (!before.isFile() && !before.isDirectory())) throw new BadRequestException('文件或目录已变化，请刷新。');
++  const key = projectKey(root, target);
++  if (before.isFile() && isAnimationFile(key)) checkAnimationBytes(key, await fs.readFile(source), name);
+   try {
+     if (before.isDirectory()) {
+       await fs.rename(source, target);
+@@ -146,6 +156,7 @@ export async function uploadProjectFiles(root: string, directory: string, files:
+     return { file, target, key };
+   });
+   if (!plans.length) throw new BadRequestException('请选择文件。');
++  for (const { key, file, target } of plans) checkAnimationBytes(key, file, basename(target));
+   await fs.mkdir(directory, { recursive: true });
+   const created: { target: string; dev: bigint; ino: bigint; file: Buffer }[] = [];
+   try {
+diff --git a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+index 84edd535597db8043748024f1c5c09ed49d47f34..d9d43c91ba4f998c7d8775ba4fe1100f49a8db42 100644
+--- a/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
++++ b/packages/terre2/src/Modules/webgal-fs/webgal-fs.service.ts
+@@ -8,13 +8,14 @@ import { promisify } from 'util';
+ import { gzip, Z_BEST_COMPRESSION } from 'zlib';
+ import { UserDataService } from '../user-data/user-data.service';
+ import trash from 'trash';
++import { validateProjectJson } from './project-json';
+ import { TextFileTransactions } from './text-file-transaction';
+ import { analyzeScene, hasUnreviewedAdvancedChanges } from '../scene-document/scene-analysis';
+ import { createHash } from 'crypto';
+ import { AuthorCreation } from './author-creation';
+ import { AuthorAssets } from './author-assets';
+ import { managedAssetLocation } from './asset-management-path';
+-import { createProjectDirectory, duplicateProjectFile, renameProjectEntry, uploadProjectFiles } from './project-uploads';
++import { createProjectDirectory, duplicateProjectFile, initialProjectFile, renameProjectEntry, uploadProjectFiles } from './project-uploads';
+ import { inspectAuthorConfig, patchAuthorConfig, safeAuthorGameName } from './author-config';
+ 
+ const pExecFile = promisify(execFile);
+@@ -163,8 +164,17 @@ export class WebgalFsService {
+     if (typeof gameName === 'string' && typeof path === 'string' && managedAssetLocation(root, join(root, gameName, path))) {
+       this.assetPlanRequired();
+     }
+-    // Scene files are active runtime source. Config/JSON/other assets retain the
+-    // existing generic text transaction path and are not parsed as dialogue.
++    const key = typeof path === 'string' ? path.replace(/\\/g, '/').toLowerCase() : '';
++    if (key.startsWith('game/') && key.endsWith('.json')) {
++      if (['game/animation/animationtable.json', 'game/flowchart.json', 'game/makenovel-manifest.json'].includes(key)
++          || key.startsWith('game/scene/')) {
++        throw new HttpException({ code: 'READ_ONLY_RESOURCE', message: '此文件由专用工具管理，不能直接编辑。' }, 409);
++      }
++      if (!expectedWorkspaceId) {
++        throw new HttpException({ code: 'WORKSPACE_REQUIRED', message: '请重新打开文件以核对资料库。' }, 428);
++      }
++      validateProjectJson(key, text);
++    }
+     if (typeof path === 'string' && /^game\/scene\//i.test(path.replace(/\\/g, '/'))) {
+       const analysis = this.validateSceneSnapshot(text);
+       if (!analysis.valid) {
+@@ -197,6 +207,25 @@ export class WebgalFsService {
+     });
+   }
+ 
++  // The old form has no version or workspace identity. Keep internal writers
++  // (e.g. rebuilding animationTable.json) separate from these HTTP routes.
++  editUnversionedText(path: string, text: string) {
++    if (typeof path !== 'string' || !path.trim() || typeof text !== 'string') {
++      throw new BadRequestException('请指定文件路径和文本。');
++    }
++    const target = this.getPathFromRoot(`public/${path}`);
++    const parts = relative(this.gamesRoot(), target).replace(/\\/g, '/').split('/');
++    const key = path.replace(/\\/g, '/').replace(/^(\.\/|\/)+/, '');
++    const template = relative(UserDataService.getUserTemplateRoot(), target);
++    if (/^templates\//i.test(key) || (template && !isAbsolute(template) && !/^\.\.(?:[\\/]|$)/.test(template))) {
++      throw new HttpException({ code: 'TEMPLATE_REVISION_REQUIRED', message: '请重新打开模板，在新版编辑器中保存。' }, 428);
++    }
++    if (parts[0] && parts[0] !== '..' && parts[1]?.toLowerCase() === 'game' && /\.json$/i.test(target)) {
++      throw new HttpException({ code: 'JSON_REVISION_REQUIRED', message: '保存 JSON 需要文件版本，请重新打开作品。' }, 428);
++    }
++    return this.updateTextFile(target, text);
++  }
++
+   private sceneRevisionRequired(): never {
+     throw new HttpException({
+       code: 'SCENE_REVISION_REQUIRED',
+@@ -231,6 +260,10 @@ export class WebgalFsService {
+   async requireAssetRemovalPlan(path: string) {
+     const parts = relative(this.gamesRoot(), path).split(/[/\\]/);
+     if (!parts[0]) throw new BadRequestException('请选择需要移除的作品或文件。');
++    const key = parts.slice(1).join('/').toLowerCase();
++    if (parts[0] !== '..' && ['game/animation/animationtable.json', 'game/flowchart.json', 'game/makenovel-manifest.json'].includes(key)) {
++      throw new HttpException({ code: 'READ_ONLY_RESOURCE', message: '此文件由专用工具管理，不能直接删除。' }, 409);
++    }
+     if (parts.length === 2 && parts[0] !== '..' && parts[1].toLowerCase() === 'game') this.assetPlanRequired();
+     if (await this.isManagedMedia(path)) {
+       const info = await fs.lstat(path).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+@@ -303,23 +336,22 @@ export class WebgalFsService {
+   async getDirInfo(_dir: string): Promise<IFileInfo[]> {
+     const dir = this.normalizeFsPath(_dir);
+     const fileNames = await fs.readdir(dir);
+-    const dirInfoPromises = fileNames.map((e) => {
+-      const elementPath = this.getPath(`${dir}/${e}`);
+-      return new Promise<IFileInfo>((resolve) => {
+-        fs.stat(elementPath).then((result) => {
+-          const ret: IFileInfo = {
+-            name: e,
+-            isDir: result.isDirectory(),
+-            extName: extname(elementPath),
+-            path: elementPath,
+-            size: result.isDirectory() ? 0 : result.size,
+-            lastModified: result.mtimeMs,
+-          };
+-          resolve(ret);
+-        });
++    const files = await Promise.all(fileNames.map(async name => {
++      const path = join(dir, name);
++      // A concurrent rename can remove an entry between readdir and stat.
++      // Never leave the directory request pending or follow a junction.
++      const info = await fs.lstat(path).catch(error => {
++        if (error.code !== 'ENOENT') throw error;
++        return null;
+       });
+-    });
+-    return await Promise.all(dirInfoPromises);
++      if (!info || info.isSymbolicLink() || (!info.isDirectory() && !info.isFile())) return null;
++      const item: IFileInfo = {
++        name, path, isDir: info.isDirectory(), extName: extname(path),
++        size: info.isDirectory() ? 0 : info.size, lastModified: info.mtimeMs,
++      };
++      return item;
++    }));
++    return files.filter((item): item is IFileInfo => item !== null);
+   }
+ 
+   /**
+@@ -392,8 +424,11 @@ export class WebgalFsService {
+    * @param path 文件路径
+    */
+   async deleteFile(target: string) {
++    if (typeof target !== 'string' || !target.trim()) throw new BadRequestException('请选择需要移除的文件。');
++    target = this.normalizeFsPath(target);
++    if (!this.isPathInsideAllowedRoots(target)) throw new BadRequestException('文件位置无效。');
+     return this.withLegacyPathWrite(target, async () => {
+-      if (await this.isManagedMedia(target)) this.assetPlanRequired();
++      await this.requireAssetRemovalPlan(target);
+       try {
+         await fs.unlink(target);
+         this.logger.log(`删除文件: ${target}`);
+@@ -412,7 +447,7 @@ export class WebgalFsService {
+   async deleteFileOrDirectory(path: string): Promise<boolean> {
+     try {
+ 
+-      const stat = await fs.stat(path);
++      const stat = await fs.lstat(path);
+ 
+       if (stat.isDirectory()) {
+         const files = await fs.readdir(path);
+@@ -453,7 +488,7 @@ export class WebgalFsService {
+    */
+   async trashFileOrDirectory(path: string): Promise<boolean> {
+     try {
+-      const stat = await fs.stat(path);
++      const stat = await fs.lstat(path);
+ 
+       if (stat.isDirectory()) {
+         this.logger.log(`丢弃目录: ${path}`);
+@@ -520,7 +555,7 @@ export class WebgalFsService {
+   async createEmptyFile(path: string) {
+     if (await this.isActiveScenePath(path) && await this.exists(path)) this.sceneRevisionRequired();
+     if (this.isPathInsideAllowedRoots(path) && !WebgalFsService.hasInvalidPathSegments(path) &&
+-        await uploadProjectFiles(this.gamesRoot(), dirname(path), [{ fileName: basename(path), file: Buffer.alloc(0) }])) return 'created';
++        await uploadProjectFiles(this.gamesRoot(), dirname(path), [{ fileName: basename(path), file: initialProjectFile(this.gamesRoot(), path) }])) return 'created';
+     try {
+       if (!this.isPathInsideAllowedRoots(path)) {
+         throw new Error('Path is out of allowed roots');

@@ -132,8 +132,11 @@ export async function checkMedia(context, stage) {
   await until(() => button(editor,'保存脚本').isEnabled(),'unsaved script');
   await focus(page);
   await click('asset-commit');
-  await status('请先保存剧本和配置');
+  await status(/请先保存剧本、配置[^。]*关闭编辑中的对话框后重试/);
   assert.equal((await calls()).length,count);
+  assert.equal(await fs.readFile(scene,'utf8'),original);
+  assert.equal(await fs.readFile(file,'utf8'),plan);
+  assert(await missing(path.join(project,prefix,group)));
   await focus(editor);
   await button(editor,'撤销').click();
   await until(() => button(editor,'保存脚本').isDisabled(),'undo unsaved script');

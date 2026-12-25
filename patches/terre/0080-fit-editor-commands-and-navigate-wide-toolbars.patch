@@ -1,0 +1,3475 @@
+diff --git a/packages/origine2/src/config/themes/theme.css b/packages/origine2/src/config/themes/theme.css
+index 19ad0256475b4c2d65520a2c5ebd360ed6a687b1..8db06c3b5841114290187ad4a8d934a03f7c3192 100644
+--- a/packages/origine2/src/config/themes/theme.css
++++ b/packages/origine2/src/config/themes/theme.css
+@@ -149,6 +149,24 @@
+     outline-offset: 2px;
+ }
+ 
++@media (forced-colors: active) {
++    /* The Monaco workbench sets forced-color-adjust on body. Restore system
++       colors on the app and its menus without changing the preview document. */
++    #root, body > .fui-FluentProvider {
++        forced-color-adjust: auto;
++    }
++
++    .App [role="tab"][aria-selected="true"] {
++        outline: 1px solid Highlight;
++        outline-offset: -2px;
++    }
++
++    .App :is(button, a, [tabindex="0"]):focus-visible {
++        outline: 2px solid Highlight;
++        outline-offset: -2px;
++    }
++}
++
+ @media (prefers-reduced-motion: reduce) {
+     .App :is(button, a, [role="tab"], [role="menuitem"]) {
+         transition: none !important;
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index b7361b51ea630af88e8d36abed97dce0cfe08e13..55da80541b3fd5fe7a62258f9d8397bb58a6741d 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -17,6 +17,9 @@ msgstr ""
+ msgid ";注释"
+ msgstr "Comment"
+ 
++msgid "{lineNumString} 行脚本，{textNumString} 个字"
++msgstr "Lines {lineNumString} · Chars {textNumString}"
++
+ msgid "*设置拾色器后，点击此按钮以保存更改"
+ msgstr "*Click this button to save changes after setting color picker"
+ 
+@@ -24,7 +27,7 @@ msgid "%"
+ msgstr "%"
+ 
+ msgid "<0>当前模板　{currentTemplateName}</0>"
+-msgstr ""
++msgstr "<0>Current template　{currentTemplateName}</0>"
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -99,7 +102,7 @@ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+ msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+-msgstr ""
++msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -159,13 +162,13 @@ msgid "z-index"
+ msgstr "z-index"
+ 
+ msgid "一直显示功能区"
+-msgstr "Always Show Toolbar"
++msgstr "Always show ribbon"
+ 
+ msgid "上一步"
+ msgstr "Previous"
+ 
+ msgid "上一级"
+-msgstr ""
++msgstr "Up one level"
+ 
+ msgid "上传"
+ msgstr "Upload"
+@@ -206,12 +209,12 @@ msgstr "Not set"
+ msgid "与同目标动画并行"
+ msgstr "Run in parallel with animations on the same target"
+ 
++msgid "两个话题、逐轮回复和固定出口"
++msgstr "Two topics, replies in turns and a fixed exit"
++
+ msgid "两端对齐"
+ msgstr "Align on both sides"
+ 
+-msgid "个字"
+-msgstr " Words"
+-
+ msgid "中"
+ msgstr "Medium"
+ 
+@@ -267,7 +270,7 @@ msgid "使用 clear 参数清除"
+ msgstr "Clear with the clear parameter"
+ 
+ msgid "使用左、中、右立绘或背景目标"
+-msgstr ""
++msgstr "Use the left, center or right figure, or the background"
+ 
+ msgid "使用引擎内置的特效"
+ msgstr "Use the special effects prepared in engine"
+@@ -323,14 +326,35 @@ msgstr "Sidebar Game Preview"
+ msgid "保存"
+ msgstr "Save"
+ 
++msgid "保存中"
++msgstr "Saving"
++
+ msgid "保存中..."
+ msgstr "Saving..."
+ 
+ msgid "保存后自动预览：关"
+-msgstr ""
++msgstr "Preview on save: Off"
+ 
+ msgid "保存后自动预览：开"
+-msgstr ""
++msgstr "Preview on save: On"
++
++msgid "保存后自动预览已关闭，可使用保存并预览当前句"
++msgstr "Auto preview is off. Save and preview the current line manually."
++
++msgid "保存后自动预览已开启；未保存草稿不会预览"
++msgstr "Auto preview is on. Unsaved drafts are excluded."
++
++msgid "保存失败"
++msgstr "Save failed"
++
++msgid "保存并预览当前句"
++msgstr "Save & preview line"
++
++msgid "保存并预览当前句（Ctrl+Shift+Enter）"
++msgstr "Save and preview current line (Ctrl+Shift+Enter)"
++
++msgid "保存脚本"
++msgstr "Save script"
+ 
+ msgid "保持闭眼(毫秒)"
+ msgstr "Closed duration (ms)"
+@@ -375,7 +399,7 @@ msgid "停止位置"
+ msgstr "Stop position"
+ 
+ msgid "停止循环 ID"
+-msgstr ""
++msgstr "Loop ID to stop"
+ 
+ msgid "像素"
+ msgstr "pixel"
+@@ -417,7 +441,7 @@ msgid "关闭预览窗口"
+ msgstr "Close preview pane"
+ 
+ msgid "其他音频"
+-msgstr ""
++msgstr "Other audio"
+ 
+ msgid "内容"
+ msgstr "Content"
+@@ -488,8 +512,14 @@ msgstr "Create a copy"
+ msgid "创建新游戏"
+ msgstr "Create new game"
+ 
++msgid "创建短对话"
++msgstr "New conversation"
++
++msgid "创建选择分支"
++msgstr "New branch"
++
+ msgid "创建选择分支、汇合或切换场景"
+-msgstr ""
++msgstr "Create a choice, merge branches or change scenes"
+ 
+ msgid "删除"
+ msgstr "Delete"
+@@ -498,7 +528,7 @@ msgid "删除参数"
+ msgstr "Delete argument"
+ 
+ msgid "删除失败，请刷新目录后重试。"
+-msgstr ""
++msgstr "Could not delete. Refresh the folder and try again."
+ 
+ msgid "删除属性"
+ msgstr "Delete Property"
+@@ -522,7 +552,7 @@ msgid "前景"
+ msgstr "Foreground"
+ 
+ msgid "功能区显示"
+-msgstr "Functional Area"
++msgstr "Ribbon"
+ 
+ msgid "加粗"
+ msgstr "Bold"
+@@ -537,7 +567,7 @@ msgid "动画帧控制"
+ msgstr "Frame control"
+ 
+ msgid "动画目标 ID"
+-msgstr ""
++msgstr "Animation target ID"
+ 
+ msgid "半张嘴"
+ msgstr "Half open mouth"
+@@ -561,7 +591,7 @@ msgid "厚度"
+ msgstr "Thickness"
+ 
+ msgid "原有条件："
+-msgstr ""
++msgstr "Current condition:"
+ 
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "Original style->new style, separate multiple entries with commas"
+@@ -636,14 +666,23 @@ msgid "右对齐"
+ msgstr "Right Align"
+ 
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+-msgstr ""
++msgstr "An asset with this name already exists. Select it or rename the new file before importing."
+ 
+ msgid "名称无效，请检查字符和长度。"
+-msgstr ""
++msgstr "Invalid name. Check the characters and length."
+ 
+ msgid "向上添加"
+ msgstr "Add above"
+ 
++msgid "向右滚动功能区"
++msgstr "Scroll ribbon right"
++
++msgid "向左滚动功能区"
++msgstr "Scroll ribbon left"
++
++msgid "含高级代码 · 预览暂停"
++msgstr "Preview paused for advanced code"
++
+ msgid "启动、切换或停止背景音乐的播放"
+ msgstr "Start, switch or stop the playback of background music"
+ 
+@@ -825,13 +864,13 @@ msgid "对话框标题"
+ msgstr "Dialog title"
+ 
+ msgid "导入中…"
+-msgstr ""
++msgstr "Importing…"
+ 
+ msgid "导入失败，请检查文件与目录。"
+-msgstr ""
++msgstr "Import failed. Check the files and folder."
+ 
+ msgid "导入文件…"
+-msgstr ""
++msgstr "Import files…"
+ 
+ msgid "导出"
+ msgstr "Export"
+@@ -840,7 +879,7 @@ msgid "导出模板"
+ msgstr "Export template"
+ 
+ msgid "将文件拖到此处导入"
+-msgstr ""
++msgstr "Drop files here to import"
+ 
+ msgid "小"
+ msgstr "Small"
+@@ -896,6 +935,9 @@ msgstr "Left side figure"
+ msgid "左对齐"
+ msgstr "Left align"
+ 
++msgid "已保存"
++msgstr "Saved"
++
+ msgid "已创建"
+ msgstr "Created"
+ 
+@@ -906,10 +948,10 @@ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "File or folder already exists {0}, please enter another name"
+ 
+ msgid "已导入 {0} 个文件，请选择。"
+-msgstr ""
++msgstr "Imported {0} file(s). Select a file."
+ 
+ msgid "已导入，请刷新目录后选择。"
+-msgstr ""
++msgstr "Import complete. Refresh the folder to select a file."
+ 
+ msgid "已快进行数"
+ msgstr "Fast-forwarded lines"
+@@ -929,6 +971,12 @@ msgstr "Read text outer layer"
+ msgid "帮助"
+ msgstr "Help"
+ 
++msgid "帮助中心"
++msgstr "Help"
++
++msgid "帮助中心 · F1 查看当前页面说明"
++msgstr "Help · F1 for the current page"
++
+ msgid "帮助文档"
+ msgstr "Documents"
+ 
+@@ -936,7 +984,7 @@ msgid "常用设置"
+ msgstr "Common settings"
+ 
+ msgid "常规演出"
+-msgstr "Regular performance"
++msgstr "Basic commands"
+ 
+ msgid "平滑切换指定位置的立绘差分"
+ msgstr "Smoothly change the figure variant at the specified position"
+@@ -948,7 +996,7 @@ msgid "并行动画"
+ msgstr "Parallel animation"
+ 
+ msgid "应用到作品"
+-msgstr ""
++msgstr "Apply to game"
+ 
+ msgid "应用样式"
+ msgstr "Apply style"
+@@ -996,13 +1044,16 @@ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "The current environment does not support the system folder picker. Enter the path manually."
+ 
+ msgid "当前目录"
+-msgstr ""
++msgstr "Current folder"
++
++msgid "当前脚本，包含指令，不计空白和节点标记"
++msgstr "Current script, including commands but excluding whitespace and node markers"
+ 
+ msgid "当前预览变量"
+ msgstr "Current preview variables"
+ 
+ msgid "循环 ID"
+-msgstr ""
++msgstr "Loop ID"
+ 
+ msgid "德语"
+ msgstr "German"
+@@ -1029,13 +1080,13 @@ msgid "忽略"
+ msgstr "Ignore"
+ 
+ msgid "忽略提示"
+-msgstr ""
++msgstr "Dismiss"
+ 
+ msgid "忽略此版本"
+ msgstr "Ignore this version"
+ 
+ msgid "恢复模板"
+-msgstr ""
++msgstr "Restore template"
+ 
+ msgid "恢复默认目录"
+ msgstr "Restore default directory"
+@@ -1044,7 +1095,7 @@ msgid "我确定要删除游戏"
+ msgstr "I'm sure to delete the game"
+ 
+ msgid "所选文件重名，请改名后导入。"
+-msgstr ""
++msgstr "Selected files have duplicate names. Rename them before importing."
+ 
+ msgid "手动触发下一句"
+ msgstr "Manually trigger next intro sentence"
+@@ -1052,6 +1103,9 @@ msgstr "Manually trigger next intro sentence"
+ msgid "手动输入 ID"
+ msgstr "Manually enter ID"
+ 
++msgid "打开作品库"
++msgstr "Open library"
++
+ msgid "打开安装目录"
+ msgstr "Open install directory"
+ 
+@@ -1115,6 +1169,9 @@ msgstr "Ends the current called scene early and goes back to the call site. The
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "End the called scene early and go back to the call site, optionally carrying a return value"
+ 
++msgid "提示"
++msgstr "Note"
++
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "Tip: Set the figure/background first, then apply the animation, otherwise the target cannot be found."
+ 
+@@ -1133,11 +1190,17 @@ msgstr "Prompt button text"
+ msgid "搜索选项"
+ msgstr "Search options"
+ 
++msgid "撤销"
++msgstr "Undo"
++
++msgid "撤销本场景上一步修改，不自动保存"
++msgstr "Undo the last edit in this scene without saving"
++
+ msgid "播放一小段视频"
+ msgstr "Play a short video"
+ 
+ msgid "播放或停止音效"
+-msgstr ""
++msgstr "Play or stop a sound effect"
+ 
+ msgid "播放视频"
+ msgstr "Play video"
+@@ -1149,10 +1212,10 @@ msgid "操作失败"
+ msgstr "Operation failed"
+ 
+ msgid "操作未完成，请刷新后核对文件。"
+-msgstr ""
++msgstr "Action incomplete. Refresh and check the files."
+ 
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+-msgstr ""
++msgstr "Renaming or changing the destination keeps the condition. Edit conditions in source mode."
+ 
+ msgid "故障电影滤镜"
+ msgstr "Glitch film filter"
+@@ -1170,13 +1233,16 @@ msgid "效果选项"
+ msgstr "Effect options"
+ 
+ msgid "文件为空，请重新选择。"
+-msgstr ""
++msgstr "Empty file. Select a different file."
++
++msgid "文件冲突"
++msgstr "File conflict"
+ 
+ msgid "文件名"
+ msgstr "File name"
+ 
+ msgid "文件名无效，请改名后导入。"
+-msgstr ""
++msgstr "Invalid filename. Rename the file before importing."
+ 
+ msgid "文件大小"
+ msgstr "File size"
+@@ -1278,7 +1344,7 @@ msgid "无匹配选项"
+ msgstr "No matching options"
+ 
+ msgid "无法读取目录"
+-msgstr ""
++msgstr "Cannot read folder"
+ 
+ msgid "日语"
+ msgstr "Japanese"
+@@ -1346,8 +1412,14 @@ msgstr "Replace UI style tags"
+ msgid "替换同目标动画"
+ msgstr "Replace animation on same target"
+ 
++msgid "未保存"
++msgstr "Unsaved"
++
++msgid "未保存草稿"
++msgstr "Unsaved draft"
++
+ msgid "未找到匹配文件"
+-msgstr ""
++msgstr "No matching files"
+ 
+ msgid "未指定"
+ msgstr "Unspecified"
+@@ -1376,6 +1448,9 @@ msgstr "Wait after this sentence"
+ msgid "本场景内唯一的标签名"
+ msgstr "Unique label name in this scene"
+ 
++msgid "本机草稿"
++msgstr "Local drafts"
++
+ msgid "条件执行"
+ msgstr "Conditional execution"
+ 
+@@ -1434,10 +1509,10 @@ msgid "根文本长度 (rem)"
+ msgstr "Root Font Size (rem)"
+ 
+ msgid "格式不支持，请选择列表中的格式。"
+-msgstr ""
++msgstr "Unsupported format. Choose a format from the list."
+ 
+ msgid "检查改动"
+-msgstr ""
++msgstr "Review changes"
+ 
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "Detected content to migrate: {0}."
+@@ -1466,12 +1541,21 @@ msgstr "Regex flags"
+ msgid "正在上传"
+ msgstr "Uploading"
+ 
++msgid "正在保存"
++msgstr "Saving"
++
++msgid "正在读取"
++msgstr "Loading"
++
+ msgid "正在读取…"
+-msgstr ""
++msgstr "Loading…"
+ 
+ msgid "正在读取用户数据设置"
+ msgstr "Reading user data settings"
+ 
++msgid "正在输入，请先完成候选文字"
++msgstr "Finish text composition first"
++
+ msgid "正常"
+ msgstr "Normal"
+ 
+@@ -1481,11 +1565,17 @@ msgstr "Multiply"
+ msgid "此指令将结束游戏"
+ msgstr "This command will end the game"
+ 
++msgid "比较版本"
++msgstr "Compare versions"
++
++msgid "比较版本…"
++msgstr "Compare versions…"
++
+ msgid "永不换行"
+ msgstr "Never wrap"
+ 
+ msgid "没有可选文件"
+-msgstr ""
++msgstr "No files available"
+ 
+ msgid "法语"
+ msgstr "French"
+@@ -1544,6 +1634,9 @@ msgstr "Add animation frame"
+ msgid "添加参数"
+ msgstr "Add argument"
+ 
++msgid "添加对白"
++msgstr "Add dialogue"
++
+ msgid "添加属性"
+ msgstr "Add Property"
+ 
+@@ -1560,7 +1653,10 @@ msgid "添加语句"
+ msgstr "Add statement"
+ 
+ msgid "添加选项"
+-msgstr ""
++msgstr "Add choice"
++
++msgid "添加选项、分支对白和汇合"
++msgstr "Add choices, branch dialogue and a merge point"
+ 
+ msgid "清除当前舞台的特殊效果"
+ msgstr "Clear special effects of current stage"
+@@ -1572,13 +1668,13 @@ msgid "清除特效"
+ msgstr "Clear effects"
+ 
+ msgid "清除筛选"
+-msgstr ""
++msgstr "Clear filter"
+ 
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "Clear the role name; lines that leave the role name blank no longer show one"
+ 
+ msgid "渐变"
+-msgstr ""
++msgstr "Gradient"
+ 
+ msgid "游戏"
+ msgstr "Games"
+@@ -1620,7 +1716,7 @@ msgid "滤镜"
+ msgstr "Filter"
+ 
+ msgid "演出结束后仍需点击继续"
+-msgstr ""
++msgstr "Require a click to continue after the effect ends"
+ 
+ msgid "点击或拖拽文件至此上传"
+ msgstr "Click or drag file to this area to upload"
+@@ -1628,6 +1724,15 @@ msgstr "Click or drag file to this area to upload"
+ msgid "点状电影滤镜"
+ msgstr "Dot film filter"
+ 
++msgid "版本与恢复"
++msgstr "Versions & recovery"
++
++msgid "版本与恢复…"
++msgstr "Versions & recovery…"
++
++msgid "版本冲突"
++msgstr "Version conflict"
++
+ msgid "特效来源"
+ msgstr "Effect source"
+ 
+@@ -1635,10 +1740,10 @@ msgid "特效状态"
+ msgstr "Effect status"
+ 
+ msgid "特殊演出"
+-msgstr "Special performance"
++msgstr "Special effects"
+ 
+ msgid "独立窗口预览"
+-msgstr ""
++msgstr "Preview in a new window"
+ 
+ msgid "用户数据"
+ msgstr "User data"
+@@ -1668,10 +1773,10 @@ msgid "留空使用默认值"
+ msgstr "Leave empty to use default"
+ 
+ msgid "留空只停止单次音效"
+-msgstr ""
++msgstr "Leave blank to stop only one-shot effects"
+ 
+ msgid "留空播放一次"
+-msgstr ""
++msgstr "Leave blank to play once"
+ 
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "Leave empty to return nothing. Accepts a number, true/false, a string or an expression"
+@@ -1755,10 +1860,10 @@ msgid "立即注视"
+ msgstr "Focus instantly"
+ 
+ msgid "立即继续"
+-msgstr ""
++msgstr "Continue immediately"
+ 
+ msgid "立即进入后续语句，动画同时进行"
+-msgstr ""
++msgstr "Run the next statement while the animation plays"
+ 
+ msgid "立绘"
+ msgstr "Figure"
+@@ -1773,7 +1878,7 @@ msgid "立绘位置"
+ msgstr "Figure position"
+ 
+ msgid "立绘动作与多段动画"
+-msgstr ""
++msgstr "Figure motion and keyframes"
+ 
+ msgid "立绘插图的ID"
+ msgstr "ID of figure illustration"
+@@ -1781,6 +1886,9 @@ msgstr "ID of figure illustration"
+ msgid "立绘清除参数"
+ msgstr "Figure clear parameter"
+ 
++msgid "第 {0} 行"
++msgstr "Line {0}"
++
+ msgid "等待"
+ msgstr "Wait"
+ 
+@@ -1791,7 +1899,7 @@ msgid "等待时间（单位为毫秒）"
+ msgstr "Wait time (ms)"
+ 
+ msgid "等待时间（毫秒）"
+-msgstr ""
++msgstr "Wait time (ms)"
+ 
+ msgid "简体中文"
+ msgstr "Simplified Chinese"
+@@ -1893,7 +2001,7 @@ msgid "背景"
+ msgstr "Background"
+ 
+ msgid "背景图像"
+-msgstr ""
++msgstr "Background image"
+ 
+ msgid "背景图像位置"
+ msgstr "Background Image Position"
+@@ -1910,9 +2018,15 @@ msgstr "Background music"
+ msgid "背景颜色"
+ msgstr "Background color"
+ 
++msgid "脚本有错误 · 保存与预览暂停"
++msgstr "Script errors. Saving and preview are paused."
++
+ msgid "脚本编辑器"
+ msgstr "Script editor"
+ 
++msgid "脚本诊断（{0}）"
++msgstr "Script diagnostics ({0})"
++
+ msgid "自动"
+ msgstr "Auto"
+ 
+@@ -1920,7 +2034,7 @@ msgid "自动换行"
+ msgstr "Auto wrap"
+ 
+ msgid "自动隐藏功能区"
+-msgstr "Auto-hide toolbar"
++msgstr "Auto-hide ribbon"
+ 
+ msgid "自定义"
+ msgstr "Customization"
+@@ -1961,9 +2075,6 @@ msgstr "Get input"
+ msgid "蓝色通道"
+ msgstr "Blue channel"
+ 
+-msgid "行脚本"
+-msgstr "Line of script"
+-
+ msgid "补充"
+ msgstr "Fill in"
+ 
+@@ -1983,7 +2094,7 @@ msgid "覆盖"
+ msgstr "Coverage"
+ 
+ msgid "角色名"
+-msgstr ""
++msgstr "Character name"
+ 
+ msgid "角色名，留空以继承上句"
+ msgstr "Role name, leave blank to inherit from previous sentence"
+@@ -2007,13 +2118,13 @@ msgid "角落头像"
+ msgstr "Corner avatar"
+ 
+ msgid "解锁一首音乐"
+-msgstr ""
++msgstr "Unlock a music track"
+ 
+ msgid "解锁名称"
+ msgstr "Unlock name"
+ 
+ msgid "解锁图片、动态背景或影片"
+-msgstr ""
++msgstr "Unlock an image, animated background or video"
+ 
+ msgid "解锁成就"
+ msgstr "Unlock Achievement"
+@@ -2055,13 +2166,16 @@ msgid "语音"
+ msgstr "Voice"
+ 
+ msgid "语音与音效"
+-msgstr ""
++msgstr "Voice and sound effects"
+ 
+ msgid "语音音量"
+ msgstr "Voice volume"
+ 
+ msgid "请使用不含脚本分隔符的名称。"
+-msgstr ""
++msgstr "Choose a name without script delimiters."
++
++msgid "请先处理未保存的文件或预览问题"
++msgstr "Resolve unsaved files or preview issues first"
+ 
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "Open the asset folder and review each file before deleting it."
+@@ -2078,6 +2192,9 @@ msgstr "Please enter or select a font name"
+ msgid "请输入搜索提示词..."
+ msgstr "Please enter a search hint..."
+ 
++msgid "读取中"
++msgstr "Loading"
++
+ msgid "调整前景图片"
+ msgstr "Resize foreground image"
+ 
+@@ -2108,6 +2225,9 @@ msgstr "Call scene, return to parent scene after new scene ends"
+ msgid "调用引擎内置复杂动画"
+ msgstr "Call built-in complex animation"
+ 
++msgid "调试"
++msgstr "Debug"
++
+ msgid "调试变量"
+ msgstr "Debug variables"
+ 
+@@ -2126,6 +2246,9 @@ msgstr "Back in"
+ msgid "起点弹跳"
+ msgstr "Bounce in"
+ 
++msgid "跟随系统"
++msgstr "Use system theme"
++
+ msgid "跨语句动画"
+ msgstr "Keep animation"
+ 
+@@ -2139,7 +2262,7 @@ msgid "跳转到本场景标签"
+ msgstr "Jump to a label in this scene"
+ 
+ msgid "跳转标签"
+-msgstr "Jump label"
++msgstr "Jump to label"
+ 
+ msgid "跳转目标"
+ msgstr "Jump label"
+@@ -2220,7 +2343,7 @@ msgid "选择文件"
+ msgstr "Choose file"
+ 
+ msgid "选择模板"
+-msgstr ""
++msgstr "Select template"
+ 
+ msgid "选择游戏引擎版本"
+ msgstr "Select game engine version"
+@@ -2244,7 +2367,7 @@ msgid "选择调用参数"
+ msgstr "Select call parameter"
+ 
+ msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
+-msgstr ""
++msgstr "Pick a preset such as jump or shake, or edit the animation frame by frame"
+ 
+ msgid "选择跳转目标"
+ msgstr "Select jump target"
+@@ -2271,10 +2394,10 @@ msgid "选项"
+ msgstr "Option"
+ 
+ msgid "选项 {0} 名称"
+-msgstr ""
++msgstr "Choice {0} name"
+ 
+ msgid "选项 {0} 条件"
+-msgstr ""
++msgstr "Choice {0} condition"
+ 
+ msgid "选项列表"
+ msgstr "Selection List"
+@@ -2283,7 +2406,7 @@ msgid "选项名称"
+ msgstr "Option Name"
+ 
+ msgid "选项含有多个分隔符，请在源码模式编辑。"
+-msgstr ""
++msgstr "Multiple delimiters in this choice. Edit it in source mode."
+ 
+ msgid "选项按钮"
+ msgstr "Selection Button"
+@@ -2312,6 +2435,12 @@ msgstr "Configure template"
+ msgid "配置目录"
+ msgstr "Config directory"
+ 
++msgid "重做"
++msgstr "Redo"
++
++msgid "重做本场景修改，不自动保存"
++msgstr "Redo the edit in this scene without saving"
++
+ msgid "重命名"
+ msgstr "Rename"
+ 
+@@ -2322,16 +2451,16 @@ msgid "重命名游戏目录"
+ msgstr "Rename game directory"
+ 
+ msgid "重试"
+-msgstr ""
++msgstr "Retry"
+ 
+ msgid "鉴赏"
+-msgstr "Appreciation"
++msgstr "Gallery"
+ 
+ msgid "鉴赏功能"
+ msgstr "Gallery Feature"
+ 
+ msgid "鉴赏图片与影片"
+-msgstr ""
++msgstr "Gallery images and videos"
+ 
+ msgid "鉴赏排序"
+ msgstr "Gallery order"
+@@ -2340,7 +2469,10 @@ msgid "鉴赏系列"
+ msgstr "Gallery series"
+ 
+ msgid "鉴赏音乐"
+-msgstr "Appreciation Music"
++msgstr "Gallery music"
++
++msgid "错误"
++msgstr "Error"
+ 
+ msgid "长效"
+ msgstr "Long-lived"
+@@ -2397,10 +2529,10 @@ msgid "音效"
+ msgstr "Sound effects"
+ 
+ msgid "音效音量"
+-msgstr ""
++msgstr "Sound effect volume"
+ 
+ msgid "音量（%）"
+-msgstr ""
++msgstr "Volume (%)"
+ 
+ msgid "项目主页"
+ msgstr "Project Homepage"
+@@ -2415,10 +2547,10 @@ msgid "预览图标"
+ msgstr "Preview icon"
+ 
+ msgid "预览已读文本"
+-msgstr ""
++msgstr "Preview read text"
+ 
+ msgid "预览未读文本"
+-msgstr ""
++msgstr "Preview unread text"
+ 
+ msgid "预览窗口"
+ msgstr "Preview window"
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index e6ea7216865f8b6ec12cfbfab7b7cee5538121f7..66ddf05d41f12a48ecd5466b5dab72ca02d926d8 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -17,6 +17,9 @@ msgstr ""
+ msgid ";注释"
+ msgstr ";コメント"
+ 
++msgid "{lineNumString} 行脚本，{textNumString} 个字"
++msgstr "{lineNumString} 行・{textNumString} 文字"
++
+ msgid "*设置拾色器后，点击此按钮以保存更改"
+ msgstr "*カラーピッカー設定後、このボタンで保存"
+ 
+@@ -24,7 +27,7 @@ msgid "%"
+ msgstr "%"
+ 
+ msgid "<0>当前模板　{currentTemplateName}</0>"
+-msgstr ""
++msgstr "<0>現在のテンプレート　{currentTemplateName}</0>"
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -99,7 +102,7 @@ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+ msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+-msgstr ""
++msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -159,13 +162,13 @@ msgid "z-index"
+ msgstr "z-index"
+ 
+ msgid "一直显示功能区"
+-msgstr "常にツールバーを表示"
++msgstr "リボンを常に表示"
+ 
+ msgid "上一步"
+ msgstr "先の"
+ 
+ msgid "上一级"
+-msgstr ""
++msgstr "上の階層へ"
+ 
+ msgid "上传"
+ msgstr "アップロード"
+@@ -206,12 +209,12 @@ msgstr "未設定"
+ msgid "与同目标动画并行"
+ msgstr "同じ対象のアニメーションと並行実行"
+ 
++msgid "两个话题、逐轮回复和固定出口"
++msgstr "2 つの話題、各ターンの返答と固定の終了先"
++
+ msgid "两端对齐"
+ msgstr "両端揃え"
+ 
+-msgid "个字"
+-msgstr " ワード"
+-
+ msgid "中"
+ msgstr "中央"
+ 
+@@ -267,7 +270,7 @@ msgid "使用 clear 参数清除"
+ msgstr "clear パラメータで消去"
+ 
+ msgid "使用左、中、右立绘或背景目标"
+-msgstr ""
++msgstr "左・中央・右の立ち絵または背景を指定"
+ 
+ msgid "使用引擎内置的特效"
+ msgstr "デフォルトの特殊効果を使用"
+@@ -323,14 +326,35 @@ msgstr "サイドバーゲームプレビュー"
+ msgid "保存"
+ msgstr "セーブ"
+ 
++msgid "保存中"
++msgstr "保存中"
++
+ msgid "保存中..."
+ msgstr "保存中..."
+ 
+ msgid "保存后自动预览：关"
+-msgstr ""
++msgstr "保存後の自動プレビュー：オフ"
+ 
+ msgid "保存后自动预览：开"
+-msgstr ""
++msgstr "保存後の自動プレビュー：オン"
++
++msgid "保存后自动预览已关闭，可使用保存并预览当前句"
++msgstr "自動プレビューはオフです。現在の行を保存してプレビューできます。"
++
++msgid "保存后自动预览已开启；未保存草稿不会预览"
++msgstr "自動プレビューはオンです。未保存の下書きは対象外です。"
++
++msgid "保存失败"
++msgstr "保存失敗"
++
++msgid "保存并预览当前句"
++msgstr "保存して現在行を再生"
++
++msgid "保存并预览当前句（Ctrl+Shift+Enter）"
++msgstr "現在の行を保存してプレビュー（Ctrl+Shift+Enter）"
++
++msgid "保存脚本"
++msgstr "スクリプトを保存"
+ 
+ msgid "保持闭眼(毫秒)"
+ msgstr "目を閉じたままにする時間(ミリ秒)"
+@@ -375,7 +399,7 @@ msgid "停止位置"
+ msgstr "停止位置"
+ 
+ msgid "停止循环 ID"
+-msgstr ""
++msgstr "停止するループの ID"
+ 
+ msgid "像素"
+ msgstr "ピクセル"
+@@ -411,13 +435,13 @@ msgid "关联立绘"
+ msgstr "関連する立ち絵"
+ 
+ msgid "关闭"
+-msgstr "閉鎖中"
++msgstr "オフ"
+ 
+ msgid "关闭预览窗口"
+ msgstr "プレビューウィンドウを閉じる"
+ 
+ msgid "其他音频"
+-msgstr ""
++msgstr "その他のオーディオ"
+ 
+ msgid "内容"
+ msgstr "内容"
+@@ -488,8 +512,14 @@ msgstr "コピーを作成"
+ msgid "创建新游戏"
+ msgstr "新しいゲームを作成"
+ 
++msgid "创建短对话"
++msgstr "短い会話を作成"
++
++msgid "创建选择分支"
++msgstr "選択分岐を作成"
++
+ msgid "创建选择分支、汇合或切换场景"
+-msgstr ""
++msgstr "選択肢の作成、分岐の合流、シーンの切り替え"
+ 
+ msgid "删除"
+ msgstr "削除"
+@@ -498,7 +528,7 @@ msgid "删除参数"
+ msgstr "引数を削除"
+ 
+ msgid "删除失败，请刷新目录后重试。"
+-msgstr ""
++msgstr "削除できませんでした。フォルダーを更新して再試行してください。"
+ 
+ msgid "删除属性"
+ msgstr "属性を削除"
+@@ -522,7 +552,7 @@ msgid "前景"
+ msgstr "Foreground"
+ 
+ msgid "功能区显示"
+-msgstr "機能区の表示"
++msgstr "リボン表示"
+ 
+ msgid "加粗"
+ msgstr "太字"
+@@ -537,7 +567,7 @@ msgid "动画帧控制"
+ msgstr "フレームコントロール"
+ 
+ msgid "动画目标 ID"
+-msgstr ""
++msgstr "アニメーション対象の ID"
+ 
+ msgid "半张嘴"
+ msgstr "半分開いた口"
+@@ -561,7 +591,7 @@ msgid "厚度"
+ msgstr "厚さ"
+ 
+ msgid "原有条件："
+-msgstr ""
++msgstr "現在の条件："
+ 
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "元のスタイル->新しいスタイル、複数はカンマで区切る"
+@@ -636,14 +666,23 @@ msgid "右对齐"
+ msgstr "右揃え"
+ 
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+-msgstr ""
++msgstr "同名の素材があります。既存のファイルを選ぶか、名前を変更してから読み込んでください。"
+ 
+ msgid "名称无效，请检查字符和长度。"
+-msgstr ""
++msgstr "名前が無効です。文字と長さを確認してください。"
+ 
+ msgid "向上添加"
+ msgstr "上に追加"
+ 
++msgid "向右滚动功能区"
++msgstr "リボンを右にスクロール"
++
++msgid "向左滚动功能区"
++msgstr "リボンを左にスクロール"
++
++msgid "含高级代码 · 预览暂停"
++msgstr "高度なコードのためプレビューを一時停止中"
++
+ msgid "启动、切换或停止背景音乐的播放"
+ msgstr "BGMの再生を開始、切り替え、または停止する"
+ 
+@@ -720,7 +759,7 @@ msgid "场景"
+ msgstr "シーン"
+ 
+ msgid "场景与分支"
+-msgstr "シーンとブランチ"
++msgstr "シーンと分岐"
+ 
+ msgid "场景文件"
+ msgstr "シーンファイル"
+@@ -825,13 +864,13 @@ msgid "对话框标题"
+ msgstr "ダイアログタイトル"
+ 
+ msgid "导入中…"
+-msgstr ""
++msgstr "読み込み中…"
+ 
+ msgid "导入失败，请检查文件与目录。"
+-msgstr ""
++msgstr "読み込めませんでした。ファイルとフォルダーを確認してください。"
+ 
+ msgid "导入文件…"
+-msgstr ""
++msgstr "ファイルを読み込む…"
+ 
+ msgid "导出"
+ msgstr "エクスポート"
+@@ -840,7 +879,7 @@ msgid "导出模板"
+ msgstr "テンプレートをエクスポート"
+ 
+ msgid "将文件拖到此处导入"
+-msgstr ""
++msgstr "ここにファイルをドロップして読み込む"
+ 
+ msgid "小"
+ msgstr "小さい"
+@@ -896,6 +935,9 @@ msgstr "左の立ち絵"
+ msgid "左对齐"
+ msgstr "左揃え"
+ 
++msgid "已保存"
++msgstr "保存済み"
++
+ msgid "已创建"
+ msgstr "作成済み"
+ 
+@@ -906,10 +948,10 @@ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "ファイルまたはフォルダは既に存在します {0}"
+ 
+ msgid "已导入 {0} 个文件，请选择。"
+-msgstr ""
++msgstr "{0} 個のファイルを読み込みました。ファイルを選択してください。"
+ 
+ msgid "已导入，请刷新目录后选择。"
+-msgstr ""
++msgstr "読み込みました。フォルダーを更新してファイルを選択してください。"
+ 
+ msgid "已快进行数"
+ msgstr "早送り済み行数"
+@@ -929,6 +971,12 @@ msgstr "既読テキスト外側"
+ msgid "帮助"
+ msgstr "ヘルプ"
+ 
++msgid "帮助中心"
++msgstr "ヘルプ"
++
++msgid "帮助中心 · F1 查看当前页面说明"
++msgstr "ヘルプ · F1 で現在のページの説明を表示"
++
+ msgid "帮助文档"
+ msgstr "ヘルプドキュメント"
+ 
+@@ -948,7 +996,7 @@ msgid "并行动画"
+ msgstr "並行アニメーション"
+ 
+ msgid "应用到作品"
+-msgstr ""
++msgstr "作品に適用"
+ 
+ msgid "应用样式"
+ msgstr "スタイルを適用"
+@@ -963,7 +1011,7 @@ msgid "延迟时间（秒）"
+ msgstr "遅延時間（秒）"
+ 
+ msgid "开启"
+-msgstr "有効化"
++msgstr "オン"
+ 
+ msgid "开始迁移"
+ msgstr "移行を開始"
+@@ -996,13 +1044,16 @@ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "現在の環境ではシステムのフォルダー選択を使用できません。パスを手動で入力してください。"
+ 
+ msgid "当前目录"
+-msgstr ""
++msgstr "現在のフォルダー"
++
++msgid "当前脚本，包含指令，不计空白和节点标记"
++msgstr "現在のスクリプト。命令を含み、空白とノードマーカーを除外"
+ 
+ msgid "当前预览变量"
+ msgstr "現在のプレビュー変数"
+ 
+ msgid "循环 ID"
+-msgstr ""
++msgstr "ループ ID"
+ 
+ msgid "德语"
+ msgstr "ドイツ語"
+@@ -1029,13 +1080,13 @@ msgid "忽略"
+ msgstr "無視"
+ 
+ msgid "忽略提示"
+-msgstr ""
++msgstr "閉じる"
+ 
+ msgid "忽略此版本"
+ msgstr "このバージョンを無視する"
+ 
+ msgid "恢复模板"
+-msgstr ""
++msgstr "テンプレートを復元"
+ 
+ msgid "恢复默认目录"
+ msgstr "既定のディレクトリに戻す"
+@@ -1044,7 +1095,7 @@ msgid "我确定要删除游戏"
+ msgstr "ゲームを削除することを確認しました"
+ 
+ msgid "所选文件重名，请改名后导入。"
+-msgstr ""
++msgstr "同名のファイルが選択されています。名前を変更してから読み込んでください。"
+ 
+ msgid "手动触发下一句"
+ msgstr "手動で次の行を表示"
+@@ -1052,6 +1103,9 @@ msgstr "手動で次の行を表示"
+ msgid "手动输入 ID"
+ msgstr "IDを手動で設定"
+ 
++msgid "打开作品库"
++msgstr "作品一覧を開く"
++
+ msgid "打开安装目录"
+ msgstr "インストールディレクトリを開く"
+ 
+@@ -1115,6 +1169,9 @@ msgstr "呼び出されたシーンを途中で終了し、呼び出し元へ戻
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "呼び出されたシーンを途中で終了して呼び出し元へ戻る。戻り値を持ち帰ることもできる"
+ 
++msgid "提示"
++msgstr "ヒント"
++
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "ヒント: 最初に立ち絵の描画/背景を設定してから、アニメーションを適用します。そうしないと、ターゲットが見つかりません。"
+ 
+@@ -1133,11 +1190,17 @@ msgstr "提示ボタンのテキスト"
+ msgid "搜索选项"
+ msgstr "検索オプション"
+ 
++msgid "撤销"
++msgstr "元に戻す"
++
++msgid "撤销本场景上一步修改，不自动保存"
++msgstr "保存せずにこのシーンの直前の変更を元に戻す"
++
+ msgid "播放一小段视频"
+ msgstr "動画ファイルを再生する"
+ 
+ msgid "播放或停止音效"
+-msgstr ""
++msgstr "効果音の再生・停止"
+ 
+ msgid "播放视频"
+ msgstr "動画の再生"
+@@ -1149,10 +1212,10 @@ msgid "操作失败"
+ msgstr "操作に失敗しました"
+ 
+ msgid "操作未完成，请刷新后核对文件。"
+-msgstr ""
++msgstr "操作が完了していません。更新してファイルを確認してください。"
+ 
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+-msgstr ""
++msgstr "名前や移動先を変更しても条件は保持されます。条件はソースコードで編集してください。"
+ 
+ msgid "故障电影滤镜"
+ msgstr "グリッチ映画"
+@@ -1170,13 +1233,16 @@ msgid "效果选项"
+ msgstr "エフェクトオプション"
+ 
+ msgid "文件为空，请重新选择。"
+-msgstr ""
++msgstr "ファイルが空です。別のファイルを選択してください。"
++
++msgid "文件冲突"
++msgstr "ファイルの競合"
+ 
+ msgid "文件名"
+ msgstr "ファイル名"
+ 
+ msgid "文件名无效，请改名后导入。"
+-msgstr ""
++msgstr "ファイル名が無効です。名前を変更してから読み込んでください。"
+ 
+ msgid "文件大小"
+ msgstr "ファイルサイズ"
+@@ -1278,7 +1344,7 @@ msgid "无匹配选项"
+ msgstr "一致するオプションがありません"
+ 
+ msgid "无法读取目录"
+-msgstr ""
++msgstr "フォルダーを読み込めません"
+ 
+ msgid "日语"
+ msgstr "日本語"
+@@ -1346,8 +1412,14 @@ msgstr "UI スタイルタグを置換"
+ msgid "替换同目标动画"
+ msgstr "同じ対象のアニメーションを置換"
+ 
++msgid "未保存"
++msgstr "未保存"
++
++msgid "未保存草稿"
++msgstr "未保存の下書き"
++
+ msgid "未找到匹配文件"
+-msgstr ""
++msgstr "一致するファイルがありません"
+ 
+ msgid "未指定"
+ msgstr "指定なし"
+@@ -1376,6 +1448,9 @@ msgstr "この文が実行されるのを待つ"
+ msgid "本场景内唯一的标签名"
+ msgstr "このシーン内で一意の label 名"
+ 
++msgid "本机草稿"
++msgstr "ローカルの下書き"
++
+ msgid "条件执行"
+ msgstr "条件実行"
+ 
+@@ -1434,10 +1509,10 @@ msgid "根文本长度 (rem)"
+ msgstr "ルートテキストの長さ (rem)"
+ 
+ msgid "格式不支持，请选择列表中的格式。"
+-msgstr ""
++msgstr "非対応の形式です。一覧から形式を選択してください。"
+ 
+ msgid "检查改动"
+-msgstr ""
++msgstr "変更を確認"
+ 
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "移行が必要な内容を検出しました：{0}。"
+@@ -1466,12 +1541,21 @@ msgstr "正規表現フラグ"
+ msgid "正在上传"
+ msgstr "アップロード中"
+ 
++msgid "正在保存"
++msgstr "保存中"
++
++msgid "正在读取"
++msgstr "読み込み中"
++
+ msgid "正在读取…"
+-msgstr ""
++msgstr "読み取り中…"
+ 
+ msgid "正在读取用户数据设置"
+ msgstr "ユーザーデータ設定を読み込み中"
+ 
++msgid "正在输入，请先完成候选文字"
++msgstr "文字の変換を確定してください"
++
+ msgid "正常"
+ msgstr "通常"
+ 
+@@ -1481,11 +1565,17 @@ msgstr "乗算"
+ msgid "此指令将结束游戏"
+ msgstr "このコマンドはすべてのゲームが終わるときに使用"
+ 
++msgid "比较版本"
++msgstr "バージョンを比較"
++
++msgid "比较版本…"
++msgstr "バージョンを比較…"
++
+ msgid "永不换行"
+ msgstr "折り返しなし"
+ 
+ msgid "没有可选文件"
+-msgstr ""
++msgstr "選択できるファイルがありません"
+ 
+ msgid "法语"
+ msgstr "フランス語"
+@@ -1544,6 +1634,9 @@ msgstr "アニメーションフレームを追加"
+ msgid "添加参数"
+ msgstr "引数を追加"
+ 
++msgid "添加对白"
++msgstr "セリフを追加"
++
+ msgid "添加属性"
+ msgstr "属性を追加"
+ 
+@@ -1560,7 +1653,10 @@ msgid "添加语句"
+ msgstr "ステートメントを追加"
+ 
+ msgid "添加选项"
+-msgstr ""
++msgstr "選択肢を追加"
++
++msgid "添加选项、分支对白和汇合"
++msgstr "選択肢、分岐先のセリフと合流点を追加"
+ 
+ msgid "清除当前舞台的特殊效果"
+ msgstr "現在のステージの特殊効果をクリア"
+@@ -1572,13 +1668,13 @@ msgid "清除特效"
+ msgstr "特殊効果をクリア"
+ 
+ msgid "清除筛选"
+-msgstr ""
++msgstr "絞り込みを解除"
+ 
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "キャラクター名を消去し、キャラクター名が空欄の文ではキャラクター名を表示しない"
+ 
+ msgid "渐变"
+-msgstr ""
++msgstr "グラデーション"
+ 
+ msgid "游戏"
+ msgstr "ゲーム"
+@@ -1620,7 +1716,7 @@ msgid "滤镜"
+ msgstr "フィルター"
+ 
+ msgid "演出结束后仍需点击继续"
+-msgstr ""
++msgstr "演出終了後にクリックで進む"
+ 
+ msgid "点击或拖拽文件至此上传"
+ msgstr "ここまでクリックかドラッグでアップロードします"
+@@ -1628,6 +1724,15 @@ msgstr "ここまでクリックかドラッグでアップロードします"
+ msgid "点状电影滤镜"
+ msgstr "ドット映画"
+ 
++msgid "版本与恢复"
++msgstr "履歴と復元"
++
++msgid "版本与恢复…"
++msgstr "履歴と復元…"
++
++msgid "版本冲突"
++msgstr "バージョンの競合"
++
+ msgid "特效来源"
+ msgstr "エフェクトソース"
+ 
+@@ -1638,7 +1743,7 @@ msgid "特殊演出"
+ msgstr "特別演出"
+ 
+ msgid "独立窗口预览"
+-msgstr ""
++msgstr "別ウィンドウでプレビュー"
+ 
+ msgid "用户数据"
+ msgstr "ユーザーデータ"
+@@ -1668,10 +1773,10 @@ msgid "留空使用默认值"
+ msgstr "空欄で既定値を使用"
+ 
+ msgid "留空只停止单次音效"
+-msgstr ""
++msgstr "空欄の場合は単発の効果音のみ停止"
+ 
+ msgid "留空播放一次"
+-msgstr ""
++msgstr "空欄の場合は 1 回だけ再生"
+ 
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "空欄なら戻り値なし。数値、true/false、文字列、式が使えます"
+@@ -1755,13 +1860,13 @@ msgid "立即注视"
+ msgstr "即座に注視"
+ 
+ msgid "立即继续"
+-msgstr ""
++msgstr "すぐに進む"
+ 
+ msgid "立即进入后续语句，动画同时进行"
+-msgstr ""
++msgstr "アニメーションを再生しながら次の命令を実行"
+ 
+ msgid "立绘"
+-msgstr "Figure"
++msgstr "立ち絵"
+ 
+ msgid "立绘 ID"
+ msgstr "立ち絵ID"
+@@ -1773,7 +1878,7 @@ msgid "立绘位置"
+ msgstr "描画位置"
+ 
+ msgid "立绘动作与多段动画"
+-msgstr ""
++msgstr "立ち絵の動きと連続アニメ"
+ 
+ msgid "立绘插图的ID"
+ msgstr "関連する立ち絵のID"
+@@ -1781,6 +1886,9 @@ msgstr "関連する立ち絵のID"
+ msgid "立绘清除参数"
+ msgstr "立ち絵クリアパラメータ"
+ 
++msgid "第 {0} 行"
++msgstr "{0} 行目"
++
+ msgid "等待"
+ msgstr "待機"
+ 
+@@ -1791,7 +1899,7 @@ msgid "等待时间（单位为毫秒）"
+ msgstr "待機時間（ミリ秒）"
+ 
+ msgid "等待时间（毫秒）"
+-msgstr ""
++msgstr "待ち時間（ミリ秒）"
+ 
+ msgid "简体中文"
+ msgstr "簡体字中国語"
+@@ -1893,7 +2001,7 @@ msgid "背景"
+ msgstr "Background"
+ 
+ msgid "背景图像"
+-msgstr ""
++msgstr "背景画像"
+ 
+ msgid "背景图像位置"
+ msgstr "背景画像位置"
+@@ -1910,9 +2018,15 @@ msgstr "BGM"
+ msgid "背景颜色"
+ msgstr "背景色"
+ 
++msgid "脚本有错误 · 保存与预览暂停"
++msgstr "スクリプトエラーのため保存とプレビューを一時停止中"
++
+ msgid "脚本编辑器"
+ msgstr "スクリプトエディタ"
+ 
++msgid "脚本诊断（{0}）"
++msgstr "スクリプト診断（{0}）"
++
+ msgid "自动"
+ msgstr "自動"
+ 
+@@ -1920,7 +2034,7 @@ msgid "自动换行"
+ msgstr "自動折り返し"
+ 
+ msgid "自动隐藏功能区"
+-msgstr "ツールバーを自動的に隠す"
++msgstr "リボンを自動的に隠す"
+ 
+ msgid "自定义"
+ msgstr "カスタム"
+@@ -1938,7 +2052,7 @@ msgid "自定义特效名称"
+ msgstr "カスタムの特殊効果名"
+ 
+ msgid "自定义级联选择器分隔符"
+-msgstr "カスタムカスケードセレクター区切り文字"
++msgstr "階層選択の区切り文字"
+ 
+ msgid "舞台对象控制"
+ msgstr "ステージオブジェクトコントロール"
+@@ -1961,9 +2075,6 @@ msgstr "入力を取得"
+ msgid "蓝色通道"
+ msgstr "青いチャネル"
+ 
+-msgid "行脚本"
+-msgstr " スクリプトの行、"
+-
+ msgid "补充"
+ msgstr "補完"
+ 
+@@ -1983,7 +2094,7 @@ msgid "覆盖"
+ msgstr "カバレッジ"
+ 
+ msgid "角色名"
+-msgstr ""
++msgstr "キャラクター名"
+ 
+ msgid "角色名，留空以继承上句"
+ msgstr "キャラクター名を空白のままにすると前の文から継承"
+@@ -2007,13 +2118,13 @@ msgid "角落头像"
+ msgstr "コーナーアバター"
+ 
+ msgid "解锁一首音乐"
+-msgstr ""
++msgstr "楽曲を 1 曲解放"
+ 
+ msgid "解锁名称"
+ msgstr "CG/BGMの名前"
+ 
+ msgid "解锁图片、动态背景或影片"
+-msgstr ""
++msgstr "画像、動く背景、動画を解放"
+ 
+ msgid "解锁成就"
+ msgstr "実績を解除"
+@@ -2055,13 +2166,16 @@ msgid "语音"
+ msgstr "ボイス"
+ 
+ msgid "语音与音效"
+-msgstr ""
++msgstr "ボイスと効果音"
+ 
+ msgid "语音音量"
+ msgstr "ボイス音量"
+ 
+ msgid "请使用不含脚本分隔符的名称。"
+-msgstr ""
++msgstr "スクリプトの区切り文字を含まない名前にしてください。"
++
++msgid "请先处理未保存的文件或预览问题"
++msgstr "未保存のファイルやプレビューの問題を先に解決してください"
+ 
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "素材フォルダーを開き、削除の影響をファイルごとに確認してください。"
+@@ -2078,6 +2192,9 @@ msgstr "フォント名を入力または選択してください"
+ msgid "请输入搜索提示词..."
+ msgstr "検索ヒントを入力してください..."
+ 
++msgid "读取中"
++msgstr "読み込み中"
++
+ msgid "调整前景图片"
+ msgstr "前景画像のリサイズ"
+ 
+@@ -2108,6 +2225,9 @@ msgstr "シーンを呼び出し、新しいシーン終了後に親シーンに
+ msgid "调用引擎内置复杂动画"
+ msgstr "エンジン内蔵の複雑アニメーションを呼び出す"
+ 
++msgid "调试"
++msgstr "デバッグ"
++
+ msgid "调试变量"
+ msgstr "デバッグ変数"
+ 
+@@ -2126,6 +2246,9 @@ msgstr "バックイン"
+ msgid "起点弹跳"
+ msgstr "バウンスイン"
+ 
++msgid "跟随系统"
++msgstr "システム設定に従う"
++
+ msgid "跨语句动画"
+ msgstr "アニメーションを維持する"
+ 
+@@ -2220,7 +2343,7 @@ msgid "选择文件"
+ msgstr "ファイルを選択"
+ 
+ msgid "选择模板"
+-msgstr ""
++msgstr "テンプレートを選択"
+ 
+ msgid "选择游戏引擎版本"
+ msgstr "ゲームエンジンのバージョンを選択"
+@@ -2244,7 +2367,7 @@ msgid "选择调用参数"
+ msgstr "呼び出しパラメータを選択"
+ 
+ msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
+-msgstr ""
++msgstr "ジャンプや揺れなどのプリセットを選ぶか、フレームごとにアニメーションを編集"
+ 
+ msgid "选择跳转目标"
+ msgstr "ジャンプ先を選択"
+@@ -2271,10 +2394,10 @@ msgid "选项"
+ msgstr "選択肢を設定"
+ 
+ msgid "选项 {0} 名称"
+-msgstr ""
++msgstr "選択肢 {0} の名前"
+ 
+ msgid "选项 {0} 条件"
+-msgstr ""
++msgstr "選択肢 {0} の条件"
+ 
+ msgid "选项列表"
+ msgstr "選択肢リスト"
+@@ -2283,7 +2406,7 @@ msgid "选项名称"
+ msgstr "選択肢を設定"
+ 
+ msgid "选项含有多个分隔符，请在源码模式编辑。"
+-msgstr ""
++msgstr "選択肢に区切り文字が複数あります。ソースコードで編集してください。"
+ 
+ msgid "选项按钮"
+ msgstr "選択肢ボタン"
+@@ -2312,6 +2435,12 @@ msgstr "テンプレートを設定"
+ msgid "配置目录"
+ msgstr "設定ディレクトリ"
+ 
++msgid "重做"
++msgstr "やり直す"
++
++msgid "重做本场景修改，不自动保存"
++msgstr "保存せずにこのシーンの変更をやり直す"
++
+ msgid "重命名"
+ msgstr "名前を変更"
+ 
+@@ -2322,7 +2451,7 @@ msgid "重命名游戏目录"
+ msgstr "ゲームディレクトリ名変更"
+ 
+ msgid "重试"
+-msgstr ""
++msgstr "再試行"
+ 
+ msgid "鉴赏"
+ msgstr "鑑賞"
+@@ -2331,7 +2460,7 @@ msgid "鉴赏功能"
+ msgstr "鑑賞機能"
+ 
+ msgid "鉴赏图片与影片"
+-msgstr ""
++msgstr "画像・動画鑑賞"
+ 
+ msgid "鉴赏排序"
+ msgstr "鑑賞の並び順"
+@@ -2342,6 +2471,9 @@ msgstr "鑑賞シリーズ"
+ msgid "鉴赏音乐"
+ msgstr "BGM鑑賞"
+ 
++msgid "错误"
++msgstr "エラー"
++
+ msgid "长效"
+ msgstr "長期"
+ 
+@@ -2397,10 +2529,10 @@ msgid "音效"
+ msgstr "効果音"
+ 
+ msgid "音效音量"
+-msgstr ""
++msgstr "効果音の音量"
+ 
+ msgid "音量（%）"
+-msgstr ""
++msgstr "音量（%）"
+ 
+ msgid "项目主页"
+ msgstr "プロジェクトホームページ"
+@@ -2415,10 +2547,10 @@ msgid "预览图标"
+ msgstr "プレビューアイコン"
+ 
+ msgid "预览已读文本"
+-msgstr ""
++msgstr "既読テキストをプレビュー"
+ 
+ msgid "预览未读文本"
+-msgstr ""
++msgstr "未読テキストをプレビュー"
+ 
+ msgid "预览窗口"
+ msgstr "プレビューウィンドウ"
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 9f1fdaf4a1411cc71a2e7451035eef4b6ab1143a..909101a1fc2307921a9c9902ab0810bb1340d835 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -17,6 +17,9 @@ msgstr ""
+ msgid ";注释"
+ msgstr ";주석"
+ 
++msgid "{lineNumString} 行脚本，{textNumString} 个字"
++msgstr "{lineNumString}줄 · {textNumString}자"
++
+ msgid "*设置拾色器后，点击此按钮以保存更改"
+ msgstr "*스포이드를 설정한 후, 버튼을 클릭하여 변경 사항을 저장하세요"
+ 
+@@ -24,7 +27,7 @@ msgid "%"
+ msgstr "%"
+ 
+ msgid "<0>当前模板　{currentTemplateName}</0>"
+-msgstr ""
++msgstr "<0>현재 템플릿　{currentTemplateName}</0>"
+ 
+ msgid "1, 2, 3, ..."
+ msgstr "1, 2, 3, ..."
+@@ -99,7 +102,7 @@ msgid "setComplexAnimation:universalSoftIn -target=fig-center;"
+ msgstr "setComplexAnimation:universalSoftIn -target=fig-center;"
+ 
+ msgid "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+-msgstr ""
++msgstr "setTempAnimation:[{\"duration\":0},{\"duration\":500}] -target=fig-center -next;"
+ 
+ msgid "setTextbox:hide;"
+ msgstr "setTextbox:hide;"
+@@ -165,7 +168,7 @@ msgid "上一步"
+ msgstr "이전 단계"
+ 
+ msgid "上一级"
+-msgstr ""
++msgstr "상위 폴더"
+ 
+ msgid "上传"
+ msgstr "업로드"
+@@ -206,12 +209,12 @@ msgstr "설정 안 함"
+ msgid "与同目标动画并行"
+ msgstr "동일 대상 애니메이션과 병행 실행"
+ 
++msgid "两个话题、逐轮回复和固定出口"
++msgstr "주제 두 개, 차례별 응답 및 고정 종료 지점"
++
+ msgid "两端对齐"
+ msgstr "양끝 정렬"
+ 
+-msgid "个字"
+-msgstr "개의 글자"
+-
+ msgid "中"
+ msgstr "중"
+ 
+@@ -267,7 +270,7 @@ msgid "使用 clear 参数清除"
+ msgstr "clear 함수를 사용해 초기화"
+ 
+ msgid "使用左、中、右立绘或背景目标"
+-msgstr ""
++msgstr "왼쪽, 가운데, 오른쪽 스탠딩 또는 배경을 지정"
+ 
+ msgid "使用引擎内置的特效"
+ msgstr "엔진에 내장된 이펙트 사용"
+@@ -323,14 +326,35 @@ msgstr "사이드바 게임 미리보기"
+ msgid "保存"
+ msgstr "저장"
+ 
++msgid "保存中"
++msgstr "저장 중"
++
+ msgid "保存中..."
+ msgstr "저장 중..."
+ 
+ msgid "保存后自动预览：关"
+-msgstr ""
++msgstr "저장 후 자동 미리보기 꺼짐"
+ 
+ msgid "保存后自动预览：开"
+-msgstr ""
++msgstr "저장 후 자동 미리보기 켜짐"
++
++msgid "保存后自动预览已关闭，可使用保存并预览当前句"
++msgstr "자동 미리보기가 꺼져 있습니다. 현재 줄을 저장하고 미리 보세요."
++
++msgid "保存后自动预览已开启；未保存草稿不会预览"
++msgstr "자동 미리보기가 켜져 있습니다. 저장하지 않은 초안은 미리 보기에 반영되지 않습니다."
++
++msgid "保存失败"
++msgstr "저장 실패"
++
++msgid "保存并预览当前句"
++msgstr "저장 후 현재 줄 미리보기"
++
++msgid "保存并预览当前句（Ctrl+Shift+Enter）"
++msgstr "저장 후 현재 줄 미리보기(Ctrl+Shift+Enter)"
++
++msgid "保存脚本"
++msgstr "스크립트 저장"
+ 
+ msgid "保持闭眼(毫秒)"
+ msgstr "눈 감기 유지(밀리초)"
+@@ -375,7 +399,7 @@ msgid "停止位置"
+ msgstr "정지 위치"
+ 
+ msgid "停止循环 ID"
+-msgstr ""
++msgstr "정지할 반복 재생 ID"
+ 
+ msgid "像素"
+ msgstr "픽셀"
+@@ -417,7 +441,7 @@ msgid "关闭预览窗口"
+ msgstr "미리보기 창 닫기"
+ 
+ msgid "其他音频"
+-msgstr ""
++msgstr "기타 오디오"
+ 
+ msgid "内容"
+ msgstr "내용"
+@@ -488,8 +512,14 @@ msgstr "사본 생성"
+ msgid "创建新游戏"
+ msgstr "새 게임 생성"
+ 
++msgid "创建短对话"
++msgstr "짧은 대화 만들기"
++
++msgid "创建选择分支"
++msgstr "선택 분기 만들기"
++
+ msgid "创建选择分支、汇合或切换场景"
+-msgstr ""
++msgstr "선택지 만들기, 분기 합치기 또는 장면 전환"
+ 
+ msgid "删除"
+ msgstr "삭제"
+@@ -498,7 +528,7 @@ msgid "删除参数"
+ msgstr "인자 삭제"
+ 
+ msgid "删除失败，请刷新目录后重试。"
+-msgstr ""
++msgstr "삭제하지 못했습니다. 폴더를 새로 고친 후 다시 시도하세요."
+ 
+ msgid "删除属性"
+ msgstr "속성 삭제"
+@@ -537,7 +567,7 @@ msgid "动画帧控制"
+ msgstr "애니메이션 프레임 제어"
+ 
+ msgid "动画目标 ID"
+-msgstr ""
++msgstr "애니메이션 대상 ID"
+ 
+ msgid "半张嘴"
+ msgstr "반쯤 벌린 입"
+@@ -561,7 +591,7 @@ msgid "厚度"
+ msgstr "두께"
+ 
+ msgid "原有条件："
+-msgstr ""
++msgstr "기존 조건"
+ 
+ msgid "原样式->新样式，多个用逗号分隔"
+ msgstr "기존 스타일->새 스타일, 여러 개는 쉼표로 구분"
+@@ -636,14 +666,23 @@ msgid "右对齐"
+ msgstr "우측 정렬"
+ 
+ msgid "同名素材已存在。可选择已有文件或改名后导入。"
+-msgstr ""
++msgstr "같은 이름의 리소스가 있습니다. 기존 파일을 선택하거나 이름을 바꾼 후 가져오세요."
+ 
+ msgid "名称无效，请检查字符和长度。"
+-msgstr ""
++msgstr "이름이 잘못되었습니다. 문자와 길이를 확인하세요."
+ 
+ msgid "向上添加"
+ msgstr "위로 추가"
+ 
++msgid "向右滚动功能区"
++msgstr "리본을 오른쪽으로 스크롤"
++
++msgid "向左滚动功能区"
++msgstr "리본을 왼쪽으로 스크롤"
++
++msgid "含高级代码 · 预览暂停"
++msgstr "고급 코드가 있어 미리보기를 일시 중지했습니다"
++
+ msgid "启动、切换或停止背景音乐的播放"
+ msgstr "배경음악 재생, 전환 또는 정지"
+ 
+@@ -726,7 +765,7 @@ msgid "场景文件"
+ msgstr "장면 파일"
+ 
+ msgid "场景返回"
+-msgstr "씬 반환"
++msgstr "이전 장면으로 돌아가기"
+ 
+ msgid "填写参数值"
+ msgstr "파라미터 값 작성"
+@@ -825,13 +864,13 @@ msgid "对话框标题"
+ msgstr "대화창 제목"
+ 
+ msgid "导入中…"
+-msgstr ""
++msgstr "가져오는 중…"
+ 
+ msgid "导入失败，请检查文件与目录。"
+-msgstr ""
++msgstr "가져오지 못했습니다. 파일과 폴더를 확인하세요."
+ 
+ msgid "导入文件…"
+-msgstr ""
++msgstr "파일 가져오기…"
+ 
+ msgid "导出"
+ msgstr "내보내기"
+@@ -840,7 +879,7 @@ msgid "导出模板"
+ msgstr "템플릿 내보내기"
+ 
+ msgid "将文件拖到此处导入"
+-msgstr ""
++msgstr "가져올 파일을 여기에 놓으세요"
+ 
+ msgid "小"
+ msgstr "소"
+@@ -896,6 +935,9 @@ msgstr "좌측 스탠딩"
+ msgid "左对齐"
+ msgstr "좌측 정렬"
+ 
++msgid "已保存"
++msgstr "저장됨"
++
+ msgid "已创建"
+ msgstr "생성됨"
+ 
+@@ -906,10 +948,10 @@ msgid "已存在文件或文件夹 {0}，请输入其他名称"
+ msgstr "{0} 파일 또는 폴더가 이미 존재합니다. 다른 이름을 입력해주세요"
+ 
+ msgid "已导入 {0} 个文件，请选择。"
+-msgstr ""
++msgstr "파일 {0}개를 가져왔습니다. 파일을 선택하세요."
+ 
+ msgid "已导入，请刷新目录后选择。"
+-msgstr ""
++msgstr "가져왔습니다. 폴더를 새로 고친 후 파일을 선택하세요."
+ 
+ msgid "已快进行数"
+ msgstr "빨리 감기한 줄 수"
+@@ -929,6 +971,12 @@ msgstr "읽은 텍스트 외부"
+ msgid "帮助"
+ msgstr "도움말"
+ 
++msgid "帮助中心"
++msgstr "도움말"
++
++msgid "帮助中心 · F1 查看当前页面说明"
++msgstr "도움말 · F1 키로 현재 화면의 도움말 열기"
++
+ msgid "帮助文档"
+ msgstr "도움말 문서"
+ 
+@@ -948,7 +996,7 @@ msgid "并行动画"
+ msgstr "병렬 애니메이션"
+ 
+ msgid "应用到作品"
+-msgstr ""
++msgstr "작품에 적용"
+ 
+ msgid "应用样式"
+ msgstr "스타일 적용"
+@@ -996,13 +1044,16 @@ msgid "当前环境不支持系统文件夹选择器，请手动输入路径。"
+ msgstr "현재 환경은 시스템 파일 탐색기를 지원하지 않습니다. 경로를 수동으로 입력해 주세요."
+ 
+ msgid "当前目录"
+-msgstr ""
++msgstr "현재 폴더"
++
++msgid "当前脚本，包含指令，不计空白和节点标记"
++msgstr "현재 스크립트에서 명령어는 포함하고 공백과 노드 표시는 제외합니다"
+ 
+ msgid "当前预览变量"
+ msgstr "현재 미리보기 변수"
+ 
+ msgid "循环 ID"
+-msgstr ""
++msgstr "반복 재생 ID"
+ 
+ msgid "德语"
+ msgstr "독일어"
+@@ -1029,13 +1080,13 @@ msgid "忽略"
+ msgstr "무시"
+ 
+ msgid "忽略提示"
+-msgstr ""
++msgstr "닫기"
+ 
+ msgid "忽略此版本"
+ msgstr "이 버전 무시"
+ 
+ msgid "恢复模板"
+-msgstr ""
++msgstr "템플릿 복원"
+ 
+ msgid "恢复默认目录"
+ msgstr "기본 목록으로 복원"
+@@ -1044,7 +1095,7 @@ msgid "我确定要删除游戏"
+ msgstr "게임 삭제를 확정하겠습니다."
+ 
+ msgid "所选文件重名，请改名后导入。"
+-msgstr ""
++msgstr "이름이 같은 파일이 있습니다. 이름을 바꾼 후 가져오세요."
+ 
+ msgid "手动触发下一句"
+ msgstr "수동으로 다음 문장을 표시"
+@@ -1052,6 +1103,9 @@ msgstr "수동으로 다음 문장을 표시"
+ msgid "手动输入 ID"
+ msgstr "ID 수동 입력"
+ 
++msgid "打开作品库"
++msgstr "작품 목록 열기"
++
+ msgid "打开安装目录"
+ msgstr "다운로드 목록을 열기"
+ 
+@@ -1115,6 +1169,9 @@ msgstr "호출된 씬을 미리 끝내고 호출 지점으로 돌아갑니다. 
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "호출된 씬을 미리 끝내고 호출 지점으로 돌아가며, 반환값을 가져올 수 있습니다"
+ 
++msgid "提示"
++msgstr "안내"
++
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "힌트: 스탠딩/배경을 먼저 설정한 후 애니메이션을 적용하세요. 아니면 대상을 찾을 수 없습니다."
+ 
+@@ -1133,11 +1190,17 @@ msgstr "힌트 버튼 텍스트"
+ msgid "搜索选项"
+ msgstr "옵션 검색"
+ 
++msgid "撤销"
++msgstr "실행 취소"
++
++msgid "撤销本场景上一步修改，不自动保存"
++msgstr "저장하지 않고 이 장면의 마지막 편집 취소"
++
+ msgid "播放一小段视频"
+ msgstr "비디오 클립 재생"
+ 
+ msgid "播放或停止音效"
+-msgstr ""
++msgstr "효과음 재생 또는 정지"
+ 
+ msgid "播放视频"
+ msgstr "비디오 재생"
+@@ -1149,10 +1212,10 @@ msgid "操作失败"
+ msgstr "조작 실패"
+ 
+ msgid "操作未完成，请刷新后核对文件。"
+-msgstr ""
++msgstr "작업이 완료되지 않았습니다. 새로 고친 후 파일을 확인하세요."
+ 
+ msgid "改名或修改跳转目标会保留条件；修改条件请使用源码模式。"
+-msgstr ""
++msgstr "이름이나 이동 대상을 변경해도 조건은 유지됩니다. 조건은 소스 코드에서 편집하세요."
+ 
+ msgid "故障电影滤镜"
+ msgstr "글리치 영화 필터"
+@@ -1170,13 +1233,16 @@ msgid "效果选项"
+ msgstr "이펙트 옵션"
+ 
+ msgid "文件为空，请重新选择。"
+-msgstr ""
++msgstr "빈 파일입니다. 다른 파일을 선택하세요."
++
++msgid "文件冲突"
++msgstr "파일 충돌"
+ 
+ msgid "文件名"
+ msgstr "파일 이름"
+ 
+ msgid "文件名无效，请改名后导入。"
+-msgstr ""
++msgstr "파일 이름이 잘못되었습니다. 이름을 바꾼 후 가져오세요."
+ 
+ msgid "文件大小"
+ msgstr "파일 크기"
+@@ -1278,7 +1344,7 @@ msgid "无匹配选项"
+ msgstr "일치하는 옵션 없음"
+ 
+ msgid "无法读取目录"
+-msgstr ""
++msgstr "폴더를 읽을 수 없습니다"
+ 
+ msgid "日语"
+ msgstr "일본어"
+@@ -1346,8 +1412,14 @@ msgstr "UI 스타일 태그 교체"
+ msgid "替换同目标动画"
+ msgstr "동일 대상 애니메이션 교체"
+ 
++msgid "未保存"
++msgstr "저장 안 됨"
++
++msgid "未保存草稿"
++msgstr "저장하지 않은 초안"
++
+ msgid "未找到匹配文件"
+-msgstr ""
++msgstr "일치하는 파일이 없습니다"
+ 
+ msgid "未指定"
+ msgstr "지정되지 않음"
+@@ -1376,6 +1448,9 @@ msgstr "이 문장 실행 후 대기"
+ msgid "本场景内唯一的标签名"
+ msgstr "이 장면 내의 유일한 label 이름"
+ 
++msgid "本机草稿"
++msgstr "로컬 초안"
++
+ msgid "条件执行"
+ msgstr "조건 실행"
+ 
+@@ -1434,10 +1509,10 @@ msgid "根文本长度 (rem)"
+ msgstr "루트 텍스트 길이 (rem)"
+ 
+ msgid "格式不支持，请选择列表中的格式。"
+-msgstr ""
++msgstr "지원하지 않는 형식입니다. 목록에서 형식을 선택하세요."
+ 
+ msgid "检查改动"
+-msgstr ""
++msgstr "변경 사항 확인"
+ 
+ msgid "检测到需要迁移的内容：{0}。"
+ msgstr "이동이 필요한 내용 감지됨: {0}."
+@@ -1466,12 +1541,21 @@ msgstr "정규식 태그"
+ msgid "正在上传"
+ msgstr "업로드 중"
+ 
++msgid "正在保存"
++msgstr "저장 중"
++
++msgid "正在读取"
++msgstr "읽는 중"
++
+ msgid "正在读取…"
+-msgstr ""
++msgstr "읽는 중…"
+ 
+ msgid "正在读取用户数据设置"
+ msgstr "사용자 데이터 설정을 읽는 중"
+ 
++msgid "正在输入，请先完成候选文字"
++msgstr "먼저 입력 중인 문자를 확정하세요"
++
+ msgid "正常"
+ msgstr "정상"
+ 
+@@ -1481,11 +1565,17 @@ msgstr "곱하기"
+ msgid "此指令将结束游戏"
+ msgstr "이 명령어는 게임을 종료시킵니다."
+ 
++msgid "比较版本"
++msgstr "버전 비교"
++
++msgid "比较版本…"
++msgstr "버전 비교…"
++
+ msgid "永不换行"
+ msgstr "줄바꿈 안 함"
+ 
+ msgid "没有可选文件"
+-msgstr ""
++msgstr "선택할 파일이 없습니다"
+ 
+ msgid "法语"
+ msgstr "프랑스어"
+@@ -1544,6 +1634,9 @@ msgstr "애니메이션 프레임 추가"
+ msgid "添加参数"
+ msgstr "인자 추가"
+ 
++msgid "添加对白"
++msgstr "대사 추가"
++
+ msgid "添加属性"
+ msgstr "속성 추가"
+ 
+@@ -1560,7 +1653,10 @@ msgid "添加语句"
+ msgstr "문장 추가"
+ 
+ msgid "添加选项"
+-msgstr ""
++msgstr "선택지 추가"
++
++msgid "添加选项、分支对白和汇合"
++msgstr "선택지, 분기 대사 및 합류 지점 추가"
+ 
+ msgid "清除当前舞台的特殊效果"
+ msgstr "현재 스테이지의 이펙트 초기화"
+@@ -1572,13 +1668,13 @@ msgid "清除特效"
+ msgstr "특수 효과 초기화"
+ 
+ msgid "清除筛选"
+-msgstr ""
++msgstr "필터 지우기"
+ 
+ msgid "清除角色名，留空角色名的语句不再显示角色名"
+ msgstr "캐릭터 이름을 초기화하며, 캐릭터 이름을 비워 둔 문장에는 캐릭터 이름이 표시되지 않음"
+ 
+ msgid "渐变"
+-msgstr ""
++msgstr "그라데이션"
+ 
+ msgid "游戏"
+ msgstr "게임"
+@@ -1620,7 +1716,7 @@ msgid "滤镜"
+ msgstr "필터"
+ 
+ msgid "演出结束后仍需点击继续"
+-msgstr ""
++msgstr "연출이 끝난 후 클릭하여 진행"
+ 
+ msgid "点击或拖拽文件至此上传"
+ msgstr "파일을 클릭하거나 여기로 드래그하여 업로드"
+@@ -1628,6 +1724,15 @@ msgstr "파일을 클릭하거나 여기로 드래그하여 업로드"
+ msgid "点状电影滤镜"
+ msgstr "점박이 영화 필터"
+ 
++msgid "版本与恢复"
++msgstr "버전 및 복구"
++
++msgid "版本与恢复…"
++msgstr "버전 및 복구…"
++
++msgid "版本冲突"
++msgstr "버전 충돌"
++
+ msgid "特效来源"
+ msgstr "특수 효과 출처"
+ 
+@@ -1638,7 +1743,7 @@ msgid "特殊演出"
+ msgstr "특수 이펙트"
+ 
+ msgid "独立窗口预览"
+-msgstr ""
++msgstr "별도 창에서 미리보기"
+ 
+ msgid "用户数据"
+ msgstr "사용자 데이터"
+@@ -1668,10 +1773,10 @@ msgid "留空使用默认值"
+ msgstr "비워두면 기본값 사용"
+ 
+ msgid "留空只停止单次音效"
+-msgstr ""
++msgstr "비워 두면 한 번만 재생하는 효과음만 정지"
+ 
+ msgid "留空播放一次"
+-msgstr ""
++msgstr "비워 두면 한 번만 재생"
+ 
+ msgid "留空表示不返回值。可填数字、true/false、字符串或表达式"
+ msgstr "비워 두면 반환값이 없습니다. 숫자, true/false, 문자열, 식을 사용할 수 있습니다"
+@@ -1755,10 +1860,10 @@ msgid "立即注视"
+ msgstr "즉시 주시"
+ 
+ msgid "立即继续"
+-msgstr ""
++msgstr "즉시 진행"
+ 
+ msgid "立即进入后续语句，动画同时进行"
+-msgstr ""
++msgstr "애니메이션을 재생하면서 다음 문장 실행"
+ 
+ msgid "立绘"
+ msgstr "스탠딩"
+@@ -1773,7 +1878,7 @@ msgid "立绘位置"
+ msgstr "스탠딩 위치"
+ 
+ msgid "立绘动作与多段动画"
+-msgstr ""
++msgstr "스탠딩 동작과 연속 애니메이션"
+ 
+ msgid "立绘插图的ID"
+ msgstr "스탠딩 일러스트 ID"
+@@ -1781,6 +1886,9 @@ msgstr "스탠딩 일러스트 ID"
+ msgid "立绘清除参数"
+ msgstr "스탠딩 초기화 매개변수"
+ 
++msgid "第 {0} 行"
++msgstr "{0}번째 줄"
++
+ msgid "等待"
+ msgstr "대기"
+ 
+@@ -1791,7 +1899,7 @@ msgid "等待时间（单位为毫秒）"
+ msgstr "대기 시간(단위: 밀리초)"
+ 
+ msgid "等待时间（毫秒）"
+-msgstr ""
++msgstr "대기 시간(밀리초)"
+ 
+ msgid "简体中文"
+ msgstr "중국어 간체"
+@@ -1893,7 +2001,7 @@ msgid "背景"
+ msgstr "배경"
+ 
+ msgid "背景图像"
+-msgstr ""
++msgstr "배경 이미지"
+ 
+ msgid "背景图像位置"
+ msgstr "배경 이미지 위치"
+@@ -1910,9 +2018,15 @@ msgstr "배경음악"
+ msgid "背景颜色"
+ msgstr "배경 색상"
+ 
++msgid "脚本有错误 · 保存与预览暂停"
++msgstr "스크립트 오류로 저장과 미리보기를 일시 중지했습니다"
++
+ msgid "脚本编辑器"
+ msgstr "스크립트 에디터"
+ 
++msgid "脚本诊断（{0}）"
++msgstr "스크립트 진단({0})"
++
+ msgid "自动"
+ msgstr "자동"
+ 
+@@ -1961,9 +2075,6 @@ msgstr "입력 가져오기"
+ msgid "蓝色通道"
+ msgstr "파랑 채널"
+ 
+-msgid "行脚本"
+-msgstr "줄 스크립트"
+-
+ msgid "补充"
+ msgstr "보완"
+ 
+@@ -1983,7 +2094,7 @@ msgid "覆盖"
+ msgstr "덮어쓰기"
+ 
+ msgid "角色名"
+-msgstr ""
++msgstr "캐릭터 이름"
+ 
+ msgid "角色名，留空以继承上句"
+ msgstr "캐릭터 이름 (빈칸으로 두면 이전 문장에서 이어짐)"
+@@ -2007,13 +2118,13 @@ msgid "角落头像"
+ msgstr "구석 미니 프로필"
+ 
+ msgid "解锁一首音乐"
+-msgstr ""
++msgstr "음악 한 곡 해제"
+ 
+ msgid "解锁名称"
+ msgstr "명칭 해금"
+ 
+ msgid "解锁图片、动态背景或影片"
+-msgstr ""
++msgstr "이미지, 움직이는 배경 또는 동영상 해제"
+ 
+ msgid "解锁成就"
+ msgstr "업적 해금"
+@@ -2055,13 +2166,16 @@ msgid "语音"
+ msgstr "음성"
+ 
+ msgid "语音与音效"
+-msgstr ""
++msgstr "음성 및 효과음"
+ 
+ msgid "语音音量"
+ msgstr "음성 볼륨"
+ 
+ msgid "请使用不含脚本分隔符的名称。"
+-msgstr ""
++msgstr "스크립트 구분 문자가 없는 이름을 사용하세요."
++
++msgid "请先处理未保存的文件或预览问题"
++msgstr "저장하지 않은 파일이나 미리보기 문제를 먼저 해결하세요"
+ 
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "리소스 폴더를 열어 파일별로 삭제 영향을 확인하세요."
+@@ -2078,6 +2192,9 @@ msgstr "폰트 이름을 입력하거나 선택하세요"
+ msgid "请输入搜索提示词..."
+ msgstr "검색어를 입력하세요..."
+ 
++msgid "读取中"
++msgstr "읽는 중"
++
+ msgid "调整前景图片"
+ msgstr "전경 이미지 조정"
+ 
+@@ -2108,6 +2225,9 @@ msgstr "장면을 호출하며, 새 장면 종료 후 어버이 장면으로 돌
+ msgid "调用引擎内置复杂动画"
+ msgstr "엔진 내장 복잡 애니메이션 호출"
+ 
++msgid "调试"
++msgstr "디버그"
++
+ msgid "调试变量"
+ msgstr "디버그 변수"
+ 
+@@ -2126,6 +2246,9 @@ msgstr "시점 반동"
+ msgid "起点弹跳"
+ msgstr "시점 튕김"
+ 
++msgid "跟随系统"
++msgstr "시스템 설정 따르기"
++
+ msgid "跨语句动画"
+ msgstr "문장 간 애니메이션"
+ 
+@@ -2220,7 +2343,7 @@ msgid "选择文件"
+ msgstr "파일 선택"
+ 
+ msgid "选择模板"
+-msgstr ""
++msgstr "템플릿 선택"
+ 
+ msgid "选择游戏引擎版本"
+ msgstr "게임 엔진 버전 선택"
+@@ -2244,7 +2367,7 @@ msgid "选择调用参数"
+ msgstr "호출 매개변수 선택"
+ 
+ msgid "选择跳跃、晃动等立绘预设，或逐帧编辑动画"
+-msgstr ""
++msgstr "점프, 흔들기 등 프리셋을 선택하거나 프레임별로 애니메이션 편집"
+ 
+ msgid "选择跳转目标"
+ msgstr "점프 대상 선택"
+@@ -2271,10 +2394,10 @@ msgid "选项"
+ msgstr "옵션"
+ 
+ msgid "选项 {0} 名称"
+-msgstr ""
++msgstr "선택지 {0} 이름"
+ 
+ msgid "选项 {0} 条件"
+-msgstr ""
++msgstr "선택지 {0} 조건"
+ 
+ msgid "选项列表"
+ msgstr "옵션 목록"
+@@ -2283,7 +2406,7 @@ msgid "选项名称"
+ msgstr "옵션 이름"
+ 
+ msgid "选项含有多个分隔符，请在源码模式编辑。"
+-msgstr ""
++msgstr "선택지에 구분 문자가 여러 개 있습니다. 소스 코드에서 편집하세요."
+ 
+ msgid "选项按钮"
+ msgstr "선택지 버튼"
+@@ -2312,6 +2435,12 @@ msgstr "템플릿 구성"
+ msgid "配置目录"
+ msgstr "설정 목록"
+ 
++msgid "重做"
++msgstr "다시 실행"
++
++msgid "重做本场景修改，不自动保存"
++msgstr "저장하지 않고 이 장면에서 편집 다시 실행"
++
+ msgid "重命名"
+ msgstr "이름 바꾸기"
+ 
+@@ -2322,7 +2451,7 @@ msgid "重命名游戏目录"
+ msgstr "게임 목록의 이름 바꾸기"
+ 
+ msgid "重试"
+-msgstr ""
++msgstr "다시 시도"
+ 
+ msgid "鉴赏"
+ msgstr "감상(갤러리)"
+@@ -2331,7 +2460,7 @@ msgid "鉴赏功能"
+ msgstr "갤러리"
+ 
+ msgid "鉴赏图片与影片"
+-msgstr ""
++msgstr "이미지 및 동영상 감상"
+ 
+ msgid "鉴赏排序"
+ msgstr "감상 정렬"
+@@ -2342,6 +2471,9 @@ msgstr "시리즈 감상"
+ msgid "鉴赏音乐"
+ msgstr "음악 감상"
+ 
++msgid "错误"
++msgstr "오류"
++
+ msgid "长效"
+ msgstr "장기"
+ 
+@@ -2397,10 +2529,10 @@ msgid "音效"
+ msgstr "효과음"
+ 
+ msgid "音效音量"
+-msgstr ""
++msgstr "효과음 음량"
+ 
+ msgid "音量（%）"
+-msgstr ""
++msgstr "음량(%)"
+ 
+ msgid "项目主页"
+ msgstr "프로젝트 홈페이지"
+@@ -2415,10 +2547,10 @@ msgid "预览图标"
+ msgstr "미리보기 아이콘"
+ 
+ msgid "预览已读文本"
+-msgstr ""
++msgstr "읽은 텍스트 미리보기"
+ 
+ msgid "预览未读文本"
+-msgstr ""
++msgstr "읽지 않은 텍스트 미리보기"
+ 
+ msgid "预览窗口"
+ msgstr "미리보기 창"
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index abfb51b72b4d51a79856ad7ba8773cd9dc393956..df44eb6b8c3a3ab72ffcd7dbd87e78349e66bb08 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -17,6 +17,9 @@ msgstr ""
+ msgid ";注释"
+ msgstr ";注释"
+ 
++msgid "{lineNumString} 行脚本，{textNumString} 个字"
++msgstr "{lineNumString} 行脚本，{textNumString} 个字"
++
+ msgid "*设置拾色器后，点击此按钮以保存更改"
+ msgstr "*设置拾色器后，点击此按钮以保存更改"
+ 
+@@ -206,12 +209,12 @@ msgstr "不设定"
+ msgid "与同目标动画并行"
+ msgstr "与同目标动画并行"
+ 
++msgid "两个话题、逐轮回复和固定出口"
++msgstr "两个话题、逐轮回复和固定出口"
++
+ msgid "两端对齐"
+ msgstr "两端对齐"
+ 
+-msgid "个字"
+-msgstr "个字"
+-
+ msgid "中"
+ msgstr "中"
+ 
+@@ -323,6 +326,9 @@ msgstr "侧边栏游戏预览"
+ msgid "保存"
+ msgstr "保存"
+ 
++msgid "保存中"
++msgstr "保存中"
++
+ msgid "保存中..."
+ msgstr "保存中..."
+ 
+@@ -332,6 +338,24 @@ msgstr "保存后自动预览：关"
+ msgid "保存后自动预览：开"
+ msgstr "保存后自动预览：开"
+ 
++msgid "保存后自动预览已关闭，可使用保存并预览当前句"
++msgstr "保存后自动预览已关闭，可使用保存并预览当前句"
++
++msgid "保存后自动预览已开启；未保存草稿不会预览"
++msgstr "保存后自动预览已开启；未保存草稿不会预览"
++
++msgid "保存失败"
++msgstr "保存失败"
++
++msgid "保存并预览当前句"
++msgstr "保存并预览当前句"
++
++msgid "保存并预览当前句（Ctrl+Shift+Enter）"
++msgstr "保存并预览当前句（Ctrl+Shift+Enter）"
++
++msgid "保存脚本"
++msgstr "保存脚本"
++
+ msgid "保持闭眼(毫秒)"
+ msgstr "保持闭眼(毫秒)"
+ 
+@@ -488,6 +512,12 @@ msgstr "创建副本"
+ msgid "创建新游戏"
+ msgstr "创建新游戏"
+ 
++msgid "创建短对话"
++msgstr "创建短对话"
++
++msgid "创建选择分支"
++msgstr "创建选择分支"
++
+ msgid "创建选择分支、汇合或切换场景"
+ msgstr "创建选择分支、汇合或切换场景"
+ 
+@@ -644,6 +674,15 @@ msgstr "名称无效，请检查字符和长度。"
+ msgid "向上添加"
+ msgstr "向上添加"
+ 
++msgid "向右滚动功能区"
++msgstr "向右滚动功能区"
++
++msgid "向左滚动功能区"
++msgstr "向左滚动功能区"
++
++msgid "含高级代码 · 预览暂停"
++msgstr "含高级代码 · 预览暂停"
++
+ msgid "启动、切换或停止背景音乐的播放"
+ msgstr "启动、切换或停止背景音乐的播放"
+ 
+@@ -896,6 +935,9 @@ msgstr "左侧立绘"
+ msgid "左对齐"
+ msgstr "左对齐"
+ 
++msgid "已保存"
++msgstr "已保存"
++
+ msgid "已创建"
+ msgstr "已创建"
+ 
+@@ -929,6 +971,12 @@ msgstr "已读文本外层"
+ msgid "帮助"
+ msgstr "帮助"
+ 
++msgid "帮助中心"
++msgstr "帮助中心"
++
++msgid "帮助中心 · F1 查看当前页面说明"
++msgstr "帮助中心 · F1 查看当前页面说明"
++
+ msgid "帮助文档"
+ msgstr "帮助文档"
+ 
+@@ -998,6 +1046,9 @@ msgstr "当前环境不支持系统文件夹选择器，请手动输入路径。
+ msgid "当前目录"
+ msgstr "当前目录"
+ 
++msgid "当前脚本，包含指令，不计空白和节点标记"
++msgstr "当前脚本，包含指令，不计空白和节点标记"
++
+ msgid "当前预览变量"
+ msgstr "当前预览变量"
+ 
+@@ -1052,6 +1103,9 @@ msgstr "手动触发下一句"
+ msgid "手动输入 ID"
+ msgstr "手动输入 ID"
+ 
++msgid "打开作品库"
++msgstr "打开作品库"
++
+ msgid "打开安装目录"
+ msgstr "打开安装目录"
+ 
+@@ -1115,6 +1169,9 @@ msgstr "提前结束当前被调用的场景并回到调用处。返回值会写
+ msgid "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ msgstr "提前结束被调用的场景并回到调用处，可带回一个返回值"
+ 
++msgid "提示"
++msgstr "提示"
++
+ msgid "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ msgstr "提示：先设置立绘/背景，再应用动画，否则找不到目标。"
+ 
+@@ -1133,6 +1190,12 @@ msgstr "提示按钮文本"
+ msgid "搜索选项"
+ msgstr "搜索选项"
+ 
++msgid "撤销"
++msgstr "撤销"
++
++msgid "撤销本场景上一步修改，不自动保存"
++msgstr "撤销本场景上一步修改，不自动保存"
++
+ msgid "播放一小段视频"
+ msgstr "播放一小段视频"
+ 
+@@ -1172,6 +1235,9 @@ msgstr "效果选项"
+ msgid "文件为空，请重新选择。"
+ msgstr "文件为空，请重新选择。"
+ 
++msgid "文件冲突"
++msgstr "文件冲突"
++
+ msgid "文件名"
+ msgstr "文件名"
+ 
+@@ -1346,6 +1412,12 @@ msgstr "替换 UI 样式标签"
+ msgid "替换同目标动画"
+ msgstr "替换同目标动画"
+ 
++msgid "未保存"
++msgstr "未保存"
++
++msgid "未保存草稿"
++msgstr "未保存草稿"
++
+ msgid "未找到匹配文件"
+ msgstr "未找到匹配文件"
+ 
+@@ -1376,6 +1448,9 @@ msgstr "本句执行后等待"
+ msgid "本场景内唯一的标签名"
+ msgstr "本场景内唯一的标签名"
+ 
++msgid "本机草稿"
++msgstr "本机草稿"
++
+ msgid "条件执行"
+ msgstr "条件执行"
+ 
+@@ -1466,12 +1541,21 @@ msgstr "正则标记"
+ msgid "正在上传"
+ msgstr "正在上传"
+ 
++msgid "正在保存"
++msgstr "正在保存"
++
++msgid "正在读取"
++msgstr "正在读取"
++
+ msgid "正在读取…"
+ msgstr "正在读取…"
+ 
+ msgid "正在读取用户数据设置"
+ msgstr "正在读取用户数据设置"
+ 
++msgid "正在输入，请先完成候选文字"
++msgstr "正在输入，请先完成候选文字"
++
+ msgid "正常"
+ msgstr "正常"
+ 
+@@ -1481,6 +1565,12 @@ msgstr "正片叠底"
+ msgid "此指令将结束游戏"
+ msgstr "此指令将结束游戏"
+ 
++msgid "比较版本"
++msgstr "比较版本"
++
++msgid "比较版本…"
++msgstr "比较版本…"
++
+ msgid "永不换行"
+ msgstr "永不换行"
+ 
+@@ -1544,6 +1634,9 @@ msgstr "添加动画帧"
+ msgid "添加参数"
+ msgstr "添加参数"
+ 
++msgid "添加对白"
++msgstr "添加对白"
++
+ msgid "添加属性"
+ msgstr "添加属性"
+ 
+@@ -1562,6 +1655,9 @@ msgstr "添加语句"
+ msgid "添加选项"
+ msgstr "添加选项"
+ 
++msgid "添加选项、分支对白和汇合"
++msgstr "添加选项、分支对白和汇合"
++
+ msgid "清除当前舞台的特殊效果"
+ msgstr "清除当前舞台的特殊效果"
+ 
+@@ -1628,6 +1724,15 @@ msgstr "点击或拖拽文件至此上传"
+ msgid "点状电影滤镜"
+ msgstr "点状电影滤镜"
+ 
++msgid "版本与恢复"
++msgstr "版本与恢复"
++
++msgid "版本与恢复…"
++msgstr "版本与恢复…"
++
++msgid "版本冲突"
++msgstr "版本冲突"
++
+ msgid "特效来源"
+ msgstr "特效来源"
+ 
+@@ -1781,6 +1886,9 @@ msgstr "立绘插图的ID"
+ msgid "立绘清除参数"
+ msgstr "立绘清除参数"
+ 
++msgid "第 {0} 行"
++msgstr "第 {0} 行"
++
+ msgid "等待"
+ msgstr "等待"
+ 
+@@ -1910,9 +2018,15 @@ msgstr "背景音乐"
+ msgid "背景颜色"
+ msgstr "背景颜色"
+ 
++msgid "脚本有错误 · 保存与预览暂停"
++msgstr "脚本有错误 · 保存与预览暂停"
++
+ msgid "脚本编辑器"
+ msgstr "脚本编辑器"
+ 
++msgid "脚本诊断（{0}）"
++msgstr "脚本诊断（{0}）"
++
+ msgid "自动"
+ msgstr "自动"
+ 
+@@ -1961,9 +2075,6 @@ msgstr "获取输入"
+ msgid "蓝色通道"
+ msgstr "蓝色通道"
+ 
+-msgid "行脚本"
+-msgstr "行脚本"
+-
+ msgid "补充"
+ msgstr "补充"
+ 
+@@ -2063,6 +2174,9 @@ msgstr "语音音量"
+ msgid "请使用不含脚本分隔符的名称。"
+ msgstr "请使用不含脚本分隔符的名称。"
+ 
++msgid "请先处理未保存的文件或预览问题"
++msgstr "请先处理未保存的文件或预览问题"
++
+ msgid "请先进入素材目录，逐个预览文件的删除影响。"
+ msgstr "请先进入素材目录，逐个预览文件的删除影响。"
+ 
+@@ -2078,6 +2192,9 @@ msgstr "请输入或选择字体名称"
+ msgid "请输入搜索提示词..."
+ msgstr "请输入搜索提示词..."
+ 
++msgid "读取中"
++msgstr "读取中"
++
+ msgid "调整前景图片"
+ msgstr "调整前景图片"
+ 
+@@ -2108,6 +2225,9 @@ msgstr "调用场景，新场景结束后返回父场景"
+ msgid "调用引擎内置复杂动画"
+ msgstr "调用引擎内置复杂动画"
+ 
++msgid "调试"
++msgstr "调试"
++
+ msgid "调试变量"
+ msgstr "调试变量"
+ 
+@@ -2126,6 +2246,9 @@ msgstr "起点回弹"
+ msgid "起点弹跳"
+ msgstr "起点弹跳"
+ 
++msgid "跟随系统"
++msgstr "跟随系统"
++
+ msgid "跨语句动画"
+ msgstr "跨语句动画"
+ 
+@@ -2312,6 +2435,12 @@ msgstr "配置模板"
+ msgid "配置目录"
+ msgstr "配置目录"
+ 
++msgid "重做"
++msgstr "重做"
++
++msgid "重做本场景修改，不自动保存"
++msgstr "重做本场景修改，不自动保存"
++
+ msgid "重命名"
+ msgstr "重命名"
+ 
+@@ -2342,6 +2471,9 @@ msgstr "鉴赏系列"
+ msgid "鉴赏音乐"
+ msgstr "鉴赏音乐"
+ 
++msgid "错误"
++msgstr "错误"
++
+ msgid "长效"
+ msgstr "长效"
+ 
+diff --git a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+index ceb1bfab1b613dd15844e4cac3f9f4dd3eb3ee45..3f5d226aa20274476e929a1f09f14a55156c632e 100644
+--- a/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
++++ b/packages/origine2/src/pages/editor/EditorSidebar/EditorSidebar.tsx
+@@ -269,7 +269,7 @@ export default function EditorSideBar() {
+             <Button
+               appearance="subtle"
+               icon={isEnableLivePreview ? <LiveIcon /> : <LiveOffIcon />}
+-              title={isEnableLivePreview ? "保存后自动预览已开启；未保存草稿不会预览" : "保存后自动预览已关闭，可使用保存并预览当前句"}
++              title={isEnableLivePreview ? t`保存后自动预览已开启；未保存草稿不会预览` : t`保存后自动预览已关闭，可使用保存并预览当前句`}
+               onClick={() => updateIsEnableLivePreview(!isEnableLivePreview)}
+             />
+           </div>
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 61dcd964d8e47e3e402ab855f801f7872666af87..895a4a736d66782213bc68a99740ca82f7528d89 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -688,10 +688,10 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+       if (index >= 0) rowVirtualizer.scrollToIndex(index, { align: 'center' });
+     }} />
+     <div className={styles.branchTools}>
+-      <button type="button" onClick={() => addNewSentenceAttach('say:;')} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>添加对白</button>
+-      <button type="button" title="添加选项、分支对白和汇合" onClick={() => openBranchWizard()} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建选择分支</button>
+-      <button type="button" title="两个话题、逐轮回复和固定出口" onClick={() => openBranchWizard(undefined, 'dialogue')}
+-        disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>创建短对话</button>
++      <button type="button" onClick={() => addNewSentenceAttach('say:;')} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>{t`添加对白`}</button>
++      <button type="button" title={t`添加选项、分支对白和汇合`} onClick={() => openBranchWizard()} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>{t`创建选择分支`}</button>
++      <button type="button" title={t`两个话题、逐轮回复和固定出口`} onClick={() => openBranchWizard(undefined, 'dialogue')}
++        disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)}>{t`创建短对话`}</button>
+     </div>
+     {locatedSourceValid && locatedSource && !locatedSource.edit && <div className={styles.sourceLocation}>
+       <span role="status" aria-live="polite">{locatedSource.returned ? '已返回原对白' : '已定位来源'} · 第 {locatedSource.startLine + 1} 行</span>
+diff --git a/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx b/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
+index 74f084771e2e5792b9486ca31a1384922ce0897d..8dcebcf8ca30588551dc86e6251c7554b08df6d8 100644
+--- a/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
++++ b/packages/origine2/src/pages/editor/MainArea/EditorToolbar.tsx
+@@ -48,20 +48,20 @@ export default function EditorToolbar() {
+ 
+   return <div className={s.toolbar}>
+     <button type="button" aria-pressed={isShowDebugger} className={s.toolbar_button+ ' ' + (isShowDebugger  ? s.toolbar_button_active : '')} onClick={()=>switchDebugger()}>
+-      <Terminal theme="outline" size="20" fill={isShowDebugger ? 'var(--primary)' : "var(--text)"} strokeWidth={3}/>
+-      调试
++      <Terminal theme="outline" size="20" fill="currentColor" strokeWidth={3}/>
++      {t`调试`}
+     </button>
+-    <div className={s.toolbar_button} title="当前脚本，包含指令，不计空白和节点标记">
+-      <DataSheet theme="outline" size="20" fill="var(--text)" strokeWidth={3}/>
+-      {lineNumString} {t`行脚本`}, {textNumString} {t`个字`}
++    <div className={s.toolbar_button} title={t`当前脚本，包含指令，不计空白和节点标记`}>
++      <DataSheet theme="outline" size="20" fill="currentColor" strokeWidth={3}/>
++      {t`${lineNumString} 行脚本，${textNumString} 个字`}
+     </div>
+     <button type="button" aria-pressed={isCodeMode} onClick={handleSetCodeMode} className={s.toolbar_button + ' ' + (isCodeMode ? s.toolbar_button_active : '')}
+       style={{marginLeft: 'auto'}}>
+-      <FileCodeOne theme="outline" size="20" fill={isCodeMode ? 'var(--primary)' : "var(--text)"} strokeWidth={3}/>
++      <FileCodeOne theme="outline" size="20" fill="currentColor" strokeWidth={3}/>
+       {t`脚本编辑器`}
+     </button>
+     <button type="button" aria-pressed={!isCodeMode} onClick={handleSetGraphMode} className={s.toolbar_button + ' ' + (!isCodeMode ? s.toolbar_button_active : '')}>
+-      <ListView theme="outline" size="20" fill={isCodeMode ? "var(--text)" : 'var(--primary)'} strokeWidth={3}/>
++      <ListView theme="outline" size="20" fill="currentColor" strokeWidth={3}/>
+       {t`图形编辑器`}
+     </button>
+   </div>;
+diff --git a/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss b/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss
+index bc1d34b82ad056219a8e17043a8a25ec14778688..e9ba12c940bcf4cd7ee82af69a632adbead0607c 100644
+--- a/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss
++++ b/packages/origine2/src/pages/editor/MainArea/editorToolbar.module.scss
+@@ -38,6 +38,7 @@ button.toolbar_button:hover {
+ }
+ 
+ .toolbar_button_active {
++  @media (forced-colors: active) { text-decoration: underline; text-underline-offset: 3px; }
+   background: var(--bg-button-hover);
+   color: var(--primary);
+ }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+index df935357e930438fd03492d86c8e5e45ee51793c..237e625955428aeab9189b7d4242b894b35efdf5 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+@@ -1,33 +1,43 @@
+ import { useState } from 'react';
++import { t } from '@lingui/macro';
+ import type { DocumentState, SceneDocument } from './sceneDocument';
+ import styles from './documentBar.module.scss';
+ import { pendingScenePaths } from './sceneDocumentRegistry';
+ import { DraftRecovery } from './DraftRecovery';
+ 
+-const labels = { loading: '正在读取', saved: '已保存', dirty: '未保存草稿', saving: '正在保存', conflict: '文件冲突', error: '操作失败' };
+ export function DocumentBar({ document, state, onLocate, onRegisterNodes, onSaveAndPreview }: { document: SceneDocument; state: DocumentState; onLocate?: (line: number, column: number) => void; onRegisterNodes?: () => void; onSaveAndPreview?: () => Promise<boolean> }) {
+   const [panel, setPanel] = useState<{ owner: SceneDocument; compare: boolean }>();
++  const labels = {
++    loading: t`正在读取`, saved: t`已保存`, dirty: t`未保存草稿`,
++    saving: t`正在保存`, conflict: t`文件冲突`, error: t`操作失败`,
++  };
+   const conflict = state.status === 'conflict' || state.status === 'error';
+   return <div className={styles.bar} data-status={state.status}>
+-    <div role="status" aria-live="polite"><strong>{labels[state.status]}</strong>{!state.analysis.valid ? <span>脚本有错误 · 保存与预览暂停</span> : state.analysis.hasAdvanced && <span>含高级代码 · 预览暂停</span>}{state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>请先处理未保存的文件或预览问题 {pendingScenePaths(document.gameName).join('、')}</span>}{state.message && <span>{state.message}</span>}{state.recoveryWarning && <span>{state.recoveryWarning}</span>}</div>
++    <div role="status" aria-live="polite">
++      <strong>{labels[state.status]}</strong>
++      {!state.analysis.valid ? <span>{t`脚本有错误 · 保存与预览暂停`}</span> : state.analysis.hasAdvanced && <span>{t`含高级代码 · 预览暂停`}</span>}
++      {state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>{t`请先处理未保存的文件或预览问题`} {pendingScenePaths(document.gameName).join('、')}</span>}
++      {state.message && <span>{state.message}</span>}
++      {state.recoveryWarning && <span>{state.recoveryWarning}</span>}
++    </div>
+     <div className={styles.actions}>
+-      {state.isComposing && <span role="status">正在输入，请先完成候选文字</span>}
+-      <button type="button" disabled={state.isComposing || !state.canUndo} onClick={() => document.undo()} title="撤销本场景上一步修改，不自动保存">撤销</button>
+-      <button type="button" disabled={state.isComposing || !state.canRedo} onClick={() => document.redo()} title="重做本场景修改，不自动保存">重做</button>
+-      <button type="button" disabled={state.isComposing || !state.revision || ['saved', 'loading', 'saving', 'conflict'].includes(state.status)} onClick={() => void document.save()}>保存脚本</button>
+-      {onSaveAndPreview && <button type="button" className={styles.previewAction} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)} title="保存并预览当前句（Ctrl+Shift+Enter）" onClick={() => void onSaveAndPreview()}>保存并预览当前句</button>}
++      {state.isComposing && <span role="status">{t`正在输入，请先完成候选文字`}</span>}
++      <button type="button" disabled={state.isComposing || !state.canUndo} onClick={() => document.undo()} title={t`撤销本场景上一步修改，不自动保存`}>{t`撤销`}</button>
++      <button type="button" disabled={state.isComposing || !state.canRedo} onClick={() => document.redo()} title={t`重做本场景修改，不自动保存`}>{t`重做`}</button>
++      <button type="button" disabled={state.isComposing || !state.revision || ['saved', 'loading', 'saving', 'conflict'].includes(state.status)} onClick={() => void document.save()}>{t`保存脚本`}</button>
++      {onSaveAndPreview && <button type="button" className={styles.previewAction} disabled={state.isComposing || !state.revision || ['loading', 'saving', 'conflict'].includes(state.status)} title={t`保存并预览当前句（Ctrl+Shift+Enter）`} onClick={() => void onSaveAndPreview()}>{t`保存并预览当前句`}</button>}
+       {conflict && state.revision && <button type="button" className={styles.previewAction} disabled={state.isComposing}
+-        onClick={() => setPanel({ owner: document, compare: true })}>比较版本…</button>}
++        onClick={() => setPanel({ owner: document, compare: true })}>{t`比较版本…`}</button>}
+       <button type="button" aria-haspopup="dialog" disabled={state.isComposing || ['loading', 'saving'].includes(state.status)}
+-        onClick={() => setPanel({ owner: document, compare: false })}>版本与恢复…</button>
++        onClick={() => setPanel({ owner: document, compare: false })}>{t`版本与恢复…`}</button>
+     </div>
+     {panel?.owner === document && <DraftRecovery document={document} state={state} compare={panel.compare}
+       onRegisterNodes={onRegisterNodes} onClose={() => setPanel(undefined)} />}
+     {state.analysis.diagnostics.length > 0 && <details className={styles.diagnostics} open={!state.analysis.valid}>
+-      <summary>脚本诊断（{state.analysis.diagnostics.length}）</summary>
++      <summary>{t`脚本诊断（${state.analysis.diagnostics.length}）`}</summary>
+       <ul>{state.analysis.diagnostics.map((item, index) => <li key={`${item.code}-${item.range.start.offset}-${index}`} data-severity={item.severity}>
+-        {onLocate ? <button type="button" onClick={() => onLocate(item.range.start.line, item.range.start.column)}>第 {item.range.start.line} 行</button> : <strong>第 {item.range.start.line} 行</strong>}
+-        {' '}{item.severity === 'error' ? '错误' : '提示'}：{item.message}
++        {onLocate ? <button type="button" onClick={() => onLocate(item.range.start.line, item.range.start.column)}>{t`第 ${item.range.start.line} 行`}</button> : <strong>{t`第 ${item.range.start.line} 行`}</strong>}
++        {' '}{item.severity === 'error' ? t`错误` : t`提示`}：{item.message}
+       </li>)}</ul>
+     </details>}
+   </div>;
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx b/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
+index 231d9db17edec4d16a0ff7df6277c479c2ddb9c1..ee22c197719a2e70c136d1f3d916963a8ea2a642 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/FileToolbar.tsx
+@@ -1,4 +1,5 @@
+ import { type ReactNode, useEffect, useState } from 'react';
++import { t } from '@lingui/macro';
+ import { Button } from '@fluentui/react-components';
+ import { ArrowRedo16Regular, ArrowUndo16Regular } from '@fluentui/react-icons';
+ import { DraftRecovery } from './DraftRecovery';
+@@ -8,9 +9,12 @@ import type { BufferedTextFile } from './bufferedTextFile';
+ import styles from './fileToolbar.module.scss';
+ 
+ interface Props { file: BufferedTextFile; state: TextDocumentState; children?: ReactNode; saveLabel?: string; savedLabel?: string }
+-const labels = { loading: '读取中', dirty: '未保存', saving: '保存中', saved: '已保存', conflict: '版本冲突', error: '保存失败' };
+ 
+-export function FileToolbar({ file, state, children, saveLabel = '保存', savedLabel }: Props) {
++export function FileToolbar({ file, state, children, saveLabel = t`保存`, savedLabel }: Props) {
++  const labels = {
++    loading: t`读取中`, dirty: t`未保存`, saving: t`保存中`,
++    saved: t`已保存`, conflict: t`版本冲突`, error: t`保存失败`,
++  };
+   const [versions, setVersions] = useState<'compare' | 'list'>();
+   const [recoverable, setRecoverable] = useState(false);
+   const busy = state.isComposing || state.status === 'saving';
+@@ -33,15 +37,15 @@ export function FileToolbar({ file, state, children, saveLabel = '保存', saved
+   return <>
+     <div className={styles.editorToolbar}>
+       {children}
+-      <Button size="small" appearance="subtle" aria-label="撤销" title="撤销" icon={<ArrowUndo16Regular />}
++      <Button size="small" appearance="subtle" aria-label={t`撤销`} title={t`撤销`} icon={<ArrowUndo16Regular />}
+         disabled={state.isComposing || !state.canUndo} onClick={() => file.history('undo')} />
+-      <Button size="small" appearance="subtle" aria-label="重做" title="重做" icon={<ArrowRedo16Regular />}
++      <Button size="small" appearance="subtle" aria-label={t`重做`} title={t`重做`} icon={<ArrowRedo16Regular />}
+         disabled={state.isComposing || !state.canRedo} onClick={() => file.history('redo')} />
+       <span className={styles.status} role="status" data-status={state.status} title={file.path}>{state.status === 'saved' && savedLabel ? savedLabel : labels[state.status]}</span>
+-      {conflict ? <Button size="small" appearance="primary" disabled={busy} onClick={() => void review('compare')}>比较版本</Button>
++      {conflict ? <Button size="small" appearance="primary" disabled={busy} onClick={() => void review('compare')}>{t`比较版本`}</Button>
+         : <Button size="small" disabled={busy || state.status === 'saved'} onClick={() => void file.flush(true)}>{saveLabel}</Button>}
+       <Button size="small" appearance={recoverable ? 'primary' : 'subtle'} disabled={busy}
+-        onClick={() => void review('list')}>{recoverable ? '本机草稿' : '版本与恢复'}</Button>
++        onClick={() => void review('list')}>{recoverable ? t`本机草稿` : t`版本与恢复`}</Button>
+     </div>
+     {message && <div role="alert" className={styles.message}>{message}</div>}
+     {versions && <DraftRecovery document={file.document} state={state} fileName={file.path.split('/').pop()}
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+index 232db39f6330f6ebebe7ddd84928f135b89b3f81..43a45e40d32b16ace6c4b65eb659e51a8ce32739 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
++++ b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+@@ -18,6 +18,9 @@
+   button:not(:global(.monaco-editor) *) { cursor: pointer; font: inherit; font-size: 13px; border: 1px solid var(--mn-border); border-radius: 7px; background: var(--bg-card, white); color: inherit; padding: 6px 10px; min-height: 32px; }
+   button:not(:global(.monaco-editor) *):hover:enabled { background: var(--bg-button-hover); border-color: var(--primary); }
+   button:not(:global(.monaco-editor) *):disabled { opacity: .5; cursor: default; }
++  @media (forced-colors: active) {
++    button:not(:global(.monaco-editor) *):disabled { color: GrayText; opacity: 1; }
++  }
+   button:not(:global(.monaco-editor) *):focus-visible { outline: 2px solid var(--mn-focus); outline-offset: 2px; }
+ }
+ .actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+diff --git a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+index 6b5986af880fb2564875eb71db6616ff28526c9c..488e5a400a43eab2dd4954fd8257b4626d93a1a6 100644
+--- a/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/Topbar.tsx
+@@ -95,7 +95,7 @@ export default function TopBar() {
+ 
+   return <div className={styles.editor_topbar}>
+     <Toolbar>
+-      {studio ? <ToolbarButton onClick={backToDashboard} title="打开作品库" aria-label="打开作品库" className={styles.library}>
++      {studio ? <ToolbarButton onClick={backToDashboard} title={t`打开作品库`} aria-label={t`打开作品库`} className={styles.library}>
+         <svg width="27" height="26" viewBox="0 0 31 30" aria-hidden="true">
+           <path d="M2 5q8-1 12 4v17Q9 22 2 23zM29 5q-8-1-12 4v17q5-4 12-3z" fill="currentColor"/>
+           <path d="M21 4v10l2.7-2.2L26.5 14V3z" fill="#82adff"/>
+@@ -156,7 +156,7 @@ export default function TopBar() {
+         </MenuTrigger>
+         <MenuPopover>
+           <MenuList>
+-            {getDesktopBridge()?.studio && <MenuItem onClick={() => setAppearance('system', updateIsDarkMode)}>跟随系统</MenuItem>}
++            {getDesktopBridge()?.studio && <MenuItem onClick={() => setAppearance('system', updateIsDarkMode)}>{t`跟随系统`}</MenuItem>}
+             <MenuItem onClick={() => setAppearance('light', updateIsDarkMode)}>{t`浅色`}</MenuItem>
+             <MenuItem onClick={() => setAppearance('dark', updateIsDarkMode)}>{t`深色`}</MenuItem>
+           </MenuList>
+@@ -166,8 +166,8 @@ export default function TopBar() {
+       {studio ? <ToolbarButton
+         icon={<BookQuestionMark24Regular/>}
+         onClick={() => void studio('help', 'home')}
+-        title="帮助中心 · F1 查看当前页面说明">
+-        帮助中心
++        title={t`帮助中心 · F1 查看当前页面说明`}>
++        {t`帮助中心`}
+       </ToolbarButton> : <>
+       <ToolbarButton
+         icon={<Github />}
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx b/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx
+index 03f3f9520a0d444f212a9ce7beaec19c172e6a30..2cb70e779968990e1d61279ba507790698f368b8 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/components/IconWithTextItemSmall.tsx
+@@ -3,11 +3,11 @@ import s from './iconWithTextItem.module.scss';
+ 
+ export function IconWithTextItemSmall(props: { icon: ReactNode, text: ReactNode, onClick?: () => void }) {
+   return <button type="button" onClick={()=>props?.onClick?.()} className={s.wrapperS}>
+-    <div className={s.iconS}>
++    <span className={s.iconS} aria-hidden>
+       {props.icon}
+-    </div>
+-    <div className={s.textS}>
++    </span>
++    <span className={s.textS}>
+       {props.text}
+-    </div>
++    </span>
+   </button>;
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/TabItem.tsx b/packages/origine2/src/pages/editor/Topbar/components/TabItem.tsx
+index c5b6bea0a8ee58bd6246c4ac1d111728024c0366..5c11141941d41129eebd248e362a7ce53138709c 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/TabItem.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/components/TabItem.tsx
+@@ -2,7 +2,7 @@ import s from '../tabs/topbarTabs.module.scss';
+ import {ReactNode} from "react";
+ 
+ export function TabItem(props: { children: ReactNode, title?: string | null }) {
+-  return <div className={s.tabItem}>
++  return <div className={s.tabItem} role={props.title ? 'group' : undefined} aria-label={props.title || undefined}>
+     <div>
+       {props.title && <div className={s.sidebar_gameconfig_title}>{props.title}</div>}
+       <div className={s.topbarTabItemContainer}>
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/TopbarTab.tsx b/packages/origine2/src/pages/editor/Topbar/components/TopbarTab.tsx
+index 9665d94c9e60968729452a8b4d8d9bdbdae0f528..beb22cc219ea0a75a77e77f3faa3b86e77a6081d 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/TopbarTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/components/TopbarTab.tsx
+@@ -1,28 +1,72 @@
+-import React, { ReactNode, useRef } from 'react';
+-import { useGameEditorContext } from '@/store/useGameEditorStore';
+-import styles from '../topbar.module.scss';
++import { ChevronLeft20Regular, ChevronRight20Regular } from '@fluentui/react-icons';
++import { t } from '@lingui/macro';
++import { FocusEvent, ReactNode, useCallback, useLayoutEffect, useRef, useState, WheelEvent } from 'react';
+ import s from './topbarTab.module.scss';
+ 
+-export default function TopbarTab(props: { children: ReactNode }) {
+-  const topbarTag = useRef<HTMLDivElement>(null);
+-  const currentTopbarTab = useGameEditorContext((state) => state.currentTopbarTab);
++export default function TopbarTab({ children }: { children: ReactNode }) {
++  const viewport = useRef<HTMLDivElement>(null);
++  const strip = useRef<HTMLDivElement>(null);
++  const [edges, setEdges] = useState({ left: false, right: false });
+ 
+-  const isAddSentenceActive = currentTopbarTab === 'addSentence';
++  const measure = useCallback(() => {
++    const view = viewport.current;
++    const row = strip.current;
++    if (!view || !row || !view.parentElement) return;
++    // Compare with the full available width, independent of the arrows.
++    // Otherwise adding the arrows would make a resized toolbar stay narrow.
++    const available = view.parentElement.clientWidth - (view.offsetWidth - view.clientWidth);
++    const overflow = row.scrollWidth > available + 1;
++    const left = overflow && view.scrollLeft > 1;
++    const right = overflow && view.scrollWidth - view.clientWidth - view.scrollLeft > 1;
++    setEdges(prev => prev.left === left && prev.right === right ? prev : { left, right });
++  }, []);
+ 
+-  const handleScroll = (event: React.WheelEvent<HTMLDivElement>) => {
+-    const element = topbarTag.current;
+-    if (!element) return;
+-    const x = element.scrollLeft;
+-    const deltaY = event.deltaY;
+-    const toX = x + deltaY;
+-    element.scrollTo(toX, 0);
+-  };
++  useLayoutEffect(() => {
++    const view = viewport.current;
++    const row = strip.current;
++    if (!view || !row) return;
++    const observer = new ResizeObserver(measure);
++    observer.observe(view);
++    observer.observe(row);
++    measure();
++    return () => observer.disconnect();
++  }, [measure]);
+ 
+-  const topbarTagClassName = s.tab + (isAddSentenceActive ? ' ' + styles.topbar_btn_special_active_topbar_tags : '');
++  function turn(direction: number) {
++    const view = viewport.current;
++    if (view) view.scrollBy({ left: direction * Math.max(1, view.clientWidth - 32) });
++  }
+ 
++  function revealFocus({ currentTarget, target }: FocusEvent<HTMLDivElement>) {
++    // Chromium leaves partially visible commands clipped when tabbing.
++    // Menus in a Fluent portal also bubble focus through this component.
++    if (currentTarget.contains(target) && target.matches(':focus-visible')) {
++      target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
++    }
++  }
++
++  function wheel(event: WheelEvent<HTMLDivElement>) {
++    const view = event.currentTarget;
++    if (event.ctrlKey || event.shiftKey || event.deltaX || view.scrollHeight > view.clientHeight) return;
++    if (event.target instanceof Element && event.target.closest('input, textarea, select, [role="listbox"]')) return;
++    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientWidth : 1;
++    view.scrollLeft += event.deltaY * unit;
++  }
++
++  const overflow = edges.left || edges.right;
+   return (
+-    <div className={topbarTagClassName} ref={topbarTag} onWheel={handleScroll}>
+-      {props.children}
++    <div className={s.tab}>
++      {overflow && <button type="button" className={s.turn} aria-label={t`向左滚动功能区`}
++        aria-disabled={!edges.left} onClick={() => turn(-1)}>
++        <ChevronLeft20Regular aria-hidden />
++      </button>}
++      <div className={s.viewport} ref={viewport} onScroll={measure} onWheel={wheel}>
++        <div className={s.strip} ref={strip} onFocus={revealFocus}>{children}</div>
++      </div>
++      {overflow && <button type="button" className={s.turn} aria-label={t`向右滚动功能区`}
++        aria-disabled={!edges.right} onClick={() => turn(1)}>
++        <ChevronRight20Regular aria-hidden />
++      </button>}
+     </div>
+   );
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss b/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss
+index 93f1cda2c462dc2a70d0238637d99babe03ab9ec..c7685b679bcbb11dc6669ff9f9ade0bd6584fa92 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/components/iconWithTextItem.module.scss
+@@ -44,11 +44,18 @@
+   margin-top: 3px;
+ }
+ 
+-.wrapperS{
++// Keep command names intact even at the minimum editor size.
++.wrapperS {
+   cursor: pointer;
+-  padding: 5px 13px;
++  width: 100%;
++  min-height: 26px;
++  padding: 5px clamp(4px, 4vw - 46px, 13px);
++  white-space: nowrap;
+   display: flex;
+   align-items: center;
++  border-radius: var(--radius-sm);
++
++  @media (max-height: 740px) { padding-block: 3px; }
+ }
+ 
+ .wrapperS:hover{
+@@ -65,3 +72,9 @@
+   margin-left: 4px;
+   font-size: 14px;
+ }
++
++@media (max-width: 1239px) {
++  .wrapperS { padding-inline: clamp(5px, 4vw - 35px, 13px); }
++  .iconS { display: none; }
++  .textS { margin-left: 0; }
++}
+diff --git a/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss b/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss
+index aa1bb27a5d8f3476cae520d45d6969e3a44b294d..6811403b51aa77e05d46f8798e3e0e389cfe83ed 100644
+--- a/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/components/topbarTab.module.scss
+@@ -1,36 +1,57 @@
+ .tab {
+-  box-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.14);
+-  //border: var(--border-md);
++  display: flex;
++  min-height: 125px;
++  margin: 0 4px 8px;
+   border-radius: var(--radius-md);
+   background: var(--bg-card);
+-  min-height: 125px;
++  box-shadow: var(--shadow-sm);
++}
++
++.viewport {
++  flex: 1;
++  min-width: 0;
+   overflow: auto;
+-  display: flex;
+-  margin: 0 4px 8px 4px;
+-  padding: 4px 4px 0;
++  scroll-padding-inline: 4px;
++  scrollbar-width: thin;
++  scrollbar-color: var(--bg-scrollbar-thumb) var(--bg-scrollbar);
+ 
+-  &::-webkit-scrollbar {
+-    //width: 3px;
+-    height: 6px;
+-  }
++  .strip button:focus-visible { outline-offset: -2px; }
++}
+ 
+-  &::-webkit-scrollbar-thumb {
+-    background-color: var(--bg-scrollbar-thumb);
+-    background-clip: content-box;
+-    border-radius: var(--radius-md);
+-    border: 2px solid transparent;
+-  }
++.strip {
++  box-sizing: border-box;
++  display: flex;
++  width: max-content;
++  min-height: 100%;
++  padding: 4px 4px 0;
++}
+ 
+-  &::-webkit-scrollbar-track {
+-    background-color: transparent;
+-  }
++.turn {
++  display: grid;
++  place-items: center;
++  width: 28px;
++  flex-shrink: 0;
++  border: 0;
++  padding: 0;
++  background: none;
++  color: var(--primary);
++  cursor: pointer;
+ 
+-  &:hover::-webkit-scrollbar-thumb {
+-    background-color: var(--bg-scrollbar-thumb-hover);
++  &:first-child { border-right: var(--border-sm); }
++  &:last-child { border-left: var(--border-sm); }
++  &:hover { background: var(--bg-button-hover); }
++  &[aria-disabled='true'] {
++    background: none;
++    color: var(--text-sub);
++    cursor: default;
++    svg { opacity: 0.55; }
+   }
+-
+-  & {
+-    scrollbar-width: thin; /* Firefox */
+-    scrollbar-color: var(--bg-scrollbar-thumb) var(--bg-scrollbar); /* Firefox */
++  .tab &:focus-visible { outline-offset: -3px; }
++  @media (forced-colors: active) {
++    color: ButtonText;
++    &[aria-disabled='true'] {
++      color: GrayText;
++      svg { opacity: 1; }
++    }
+   }
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx b/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx
+index ba8fd2f55f161a972a2cd39e4e9efaa0ffe64dfb..053d0b45a8161c9bde61f1380242fcb202a762a2 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/AddSentence/AddSentenceTab.tsx
+@@ -39,8 +39,7 @@ export function AddSentenceTab() {
+   const btsBranch2 = pickSentenceType([commandType.label, commandType.jumpLabel, commandType.return]);
+   const btsExtra = pickSentenceType([commandType.unlockCg, commandType.unlockBgm]);
+   const btsSystem = pickSentenceType([commandType.getUserInput, commandType.setVar, commandType.showVars]);
+-  const btsSystem2 = pickSentenceType([commandType.wait, commandType.applyStyle, commandType.callSteam]);
+-  const btsSystem3 = pickSentenceType([commandType.end]);
++  const btsSystem2 = pickSentenceType([commandType.wait, commandType.applyStyle, commandType.callSteam, commandType.end]);
+ 
+   return <TopbarTab>
+     <TabItem title={t`常规演出`}>
+@@ -87,9 +86,6 @@ export function AddSentenceTab() {
+       <div>
+         {btsSystem2}
+       </div>
+-      <div>
+-        {btsSystem3}
+-      </div>
+     </TabItem>
+   </TopbarTab>;
+ }
+diff --git a/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss b/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss
+index b63aa3952113943b73fafc72d92e86fbaa0fc0bb..8f96f080c38cff7bc4e57c042e7ecc5cc79ccbba 100644
+--- a/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/tabs/topbarTabs.module.scss
+@@ -49,6 +49,11 @@
+   flex-shrink: 0;
+ }
+ 
++@media (max-height: 740px) {
++  .tabItem { margin-block: 2px; }
++  .sidebar_gameconfig_title { margin-bottom: 4px; }
++}
++
+ .topbarTabItemContainer {
+   display: flex;
+   justify-content: center;
+diff --git a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+index b2d7b99040cdba2656001c83738fc2c67d81a30b..33cb0ac365880e20ec86607b5458b93712c6d630 100644
+--- a/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
++++ b/packages/origine2/src/pages/editor/Topbar/topbar.module.scss
+@@ -103,10 +103,3 @@
+     transform: translate(0, -1px);
+   }
+ }
+-
+-.topbar_btn_special_active_topbar_tags {
+-  //border-top: 2px solid var(--primary) !important;
+-}
+-
+-
+-

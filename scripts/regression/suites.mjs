@@ -66,7 +66,7 @@ export const suites = [
   { id: 'test:game-pack-native', group: 'windows', type: 'windows', needs: ['player', 'studio', 'parser', 'playwright'],
     args: ['@player', '@studio'], after: ['desktop:verify', 'player:verify'] },
   { id: 'test:studio-experience-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
-    scenarios: ['experience'], needs: ['studio', 'player', 'playwright', 'local-browser'], port: '4897',
+    scenarios: ['experience'], zipOnlyScenario: 'experience-zip-only', needs: ['studio', 'player', 'playwright', 'local-browser'], port: '4897',
     args: ['@studio', '@player'], after: ['desktop:verify', 'player:verify'] },
   { id: 'test:studio-production-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
     scenarios: ['production'], alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4897',
@@ -74,8 +74,17 @@ export const suites = [
   { id: 'test:studio-blank-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
     scenarios: ['blank'], alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4897',
     args: ['@studio', '--blank', '@player'], after: ['desktop:verify', 'player:verify'] },
+  { id: 'test:studio-templates-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
+    scenarios: ['templates'], alias: 'test:studio-experience-native', needs: ['studio', 'playwright'], port: '4897',
+    args: ['@studio', '--templates'], after: ['desktop:verify'] },
+  { id: 'test:studio-json-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
+    scenarios: ['json'], alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4897',
+    args: ['@studio', '--json', '@player'], after: ['desktop:verify', 'player:verify'] },
+  { id: 'test:studio-flowchart-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
+    scenarios: ['flowchart'], zipOnlyScenario: 'flowchart-zip-only', alias: 'test:studio-experience-native', needs: ['studio', 'player', 'playwright'], port: '4897',
+    args: ['@studio', '--flowchart', '@player'], after: ['desktop:verify', 'player:verify'] },
   { id: 'test:studio-custom-native', group: 'windows', type: 'windows', evidenceDir: 'studio-experience',
-    scenarios: ['custom-engine'], alias: 'test:studio-experience-native', needs: ['studio', 'playwright', 'pwsh'], port: '4897',
+    scenarios: ['custom-engine'], zipOnlyScenario: 'custom-engine-zip-only', alias: 'test:studio-experience-native', needs: ['studio', 'playwright', 'pwsh'], port: '4897',
     args: ['@studio', '--custom-engine'], after: ['desktop:verify'] },
   ...['progress', 'calls', 'favorites'].map(mode => ({
     id: `test:player-${mode}-native`, alias: 'test:player-progress-native', group: 'windows', type: 'windows',
@@ -198,6 +207,17 @@ export function select(group, only, registry = suites) {
   }
   return available.filter(s => chosen.has(s.id) && !included.has(s.id))
     .map(s => s.after ? { ...s, after: s.after.map(id => included.get(id) ?? id) } : s);
+}
+
+export function selectStudioZips(selected) {
+  if (!selected.some(s => s.zipOnlyScenario)) {
+    throw new Error('--studio-zip-only 需要选择 Studio 发布、流程图或自带引擎测试');
+  }
+  // Keep different evidence names. A ZIP run cannot satisfy a directory
+  // check, even if it covers the same work and reaches the same ending.
+  return selected.map(s => s.zipOnlyScenario
+    ? { ...s, args: [...s.args, '--zip-only'], scenarios: [s.zipOnlyScenario] }
+    : s);
 }
 
 const runtime = readJson(path.join(root, 'scripts/desktop/runtime.lock.json')).electron;

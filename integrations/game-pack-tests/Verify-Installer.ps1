@@ -98,21 +98,35 @@ foreach ($record in (Read-InstallerRecords 'SELECT * FROM Component')) {
 }
 if ($condition -ne 'NOT EXISTINGPACKTYPE OR EXISTINGPACKTYPE = "MakeNovel.GamePackage"') { throw 'Unconditional file type change' }
 if ($dirs['PLAYERDIR'][0] -ne 'LocalAppDataFolder') { throw 'Expected a local user program directory' }
+# WiX warns about the default language on versioned TTF assets. Check the
+# resulting table, and ensure the game fonts stay private to the player.
+$tables = @(Read-InstallerRecords 'SELECT * FROM _Tables' | ForEach-Object { $_.StringData(1) })
+if ('Font' -in $tables -and @(Read-InstallerRecords 'SELECT * FROM Font').Count) {
+    throw 'Game assets must not register fonts with Windows'
+}
+$gameFonts = 0
 $contents = @{}
 $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($record in (Read-InstallerRecords 'SELECT * FROM File')) {
     $key = $record.StringData(1)
     $folder = $components[$record.StringData(2)]
     $name = $record.StringData(3).Split('|')[-1]
+    $parents = [Collections.Generic.HashSet[string]]::new()
     while ($folder -ne 'PLAYERDIR') {
+        if (-not $folder -or -not $dirs.ContainsKey($folder) -or -not $parents.Add($folder)) { throw "Invalid file directory for $key" }
         $name = $dirs[$folder][1] + '/' + $name
         $folder = $dirs[$folder][0]
+    }
+    if ($name -match '\.ttf$') {
+        if ($record.StringData(6) -ne '0') { throw "Unexpected language for $name" }
+        $gameFonts++
     }
     if ($key -cnotmatch '^(PlayerExe|F[0-9a-f]{24})$' -or $name -match '(^|/)\.\.?(/|$)|[:\\]') { throw "Unexpected entry $name" }
     if (-not $names.Add($name)) { throw "Duplicate file $name" }
     $contents[$key] = $name
 }
 if ($contents['PlayerExe'] -ne 'MakeNovel Player.exe') { throw 'Invalid main executable' }
+Write-Output "Verified $gameFonts neutral-language TTF assets and no font registrations."
 $keys = @{}
 foreach ($record in (Read-InstallerRecords 'SELECT * FROM Registry')) {
     if ($record.StringData(2) -ne '1' -or $record.StringData(3) -match 'UserChoice') { throw 'Unexpected registry entry' }

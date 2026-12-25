@@ -19,7 +19,7 @@ function harness(initial={}) {
     useState(initial){const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return [slots[index],value=>{slots[index]=typeof value==='function'?value(slots[index]):value;}];},
     useRef(initial){const index=cursor++;return slots[index]??(slots[index]={current:initial});},
     useEffect(effect,deps){const index=cursor++;const old=slots[index];if(!old||deps.some((v,i)=>v!==old.deps[i])){pending.push(()=>{old?.cleanup?.();slots[index]={deps,cleanup:effect()};});}},
-    render(disabled=false){globalThis.__importUi=h;cursor=0;h.tree=SaveImportPanel({status:h.status,disabled,onBusyChange:v=>h.busy.push(v)});
+    render(disabled=false){globalThis.__importUi=h;cursor=0;h.tree=SaveImportPanel({controls:h.controls,status:h.status,disabled,onBusyChange:v=>h.busy.push(v)});
       for(const node of nodes(h.tree)){if(node.props?.ref && !node.props.ref.current) node.props.ref.current=node.type==='dialog'?{open:false,showModal(){this.open=true;},close(){this.open=false;}}:{value:'',click(){}};}
       pending.splice(0).forEach(fn=>fn());return h.tree;},
     button(label){return nodes(h.tree).find(n=>n.type==='button'&&text(n)===label);},
@@ -28,6 +28,60 @@ function harness(initial={}) {
   };
   Object.assign(h,initial);h.render();return h;
 }
+
+const controls = { title: '清除或还原数据', settings: '还原默认设置', saves: '清除所有存档', all: '重置本版数据' };
+for (const [kind, confirm] of [['saves', '保留副本并清除'], ['all', '保留副本并重置']]) {
+  test(kind + ' reset is reviewed, cancellable and can commit only the chosen scope', async () => {
+    const prepared = Object.freeze({ ...plan, reset: kind });
+    const h = harness({
+      controls,
+      reset: async scope => { assert.equal(scope, kind); return prepared; },
+    });
+    const review = async () => {
+      h.button(controls[kind]).props.onClick();
+      await tick();
+      h.render();
+      assert.equal(h.button('保留副本并恢复'), undefined);
+      assert.match(text(h.tree), /2 个存档/);
+      assert.match(text(h.tree), kind === 'saves' ? /保留收藏/ : /同时重置收藏/);
+    };
+    await review();
+    h.button('取消').props.onClick();
+    h.render();
+    assert.equal(h.button(confirm), undefined);
+    assert.deepEqual(h.commits, []);
+    await review();
+    h.commit = async value => {
+      h.commits.push(value);
+      return { reset: kind, beforeBackupKey: 'undo', restartRequired: true, recordCount: 0 };
+    };
+    const accept = h.button(confirm).props.onClick;
+    accept();
+    accept();
+    await tick();
+    h.render();
+    assert.equal(h.commits.length, 1);
+    assert.strictEqual(h.commits[0], prepared);
+    h.button('下载操作前备份').props.onClick();
+    await tick();
+    assert.equal(h.downloads[0][1], 'makenovel-before-reset');
+    assert.ok(h.button('重新启动游戏'));
+  });
+}
+test('reset is blocked in previews, read-only and unverified games and after a failed check', async () => {
+  for (const state of [{ readOnly: true }, { status: { preview: true } }, { status: { ready: false } }]) {
+    const h = harness({ ...state, controls });
+    assert.equal(h.button(controls.all).props.disabled, true);
+    assert.equal(h.button(controls.saves).props.disabled, true);
+  }
+  const h = harness({ controls, reset: async () => { throw Error('无可用副本'); } });
+  h.button(controls.saves).props.onClick();
+  await tick();
+  h.render();
+  assert.match(text(h.tree), /无可用副本/);
+  assert.equal(h.button('保留副本并清除'), undefined);
+  assert.deepEqual(h.commits, []);
+});
 
 test('file preflight does not write; confirmation displays replacement and ignored scope',async()=>{
   const h=harness();h.choose();await tick();h.render();

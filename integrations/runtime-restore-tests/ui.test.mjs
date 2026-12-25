@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 const h = {};
 globalThis.__saveUiHarness = h;
-const ui = await import(pathToFileURL(process.env.SAVE_UI_TEST_BUNDLE));
+const bundle = await import(pathToFileURL(process.env.SAVE_UI_TEST_BUNDLE));
+const renderSlots = component => () => {
+  const page = component();
+  h.cursor = 0;
+  return page.type(page.props);
+};
+const ui = { ...bundle, Save: renderSlots(bundle.Save), Load: renderSlots(bundle.Load) };
 const deferred = () => {
   let resolve;
   const promise = new Promise((r) => (resolve = r));
@@ -43,6 +49,7 @@ beforeEach(() => {
   };
   h.stage = { enableFilm: "" };
   h.effects = [];
+  h.stateValues = [{ page: 1, failed: false }];
   h.events = [];
   h.persist = 0;
   h.errors = [];
@@ -64,6 +71,62 @@ beforeEach(() => {
     return true;
   };
   h.dialog = undefined;
+});
+test("a slow or failed read never offers unverified slots for writing", async () => {
+  h.stateValues = [];
+  const wait = deferred();
+  h.read = () => wait.promise;
+  const pending = byKey(ui.Save(), "saveElement_1");
+  h.effects[0]();
+  assert.equal(pending.props.disabled, true);
+  await pending.props.onClick();
+  assert.deepEqual(h.calls, []);
+  wait.resolve();
+  await Promise.resolve();
+  assert.equal(byKey(ui.Save(), "saveElement_1").props.disabled, false);
+  h.stateValues = [{ page: 1, failed: true }];
+  assert.equal(byKey(ui.Save(), "saveElement_1"), undefined);
+  const retry = find(ui.Save(), n => n.props?.children === "slots.retry");
+  retry.props.onClick();
+  assert.equal(byKey(ui.Save(), "saveElement_1").props.disabled, true);
+});
+test("an invalid stored page cannot expose quick save or out-of-range slots", () => {
+  for (const value of [0, -1, 1.5, 21, NaN, "2", null]) {
+    h.state.userData.optionData.slPage = value;
+    const menu = ui.Save();
+    assert.equal(byKey(menu, "saveElement_1").props.disabled, false);
+    assert.equal(byKey(menu, "saveElement_0"), undefined);
+    assert.equal(byKey(menu, "saveElement_201"), undefined);
+  }
+});
+test("reviewed empty and occupied slots pass their original value to the writer", async () => {
+  const seen = [];
+  h.save = async (...args) => { seen.push(args); return true; };
+  await byKey(ui.Save(), "saveElement_1").props.onClick();
+  const previous = savePreview();
+  h.state.saveData.saveData[1] = previous;
+  await byKey(ui.Save(), "saveElement_1").props.onClick();
+  assert.equal(h.dialog.title, "覆盖存档 1？");
+  assert.equal(h.dialog.leftText, "saving.overwrite");
+  assert.equal(h.dialog.rightText, "saving.cancel");
+  h.state.saveData.saveData[1] = { ...previous, saveTime: "changed" };
+  await h.dialog.leftFunc();
+  assert.deepEqual(seen, [[1, null], [1, previous]]);
+});
+test("a missing load slot is disabled and previews cannot load a remote image", async () => {
+  const empty = byKey(ui.Load(), "loadElement_1");
+  assert.equal(empty.props.disabled, true);
+  await empty.props.onClick();
+  assert.deepEqual(h.calls, []);
+  const preview = h.state.saveData.saveData[1] = savePreview();
+  preview.previewImage = "https://invalid.example/preview";
+  assert.equal(find(ui.Load(), n => n.type === "img"), undefined);
+  assert.equal(ui.canPreviewSave(preview), false);
+  h.state.saveData.saveData[0] = preview;
+  assert.equal(find(ui.BottomControlPanel(), n => n.type === "img" && n.props.src === preview.previewImage), undefined);
+  assert.equal(ui.canPreviewSave({ ...preview, previewImage: "data:image/svg+xml;base64,AA==" }), false);
+  preview.previewImage = "data:image/png;base64,AQ==";
+  assert.equal(find(ui.Load(), n => n.type === "img").props.src, preview.previewImage);
 });
 test("empty slot save feedback waits for successful persistence", async () => {
   const wait = deferred();
@@ -94,6 +157,7 @@ test("overwrite confirmation only persists settings and plays success feedback a
   assert.equal(h.persist, 1);
 });
 test("load feedback waits for completed native restore", async () => {
+  h.state.saveData.saveData[1] = savePreview();
   const wait = deferred();
   h.load = () => wait.promise;
   const click = byKey(ui.Load(), "loadElement_1").props.onClick();
@@ -103,6 +167,7 @@ test("load feedback waits for completed native restore", async () => {
   assert.deepEqual(h.events, ["click"]);
 });
 test("failed load leaves menu feedback and visibility unchanged", async () => {
+  h.state.saveData.saveData[1] = savePreview();
   h.load = async () => false;
   await byKey(ui.Load(), "loadElement_1").props.onClick();
   assert.deepEqual(h.events, []);

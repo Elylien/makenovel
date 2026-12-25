@@ -15,7 +15,7 @@ function checkEditorSaved(ipcMain, parent) {
     const onState = (event, nonce, clean) => {
       if (event.sender !== editor || event.senderFrame !== frame || token !== nonce) return;
       if (parent.isDestroyed() || editor.mainFrame !== frame) return finish(unavailable());
-      finish(clean === true ? null : Object.assign(new Error('请先保存剧本和配置，关闭编辑中的对话框后重试。'), { code: 'EDITOR_PENDING' }));
+      finish(clean === true ? null : Object.assign(new Error('请先保存剧本、配置、流程图和资源文件，关闭编辑中的对话框后重试。'), { code: 'EDITOR_PENDING' }));
     };
     const timeout = setTimeout(() => finish(unavailable()), 3500);
     ipcMain.on(channel, onState);

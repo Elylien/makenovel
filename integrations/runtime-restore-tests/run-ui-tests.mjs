@@ -13,7 +13,13 @@ const out = path.join(root, ".scratch/runtime-restore-tests");
 await mkdir(out, { recursive: true });
 const ctx = "const h=globalThis.__saveUiHarness;";
 const mocks = {
-  react: ctx + "export const useEffect=fn=>h.effects.push(fn);",
+  react: ctx + `export const useEffect=fn=>h.effects.push(fn);
+    export const useRef=current=>({current});
+    export const useState=initial=>{
+      const index=h.cursor++;
+      if(!(index in h.stateValues)) h.stateValues[index]=initial;
+      return [h.stateValues[index], value=>{h.stateValues[index]=typeof value==='function'?value(h.stateValues[index]):value}];
+    };`,
   "react/jsx-runtime":
     'export const Fragment="fragment";export const jsx=(type,props,key)=>({type,props,key});export const jsxs=jsx;',
   "react-redux":
@@ -22,7 +28,7 @@ const mocks = {
   "react-i18next":
     'export const useTranslation=()=>({i18n:{language:"zh-CN"}});',
   "Core/controller/storage/saveGame.ts":
-    ctx + "export const saveGame=i=>h.save(i);",
+    ctx + "export const saveGame=(...args)=>h.save(...args);",
   "Core/controller/storage/loadGame.ts":
     ctx + "export const loadGame=i=>h.load(i);",
   "Core/controller/storage/savesController.ts":
@@ -41,7 +47,7 @@ const mocks = {
   "UI/GlobalDialog/GlobalDialog.tsx":
     ctx +
     "export const showGlogalDialog=options=>h.dialog=options;export const switchControls=()=>{};",
-  "hooks/useTrans.ts": "export default ()=>key=>key;",
+  "hooks/useTrans.ts": "export default ()=>key=>key==='saving.isOverwrite'?'覆盖存档 {slot}？':key;",
   "hooks/useSoundEffect.ts": ctx + "export default ()=>h.sounds;",
   "hooks/useFullScreen.ts":
     "export default ()=>({isSupported:false,isFullScreen:false,toggle(){}});",

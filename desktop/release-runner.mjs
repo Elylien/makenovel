@@ -27,6 +27,6 @@ try {
     INVALID_MANIFEST_HASH: '原封存清单校验失败，请核对备份。',
     ENOSPC: '磁盘空间不足，请选择其他位置或清理空间。',
   }[error.code];
-  process.stdout.write(JSON.stringify({ error: message || error.message || '发布检查失败。' }));
+  process.stdout.write(JSON.stringify({ error: message || error.message || '发布检查失败。', copyDenial: error.copyDenial }));
   process.exitCode = 1;
 }

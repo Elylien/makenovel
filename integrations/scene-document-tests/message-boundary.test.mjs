@@ -6,11 +6,12 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const origin = 'http://127.0.0.1:3001';
-for (const [moduleName, exportName, props] of [
-  ['jsonResource', 'JsonResourceDisplay', { url: 'games/test/game/animation/a.json' }],
-  ['templateEditor', 'default', { path: 'templates/test/template.html' }],
+for (const [title, filePath, language, readOnly] of [
+  ['JSON 源码', 'game/animation/a.json', 'json', false],
+  ['模板源码', 'index.html', 'html', false],
+  ['只读索引', 'game/animation/animationTable.json', 'json', true],
 ]) {
-  test(`${moduleName} only accepts typed messages from its own same-origin iframe`, async () => {
+  test(`${title} only accepts typed messages from its own same-origin iframe`, async () => {
     const sent = [];
     const childWindow = { postMessage: (...args) => sent.push(args) };
     const listeners = new Map();
@@ -21,11 +22,20 @@ for (const [moduleName, exportName, props] of [
       addEventListener: (name, listener) => listeners.set(name, listener),
       removeEventListener: (name, listener) => { if (listeners.get(name) === listener) listeners.delete(name); },
     };
-    const module = await import(pathToFileURL(path.join(process.env.SCENE_DOCUMENT_TEST_BUNDLE, `${moduleName}.mjs`)));
-    module[exportName](props);
+    const module = await import(pathToFileURL(path.join(process.env.SCENE_DOCUMENT_TEST_BUNDLE, 'sourceEditor.mjs')));
+    const file = {
+      path: filePath,
+      document: { getSnapshot: () => ({ text: 'initial' }) },
+      edit: textFile => h.writes.push({ textFile }),
+      setComposing(active) { h.composing = active; },
+      flush() { h.saved = true; },
+    };
+    module.default({ file, title, readOnly });
     const receive = listeners.get('message');
     assert.equal(typeof receive, 'function');
-    assert.equal(sent.length, 3);
+    assert.equal(sent.length, readOnly ? 4 : 3);
+    if (readOnly) assert.deepEqual(sent[0][0], { type: 'setReadOnly', value: true });
+    assert.equal(sent.find(([msg]) => msg.type === 'setLanguage')[0].language, language);
     for (const [, targetOrigin] of sent) assert.equal(targetOrigin, origin);
     const message = (data, changes = {}) => receive({ origin, source: childWindow, data, ...changes });
     message({ type: 'valueChanged', value: 'foreign overwrite' }, { origin: 'https://example.com' });
@@ -33,12 +43,33 @@ for (const [moduleName, exportName, props] of [
     message({ type: 'editorReady' }, { origin: 'null' });
     for (const badPayload of [null, [], 'valueChanged', true, {}, { type: 'valueChanged' }, { type: 'valueChanged', value: {} }, { type: 'unknown', value: 'x' }]) message(badPayload);
     assert.equal(h.writes.length, 0);
+    if (readOnly) {
+      message({ type: 'composition', active: true });
+      message({ type: 'saveRequested' });
+      assert.equal(h.composing, undefined);
+      assert.equal(h.saved, undefined);
+    } else {
+      message({ type: 'composition', active: true }, { source: {} });
+      message({ type: 'saveRequested' }, { origin: 'null' });
+      assert.equal(h.composing, undefined);
+      assert.equal(h.saved, undefined);
+      message({ type: 'composition', active: true });
+      assert.equal(h.composing, true);
+      message({ type: 'composition', active: false });
+      message({ type: 'saveRequested' });
+      assert.equal(h.composing, false);
+      assert.equal(h.saved, true);
+      const original = '\uFEFFone\r\ntwo\nthree\r\n';
+      assert.equal(module.sourceEdit(original, 'one\nsecond\nthree\n'), '\uFEFFone\r\nsecond\nthree\r\n');
+      assert.equal(module.sourceEdit(original, 'one\ntwo\nthree\n'), original);
+      assert.equal(module.sourceEdit(original, 'one\ntwo\nthree\nx\ny\n'), original + 'x\r\ny\r\n');
+    }
     assert.equal(h.ready.length, 0);
     message({ type: 'editorReady' });
     assert.deepEqual(h.ready, [true]);
     message({ type: 'valueChanged', value: '' });
     message({ type: 'valueChanged', value: '正常编辑' });
-    assert.deepEqual(h.writes.map(item => item.textFile), ['', '正常编辑']);
+    assert.deepEqual(h.writes.map(item => item.textFile), readOnly ? [] : ['', '正常编辑']);
     await new Promise(resolve => setImmediate(resolve));
     for (const cleanup of h.cleanups) cleanup?.();
     assert.equal(listeners.has('message'), false);
@@ -62,14 +93,18 @@ test('Monaco frame refuses foreign parent messages and does not save programmati
   const editor = {
     getModel: () => model,
     getValue: () => value,
-    executeEdits: (_, edits) => { value = edits[0].text; changed?.(); },
+    setValue: next => { value = next; changed?.(); },
+    onDidCompositionStart: fn => { editor.start = fn; },
+    onDidCompositionEnd: fn => { editor.end = fn; },
+    addCommand: (_, fn) => { editor.save = fn; },
+    updateOptions: options => actions.push(['readOnly', options.readOnly]),
     onDidChangeModelContent: fn => { changed = fn; },
   };
   runInNewContext(source, {
     require: (_, ready) => ready(),
     window: { parent, location: { origin }, addEventListener: (_, handler) => { receive = handler; } },
     document: { getElementById: () => ({}) },
-    monaco: { editor: {
+    monaco: { KeyMod: { CtrlCmd: 1 }, KeyCode: { KeyS: 2 }, editor: {
       create: () => editor,
       setModelLanguage: (_, language) => actions.push(['language', language]),
       setTheme: theme => actions.push(['theme', theme]),
@@ -90,10 +125,22 @@ test('Monaco frame refuses foreign parent messages and does not save programmati
   message({ type: 'setLanguage', language: 'json' });
   message({ type: 'setTheme', theme: 'vs-dark' });
   assert.deepEqual(actions, [['language', 'json'], ['theme', 'vs-dark']]);
+  message({ type: 'setReadOnly', value: true }, { source: {} });
+  message({ type: 'setReadOnly', value: 1 });
+  assert.equal(actions.length, 2);
+  message({ type: 'setReadOnly', value: true });
+  message({ type: 'setReadOnly', value: false });
+  assert.deepEqual(actions.slice(2), [['readOnly', true]]);
   value = 'user edit';
   changed();
   assert.equal(sent.length, 2);
   assert.equal(sent[1][0].type, 'valueChanged');
   assert.equal(sent[1][0].value, 'user edit');
   assert.equal(sent[1][1], origin);
+  editor.start();
+  editor.end();
+  editor.save();
+  assert.deepEqual(sent.slice(2).map(([event, to]) => [event.type, event.active, to]), [
+    ['composition', true, origin], ['composition', false, origin], ['saveRequested', undefined, origin],
+  ]);
 });

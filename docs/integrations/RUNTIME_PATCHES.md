@@ -22,7 +22,7 @@ MakeNovel `0.0.35` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 
 第 35 份将[控件音效和舞台提交分开](../../patches/webgal/0035-isolate-ui-sounds-from-stage-checkpoints.patch)。播放或清空界面音效只通知当前可见画面的订阅者，不提前提交下一句的状态，也不为悬停或点击音效启动自动存档。正常剧情提交、手动快存和关窗保存仍核对版本。见[大素材对照](../PERFORMANCE.md#交付版素材规模对照)。
 
-第 36 至 46 份与 0.0.35 配套。第 36 份由玩家确认自由表达匹配，修改表达会撤销建议。第 37 和 39 份提供同版本本机副本的核验、导出和恢复，区分恢复前副本与临时试玩。第 38 份让隔离的本机网页试玩使用静态着色器。第 40 份实现有限轮数的短对话，保存已接受的话题，恢复无需重发旧请求。第 41 份区分收藏上限和读写故障，提供键盘整理入口，保留原收藏格式和上限。见[互动范围](../RUNTIME_AI_BRANCH.md)与[同版恢复](../SAVE_COMPATIBILITY.md#找回本机副本)。
+第 36 至 55 份与 0.0.35 配套。第 36 份由玩家确认自由表达匹配，修改表达会撤销建议。第 37 和 39 份提供同版本本机副本的核验、导出和恢复，区分恢复前副本与临时试玩。第 38 份让隔离的本机网页试玩使用静态着色器。第 40 份实现有限轮数的短对话，保存已接受的话题，恢复无需重发旧请求。第 41 份区分收藏上限和读写故障，提供键盘整理入口，保留原收藏格式和上限。见[互动范围](../RUNTIME_AI_BRANCH.md)与[同版恢复](../SAVE_COMPATIBILITY.md#找回本机副本)。
 
 第 42 份处理回想关窗和重开期间的写入结果，恢复历史翻页，避免切走后继续播放已离开当前页的语音。第 43 份在独立游戏中接入[主进程文件核验](../../integrations/player-shell/README.md#存档时核对作品文件)。两端逐次比对清单，旧版播放器沿用原检查路径。
 
@@ -31,6 +31,24 @@ MakeNovel `0.0.35` 锁定 WebGAL 上游 `d0318e6c4cdb8b04bb5d891f40368cff3c6efc8
 [第 45 份](../../patches/webgal/0045-protect-pending-progress-and-export-this-version.patch)将排队的收藏、流程图读写和恢复确认后的版本核对纳入退出检查。导出前等待写入。新增「仅导出当前版本」，遇到损坏的历史副本时仍可单独保存本版数据。完整备份仍会检查所有副本，原有存档格式不变。[备份范围](../SAVE_COMPATIBILITY.md#选择备份范围)
 
 [第 46 份](../../patches/webgal/0046-scope-favorite-audition-errors.patch)将试听错误显示在对应的收藏条目内。语音缺失、内容变化或播放失败时，保留文本和当前存档提醒，重新试听或离开该条目时清除试听错误。
+
+[第 47 份](../../patches/webgal/0047-reload-template-styles-and-fonts-without-changing-assets.patch)按顶层规则读取组件样式，保留字符串、内嵌图片、注释和嵌套选择器内的标点。刷新时清除已删除的样式和字体，防止旧请求的响应覆盖新内容。
+
+[第 48 份](../../patches/webgal/0048-preview-literal-animation-paths-and-clear-the-template-canvas.patch)按文件名读取动画，在请求前逐段编码路径，区分字面量 `%20` 和空格。清理模板预览画布，与 Terre 的中性预览和资源编辑配合。[操作与验证](../evidence/TEMPLATES_0035.md)
+
+[第 49 份](../../patches/webgal/0049-navigate-unlocked-scenes-and-protect-flowchart-progress.patch)以场景文件路径定位已解锁节点。支持搜索、键盘定位和切换节点，按作者的显示策略隐藏未读路径。节点读取失败时保留原游戏。
+
+[第 50 份](../../patches/webgal/0050-guard-slot-overwrites-and-unify-player-menus.patch)统一存读档和选项。写入时在同一把锁内比较已审阅的档位与当前值。旧预览和空位都不能覆盖其他窗口刚保存的数据。限制缩略图来源。
+
+[第 51 份](../../patches/webgal/0051-make-player-resets-atomic-and-recoverable.patch)将清除存档和重置版本改为同一事务内的核验、留存和写回，等待其他写入。失败时保留原版记录，成功后可下载操作前备份。
+
+[第 52 份](../../patches/webgal/0052-restore-node-dialogue-and-isolate-history-voice-preview.patch)从缺少历史的节点恢复时只补当前可确认的对白。搜索保留原记录位置，历史与收藏共用已核验的本地语音试听，切换页面或失焦时停止播放。
+
+[第 53 份](../../patches/webgal/0053-isolate-appreciation-media-and-navigate-unlocked-art.patch)为画面、音乐和影片提供独立鉴赏界面，校验文件目录、优先匹配字面文件名。区分影片目录和旧版动态背景，退出时释放媒体并恢复标题音乐。
+
+[第 54 份](../../patches/webgal/0054-settle-return-checkpoints-before-continuing-or-closing.patch)在舞台清空前捕获续玩点。立即继续或关窗时等待同一次写入，失败可重试。其他读档、新游戏或存储会话改变后终止旧请求。
+
+[第 55 份](../../patches/webgal/0055-keep-media-seek-and-pause-in-sync.patch)在暂停音乐或影片时同步进度条。拖动和方向键定位会立即更新显示值，下一次输入从新位置起算。
 
 ## 第三十一轮模板预览与演出预设
 
@@ -202,9 +220,9 @@ npm.cmd run editor:start
 | 入口 | 实际动作 |
 | --- | --- |
 | `baseline:build` | 委托 Sync-Runtime `Build`：检查锁定 HEAD、yarn.lock 和完整 runtime 补丁状态，执行真实上游构建，校验构建前后源码，再记录产物摘要 |
-| `editor:build` | 先 Sync-Runtime `Check`，再串行构建 Terre 前端/后端，最后 `Sync`；避免上游后端刷新 npm 模板后丢失本项目 runtime 修复 |
+| `editor:build` | 先检查运行时凭据，构建 Terre 前端，再同步协议、执行 `nest build`，最后检查并按需同步共享引擎。避开上游总构建脚本中覆盖共享模板的步骤 |
 | Sync-Runtime `Check` | 只核验 runtime 构建凭据与当前来源/非 game 产物；不构建、不同步模板 |
-| Sync-Runtime `Sync` | 重新核验凭据，构造并验证完整候选模板，再保留旧模板并切换目录；不构建 |
+| Sync-Runtime `Sync` | 核验凭据和共享模板。受管理文件完全匹配时直接返回。有差异时才准备并校验候选目录，保留旧模板后切换 |
 
 单独检查或同步：
 
@@ -213,7 +231,7 @@ pwsh -NoLogo -NoProfile -File scripts/Sync-Runtime.ps1 -Action Check
 pwsh -NoLogo -NoProfile -File scripts/Sync-Runtime.ps1 -Action Sync
 ```
 
-若直接运行上游 `yarn workspace webgal-terre-2 build`，其 `update-webgal.ts` 会从 npm 依赖刷新内置模板；结束后须显式 `Sync`，不能把该上游命令的成功当作本项目 runtime 已同步。
+直接运行上游 `yarn workspace webgal-terre-2 build` 时，`update-webgal.ts` 会先用 npm 包中的引擎覆盖共享模板。在恢复并核对前，使用共享引擎的预览和导出都可能受影响。请使用根目录的 `npm.cmd run editor:build`。若已执行上游命令，请停止服务后执行 `Sync`，再核对凭据。
 
 ## 构建凭据验证什么
 
@@ -229,11 +247,11 @@ pwsh -NoLogo -NoProfile -File scripts/Sync-Runtime.ps1 -Action Sync
 
 **作者文件不变，不等于旧作品的运行引擎不变。** 没有自带 `index.html` 的普通作品使用共享模板运行/导出，更新模板也会改变这些旧作品的实际引擎。自带入口或衍生引擎的作品保留自己的引擎；该同步不升级它们，也不据此宣称其窗口问题已修复。
 
-重建/同步前停止编辑器，脚本不会替用户自动停止进程。确认新模板后再启动，并用独立作品验证；已有作者内容、素材与玩家存档不得作为同步夹具覆盖。
+更新引擎或切换模板前先停止编辑器。脚本不会主动停止进程。单独重建编辑器且运行时一致时，`Sync` 跳过目录切换。请在独立测试工程中核对模板，保留作者原作与玩家存档。
 
 ## 目录备份与失败边界
 
-每次同步建立 `.local/runtime-sync/<时间戳-随机标识>/`：
+仅在需要切换模板时，脚本才建立 `.local/runtime-sync/<时间戳-随机标识>/`。该目录保留以下内容。
 
 - `staged-template/`：切换前已校验的候选；成功切换后移至内置模板路径。
 - `previous-template/`：切换时保留的旧模板，不自动清理。

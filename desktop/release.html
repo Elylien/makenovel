@@ -53,7 +53,13 @@
     <div id="waiting" role="status">正在检查作品…</div>
     <div id="diagnostic" hidden>
       <button id="review-zip">检查 Windows ZIP</button>
-      <details><summary>诊断信息</summary><pre id="reason" tabindex="0"></pre></details>
+      <details>
+        <summary>诊断信息</summary>
+        <pre id="diagnostic-summary" tabindex="0" aria-label="诊断摘要"></pre>
+        <button id="copy-diagnostic">复制诊断摘要</button>
+        <div class="note">本机详情（路径不随摘要复制）</div>
+        <pre id="reason" tabindex="0" aria-label="本机详情"></pre>
+      </details>
     </div>
     <section id="completed" hidden>
       <h2>已生成并核验</h2><p id="result-info"></p>

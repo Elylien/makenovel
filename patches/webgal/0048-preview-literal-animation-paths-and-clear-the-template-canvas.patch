@@ -1,0 +1,107 @@
+diff --git a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+index 67b37a29f2853323706a2cc6213fac035a36516b..35655901b8b919d796692f3b542951f69287b196 100644
+--- a/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
++++ b/packages/webgal/src/Core/controller/storage/makenovelCompatibility.ts
+@@ -255,7 +255,7 @@ async function verifyFiles(manifest: Manifest): Promise<{
+       while (index < manifest.files.length) {
+         const file = manifest.files[index++];
+         const isScene = file.path.startsWith('game/scene/');
+-        const isBootstrap = /^game\/(?:animation\/.+\.json|template\/.+\.(?:json|scss))$/u.test(file.path);
++        const isBootstrap = /^game\/animation\/.+\.json$/iu.test(file.path) || /^game\/template\/.+\.(?:json|scss)$/u.test(file.path);
+         const verified = packed || (hostChecked && file.size <= HOST_FILE_LIMIT);
+         if (verified && file.path !== 'game/config.txt' && !isScene && !isBootstrap) continue;
+         const bytes = await readBytes(file.path);
+@@ -299,6 +299,13 @@ export async function initializeSaveCompatibility(configURL: string, gameKey: st
+     bootstrapTexts = new Map(
+       Array.from(bootstrap, ([path, bytes]) => [path, new TextDecoder('utf-8', { fatal: true }).decode(bytes)]),
+     );
++    // Terre strips .json case-insensitively when writing the animation table.
++    // Keep exact paths, and supply a lowercase extension alias only if missing.
++    for (const [path, text] of bootstrapTexts) {
++      if (!path.startsWith('game/animation/') || path.endsWith('.json')) continue;
++      const canonical = path.replace(/\.json$/i, '.json');
++      if (!bootstrapTexts.has(canonical)) bootstrapTexts.set(canonical, text);
++    }
+     if (!previewLatched) {
+       verifiedPaths = new Set(manifest.files.map(file => file.path));
+       uniqueScenePaths = new Map();
+diff --git a/packages/webgal/src/Core/initializeScript.ts b/packages/webgal/src/Core/initializeScript.ts
+index 1ab9c4c3743b7f4486548f104dd8af0d7c9de7d3..f010370c223c66db85b986ce82775e43db4fea17 100644
+--- a/packages/webgal/src/Core/initializeScript.ts
++++ b/packages/webgal/src/Core/initializeScript.ts
+@@ -12,7 +12,7 @@ import {
+  */
+ import { logger } from './util/logger';
+ import { infoFetcher } from './util/coreInitialFunction/infoFetcher';
+-import { assetSetter, fileType } from './util/gameAssetsAccess/assetSetter';
++import { assetSetter, fileType, preferLiteralAssetUrl } from './util/gameAssetsAccess/assetSetter';
+ import { sceneFetcher } from './controller/scene/sceneFetcher';
+ import { sceneParser } from './parser/sceneParser';
+ import { bindExtraFunc } from '@/Core/util/coreInitialFunction/bindExtraFunc';
+@@ -129,16 +129,32 @@ function loadStyle(url: string) {
+   head.appendChild(link);
+ }
+ 
++async function animationJson(path: string) {
++  const cached = getVerifiedBootstrapText(path);
++  if (cached !== undefined) return JSON.parse(cached.replace(/^\uFEFF/, ''));
++  // A sealed player must only execute the animation bytes it verified at startup.
++  // Older tables sometimes stored URL-encoded names instead of directory entries.
++  if (hasVerifiedFile(path) !== undefined) {
++    if (path.includes('%')) {
++      let legacy: string | undefined;
++      try { legacy = decodeURIComponent(path); } catch { /* Literal percent. */ }
++      const prior = legacy && getVerifiedBootstrapText(legacy);
++      if (prior) return JSON.parse(prior.replace(/^\uFEFF/, ''));
++    }
++    throw new Error('动画索引中的文件未登记：' + path);
++  }
++  const url = await preferLiteralAssetUrl('./' + path, hasVerifiedFile);
++  const { data } = await axios.get(url);
++  return typeof data === 'string' ? JSON.parse(data.replace(/^\uFEFF/, '')) : data;
++}
++
+ async function getUserAnimation() {
+-  if (hasVerifiedFile('game/animation/animationTable.json') === false) return;
+-  const table = getVerifiedBootstrapText('game/animation/animationTable.json');
+-  const animations: string[] =
+-    table === undefined ? (await axios.get('./game/animation/animationTable.json')).data : JSON.parse(table);
++  const table = 'game/animation/animationTable.json';
++  if (hasVerifiedFile(table) === false && getVerifiedBootstrapText(table) === undefined) return;
++  const animations: string[] = await animationJson(table);
+   await Promise.all(
+     animations.map(async (animationName) => {
+-      const path = `game/animation/${animationName}.json`;
+-      const cached = getVerifiedBootstrapText(path);
+-      const effects = cached === undefined ? (await axios.get(`./${path}`)).data : JSON.parse(cached);
++      const effects = await animationJson(`game/animation/${animationName}.json`);
+       if (effects) WebGAL.animationManager.addAnimation({ name: animationName, effects });
+     }),
+   );
+diff --git a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+index 2a0c10c4f11943fe7d70395aac18a74dfda579bb..a2f0ee24c50dda69ffe08b039c651ab8a4dba4a6 100644
+--- a/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
++++ b/packages/webgal/src/UI/SaveDataTools/SaveDataTools.tsx
+@@ -30,10 +30,11 @@ function useSaveStatus() {
+ export function SaveDataNotice() {
+   const status = useSaveStatus();
+   if (routeHost()) return null;
+-  if (!status.error && !status.preview && !status.restartRequired) return null;
++  const showPreview = status.preview && !(status.templatePreview && window.parent && window.parent !== window);
++  if (!status.error && !showPreview && !status.restartRequired) return null;
+   return (
+     <>
+-      {status.preview ? (
++      {showPreview ? (
+         <aside
+           className="makenovel-preview-status"
+           role="status"
+@@ -43,7 +44,7 @@ export function SaveDataNotice() {
+           onDoubleClick={(event) => event.stopPropagation()}
+         >
+           <strong>{status.templatePreview ? '模板样例 · 不使用玩家数据' : '作者预览 · 存读档已隔离'}</strong>
+-          <span>{status.templatePreview ? '选择组件可直接查看样式；玩家功能请在实际作品中测试。' : '测试存档请刷新游戏后，从标题正常开始。'}</span>
++          <span>{status.templatePreview ? '请在作品中测试玩家功能。' : '测试存档请刷新游戏后，从标题正常开始。'}</span>
+         </aside>
+       ) : null}
+       {status.restartRequired ? (

@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { isDeepStrictEqual } from 'node:util';
 import { makeToneWav } from '../stage-demo/generate.mjs';
-import { savedLineDigest, waitForPageState, waitForSavedLine } from './browser-state.mjs';
+import { savedLineDigest, settledAutomaticSave, waitForPageState, waitForSavedLine } from './browser-state.mjs';
 
 const line = i => ({
   speaker: i < 1000 ? '分组甲' : '分组乙',
@@ -94,26 +92,6 @@ function faultVoiceResponse(missing) {
   return () => { window.fetch = original; return hits; };
 }
 
-// One stage change can trigger both a leading and a trailing automatic save.
-// Observe the whole stored record across the one-second throttle interval.
-async function settledAutomaticSave(page) {
-  let latest = await savedLineDigest(page, '-saves-fast');
-  const start = performance.now();
-  let since = start;
-  while (performance.now() - since < 1500) {
-    await delay(150);
-    const current = await savedLineDigest(page, '-saves-fast');
-    if (!isDeepStrictEqual(current, latest)) {
-      latest = current;
-      since = performance.now();
-      console.log('Automatic record changed while the same line was displayed. Waiting for the last checkpoint.');
-    }
-    assert(performance.now() - start < 12000, 'Automatic checkpoint did not settle');
-  }
-  await waitForSavedLine(page, '-saves-fast', 'CHECKPOINT_0025');
-  return latest;
-}
-
 export async function checkFavoriteProgress({ page, launch, advance, marker, text, finish, closeWindow, exitWithoutClose, step, backupTools, file }) {
   const { button, download, screenshot, commitAndContinue } = backupTools();
   const read = () => page().evaluate(favoriteRecord);
@@ -183,6 +161,25 @@ export async function checkFavoriteProgress({ page, launch, advance, marker, tex
 
   await launch('start', '0000');
   await openHistory();
+  const history = () => page().getByRole('region', { name: '历史记录' });
+  const nativeVoice = () => page().locator('#currentVocal').evaluate(el => ({
+    muted: el.muted, time: el.currentTime, src: el.getAttribute('src'),
+  }));
+  await page().evaluate(trackVoice);
+  const before = await nativeVoice();
+  await history().getByRole('button', { name: '试听语音' }).press('Enter');
+  await history().getByRole('button', { name: '停止试听' }).waitFor();
+  await page().waitForFunction(() => window.audition?.currentTime > 0.05 && !window.audition.paused);
+  assert.equal((await nativeVoice()).muted, true);
+  await screenshot('history-audition');
+  await button('收藏列表').click();
+  await stopped();
+  const after = await nativeVoice();
+  assert.equal(after.muted, before.muted);
+  assert.equal(after.src, before.src);
+  assert(after.time >= before.time);
+  await button('历史记录').click();
+  step('Played verified history audio with Enter and stopped it on tab change without resetting the main voice.');
   await button('收藏').click();
   await button('已收藏').waitFor();
   const original = await read();
@@ -325,6 +322,13 @@ export async function checkFavoriteProgress({ page, launch, advance, marker, tex
   await page().locator('#backlog_item_15').scrollIntoViewIfNeeded();
   await page().locator('#backlog_item_21').waitFor();
   await screenshot('older-history');
+  const filter = page().getByRole('searchbox', { name: '搜索历史记录' });
+  await filter.fill('checkpoint_0002');
+  await history().getByText('CHECKPOINT_0002', { exact: true }).waitFor();
+  assert.equal(await history().getByRole('article').count(), 1);
+  await screenshot('filtered-history');
+  await filter.clear();
+  await page().locator('#backlog_item_19').waitFor();
   assert.deepEqual((await read()).entries, all);
   step('Loaded older history past the first 20 lines after switching tabs without changing favorites.');
 
@@ -374,7 +378,7 @@ export async function checkFavoriteProgress({ page, launch, advance, marker, tex
   await openHistory();
   const row = page().locator('#backlog_item_0');
   assert.match(await row.innerText(), /CHECKPOINT_0025/);
-  const saved = await settledAutomaticSave(page());
+  const saved = await settledAutomaticSave(page(), 'CHECKPOINT_0025');
   await withQueuedWrite(row.getByRole('button', { name: '已收藏' }), original.namespace, async () => {
     assert.deepEqual(await savedLineDigest(page(), '-saves-fast'), saved);
     await exitWithoutClose();
@@ -390,7 +394,7 @@ export async function checkFavoriteProgress({ page, launch, advance, marker, tex
   const committed = afterClose.filter(entry => entry.sentenceIndex !== 25);
   assert.equal(committed.length, 1998);
   assert.deepEqual((await read()).entries, committed);
-  const beforeExit = await settledAutomaticSave(page());
+  const beforeExit = await settledAutomaticSave(page(), 'CHECKPOINT_0025');
   await exitWithoutClose();
   await checkRestart(beforeExit, committed);
   await finish();

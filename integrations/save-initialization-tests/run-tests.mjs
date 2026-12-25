@@ -94,14 +94,16 @@ const bootstrapStubs = {
   './controller/storage/fastSaveLoad': `export const autoFastSaveGame = () => globalThis.__saveBootstrapTest.events.push(['auto-save']);
     export const cancelPlayerProgressClose = () => {};
     export const flushPlayerProgressOnClose = async () => { globalThis.__saveBootstrapTest.events.push(['flush-on-quit']); };`,
-  '@/Core/util/fonts/fontOptions': 'export const buildFontOptionsFromTemplate = () => [];',
   '@/store/store': 'export const webgalStore = globalThis.__saveBootstrapTest.store;',
   '@/store/GUIReducer': `export const setFontOptions = payload => ({ type: 'fonts', payload });
     export const setGuiAsset = payload => ({ type: 'guiAsset', payload });
     export const setLogoImage = payload => ({ type: 'logos', payload });`,
   '@/store/userDataReducer': 'export const setOptionData = payload => ({ type: "option", payload });',
   '@/Core/controller/customUI/scss2cssinjsParser': 'export const scss2cssinjsParser = text => ({ others: text });',
-  '@emotion/css': 'export const injectGlobal = text => globalThis.__saveBootstrapTest.events.push(["inject-style", text]);',
+  '@emotion/css/create-instance': `export default ({key}) => ({
+    injectGlobal: text => globalThis.__saveBootstrapTest.events.push(['inject-style', text, key]),
+    flush: () => globalThis.__saveBootstrapTest.events.push(['flush-style', key])
+  });`,
   '@/Core/gameScripts/changeBg/setEbg': 'export const setEbg = url => globalThis.__saveBootstrapTest.events.push(["background", url]);',
   react: 'export const useEffect = effect => { globalThis.__saveBootstrapTest.effects.push(effect); };',
   'react-redux': 'export const useSelector = selector => selector(globalThis.__saveBootstrapTest.state);',

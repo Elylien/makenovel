@@ -37,7 +37,7 @@ say:  雨还在下。  -speaker=凛 -vocal=rin-001.ogg; 作者备注
 - [commandParser.ts](../../vendor/WebGAL/packages/parser/src/scriptParser/commandParser.ts)：未登记命令回退为 `say`/说话人，不能把原样保留未知文本解释为“已安全支持插件命令”。
 - [contentParser.ts](../../vendor/WebGAL/packages/parser/src/scriptParser/contentParser.ts)：字面 `none` 变为空内容，因此本实验拒绝这个新文本值。
 
-`native-integration.test.mjs` 导入真实构建的上游 parser，核对上游提交与 parser 源码无本地修改；验证标记注释、标记前后执行语义、真实多行 choose、分号文本修改，以及续行吞并标记的真实行为。缺少构建时直接失败，不跳过或使用模拟 parser。构建产物仍须由下述基线命令重新生成，不能仅凭存在就认定与源码同步。
+`native-integration.test.mjs` 按[上游锁定文件](../../upstream.lock.json)和[运行时补丁](../../patches/webgal/manifest.json)在临时索引重放解析器变更。源码与重放结果不一致、多出未登记文件或补丁摘要变化都会使验证失败。随后导入真实构建的 parser，核对模板图片地址和嵌套样式、节点标记、执行语义、多行 choose、文本分号及续行吞并标记。缺少构建会直接失败。运行前请用下述命令生成构建产物。
 
 ## 执行
 
