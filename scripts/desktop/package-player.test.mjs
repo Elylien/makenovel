@@ -150,8 +150,31 @@ test('per-user installer carries the complete player and quotes the opening argu
   assert.match(source, /Name="MakeNovel Player" Target="\[#PlayerExe\]"/);
   assert.match(source, /Value="&quot;\[#PlayerExe\]&quot; &quot;%1&quot;"/);
   assert.match(source, /NOT EXISTINGPACKTYPE OR EXISTINGPACKTYPE = "MakeNovel.GamePackage"/);
-  assert.doesNotMatch(source, /HKLM|UserChoice|<CustomAction|<RemoveFile /i);
+  assert.ok(source.includes('Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="string" Value="[PLAYERDIR]"'));
+  assert.ok(source.includes('Root="HKCU" Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="raw"'));
+  assert.ok(source.includes('Id="PLAYERDIR" Value="[PREVIOUSPLAYERDIR]" After="AppSearch" Sequence="both">PREVIOUSPLAYERDIR AND (Installed OR NOT PLAYERDIR)'));
+  assert.doesNotMatch(source, /HKLM|UserChoice|<RemoveFile /i);
+  assert.deepEqual([...source.matchAll(/<CustomAction Id="([^"]+)"/g)].map(m => m[1]),
+    ['FindLegacyPlayer', 'CheckPlayerPaths', 'RemovePlayerFiles']);
+  assert.equal(source.split('<Custom Action="FindLegacyPlayer" Before="CostInitialize">WIX_UPGRADE_DETECTED AND NOT PREVIOUSPLAYERDIR AND NOT PLAYERDIR</Custom>').length, 3);
+  assert.ok(source.includes('<Custom Action="CheckPlayerPaths" Before="RemoveExistingProducts">NOT UPGRADINGPRODUCTCODE</Custom>'));
+  // The installer may delete its own files only for a plain uninstall, never for an upgrade.
+  assert.ok(source.includes('<Custom Action="RemovePlayerFiles" Before="RemoveFiles">RemovePlayerFiles AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>'));
+  assert.match(source, /<CustomAction Id="RemovePlayerFiles"[^>]* Execute="deferred" Impersonate="yes"/);
+  assert.doesNotMatch(source, /DisableRollback/i);
   const ids = xml => Array.from(xml.matchAll(/<Component Id="[^"]+" Guid="[^"]+"/g), m => m[0]);
   assert.deepEqual(ids(source), ids(installerSource('C:/Other', '0.0.33', files)));
   assert.throws(() => installerSource('C:/Other', version, files.slice(1)), /Windows player/);
+});
+
+test('legacy upgrade cleanup only retires obsolete hashed engine assets from the original 0.0.34', () => {
+  const files = [exe, 'resources/engine/assets/index.js'];
+  const source = installerSource('C:/Player', '0.0.35', files);
+  assert.ok(source.includes('WIX_UPGRADE_DETECTED = "{8A6A2AB0-F98C-8B46-AF2C-579806687143}" AND NOT PREVIOUSPLAYERDIR'));
+  const removals = [...source.matchAll(/<RemoveFile Id="[^"]+" Name="([^"]+)" On="install"\/>/g)];
+  assert.equal(removals.length, 7);
+  for (const [, name] of removals) assert.match(name, /^[\w.]+-[\w-]{8}\.(js|css)$/);
+  assert.doesNotMatch(installerSource('C:/Player', '0.0.34', files), /Retire034|<RemoveFile /);
+  const reused = installerSource('C:/Player', '0.0.35', [...files, 'resources/engine/assets/index-BoMLFHIy.js']);
+  assert.doesNotMatch(reused, /<RemoveFile [^>]*Name="index-BoMLFHIy.js"/);
 });

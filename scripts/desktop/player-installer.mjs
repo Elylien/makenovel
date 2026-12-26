@@ -6,6 +6,13 @@ import { verifyPlayer } from './package-player.mjs';
 
 const upgradeCode = 'BFB28F40-0EE1-4038-9539-24C155002AC9';
 const exe = 'MakeNovel Player.exe';
+// The original 0.0.34 uninstaller loses non-default paths. Only retire these
+// shipped, content-named assets when upgrading that product in place.
+const legacyAssets = [
+  'index-BoMLFHIy.js', 'index-COCIGoHy.css', 'index.es-CN2x5Qwf.js',
+  'initRegister-B_8R1vxG.js', 'live2dAssets-JCPCQ-R2.js',
+  'runRoutePreview-D9pTTSpT.js', 'spineAssets-BDNBXFNz.js',
+];
 const xml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const id = (type, name) => type + hash(name).slice(0, 24);
 const fileId = name => name === exe ? 'PlayerExe' : id('F', name);
@@ -29,6 +36,10 @@ export function installerSource(directory, version, files) {
   }
   directoryFor('.');
   for (const name of files) if (name !== exe) directoryFor(path.posix.dirname(name)).files.push(name);
+  const assets = 'resources/engine/assets';
+  const [major, minor, patch] = version.split('.').map(Number);
+  const retired = dirs.has(assets) && (major || minor || patch > 34)
+    ? legacyAssets.filter(file => !files.includes(assets + '/' + file)) : [];
   function fileTag(file) {
     // These fonts are game assets. They are not registered as system fonts.
     const language = file.endsWith('.ttf') ? ' DefaultLanguage="0"' : '';
@@ -42,8 +53,14 @@ export function installerSource(directory, version, files) {
         <Component Id="${component}" Guid="${componentGuid(name)}">
           <RegistryValue Root="HKCU" Key="Software\\MakeNovel\\Player\\Components" Name="${component}" Type="integer" Value="1" KeyPath="yes"/>
           ${dir.files.map(fileTag).join('\n          ')}
+          ${name === '.' ? '<RegistryValue Root="HKCU" Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="string" Value="[PLAYERDIR]"/>' : ''}
           <RemoveFolder Id="${id('R', name)}" On="uninstall"/>
         </Component>
+        ${name === assets && retired.length ? `<Component Id="Retire034" Guid="${componentGuid('Retire034')}">
+          <Condition>WIX_UPGRADE_DETECTED = "{${componentGuid('product/0.0.34').toUpperCase()}}" AND NOT PREVIOUSPLAYERDIR</Condition>
+          <RegistryValue Root="HKCU" Key="Software\\MakeNovel\\Player\\Components" Name="Retire034" Type="integer" Value="1" KeyPath="yes"/>
+          ${retired.map(file => `<RemoveFile Id="${id('Legacy', file)}" Name="${file}" On="install"/>`).join('\n          ')}
+        </Component>` : ''}
         ${dir.children.map(render).join('\n')}
       </Directory>`;
   }
@@ -54,6 +71,22 @@ export function installerSource(directory, version, files) {
     <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 MakeNovel Player。"/>
     <MediaTemplate CompressionLevel="high" EmbedCab="yes"/>
     <Property Id="WIXUI_INSTALLDIR" Value="PLAYERDIR"/>
+    <Property Id="PREVIOUSPLAYERDIR" Secure="yes">
+      <RegistrySearch Id="FindInstallDir" Root="HKCU" Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="raw"/>
+    </Property>
+    <SetProperty Id="PLAYERDIR" Value="[PREVIOUSPLAYERDIR]" After="AppSearch" Sequence="both">PREVIOUSPLAYERDIR AND (Installed OR NOT PLAYERDIR)</SetProperty>
+    <Binary Id="PlayerPaths" SourceFile="player-paths.dll"/>
+    <CustomAction Id="FindLegacyPlayer" BinaryKey="PlayerPaths" DllEntry="FindLegacyPlayer" Execute="immediate" Return="ignore"/>
+    <CustomAction Id="CheckPlayerPaths" BinaryKey="PlayerPaths" DllEntry="CheckPlayerPaths" Execute="immediate" Return="check"/>
+    <CustomAction Id="RemovePlayerFiles" BinaryKey="PlayerPaths" DllEntry="RemovePlayerFiles" Execute="deferred" Impersonate="yes" Return="ignore"/>
+    <InstallUISequence>
+      <Custom Action="FindLegacyPlayer" Before="CostInitialize">WIX_UPGRADE_DETECTED AND NOT PREVIOUSPLAYERDIR AND NOT PLAYERDIR</Custom>
+    </InstallUISequence>
+    <InstallExecuteSequence>
+      <Custom Action="FindLegacyPlayer" Before="CostInitialize">WIX_UPGRADE_DETECTED AND NOT PREVIOUSPLAYERDIR AND NOT PLAYERDIR</Custom>
+      <Custom Action="CheckPlayerPaths" Before="RemoveExistingProducts">NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="RemovePlayerFiles" Before="RemoveFiles">RemovePlayerFiles AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
     <UIRef Id="WixUI_InstallDir"/>
     <WixVariable Id="WixUILicenseRtf" Value="license.rtf"/>
     <Property Id="EXISTINGPACKTYPE">
@@ -82,6 +115,7 @@ export function installerSource(directory, version, files) {
     <Feature Id="Main" Title="MakeNovel Player" Level="1">
       <ComponentRef Id="OpenWith"/>
       <ComponentRef Id="DefaultType"/>
+      ${retired.length ? '<ComponentRef Id="Retire034"/>' : ''}
       ${[...dirs.keys()].map(name => `<ComponentRef Id="${id('C', name)}"/>`).join('\n      ')}
     </Feature>
   </Product>

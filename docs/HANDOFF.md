@@ -1,8 +1,12 @@
 # 交接与恢复
 
-2026-12-25，开发版本 **0.0.35**。本机主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 80 份补丁，WebGAL 已登记 55 份。[本版验收](evidence/TEMPLATES_0035.md) · [离线重建](integrations/MAINTENANCE_REHEARSAL.md)
+2026-12-26，开发版本 **0.0.35**。本机主工作树为 `E:\kaifas\game\makenovel`，主分支 `main`。Terre 已登记 81 份补丁，WebGAL 已登记 56 份。[本版验收](evidence/TEMPLATES_0035.md) · [离线重建](integrations/MAINTENANCE_REHEARSAL.md)
 
 **本机交付 · 0.0.35 RC26**　打开 `.local/releases-0035/开始使用.html`。完整回归 70 组、2,653 项通过。Windows 自动检查 21 组、46 项可计数用例通过。另有六类人工验证。测试使用独立资料库。[本轮验收](evidence/TEMPLATES_0035.md#本机结果) · [前期记录](evidence/STUDIO_PLAYER_0035.md)
+
+**RC26 之后的修复**　源码已修复桌面实操发现的五个问题，尚未重新打包，RC26 不含这些修复。[验收与修复](evidence/DESKTOP_ACCEPTANCE_20261226.md)
+
+**Player MSI**　自选目录升级、错误目录和非系统盘反复弹出的 1926 已修复，并在本机 C、E 两盘实测。非系统盘上的旧版需先卸载再装新版。验证包沿用 RC26 播放器内容，RC26 归档未替换。[原因与结果](evidence/PLAYER_MSI_20261226.md)
 
 **模板兼容性**　RC18 及更早版本在替换模板或编辑样式前请备份工程。新版可核对文件差异、选择旧版本并撤回恢复。历史备份保存在资料库，迁移前请一并备份。[已知风险](KNOWN_ISSUES.md#模板替换与样式编辑)
 
@@ -30,7 +34,9 @@
 
 ## 待验证的发行场景
 
-干净 Windows 仍需验证普通用户安装 MSI、双击作品包、升级、卸载和重装续玩。本机未安装 MSI，未更改文件关联或防护设置。12 月 22 日，RC23 在三次目录发布中遇到 DLL 复制被拒，RC24、RC25 和 RC26 随后通过了共享引擎和自带引擎的目录、ZIP 及续玩检查。拦截原因未确定。遇到拒绝可复制诊断摘要，单独检查 ZIP 后再决定是否发布。[复测记录](evidence/TEMPLATES_0035.md#实际-windows-导出) · [备用办法](KNOWN_ISSUES.md#windows-导出的安全软件兼容性)
+2026-12-26，项目所有者决定不安排干净 Windows 的 MSI 安装升级卸载、整机断网、跨显示器、实际听感和真人新手 30 分钟计时。这几项保持未验证，不作为当前待办。MSI 随后在本机实测，干净系统仍未验证。以下材料留作日后需要时使用。
+
+干净 Windows 仍需验证普通用户安装 MSI、双击作品包、升级、卸载和重装续玩。本机曾安装测试版 MSI，已卸载并核对文件关联恢复，未更改防护设置。12 月 22 日，RC23 在三次目录发布中遇到 DLL 复制被拒，RC24、RC25 和 RC26 随后通过了共享引擎和自带引擎的目录、ZIP 及续玩检查。拦截原因未确定。遇到拒绝可复制诊断摘要，单独检查 ZIP 后再决定是否发布。[复测记录](evidence/TEMPLATES_0035.md#实际-windows-导出) · [备用办法](KNOWN_ISSUES.md#windows-导出的安全软件兼容性)
 
 可单独解压 `.local/releases-0035/接收机验收/0.0.35-RC26/MakeNovel-接收机验收-0.0.35.zip`，先用同级 `核对接收机材料.html` 核对压缩包。材料不含 Studio，含免安装 Player、当前 MSI、单独放置的升级对照 MSI、试玩作品和[Windows 验收记录页](evidence/AT49_WINDOWS.html)。记录页可离线填写、保存为 JSON 并导出文本。体验作品无需安装。
 

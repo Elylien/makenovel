@@ -18,6 +18,10 @@ $null = New-Item -ItemType Directory -Path $tools -Force
 Write-Host "Installer work: $work"
 & node (Join-Path $PSScriptRoot 'desktop/player-installer.mjs') $player $work
 if ($LASTEXITCODE -ne 0) { throw 'Player verification or installer preparation failed.' }
+$arch = & gcc.exe -dumpmachine
+if ($LASTEXITCODE -ne 0 -or $arch -ne 'x86_64-w64-mingw32') { throw 'Requires x64 MinGW-w64 GCC.' }
+& gcc.exe -shared -Os -Wall -Werror -static-libgcc '-Wl,--no-insert-timestamp' -s -o (Join-Path $work 'player-paths.dll') (Join-Path $PSScriptRoot 'desktop/player-paths.c') -lmsi -ladvapi32 -lole32 -lshell32 -luuid
+if ($LASTEXITCODE -ne 0) { throw 'Failed to build MSI path checks.' }
 
 # Same WiX distribution as the locked Windows shell's electron-builder.
 $name = 'wix-4.0.0.5512.2'
@@ -32,7 +36,7 @@ $WixArchive = (Resolve-Path -LiteralPath $WixArchive).Path
 if ((Get-FileHash -LiteralPath $WixArchive -Algorithm SHA256).Hash -ne 'FE677FCD837B18C9B912985D91636BBD8A1E800C3B3A6A841B6F96E89624E839') {
     throw 'WiX archive checksum mismatch.'
 }
-& tar.exe -xf $WixArchive -C $tools
+& (Join-Path $env:SystemRoot 'System32/tar.exe') -xf $WixArchive -C $tools
 if ($LASTEXITCODE -ne 0) { throw 'Unable to unpack WiX with Windows tar.exe.' }
 Push-Location -LiteralPath $work
 try {

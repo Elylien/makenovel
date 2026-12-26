@@ -57,6 +57,47 @@ function Test-UpgradeTables([string]$PlayerDirectory, $Database) {
     }
     $search = @(Read-InstallerRecords 'SELECT * FROM AppSearch' $Database)
     $source = @(Read-InstallerRecords 'SELECT * FROM RegLocator' $Database)
+    $pathSearch = @($search | Where-Object { $_.StringData(1) -ceq 'PREVIOUSPLAYERDIR' })
+    $pathSource = @($source | Where-Object { $_.StringData(1) -ceq 'FindInstallDir' })
+    $search = @($search | Where-Object { $_.StringData(1) -cne 'PREVIOUSPLAYERDIR' })
+    $source = @($source | Where-Object { $_.StringData(1) -cne 'FindInstallDir' })
+    # Allow the original MSI only as an upgrade baseline.
+    if ($Database -eq $db -or $pathSearch.Count -or $pathSource.Count) {
+        if ($pathSearch.Count -ne 1 -or $pathSearch[0].StringData(2) -cne 'FindInstallDir' -or
+            $pathSource.Count -ne 1 -or $pathSource[0].StringData(2) -ne '1' -or
+            $pathSource[0].StringData(3) -cne 'Software\MakeNovel\Player' -or
+            $pathSource[0].StringData(4) -cne 'InstallDir' -or $pathSource[0].StringData(5) -ne '18' -or
+            'PREVIOUSPLAYERDIR' -cnotin $secure) { throw 'Missing per-user install path lookup' }
+        $restore = @(Read-InstallerRecords 'SELECT * FROM CustomAction' $Database | Where-Object {
+            $_.StringData(2) -eq '51' -and $_.StringData(3) -ceq 'PLAYERDIR' -and $_.StringData(4) -ceq '[PREVIOUSPLAYERDIR]'
+        })
+        if ($restore.Count -ne 1) { throw 'Missing path restoration' }
+        $action = $restore[0].StringData(1)
+        foreach ($table in 'InstallUISequence','InstallExecuteSequence') {
+            $steps = @{}
+            foreach ($step in (Read-InstallerRecords "SELECT * FROM $table" $Database)) {
+                $steps[$step.StringData(1)] = [int]$step.StringData(3)
+            }
+            if (!($steps.AppSearch -lt $steps[$action] -and $steps[$action] -lt $steps.CostFinalize)) {
+                throw "Invalid path restoration order in $table"
+            }
+            if ($Database -eq $db) {
+                if (!($steps.FindRelatedProducts -lt $steps.FindLegacyPlayer -and
+                      $steps.AppSearch -lt $steps.FindLegacyPlayer -and $steps.FindLegacyPlayer -lt $steps.CostInitialize)) {
+                    throw "Missing legacy directory detection in $table"
+                }
+                if ($table -eq 'InstallExecuteSequence' -and !($steps.CostFinalize -lt $steps.CheckPlayerPaths -and
+                    $steps.CheckPlayerPaths -lt $steps.RemoveExistingProducts)) { throw 'Missing pre-change path check' }
+                if ($table -eq 'InstallExecuteSequence') {
+                    $skip = @(Read-InstallerRecords "SELECT * FROM InstallExecuteSequence WHERE Action='RemovePlayerFiles'" $Database)
+                    if ($skip.Count -ne 1 -or $skip[0].StringData(2) -cne 'RemovePlayerFiles AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' -or
+                        !($steps.InstallInitialize -lt $steps.RemovePlayerFiles -and $steps.RemovePlayerFiles -lt $steps.RemoveFiles)) {
+                        throw 'Player files may only be deleted directly for a plain uninstall'
+                    }
+                }
+            }
+        }
+    }
     if ($search.Count -ne 1 -or $search[0].StringData(1) -cne 'EXISTINGPACKTYPE' -or $search[0].StringData(2) -cne 'CheckPackType' -or
         $source.Count -ne 1 -or $source[0].StringData(1) -cne 'CheckPackType' -or $source[0].StringData(2) -ne '0' -or
         $source[0].StringData(3) -cne '.mnpkg' -or $source[0].StringData(4) -or $source[0].StringData(5) -ne '18') {
@@ -128,9 +169,15 @@ foreach ($record in (Read-InstallerRecords 'SELECT * FROM File')) {
 if ($contents['PlayerExe'] -ne 'MakeNovel Player.exe') { throw 'Invalid main executable' }
 Write-Output "Verified $gameFonts neutral-language TTF assets and no font registrations."
 $keys = @{}
+$installedPath = 0
 foreach ($record in (Read-InstallerRecords 'SELECT * FROM Registry')) {
     if ($record.StringData(2) -ne '1' -or $record.StringData(3) -match 'UserChoice') { throw 'Unexpected registry entry' }
     $key = $record.StringData(3)
+    if ($key -ceq 'Software\MakeNovel\Player' -and $record.StringData(4) -ceq 'InstallDir' -and
+        $record.StringData(5) -ceq '[PLAYERDIR]' -and $components[$record.StringData(6)] -ceq 'PLAYERDIR') {
+        $installedPath++
+        continue
+    }
     if ($key -eq 'Software\MakeNovel\Player\Components') { continue }
     if ($keys.ContainsKey($key) -or $key -notlike 'Software\Classes\*') { throw "Unexpected registry path $key" }
     $component = if ($key -eq 'Software\Classes\.mnpkg') { 'DefaultType' } else { 'OpenWith' }
@@ -138,7 +185,7 @@ foreach ($record in (Read-InstallerRecords 'SELECT * FROM Registry')) {
     if ($record.StringData(6) -cne $component -or [string]$record.StringData(4) -cne $name) { throw "Unexpected registry mapping $key" }
     $keys[$key] = [string]$record.StringData(5)
 }
-if ($keys.Count -ne 5 -or $keys['Software\Classes\.mnpkg\OpenWithProgids'] -cne '' -or
+if ($installedPath -ne 1 -or $keys.Count -ne 5 -or $keys['Software\Classes\.mnpkg\OpenWithProgids'] -cne '' -or
     $keys['Software\Classes\MakeNovel.GamePackage'] -cne 'MakeNovel 作品包' -or
     $keys['Software\Classes\MakeNovel.GamePackage\DefaultIcon'] -cne '"[#PlayerExe]",0' -or
     $keys['Software\Classes\MakeNovel.GamePackage\shell\open\command'] -cne '"[#PlayerExe]" "%1"' -or

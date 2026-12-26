@@ -71,7 +71,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Player installer build failed' }
 pwsh -NoLogo -NoProfile -File integrations/game-pack-tests/Verify-Installer.ps1 -PackagePath "$player"
 ```
 
-MSI 构建首次下载固定摘要的 WiX 工具，也可用 `-WixArchive '<本地 WiX 归档>'`。需 Windows 自带的 tar 和可用的 Windows Installer 校验服务。输出文件位于播放器目录旁，已有文件不会被覆盖。`Verify-Installer.ps1` 只用于刚构建的本地 MSI，读取安装表并在 `.scratch/player-installer` 下展开内嵌 CAB，逐项核对路径与文件摘要。生成和校验不执行安装。安装、文件关联、升级、卸载和卸载后重装续玩需另行验证。
+MSI 构建需要 PATH 中的 x64 MinGW-w64 GCC（含 libmsi）编译安装路径检查。运行时不需要 GCC。首次构建下载固定摘要的 WiX 工具，也可用 `-WixArchive '<本地 WiX 归档>'`。需 Windows 自带的 tar 和可用的 Windows Installer 校验服务。输出文件位于播放器目录旁，已有文件不会被覆盖。`Verify-Installer.ps1` 只用于刚构建的本地 MSI，读取安装表并在 `.scratch/player-installer` 下展开内嵌 CAB，逐项核对路径与文件摘要。生成和校验不执行安装。安装、文件关联、升级、卸载和卸载后重装续玩需另行验证。
 
 作者可以直接使用菜单，或对已封存作品运行 `npm.cmd run game:pack -- '<作品目录>' '<新文件.mnpkg>'` 和 `npm.cmd run game:verify-pack -- '<文件.mnpkg>'`。输出请选择作品库外、支持硬链接的本地文件系统。命令行不会自动封存或覆盖文件。格式与兼容性见[作品包记录](evidence/GAME_PACKAGE_PLAYER.md)。
 
