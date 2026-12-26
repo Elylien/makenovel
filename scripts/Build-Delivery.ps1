@@ -65,7 +65,7 @@ if ($suite) {
     $verified.files += $player.files
 }
 if ($IncludeInstaller) {
-    $installerHash = Get-DeliveryHash "$source.msi"
+    $installerHash = Get-DeliveryHash "$source-setup.exe"
     & (Join-Path $root 'integrations/game-pack-tests/Verify-Installer.ps1') -PackagePath $source | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Installer verification failed.' }
 }
@@ -129,8 +129,8 @@ if ($suite) {
 }
 if ($verified.files -ne $checked.files -or $verified.version -ne $checked.version) { throw 'Unexpected extracted package report.' }
 if ($IncludeInstaller) {
-    $installer = Join-Path $staging "$stem.msi"
-    [IO.File]::Copy("$source.msi", $installer, $false)
+    $installer = Join-Path $staging "$stem-setup.exe"
+    [IO.File]::Copy("$source-setup.exe", $installer, $false)
     if ((Get-DeliveryHash $installer) -ne $installerHash) { throw 'Installer changed during verification.' }
 }
 if (-not $suite) {
@@ -138,7 +138,7 @@ if (-not $suite) {
     $guide = @(
         "MakeNovel $product $version    Windows x64", '',
         "请完整解压 ZIP，再双击 $launch。保留目录内全部文件。",
-        $(if ($IncludeInstaller) { '也可运行 MSI，仅安装到当前账户。' }),
+        $(if ($IncludeInstaller) { "也可运行 $stem-setup.exe 安装到当前账户，无需解压。旧版会自动升级。" }),
         $(if ($isPlayer) { '点击「打开作品包」，或将 .mnpkg 拖入书架。作品包无需解压。F10 返回书架。' }
           else { '首次使用可选择空白作品或练习项目。F6 试玩，F7 返回编辑器。' }),
         '按 F1 查看离线帮助。本开发版尚未签名。'
@@ -151,7 +151,7 @@ $catalog = & node (Join-Path $PSScriptRoot 'desktop/write-delivery-check.mjs') "
 if ($LASTEXITCODE -ne 0) { throw 'Could not create the offline file check page.' }
 $entriesToCheck = @($catalog | ConvertFrom-Json)
 if ($entriesToCheck.Count -ne $inputs.Count) { throw 'Incomplete delivery check catalog.' }
-$formats = if ($IncludeInstaller) { 'ZIP 或 MSI' } else { 'ZIP' }
+$formats = if ($IncludeInstaller) { 'ZIP 或安装程序' } else { 'ZIP' }
 $guide += "离线核对    用浏览器打开「核对文件.html」，选择同目录下的 $formats。"
 [IO.File]::WriteAllLines((Join-Path $staging '使用说明.txt'), [string[]]$guide, [Text.UTF8Encoding]::new($false))
 $files = @(Get-ChildItem -LiteralPath $staging -File | Sort-Object -Property Name)
@@ -171,6 +171,6 @@ if ($resolvedStage -ne [IO.Path]::GetFullPath((Join-Path $root ".scratch/deliver
 [ordered]@{
     product=$product; version=$version; verified=$true; files=$checked.files
     directory=$output; extracted=$copy; zip=(Join-Path $output $zipName)
-    installer=$(if ($IncludeInstaller) { Join-Path $output "$stem.msi" })
+    installer=$(if ($IncludeInstaller) { Join-Path $output "$stem-setup.exe" })
     checksums=$checksums
 } | ConvertTo-Json

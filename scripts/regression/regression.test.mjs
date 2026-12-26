@@ -108,7 +108,7 @@ test('full contains quick once, including both repair paths and the saved previe
 
 test('arguments keep Unicode, percent, spaces and a hash in one token and include native prerequisites', () => {
   const opts = parseOptions(['windows', '--only', 'game-pack-native', '--player', '试用 90% #', '--studio', '工具']);
-  assert.equal(opts.inputs.msi, path.resolve('试用 90% #') + '.msi');
+  assert.equal(opts.inputs.installer, path.resolve('试用 90% #') + '-setup.exe');
   const plan = select(opts.group, opts.only);
   assert.deepEqual(plan.map(x => x.id), ['desktop:verify', 'player:verify', 'test:game-pack-native']);
   assert.ok(sharedResources(plan.at(-1)).includes('Electron'));

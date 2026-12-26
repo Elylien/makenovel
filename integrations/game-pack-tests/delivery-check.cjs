@@ -262,7 +262,7 @@ test('local delivery page checks the entire file, handles renamed copies and dis
   const run = await fs.mkdtemp(path.join(folder, 'run-'));
   console.log('screenshots', run);
   // Same size and first block, different final partial blocks.
-  const files = [{ name: 'Player.zip', bytes: data('abcdefg') }, { name: 'Player.msi', bytes: data('abcdefo') },
+  const files = [{ name: 'Player.zip', bytes: data('abcdefg') }, { name: 'Player-setup.exe', bytes: data('abcdefo') },
     { name: "作者 & $' #1.txt", bytes: Buffer.from('credit') }];
   const inputs = files.map(file => ({ location: path.join(run, file.name) }));
   for (const [i, { location }] of inputs.entries()) await fs.writeFile(location, files[i].bytes, { flag: 'wx' });
@@ -300,11 +300,11 @@ test('local delivery page checks the entire file, handles renamed copies and dis
   assert.match(await select('Player.zip', 'abcdefx', 'error'), /内容不符/);
   assert.match(await select('Player.zip', 'xbcdefg', 'error'), /内容不符/);
   assert.match(await select('Player.zip', 'abcdefo', 'error'), /文件名与内容不符/);
-  assert.match(await select('PLAYER.MSI', 'abcdefg', 'error'), /文件名与内容不符/);
+  assert.match(await select('PLAYER-SETUP.EXE', 'abcdefg', 'error'), /文件名与内容不符/);
   assert.match(await select('Player.zip', 'credit', 'error'), /文件名与内容不符/);
-  assert.match(await select('副本 #1 <img>.msi', 'abcdefo', 'success'), /Player\.msi.*文件名不同/);
+  assert.match(await select('副本 #1 <img>.exe', 'abcdefo', 'success'), /Player-setup\.exe.*文件名不同/);
   assert.equal(await page.locator('img').count(), 0);
-  assert.equal(await select('Player.msi', 'abcdefo', 'success'), '文件一致');
+  assert.equal(await select('Player-setup.exe', 'abcdefo', 'success'), '文件一致');
   // Let a valid operation finish late after cancellation or a replacement drop.
   for (const cancel of [true, false]) {
     await page.evaluate(cancel => {

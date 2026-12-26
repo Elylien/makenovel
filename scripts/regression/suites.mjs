@@ -58,7 +58,7 @@ export const suites = [
   })),
   { id: 'desktop:verify', group: 'windows', type: 'verified', needs: ['studio'], args: ['-PackagePath', '@studio'] },
   { id: 'player:verify', group: 'windows', type: 'verified', needs: ['player'], args: ['@player'] },
-  { id: 'installer', group: 'windows', type: 'installer', needs: ['player', 'msi'], includes: ['player:verify'],
+  { id: 'installer', group: 'windows', type: 'installer', needs: ['player', 'installer'], includes: ['player:verify'],
     command: [...ps('integrations/game-pack-tests/Verify-Installer.ps1'), '-PackagePath', '@player'] },
   { id: 'game:verify-pack', group: 'windows', type: 'pack', needs: ['pack', 'parser'], args: ['@pack'] },
   { id: 'standalone', group: 'windows', type: 'standalone', needs: ['game'],
@@ -199,8 +199,8 @@ export function select(group, only, registry = suites) {
   for (const suite of [...available].reverse()) {
     if (chosen.has(suite.id)) for (const dependency of suite.after ?? []) chosen.add(dependency);
   }
-  // Verify-Installer.ps1 already runs player:verify before inspecting the MSI.
-  // Keep the separate directory verifier available when an MSI isn't selected.
+  // Verify-Installer.ps1 already runs player:verify before inspecting the installer.
+  // Keep the separate directory verifier available when no installer is selected.
   const included = new Map();
   for (const suite of available) {
     if (chosen.has(suite.id)) for (const id of suite.includes ?? []) included.set(id, suite.id);
@@ -259,7 +259,7 @@ export function missing(suite, steps, inputs, environment) {
       if (!environment[need]) problems.push(`缺少 ${need}`);
       else if (need === 'pwsh') {
         const [major, minor] = environment.pwsh.split('.').map(Number);
-        if (major < 7 || (suite.type === 'installer' && major === 7 && minor < 4)) problems.push('需要 PowerShell 7，MSI 校验要求 7.4 以上');
+        if (major < 7 || (suite.type === 'installer' && major === 7 && minor < 4)) problems.push('需要 PowerShell 7，安装程序校验要求 7.4 以上');
       }
     } else if (need === 'playwright' || need === 'local-browser') {
       const require = createRequire(path.join(root, 'integrations/game-pack-tests/native.mjs'));
@@ -275,12 +275,12 @@ export function missing(suite, steps, inputs, environment) {
     } else {
       const file = inputs[need];
       const required = { player: ['MakeNovel Player.exe', 'makenovel-player.json'], studio: ['MakeNovel.exe', 'makenovel-desktop.json'],
-        game: ['WebGAL.exe', 'makenovel-export.json', 'resources/app.asar'], msi: [''], pack: [''] }[need];
+        game: ['WebGAL.exe', 'makenovel-export.json', 'resources/app.asar'], installer: [''], pack: [''] }[need];
       for (const name of required) {
         if (!fs.statSync(path.join(file, name), { throwIfNoEntry: false })?.isFile()) problems.push(`请检查 --${need} ${name}`.trim());
       }
-      if (need === 'msi' && file.toLowerCase() !== (inputs.player + '.msi').toLowerCase()) {
-        problems.push('MSI 必须是所选 Player 目录旁的同名 .msi');
+      if (need === 'installer' && file.toLowerCase() !== (inputs.player + '-setup.exe').toLowerCase()) {
+        problems.push('安装程序必须是所选 Player 目录旁的同名 -setup.exe');
       }
       if (need === 'game' && !file.toLowerCase().startsWith(path.join(root, '.local/exports/').toLowerCase())) {
         problems.push('独立游戏冒烟检查需要 .local/exports 下的导出目录');

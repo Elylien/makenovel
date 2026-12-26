@@ -62,6 +62,7 @@
     "game:verify-pack": "node integrations/game-manifest/pack-cli.mjs verify",
     "player:build": "pwsh -NoLogo -NoProfile -File scripts/Build-Player.ps1",
     "player:verify": "node scripts/desktop/package-player.mjs verify",
+    "player:test-install": "node integrations/game-pack-tests/installer-native.mjs",
     "player:installer": "pwsh -NoLogo -NoProfile -File scripts/Build-PlayerInstaller.ps1",
     "test:game-pack": "node --test integrations/game-manifest/pack.test.mjs player/*.test.mjs",
     "test:game-pack-native": "node integrations/game-pack-tests/native.mjs",

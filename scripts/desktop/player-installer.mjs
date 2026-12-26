@@ -1,138 +1,63 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { hash, listFiles } from './package-desktop.mjs';
+import { listFiles } from './package-desktop.mjs';
 import { verifyPlayer } from './package-player.mjs';
 
-const upgradeCode = 'BFB28F40-0EE1-4038-9539-24C155002AC9';
 const exe = 'MakeNovel Player.exe';
-// The original 0.0.34 uninstaller loses non-default paths. Only retire these
-// shipped, content-named assets when upgrading that product in place.
-const legacyAssets = [
-  'index-BoMLFHIy.js', 'index-COCIGoHy.css', 'index.es-CN2x5Qwf.js',
-  'initRegister-B_8R1vxG.js', 'live2dAssets-JCPCQ-R2.js',
-  'runRoutePreview-D9pTTSpT.js', 'spineAssets-BDNBXFNz.js',
-];
-const xml = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const id = (type, name) => type + hash(name).slice(0, 24);
-const fileId = name => name === exe ? 'PlayerExe' : id('F', name);
+const receipt = 'makenovel-player.json';
+const BOM = '\ufeff'; // makensis reads scripts as ANSI without it.
+const quote = value => '"' + value.replaceAll('$', '$$$$') + '"'; // names never contain quotes
+const windows = name => name.replaceAll('/', '\\');
 
-// Keep the component identity stable when rebuilding or upgrading the player.
-function componentGuid(name) {
-  const hex = hash(upgradeCode + '/' + name);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-export function installerSource(directory, version, files) {
-  if (!/^\d+\.\d+\.\d+$/.test(version) || !files.includes(exe)) throw new Error('Expected a Windows player release.');
-  const dirs = new Map();
-  function directoryFor(name) {
-    if (!dirs.has(name)) {
-      const item = { id: name === '.' ? 'PLAYERDIR' : id('D', name), children: [], files: [] };
-      if (name !== '.') directoryFor(path.posix.dirname(name)).children.push(name);
-      dirs.set(name, item);
+// File lists for player.nsi. The uninstaller only deletes these names, and the
+// receipt goes last so an interrupted uninstall can still be recognised.
+export function installerFiles(directory, version, files, bytes) {
+  if (!/^\d+\.\d+\.\d+$/.test(version) || !files.includes(exe) || !files.includes(receipt)) {
+    throw new Error('Expected a Windows player release.');
+  }
+  const ordered = [...files.filter(name => name !== receipt), receipt];
+  const folders = new Set();
+  for (const name of files) {
+    if (name.split('/').some(part => !part || part === '.' || part === '..') || /[\\:*?"<>|\x00-\x1f]/.test(name)) {
+      throw new Error(`Unsupported file name: ${name}`);
     }
-    return dirs.get(name);
+    for (let dir = path.posix.dirname(name); dir !== '.'; dir = path.posix.dirname(dir)) folders.add(dir);
   }
-  directoryFor('.');
-  for (const name of files) if (name !== exe) directoryFor(path.posix.dirname(name)).files.push(name);
-  const assets = 'resources/engine/assets';
-  const [major, minor, patch] = version.split('.').map(Number);
-  const retired = dirs.has(assets) && (major || minor || patch > 34)
-    ? legacyAssets.filter(file => !files.includes(assets + '/' + file)) : [];
-  function fileTag(file) {
-    // These fonts are game assets. They are not registered as system fonts.
-    const language = file.endsWith('.ttf') ? ' DefaultLanguage="0"' : '';
-    return `<File Id="${fileId(file)}" Name="${xml(path.posix.basename(file))}" Source="${xml(path.join(directory, file))}"${language}/>`;
+  const deepest = [...folders].sort((a, b) => b.split('/').length - a.split('/').length || (a < b ? -1 : 1));
+  const extract = [];
+  let current;
+  for (const name of [...files].sort((a, b) => {
+    const [x, y] = [path.posix.dirname(a), path.posix.dirname(b)];
+    return x < y ? -1 : x > y ? 1 : a < b ? -1 : 1;
+  })) {
+    const folder = path.posix.dirname(name);
+    if (folder !== current) {
+      extract.push(`SetOutPath ${folder === '.' ? '"$Stage"' : '"$Stage\\' + quote(windows(folder)).slice(1)}`);
+      current = folder;
+    }
+    // A source path is read while compiling, where $ is not an escape.
+    extract.push(`File "${path.win32.join(directory, windows(name))}"`);
   }
-  function render(name) {
-    const dir = dirs.get(name);
-    const basename = name === '.' ? 'MakeNovel Player' : path.posix.basename(name);
-    const component = id('C', name);
-    return `<Directory Id="${dir.id}" Name="${xml(basename)}">
-        <Component Id="${component}" Guid="${componentGuid(name)}">
-          <RegistryValue Root="HKCU" Key="Software\\MakeNovel\\Player\\Components" Name="${component}" Type="integer" Value="1" KeyPath="yes"/>
-          ${dir.files.map(fileTag).join('\n          ')}
-          ${name === '.' ? '<RegistryValue Root="HKCU" Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="string" Value="[PLAYERDIR]"/>' : ''}
-          <RemoveFolder Id="${id('R', name)}" On="uninstall"/>
-        </Component>
-        ${name === assets && retired.length ? `<Component Id="Retire034" Guid="${componentGuid('Retire034')}">
-          <Condition>WIX_UPGRADE_DETECTED = "{${componentGuid('product/0.0.34').toUpperCase()}}" AND NOT PREVIOUSPLAYERDIR</Condition>
-          <RegistryValue Root="HKCU" Key="Software\\MakeNovel\\Player\\Components" Name="Retire034" Type="integer" Value="1" KeyPath="yes"/>
-          ${retired.map(file => `<RemoveFile Id="${id('Legacy', file)}" Name="${file}" On="install"/>`).join('\n          ')}
-        </Component>` : ''}
-        ${dir.children.map(render).join('\n')}
-      </Directory>`;
-  }
-  return `<?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Product Id="${componentGuid('product/' + version)}" Name="MakeNovel Player" UpgradeCode="${upgradeCode}" Version="${version}" Language="2052" Codepage="65001" Manufacturer="MakeNovel">
-    <Package Compressed="yes" InstallerVersion="500" InstallScope="perUser"/>
-    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 MakeNovel Player。"/>
-    <MediaTemplate CompressionLevel="high" EmbedCab="yes"/>
-    <Property Id="WIXUI_INSTALLDIR" Value="PLAYERDIR"/>
-    <Property Id="PREVIOUSPLAYERDIR" Secure="yes">
-      <RegistrySearch Id="FindInstallDir" Root="HKCU" Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="raw"/>
-    </Property>
-    <SetProperty Id="PLAYERDIR" Value="[PREVIOUSPLAYERDIR]" After="AppSearch" Sequence="both">PREVIOUSPLAYERDIR AND (Installed OR NOT PLAYERDIR)</SetProperty>
-    <Binary Id="PlayerPaths" SourceFile="player-paths.dll"/>
-    <CustomAction Id="FindLegacyPlayer" BinaryKey="PlayerPaths" DllEntry="FindLegacyPlayer" Execute="immediate" Return="ignore"/>
-    <CustomAction Id="CheckPlayerPaths" BinaryKey="PlayerPaths" DllEntry="CheckPlayerPaths" Execute="immediate" Return="check"/>
-    <CustomAction Id="RemovePlayerFiles" BinaryKey="PlayerPaths" DllEntry="RemovePlayerFiles" Execute="deferred" Impersonate="yes" Return="ignore"/>
-    <InstallUISequence>
-      <Custom Action="FindLegacyPlayer" Before="CostInitialize">WIX_UPGRADE_DETECTED AND NOT PREVIOUSPLAYERDIR AND NOT PLAYERDIR</Custom>
-    </InstallUISequence>
-    <InstallExecuteSequence>
-      <Custom Action="FindLegacyPlayer" Before="CostInitialize">WIX_UPGRADE_DETECTED AND NOT PREVIOUSPLAYERDIR AND NOT PLAYERDIR</Custom>
-      <Custom Action="CheckPlayerPaths" Before="RemoveExistingProducts">NOT UPGRADINGPRODUCTCODE</Custom>
-      <Custom Action="RemovePlayerFiles" Before="RemoveFiles">RemovePlayerFiles AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
-    </InstallExecuteSequence>
-    <UIRef Id="WixUI_InstallDir"/>
-    <WixVariable Id="WixUILicenseRtf" Value="license.rtf"/>
-    <Property Id="EXISTINGPACKTYPE">
-      <RegistrySearch Id="CheckPackType" Root="HKCR" Key=".mnpkg" Type="raw"/>
-    </Property>
-    <Directory Id="TARGETDIR" Name="SourceDir">
-      <Directory Id="LocalAppDataFolder">
-        ${render('.')}
-      </Directory>
-      <Directory Id="ProgramMenuFolder"/>
-    </Directory>
-    <DirectoryRef Id="PLAYERDIR">
-      <Component Id="OpenWith" Guid="${componentGuid('OpenWith')}">
-        ${fileTag(exe)}
-        <Shortcut Id="PlayerShortcut" Directory="ProgramMenuFolder" Name="MakeNovel Player" Target="[#PlayerExe]" WorkingDirectory="PLAYERDIR"/>
-        <RegistryValue Root="HKCU" Key="Software\\Classes\\.mnpkg\\OpenWithProgids" Name="MakeNovel.GamePackage" Type="string" Value=""/>
-        <RegistryValue Root="HKCU" Key="Software\\Classes\\MakeNovel.GamePackage" Type="string" Value="MakeNovel 作品包"/>
-        <RegistryValue Root="HKCU" Key="Software\\Classes\\MakeNovel.GamePackage\\DefaultIcon" Type="string" Value="&quot;[#PlayerExe]&quot;,0"/>
-        <RegistryValue Root="HKCU" Key="Software\\Classes\\MakeNovel.GamePackage\\shell\\open\\command" Type="string" Value="&quot;[#PlayerExe]&quot; &quot;%1&quot;" KeyPath="yes"/>
-      </Component>
-      <Component Id="DefaultType" Guid="${componentGuid('DefaultType')}">
-        <Condition>NOT EXISTINGPACKTYPE OR EXISTINGPACKTYPE = "MakeNovel.GamePackage"</Condition>
-        <RegistryValue Root="HKCU" Key="Software\\Classes\\.mnpkg" Type="string" Value="MakeNovel.GamePackage" KeyPath="yes"/>
-      </Component>
-    </DirectoryRef>
-    <Feature Id="Main" Title="MakeNovel Player" Level="1">
-      <ComponentRef Id="OpenWith"/>
-      <ComponentRef Id="DefaultType"/>
-      ${retired.length ? '<ComponentRef Id="Retire034"/>' : ''}
-      ${[...dirs.keys()].map(name => `<ComponentRef Id="${id('C', name)}"/>`).join('\n      ')}
-    </Feature>
-  </Product>
-</Wix>
-`;
+  const block = (head, lines) => `!macro ${head}\n${lines.map(line => '  ' + line).join('\n')}\n!macroend\n`;
+  return `!define VERSION "${version}"\n!define SIZE_KB ${Math.ceil(bytes / 1024)}\n` +
+    block('ExtractFiles', extract) +
+    block('EachFile DO', ordered.map(name => `!insertmacro \${DO} ${quote(windows(name))}`)) +
+    block('EachFolder DO', deepest.map(name => `!insertmacro \${DO} ${quote(windows(name))}`));
 }
 
 async function prepare(directory, work) {
   const { version } = await verifyPlayer(directory);
   const files = await listFiles(directory);
+  let bytes = 0;
+  for (const file of files) bytes += (await fs.stat(path.join(directory, file))).size;
   const license = await fs.readFile(path.join(directory, 'resources/notices/LICENSE.MakeNovel.txt'), 'utf8');
   const text = 'MakeNovel Player ' + version + '\n\n本安装程序为当前用户安装播放器，添加开始菜单快捷方式和 .mnpkg 打开方式。卸载后会保留作品和本机进度。其他组件许可见 resources/notices。\n\n' + license;
-  const rtf = text.replace(/[\\{}]/g, '\\$&').replace(/\r?\n/g, '\\par\n')
-    .replace(/[^\x00-\x7f]/g, c => `\\u${(c.charCodeAt(0) << 16) >> 16}?`);
-  await fs.writeFile(path.join(work, 'license.rtf'), `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Segoe UI;}}\\f0\\fs19 ${rtf}}`, 'ascii');
-  await fs.writeFile(path.join(work, 'player.wxs'), installerSource(directory, version, files));
-  await fs.writeFile(path.join(work, 'file-map.json'), JSON.stringify(Object.fromEntries(files.map(file => [fileId(file), file])), null, 2));
+  await fs.writeFile(path.join(work, 'license.txt'), BOM + text.replace(/\r?\n/g, '\r\n'));
+  await fs.writeFile(path.join(work, 'files.nsh'), BOM + installerFiles(directory, version, files, bytes));
+  // makensis resolves includes and output beside the script.
+  const script = await fs.readFile(new URL('./player.nsi', import.meta.url), 'utf8');
+  await fs.writeFile(path.join(work, 'player.nsi'), BOM + script);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

@@ -25,7 +25,7 @@
 
 预览和打包读取已保存版本。CLI 不读取 GUI 未保存稿，也未覆盖全部界面操作。有界路线执行不渲染画面或播放声音。
 
-[免安装套件](docs/TESTING.md#校验并生成免安装交付包)完整解压后，运行 `Studio/MakeNovel.exe` 创作。发布轻量包后点 **打开作品包** 就能试玩，无需设置文件关联。单独游玩可运行 `Player/MakeNovel Player.exe`。两个程序各有独立 ZIP，Player 另有当前用户 MSI。开发包尚未签名。
+[免安装套件](docs/TESTING.md#校验并生成免安装交付包)完整解压后，运行 `Studio/MakeNovel.exe` 创作。发布轻量包后点 **打开作品包** 就能试玩，无需设置文件关联。单独游玩可运行 `Player/MakeNovel Player.exe`。两个程序各有独立 ZIP，Player 另有当前用户安装程序。开发包尚未签名。
 
 [本机程序与交接](docs/HANDOFF.md) · [当前版本验证](docs/evidence/TEMPLATES_0035.md) · [独立作品创作与试玩记录](docs/evidence/ROUND35_MISTLINE.md)
 

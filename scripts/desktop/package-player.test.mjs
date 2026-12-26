@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { verifyPlayer } from './package-player.mjs';
 import { hash } from './package-desktop.mjs';
-import { installerSource } from './player-installer.mjs';
+import { installerFiles } from './player-installer.mjs';
 
 const exe = 'MakeNovel Player.exe';
 const version = '0.0.32';
@@ -141,40 +141,23 @@ test('Windows delivery publishes only verified, extractable packages and hashes'
   assert.deepEqual(await fs.readdir(path.dirname(result.directory)), [path.basename(result.directory)]);
 });
 
-test('per-user installer carries the complete player and quotes the opening argument without changing UserChoice', () => {
-  const files = [exe, 'resources/app/书架 & 灯.svg', 'resources/engine/assets/标题.png', '使用说明.txt'];
-  const source = installerSource('C:/目录 & 资料', version, files);
-  assert.equal((source.match(/<File /g) || []).length, files.length);
-  assert.match(source, /Name="书架 &amp; 灯.svg"/);
-  assert.match(source, /InstallScope="perUser"/);
-  assert.match(source, /Name="MakeNovel Player" Target="\[#PlayerExe\]"/);
-  assert.match(source, /Value="&quot;\[#PlayerExe\]&quot; &quot;%1&quot;"/);
-  assert.match(source, /NOT EXISTINGPACKTYPE OR EXISTINGPACKTYPE = "MakeNovel.GamePackage"/);
-  assert.ok(source.includes('Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="string" Value="[PLAYERDIR]"'));
-  assert.ok(source.includes('Root="HKCU" Key="Software\\MakeNovel\\Player" Name="InstallDir" Type="raw"'));
-  assert.ok(source.includes('Id="PLAYERDIR" Value="[PREVIOUSPLAYERDIR]" After="AppSearch" Sequence="both">PREVIOUSPLAYERDIR AND (Installed OR NOT PLAYERDIR)'));
-  assert.doesNotMatch(source, /HKLM|UserChoice|<RemoveFile /i);
-  assert.deepEqual([...source.matchAll(/<CustomAction Id="([^"]+)"/g)].map(m => m[1]),
-    ['FindLegacyPlayer', 'CheckPlayerPaths', 'RemovePlayerFiles']);
-  assert.equal(source.split('<Custom Action="FindLegacyPlayer" Before="CostInitialize">WIX_UPGRADE_DETECTED AND NOT PREVIOUSPLAYERDIR AND NOT PLAYERDIR</Custom>').length, 3);
-  assert.ok(source.includes('<Custom Action="CheckPlayerPaths" Before="RemoveExistingProducts">NOT UPGRADINGPRODUCTCODE</Custom>'));
-  // The installer may delete its own files only for a plain uninstall, never for an upgrade.
-  assert.ok(source.includes('<Custom Action="RemovePlayerFiles" Before="RemoveFiles">RemovePlayerFiles AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>'));
-  assert.match(source, /<CustomAction Id="RemovePlayerFiles"[^>]* Execute="deferred" Impersonate="yes"/);
-  assert.doesNotMatch(source, /DisableRollback/i);
-  const ids = xml => Array.from(xml.matchAll(/<Component Id="[^"]+" Guid="[^"]+"/g), m => m[0]);
-  assert.deepEqual(ids(source), ids(installerSource('C:/Other', '0.0.33', files)));
-  assert.throws(() => installerSource('C:/Other', version, files.slice(1)), /Windows player/);
-});
-
-test('legacy upgrade cleanup only retires obsolete hashed engine assets from the original 0.0.34', () => {
-  const files = [exe, 'resources/engine/assets/index.js'];
-  const source = installerSource('C:/Player', '0.0.35', files);
-  assert.ok(source.includes('WIX_UPGRADE_DETECTED = "{8A6A2AB0-F98C-8B46-AF2C-579806687143}" AND NOT PREVIOUSPLAYERDIR'));
-  const removals = [...source.matchAll(/<RemoveFile Id="[^"]+" Name="([^"]+)" On="install"\/>/g)];
-  assert.equal(removals.length, 7);
-  for (const [, name] of removals) assert.match(name, /^[\w.]+-[\w-]{8}\.(js|css)$/);
-  assert.doesNotMatch(installerSource('C:/Player', '0.0.34', files), /Retire034|<RemoveFile /);
-  const reused = installerSource('C:/Player', '0.0.35', [...files, 'resources/engine/assets/index-BoMLFHIy.js']);
-  assert.doesNotMatch(reused, /<RemoveFile [^>]*Name="index-BoMLFHIy.js"/);
+test('installer lists every player file and its folders for exact removal', () => {
+  const receipt = 'makenovel-player.json';
+  const files = [exe, receipt, 'resources/app/书架 & $灯 [1].svg', 'resources/engine/assets/标题.png', '使用说明.txt'];
+  const source = installerFiles('C:\\目录 $x', version, files, 2049);
+  assert.match(source, /!define SIZE_KB 3\n/);
+  const macro = name => source.match(new RegExp(`!macro ${name}.*\\n([\\s\\S]*?)!macroend`))[1].trim().split(/\n\s*/);
+  // Compile-time source paths keep $, runtime names escape it.
+  const extract = macro('ExtractFiles');
+  assert.equal(extract.filter(line => line.startsWith('File ')).length, files.length);
+  assert(extract.includes('File "C:\\目录 $x\\resources\\app\\书架 & $灯 [1].svg"'));
+  assert.equal(extract[0], 'SetOutPath "$Stage"');
+  const names = macro('EachFile').map(line => line.match(/"(.+)"$/)[1]);
+  assert.equal(names.length, files.length);
+  assert(names.includes('resources\\app\\书架 & $$灯 [1].svg'));
+  assert.equal(names.at(-1), receipt);
+  const folders = macro('EachFolder').map(line => line.match(/"(.+)"$/)[1]);
+  assert.deepEqual(folders, ['resources\\engine\\assets', 'resources\\app', 'resources\\engine', 'resources']);
+  assert.throws(() => installerFiles('C:\\Other', version, files.slice(1), 1), /Windows player/);
+  assert.throws(() => installerFiles('C:\\Other', version, [...files, 'resources/../../x'], 1), /Unsupported file name/);
 });

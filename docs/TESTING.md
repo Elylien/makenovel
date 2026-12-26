@@ -71,7 +71,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Player installer build failed' }
 pwsh -NoLogo -NoProfile -File integrations/game-pack-tests/Verify-Installer.ps1 -PackagePath "$player"
 ```
 
-MSI 构建需要 PATH 中的 x64 MinGW-w64 GCC（含 libmsi）编译安装路径检查。运行时不需要 GCC。首次构建下载固定摘要的 WiX 工具，也可用 `-WixArchive '<本地 WiX 归档>'`。需 Windows 自带的 tar 和可用的 Windows Installer 校验服务。输出文件位于播放器目录旁，已有文件不会被覆盖。`Verify-Installer.ps1` 只用于刚构建的本地 MSI，读取安装表并在 `.scratch/player-installer` 下展开内嵌 CAB，逐项核对路径与文件摘要。生成和校验不执行安装。安装、文件关联、升级、卸载和卸载后重装续玩需另行验证。
+安装包用 NSIS 3.13 构建，首次下载固定摘要的工具，也可用 `-NsisArchive '<本地归档>'`。不需要 GCC。压缩约需数分钟。输出为播放器目录旁的同名 `-setup.exe`，已有文件不会被覆盖。`Verify-Installer.ps1` 用 `/EXTRACT="<目录>"` 让安装包只解压到 `.scratch/player-installer`，再逐文件核对，不安装、不改注册表。
+
+`npm.cmd run player:test-install` 用两个小型测试播放器真实安装到当前账户，约需 15 秒。覆盖自选目录、程序占用、替换失败还原、中途被结束后续装、降级、同版修复、换目录、免安装目录和卸载，结束后清除登记。已安装 Player 时拒绝运行。可传入另一个磁盘上的目录。它会改动安装状态，因此不在 `test:windows` 内。静默安装用 `/S`，指定目录用 `/D=路径`，须放在最后且不加引号。退出码 0 为成功，2 为失败，3 为拒绝。
 
 作者可以直接使用菜单，或对已封存作品运行 `npm.cmd run game:pack -- '<作品目录>' '<新文件.mnpkg>'` 和 `npm.cmd run game:verify-pack -- '<文件.mnpkg>'`。输出请选择作品库外、支持硬链接的本地文件系统。命令行不会自动封存或覆盖文件。格式与兼容性见[作品包记录](evidence/GAME_PACKAGE_PLAYER.md)。
 
@@ -92,9 +94,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Suite ZIP verification failed' }
 
 最后一条命令在 `.local/suite-delivery/` 下生成一份配套 ZIP。解压出的 `MakeNovel-版本号` 内含 Studio、Player 两个程序目录和`MakeNovel 套件说明.txt`。程序与资料分开保存，移动套件不迁移作品和玩家数据。套件不含安装器。
 
-收件人可用本地浏览器打开同批的 `核对文件.html`，选择或拖入一份 ZIP 或 MSI。核对页只读本机文件，按大小和每 8 MiB 的 SHA-256 核对，包括末尾不足一块的部分。改名副本显示匹配的原文件名。完整摘要可从页面展开或用 `Get-FileHash -LiteralPath '文件路径' -Algorithm SHA256` 与 `SHA256SUMS.txt` 对照。结果只适用于这份清单，无法证明发布者身份。
+收件人可用本地浏览器打开同批的 `核对文件.html`，选择或拖入一份 ZIP 或安装程序。核对页只读本机文件，按大小和每 8 MiB 的 SHA-256 核对，包括末尾不足一块的部分。改名副本显示匹配的原文件名。完整摘要可从页面展开或用 `Get-FileHash -LiteralPath '文件路径' -Algorithm SHA256` 与 `SHA256SUMS.txt` 对照。结果只适用于这份清单，无法证明发布者身份。
 
-`npm.cmd run test:desktop-packaging` 从不可压缩的测试文件构造跨块 ZIP，用 Node.js 独立比对生成的清单。`npm.cmd run test:delivery-check` 已接入 `test:windows`，在离线浏览器验证同大小且前缀相同的两份文件、内容损坏、取消与替换、改名、名称与内容冲突、键盘操作、窄窗及不支持摘要计算时的提示。还会选择游戏目录，检查缺少 DLL、归档被改动、多出文件、选错层级和空文件。禁用脚本后仍可展开完整摘要。验收实际交付时还应分别选择本批次 ZIP 和 MSI，确认结果与完整摘要一致。
+`npm.cmd run test:desktop-packaging` 从不可压缩的测试文件构造跨块 ZIP，用 Node.js 独立比对生成的清单。`npm.cmd run test:delivery-check` 已接入 `test:windows`，在离线浏览器验证同大小且前缀相同的两份文件、内容损坏、取消与替换、改名、名称与内容冲突、键盘操作、窄窗及不支持摘要计算时的提示。还会选择游戏目录，检查缺少 DLL、归档被改动、多出文件、选错层级和空文件。禁用脚本后仍可展开完整摘要。验收实际交付时还应分别选择本批次 ZIP 和安装程序，确认结果与完整摘要一致。
 
 该组还在离线浏览器中模拟发布接口。Windows 目录返回 `EPERM` 或 ZIP 的试玩目录返回 `EACCES` 时，检查默认隐藏路径、键盘焦点和重新检查。诊断摘要用两种时区核对本地时间，测试复制成功和剪贴板不可用两种情况。不得复制作品名、任意素材名或原始路径。只有错误文案、单独生成 ZIP 和普通写入错误都不能触发目录复制的恢复操作。检查成功后需重新选择署名和试玩目录并再次确认发布。
 
@@ -102,7 +104,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Suite ZIP verification failed' }
 
 `-CheckGuides` 在打包前和解压后核对当前源码中的帮助。Studio 同时检查游戏模板中的帮助、两份工具说明和两处离线指南。仅在仓库中显示的段落不参与比较。复核历史版本时省略该开关，仍会校验原包收据。
 
-可省略 `-IncludeInstaller` 单独制作免安装版。该开关仅适用于 Player，需要相邻同名 MSI。命令会先检查安装表与内嵌文件摘要，复制后再次核对 MSI 摘要。此过程不安装软件。
+可省略 `-IncludeInstaller` 单独制作免安装版。该开关仅适用于 Player，需要相邻的同名 `-setup.exe`。命令会先解压核对内嵌文件，复制后再次核对安装程序摘要。此过程不安装软件。
 
 ### 可选专项 · 大素材与快存
 
@@ -168,7 +170,7 @@ npm.cmd run test:game-pack-native -- "$newPlayer" "$previousStudio" --upgrade-fr
 if ($LASTEXITCODE -ne 0) { throw '请检查本次 result.json 中的失败位置' }
 ```
 
-上一版 Studio 封存两份同版作品包，旧 Player 建立普通档、快档、自动继续与完整备份。新 Player 打开原书架，读取两个副本，随后在独立的全新资料目录恢复旧备份。最后复核备份字节和两个原包。版本号见 `result.json` 的 `upgrade`。只验证同一封存版本的数据兼容，不安装或卸载 MSI，也不把旧进度迁往新稿。
+上一版 Studio 封存两份同版作品包，旧 Player 建立普通档、快档、自动继续与完整备份。新 Player 打开原书架，读取两个副本，随后在独立的全新资料目录恢复旧备份。最后复核备份字节和两个原包。版本号见 `result.json` 的 `upgrade`。只验证同一封存版本的数据兼容，不安装或卸载 Player，也不把旧进度迁往新稿。
 
 ### 可选专项 · 更新 Studio 后保留原作品
 
@@ -277,7 +279,7 @@ HTTP 与两个 WebSocket gateway 共用 loopback listener 并检查 Host、Origi
 | --- | --- | --- |
 | `npm.cmd run test:quick` | 日常修改 | 入口自测、源码往返、身份与写回、基础分支、路线、封存、存档兼容与恢复、退出存档、离线选项、作品包、桌面命令和玩家外壳 |
 | `npm.cmd run test:full` | 跨模块集成、迁移前后对照 | 包含 quick，加测前后端、作者工具、保存预览、演出、模拟服务、打包与故障恢复、补丁重放、构建收据、素材数量与容量上限和 Windows 输出格式。真实窗口另跑 windows |
-| `npm.cmd run test:windows -- …` | 交付候选版 | 21 组。核验 Studio、Player、MSI、作品包和独立游戏。检查两套 Electron 存储、练习与帮助、从空白工程创作和发布、图形编辑、模板切换与修复、JSON 和动画、流程图和鉴赏、存档并发与重置、网页试玩和静态站点存取、共享及自带引擎的 Windows 目录与 ZIP 互读、离线核对页、双播放器关窗、恢复、多层调用与收藏整理、互动分支及短对话。另列六类[人工验收](#计划中的-windows-验收) |
+| `npm.cmd run test:windows -- …` | 交付候选版 | 21 组。核验 Studio、Player、安装程序、作品包和独立游戏。检查两套 Electron 存储、练习与帮助、从空白工程创作和发布、图形编辑、模板切换与修复、JSON 和动画、流程图和鉴赏、存档并发与重置、网页试玩和静态站点存取、共享及自带引擎的 Windows 目录与 ZIP 互读、离线核对页、双播放器关窗、恢复、多层调用与收藏整理、互动分支及短对话。另列六类[人工验收](#计划中的-windows-验收) |
 
 ```powershell
 npm.cmd run test:quick -- --list
@@ -288,7 +290,7 @@ npm.cmd run test:quick -- --only 'runtime-restore,player-shell,runtime-ai' --rea
 
 准备好[依赖与构建](#安装补丁与构建)再实跑。各入口内部串行，避免同时改写解析器、共享协议、缓存、模板和构建目录。批量回归期间不要在同一工作树另开构建、回归或操作受测窗口。默认继续检查独立项，`--bail` 遇到首个未通过项停下。`--only` 按 ID 选测，可省略 `test:` 前缀，重复选项只执行一次。选测报告标为 `partial`。
 
-Windows 使用刚构建的完整目录和文件。令 `$studio`、`$player` 分别指向两份程序目录，`$pack` 指向作品 `.mnpkg`，`$game` 指向 `.local/exports` 下的独立游戏目录。MSI 自动取 `$player` 旁同名的 `.msi`，校验包含 `player:verify`，不会执行安装。若无法直接解析 `playwright-core`，请先设置 `MAKENOVEL_PLAYWRIGHT_CORE`。[帮助版面检查](#帮助页面布局与搜索)需本地 Chromium 或 Edge。预检有阻塞时整组不启动窗口。
+Windows 使用刚构建的完整目录和文件。令 `$studio`、`$player` 分别指向两份程序目录，`$pack` 指向作品 `.mnpkg`，`$game` 指向 `.local/exports` 下的独立游戏目录。安装程序自动取 `$player` 旁同名的 `-setup.exe`，校验包含 `player:verify`，不会执行安装。若无法直接解析 `playwright-core`，请先设置 `MAKENOVEL_PLAYWRIGHT_CORE`。[帮助版面检查](#帮助页面布局与搜索)需本地 Chromium 或 Edge。预检有阻塞时整组不启动窗口。
 
 ```powershell
 $candidates = @('--studio', $studio, '--player', $player, '--pack', $pack, '--game', $game)
@@ -380,7 +382,7 @@ npm.cmd run test:studio-experience-native -- "$studio" "$player"
 
 | 验收任务 | 操作 | 必须看见的结果 |
 | --- | --- | --- |
-| 首装与升级 | Player 当前用户 MSI 首装，从开始菜单、双击 `.mnpkg`、拖放与 Ctrl+O 打开。再升级、卸载、重装。免安装版另验 | 记录文件关联与其他默认应用的变化。不同用户配置隔离，卸载保留作品与资料，重装打开原版可续玩 |
+| 首装与升级 | Player 当前用户安装程序首装，从开始菜单、双击 `.mnpkg`、拖放与 Ctrl+O 打开。再升级、卸载、重装。免安装版另验 | 记录文件关联与其他默认应用的变化。不同用户配置隔离，卸载保留作品与资料，重装打开原版可续玩 |
 | 作者交付 | 从 Studio 在中文、空格、`#` 和 `%` 路径制作轻量包、完整目录及 ZIP，包含共享引擎与适用的自带引擎 | 按实际支持范围检查。遇到 DLL 复制失败时保留错误、包版本与防护记录，不能交付半成品。全程开启防护的成功记录单列 |
 | 独立游戏快速退出 | 在标题页打开游戏选项并立即关窗，检查进程，连续重开四次 | 每次 `WebGAL.exe` 均退出，可再次启动并读取原进度。若有残留，记录时间、显卡和等待时长。另行核对普通槽、快档和继续 |
 | 离线接收 | 关闭 Studio 与服务，另机断网，直接读包或完整解压后启动。改名、移动、重新定位、换版再回旧版 | 双结局可达，固定选项不请求网络，标题继续、普通槽、手动快档各自读回，旧版进度保留。不得把不同宿主的数据视作共享 |

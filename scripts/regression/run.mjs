@@ -11,7 +11,7 @@ const usage = `npm.cmd run test:quick   -- [--list | --check] [--only <id,id>] [
 npm.cmd run test:full    -- [同上]
 npm.cmd run test:windows -- --studio <Studio目录> --player <Player目录> --pack <作品.mnpkg> --game <.local/exports 中的游戏目录>
 --studio-zip-only 在 Studio 中只验证独立 ZIP，目录发布另验。此项仅用于 Windows。
---list 只列清单，--check 只核对前提。Windows 实跑会启动真实窗口，MSI 从 Player 同名目录旁读取。
+--list 只列清单，--check 只核对前提。Windows 实跑会启动真实窗口，安装程序从 Player 目录旁的同名 -setup.exe 读取。
 --only 按清单 ID 选测，重复选择只执行一次。--bail 遇到首个失败或阻塞即停。`;
 
 export function parseOptions([group, ...args]) {
@@ -31,12 +31,12 @@ export function parseOptions([group, ...args]) {
     if (!value?.trim() || value.startsWith('--')) throw new Error(`${flag} 需要参数`);
     if (flag === '--only') options.only.push(...value.split(',').map(x => x.trim()));
     else if (flag === '--reason') options.reason = value;
-    else if (group === 'windows' && ['--player', '--studio', '--pack', '--game', '--msi'].includes(flag)) {
+    else if (group === 'windows' && ['--player', '--studio', '--pack', '--game', '--installer'].includes(flag)) {
       options.inputs[flag.slice(2)] = path.resolve(value);
     } else throw new Error(`不支持的参数 ${flag}`);
   }
   if (options.list && options.check) throw new Error('请单独使用 --list 或 --check');
-  if (options.inputs.player) options.inputs.msi ??= options.inputs.player + '.msi';
+  if (options.inputs.player) options.inputs.installer ??= options.inputs.player + '-setup.exe';
   return options;
 }
 
@@ -79,7 +79,7 @@ function provenance(suites, inputs) {
   const needs = new Set(suites.flatMap(s => s.needs));
   for (const [name, markers] of Object.entries({
     studio: ['makenovel-desktop.json', 'MakeNovel.exe'], player: ['makenovel-player.json', 'MakeNovel Player.exe'],
-    game: ['makenovel-export.json', 'WebGAL.exe', 'resources/app.asar'], pack: [''], msi: [''],
+    game: ['makenovel-export.json', 'WebGAL.exe', 'resources/app.asar'], pack: [''], installer: [''],
   })) {
     if (!needs.has(name) || !inputs[name]) continue;
     for (const marker of markers) {
