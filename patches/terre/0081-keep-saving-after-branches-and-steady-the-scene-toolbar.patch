@@ -1,0 +1,312 @@
+diff --git a/packages/origine2/src/locales/en.po b/packages/origine2/src/locales/en.po
+index 55da80541b3fd5fe7a62258f9d8397bb58a6741d..e678467cb4a7ce718ecb489e5f67045c42f9084e 100644
+--- a/packages/origine2/src/locales/en.po
++++ b/packages/origine2/src/locales/en.po
+@@ -1553,6 +1553,9 @@ msgstr "Loading…"
+ msgid "正在读取用户数据设置"
+ msgstr "Reading user data settings"
+ 
++msgid "正在输入"
++msgstr "Composing"
++
+ msgid "正在输入，请先完成候选文字"
+ msgstr "Finish text composition first"
+ 
+diff --git a/packages/origine2/src/locales/ja.po b/packages/origine2/src/locales/ja.po
+index 66ddf05d41f12a48ecd5466b5dab72ca02d926d8..67a7238331ceacdcb941eeff601d91ee67aa9e47 100644
+--- a/packages/origine2/src/locales/ja.po
++++ b/packages/origine2/src/locales/ja.po
+@@ -1553,6 +1553,9 @@ msgstr "読み取り中…"
+ msgid "正在读取用户数据设置"
+ msgstr "ユーザーデータ設定を読み込み中"
+ 
++msgid "正在输入"
++msgstr "変換中"
++
+ msgid "正在输入，请先完成候选文字"
+ msgstr "文字の変換を確定してください"
+ 
+diff --git a/packages/origine2/src/locales/ko.po b/packages/origine2/src/locales/ko.po
+index 909101a1fc2307921a9c9902ab0810bb1340d835..2f91fb233bdb0ec6e921c178487a6c64bd95e91f 100644
+--- a/packages/origine2/src/locales/ko.po
++++ b/packages/origine2/src/locales/ko.po
+@@ -1553,6 +1553,9 @@ msgstr "읽는 중…"
+ msgid "正在读取用户数据设置"
+ msgstr "사용자 데이터 설정을 읽는 중"
+ 
++msgid "正在输入"
++msgstr "입력 중"
++
+ msgid "正在输入，请先完成候选文字"
+ msgstr "먼저 입력 중인 문자를 확정하세요"
+ 
+diff --git a/packages/origine2/src/locales/zhCn.po b/packages/origine2/src/locales/zhCn.po
+index df44eb6b8c3a3ab72ffcd7dbd87e78349e66bb08..7366c4c307037405b6552319fbfaf67add5081bc 100644
+--- a/packages/origine2/src/locales/zhCn.po
++++ b/packages/origine2/src/locales/zhCn.po
+@@ -1553,6 +1553,9 @@ msgstr "正在读取…"
+ msgid "正在读取用户数据设置"
+ msgstr "正在读取用户数据设置"
+ 
++msgid "正在输入"
++msgstr "正在输入"
++
+ msgid "正在输入，请先完成候选文字"
+ msgstr "正在输入，请先完成候选文字"
+ 
+diff --git a/packages/origine2/src/pages/dashboard/DashBoard.tsx b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+index 48929dc6c02ad1588cf6eb47e598a55c7e124413..126673980bcb01e360a91601754180c65f727a11 100644
+--- a/packages/origine2/src/pages/dashboard/DashBoard.tsx
++++ b/packages/origine2/src/pages/dashboard/DashBoard.tsx
+@@ -252,7 +252,6 @@ export default function DashBoard() {
+           {studio && <ToolbarButton onClick={() => void studio('help', 'library')}>帮助中心</ToolbarButton>}
+           <About/>
+           <ToolbarButton
+-            aria-label={t`用户数据`}
+             icon={<Settings20Regular/>}
+             onClick={() => setSettingsOpen(true)}
+           >
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+index 895a4a736d66782213bc68a99740ca82f7528d89..93f328a18caaf817a7b1ee5c8ee09f378ae626e1 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/GraphicalEditor.tsx
+@@ -280,10 +280,12 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+           ? focus.line : selectedLine > 0 ? selectedLine - 1 : undefined;
+         if (mode) {
+           setDialogueSession({ targetPath: props.targetPath, session: createDialogueSession(
+-            current.text, current.historyVersion, preferredLine, mode === 'editDialogue' ? line ?? undefined : undefined,
++            current.text, current.historyVersion, preferredLine, mode === 'editDialogue' ? line ?? undefined : undefined, 'after',
+           ) });
+         } else {
+-          setBranchSession({ targetPath: props.targetPath, session: createBranchSession(current.text, current.historyVersion, line ?? preferredLine) });
++          setBranchSession({ targetPath: props.targetPath, session: createBranchSession(
++            current.text, current.historyVersion, line ?? preferredLine, typeof line === 'number' ? 'before' : 'after',
++          ) });
+         }
+       } catch (error) { document.reportMessage(error instanceof Error ? error.message : '无法创建选择分支。'); }
+     }));
+@@ -642,23 +644,12 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+   };
+ 
+   const locationSuffix = !locatedSource?.edit ? ' · 已定位来源' : locatedSource.edit === 'insert' ? ' · 新语句' : '';
+-  return <div ref={rootRef} className={styles.main} id="graphical-editor-main"
+-    onFocusCapture={event => {
+-      if (localFormOpen || !(event.target instanceof HTMLElement)) return;
+-      const row = event.target.closest<HTMLElement>('[data-source-start-line]');
+-      if (row) {
+-        const line = Number(row.dataset.sourceStartLine);
+-        branchInsertionFocus.current = { targetPath: props.targetPath, historyVersion: state.historyVersion, line };
+-        editorLineHolder.recordSceneEditingLine(props.targetPath, line + 1);
+-      }
+-    }}
+-    onCompositionStartCapture={() => { if (!localFormOpen) document.setComposing(true); }}
+-    onCompositionEndCapture={() => { if (!localFormOpen) queueMicrotask(() => queueMicrotask(() => document.setComposing(false))); }}
+-    onKeyDownCapture={event => {
++  const handleShortcut = (event: Pick<KeyboardEvent, 'key' | 'keyCode' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'target'
++    | 'preventDefault' | 'stopPropagation'>, composing: boolean) => {
+     if (localFormOpen || (event.target as Element | null)?.closest?.('dialog[data-scene-versions]')) return;
+     const previewShortcut = event.key === 'Enter' && event.shiftKey;
+     if (!(event.ctrlKey || event.metaKey) || event.altKey || (!['z', 'y', 's'].includes(event.key.toLowerCase()) && !previewShortcut)) return;
+-    if (event.nativeEvent.isComposing || event.keyCode === 229 || document.getSnapshot().isComposing) {
++    if (composing || event.keyCode === 229 || document.getSnapshot().isComposing) {
+       if (previewShortcut) { event.preventDefault(); event.stopPropagation(); }
+       return;
+     }
+@@ -672,7 +663,47 @@ export default function GraphicalEditor(props: IGraphicalEditorProps) {
+     if (event.key.toLowerCase() === 's') void document.save();
+     else if (event.key.toLowerCase() === 'y' || event.shiftKey) document.redo();
+     else document.undo();
+-  }}>
++  };
++  const shortcutRef = useRef(handleShortcut);
++  shortcutRef.current = handleShortcut;
++  // A closed form, or a button that became disabled, leaves the keyboard on
++  // <body>, outside this editor. Its shortcuts must still reach the scene.
++  useEffect(() => {
++    const fromBody = (event: KeyboardEvent) => {
++      const page = globalThis.document;
++      if (event.defaultPrevented || event.target !== page.body) return;
++      if (page.querySelector('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"]')) return;
++      shortcutRef.current(event, event.isComposing);
++    };
++    window.addEventListener('keydown', fromBody);
++    return () => window.removeEventListener('keydown', fromBody);
++  }, []);
++  const hadLocalForm = useRef(false);
++  useEffect(() => {
++    if (localFormOpen) { hadLocalForm.current = true; return; }
++    if (!hadLocalForm.current) return;
++    hadLocalForm.current = false;
++    // Let the form or an inserted statement place focus first.
++    const timer = setTimeout(() => {
++      const active = globalThis.document.activeElement;
++      if (!active || active === globalThis.document.body) rootRef.current?.focus({ preventScroll: true });
++    }, 50);
++    return () => clearTimeout(timer);
++  }, [localFormOpen]);
++
++  return <div ref={rootRef} className={styles.main} id="graphical-editor-main" tabIndex={-1}
++    onFocusCapture={event => {
++      if (localFormOpen || !(event.target instanceof HTMLElement)) return;
++      const row = event.target.closest<HTMLElement>('[data-source-start-line]');
++      if (row) {
++        const line = Number(row.dataset.sourceStartLine);
++        branchInsertionFocus.current = { targetPath: props.targetPath, historyVersion: state.historyVersion, line };
++        editorLineHolder.recordSceneEditingLine(props.targetPath, line + 1);
++      }
++    }}
++    onCompositionStartCapture={() => { if (!localFormOpen) document.setComposing(true); }}
++    onCompositionEndCapture={() => { if (!localFormOpen) queueMicrotask(() => queueMicrotask(() => document.setComposing(false))); }}
++    onKeyDownCapture={event => handleShortcut(event, event.nativeEvent.isComposing)}>
+     {directorSession?.targetPath === props.targetPath && <DirectorPanel key={props.targetPath} initialSession={directorSession.session} document={document} targetPath={props.targetPath} onClose={() => setDirectorSession(null)} onLocate={locateDirectorSource} />}
+     {dialogueSession?.targetPath === props.targetPath && <DialogueEditor key={props.targetPath}
+       session={dialogueSession.session} document={document} targetPath={props.targetPath}
+diff --git a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+index fca81802fafec6a2b371a81b3782a8f9b006ca49..49ac1c82934950eefb18938c27f51f2134f9940a 100644
+--- a/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
++++ b/packages/origine2/src/pages/editor/GraphicalEditor/graphicalEditor.module.scss
+@@ -4,6 +4,7 @@
+   flex-flow: column;
+   min-height: 0;
+   overflow: hidden;
++  &:focus { outline: none; }
+ }
+ 
+ .virtualScroller {
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+index 237e625955428aeab9189b7d4242b894b35efdf5..84d8d2888b63aebbba9760ccefad83707f0c9e5e 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
++++ b/packages/origine2/src/pages/editor/SceneDocument/DocumentBar.tsx
+@@ -12,16 +12,20 @@ export function DocumentBar({ document, state, onLocate, onRegisterNodes, onSave
+     saving: t`正在保存`, conflict: t`文件冲突`, error: t`操作失败`,
+   };
+   const conflict = state.status === 'conflict' || state.status === 'error';
++  // Composing pauses preview, but that is not a file the author has to deal with.
++  const pending = state.status === 'saved' && state.analysis.previewable
++    ? pendingScenePaths(document.gameName, state.isComposing ? document : undefined) : [];
+   return <div className={styles.bar} data-status={state.status}>
+     <div role="status" aria-live="polite">
+-      <strong>{labels[state.status]}</strong>
++      {/* The short label takes the status slot, so typing never moves the text below. */}
++      <strong title={state.isComposing ? t`正在输入，请先完成候选文字` : undefined}>{state.isComposing ? t`正在输入` : labels[state.status]}</strong>
++      {state.isComposing && <span className={styles.spoken}>{t`正在输入，请先完成候选文字`}</span>}
+       {!state.analysis.valid ? <span>{t`脚本有错误 · 保存与预览暂停`}</span> : state.analysis.hasAdvanced && <span>{t`含高级代码 · 预览暂停`}</span>}
+-      {state.status === 'saved' && state.analysis.previewable && pendingScenePaths(document.gameName).length > 0 && <span>{t`请先处理未保存的文件或预览问题`} {pendingScenePaths(document.gameName).join('、')}</span>}
++      {pending.length > 0 && <span>{t`请先处理未保存的文件或预览问题`} {pending.join('、')}</span>}
+       {state.message && <span>{state.message}</span>}
+       {state.recoveryWarning && <span>{state.recoveryWarning}</span>}
+     </div>
+     <div className={styles.actions}>
+-      {state.isComposing && <span role="status">{t`正在输入，请先完成候选文字`}</span>}
+       <button type="button" disabled={state.isComposing || !state.canUndo} onClick={() => document.undo()} title={t`撤销本场景上一步修改，不自动保存`}>{t`撤销`}</button>
+       <button type="button" disabled={state.isComposing || !state.canRedo} onClick={() => document.redo()} title={t`重做本场景修改，不自动保存`}>{t`重做`}</button>
+       <button type="button" disabled={state.isComposing || !state.revision || ['saved', 'loading', 'saving', 'conflict'].includes(state.status)} onClick={() => void document.save()}>{t`保存脚本`}</button>
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+index 3314b41b61bff5fd7fb584760ff6b13206a0f627..73f2695115e05585e025ebc3506b5e99390f8328 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/branchAuthoring.ts
+@@ -191,7 +191,16 @@ export function validateBranchSceneReferences(input: BranchInput, availableScene
+ }
+ 
+ /** Snapshot-bound wizard; unrelated source is never normalized or registered. */
+-export function createBranchSession(source: string, historyVersion: number, preferredLine?: number): BranchSession {
++/** Nothing written straight after these would normally play. */
++const leavesHere = new Set([commandType.end, commandType.return, commandType.choose, commandType.chooseLabel,
++  commandType.jumpLabel, commandType.changeScene]);
++
++/**
++ * `before` is for an insertion slot the author picked. `after` is for the line they were
++ * just writing: the new branch continues the story from there.
++ */
++export function createBranchSession(source: string, historyVersion: number, preferredLine?: number,
++  placement: 'before' | 'after' = 'before'): BranchSession {
+   const analysis = analyzeScene(source);
+   if (!analysis.valid) throw new Error('请先修复场景脚本错误，再创建选择分支。');
+   const ranges = nativeRanges(source);
+@@ -209,11 +218,15 @@ export function createBranchSession(source: string, historyVersion: number, pref
+     if (typeof end === 'number' && end > node.startLine) starts.set(node.startLine, end);
+   }
+   let through = -1;
+-  let anchor: number | undefined;
++  let anchor: { line: number; index: number; ends: boolean } | undefined;
++  let index = 0;
+   const boundaries = sentences.filter(item => {
+     if (item.startLine <= through) return false;
+     through = starts.get(item.startLine) ?? item.endLine;
+-    if (preferredLine !== undefined && preferredLine >= item.startLine && preferredLine <= through) anchor = item.startLine;
++    if (preferredLine !== undefined && preferredLine >= item.startLine && preferredLine <= through) {
++      anchor = { line: item.startLine, index, ends: !starts.has(item.startLine) && leavesHere.has(item.command) };
++    }
++    index++;
+     return true;
+   });
+   const { labelNames } = describeSceneLabels(sentences.filter(sentence => sentence.command === commandType.label));
+@@ -229,8 +242,9 @@ export function createBranchSession(source: string, historyVersion: number, pref
+     return { line: sentence.startLine, title: `第 ${sentence.startLine + 1} 行之前 · ${name} ${detail}`.trim() };
+   });
+   insertionPoints.push({ line: null as number | null, title: sentences.length ? '场景末尾（原有结束或跳转可能使此处不可达）' : '空场景起点' });
+-  return { source, historyVersion, insertionPoints, emptyScene: sentences.length === 0,
+-    beforeLine: anchor ?? boundaries.find(sentence => sentence.command === commandType.end)?.startLine ?? null };
++  let beforeLine = boundaries.find(sentence => sentence.command === commandType.end)?.startLine ?? null;
++  if (anchor) beforeLine = placement === 'after' && !anchor.ends ? boundaries[anchor.index + 1]?.startLine ?? null : anchor.line;
++  return { source, historyVersion, insertionPoints, emptyScene: sentences.length === 0, beforeLine };
+ }
+ 
+ /** Display names only. Exact scene labels remain the keys for all editing and serialization. */
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+index 43a45e40d32b16ace6c4b65eb659e51a8ce32739..dc758ab2a337b7c92296e0fd11c20adaee834534 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
++++ b/packages/origine2/src/pages/editor/SceneDocument/documentBar.module.scss
+@@ -1,4 +1,5 @@
+ .bar {
++  position: relative;
+   flex: 0 0 auto;
+   padding: 8px 12px;
+   border-bottom: 1px solid var(--mn-border);
+@@ -25,7 +26,12 @@
+ }
+ .actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+ .bar button.previewAction, .versions button.previewAction { border-color: var(--primary); background: var(--mn-surface-soft); color: var(--primary); font-weight: 600; }
+-.bar > div[role='status'] { min-width: 0; overflow-wrap: anywhere; }
++.bar > div[role='status'] {
++  min-width: 0;
++  overflow-wrap: anywhere;
++  > strong { display: inline-block; min-width: 5em; }
++  > .spoken { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
++}
+ .diagnostics { width: 100%; max-height: 140px; overflow: auto; line-height: 1.6; summary { cursor: pointer; } ul { margin: 4px 0; padding-left: 20px; } [data-severity='error'] { color: var(--danger); } }
+ .versions {
+   box-sizing: border-box;
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts b/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
+index bd856be05cb372e34d1e63f7a3c38cd504747368..3c9a62832c5aebbe8f838c12cbffaad2af4d5292 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/sceneDocumentRegistry.ts
+@@ -62,10 +62,10 @@ export function refreshMediaReferences(gameName: string, files: string[]) {
+   }
+ }
+ 
+-export function pendingScenePaths(gameName?: string) {
++export function pendingScenePaths(gameName?: string, except?: SceneDocument) {
+   return [...new Set([
+     ...pendingJsonPaths(gameName),
+-    ...[...documents.entries()].filter(([, document]) => (!gameName || document.gameName === gameName) && !document.canPreview()).map(([path]) => path),
++    ...[...documents.entries()].filter(([, document]) => document !== except && (!gameName || document.gameName === gameName) && !document.canPreview()).map(([path]) => path),
+     ...[...previewHolds.values()].filter(hold => !gameName || hold.gameName === gameName).map(hold => hold.path),
+   ])];
+ }
+diff --git a/packages/origine2/src/pages/editor/SceneDocument/shortDialogue.ts b/packages/origine2/src/pages/editor/SceneDocument/shortDialogue.ts
+index 895eb4316d980904af2e9fa9e9cc40ddc345c534..3c4351f0704fa90ae041f0ef6d77e982b59a4d2a 100644
+--- a/packages/origine2/src/pages/editor/SceneDocument/shortDialogue.ts
++++ b/packages/origine2/src/pages/editor/SceneDocument/shortDialogue.ts
+@@ -63,8 +63,9 @@ function readDialogue(source: string, startLine: number): ExistingDialogue {
+   return { id, input, start, end, eol };
+ }
+ 
+-export function createDialogueSession(source: string, version: number, preferred?: number, editLine?: number): DialogueSession {
+-  const base = createBranchSession(source, version, preferred);
++export function createDialogueSession(source: string, version: number, preferred?: number, editLine?: number,
++  placement: 'before' | 'after' = 'before'): DialogueSession {
++  const base = createBranchSession(source, version, preferred, placement);
+   if (editLine === undefined) return base;
+   try { return { ...base, existing: readDialogue(source, editLine) }; }
+   catch { throw new Error(changed); }

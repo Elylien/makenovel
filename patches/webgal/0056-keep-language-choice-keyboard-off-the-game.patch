@@ -1,0 +1,154 @@
+diff --git a/packages/webgal/src/UI/Translation/Translation.tsx b/packages/webgal/src/UI/Translation/Translation.tsx
+index f49adc0c50f732fd4b6b3d59ad78a0acfdec339d..03a792dcf5fd4c7fbdcd34f866de61ff20e9bcdb 100644
+--- a/packages/webgal/src/UI/Translation/Translation.tsx
++++ b/packages/webgal/src/UI/Translation/Translation.tsx
+@@ -1,5 +1,6 @@
+ import useLanguage from '@/hooks/useLanguage';
+-import { useEffect, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
++import { useKeyboardLayer } from './useKeyboardLayer';
+ import s from './translation.module.scss';
+ import languages, { language } from '@/config/language';
+ import { useSelector } from 'react-redux';
+@@ -10,6 +11,8 @@ export default function Translation() {
+   const setLanguage = useLanguage();
+ 
+   const [isShowSelectLanguage, setIsShowSelectLanguage] = useState(false);
++  const layer = useRef<HTMLDivElement>(null);
++  useKeyboardLayer(layer, isShowSelectLanguage);
+   const globalVar = useSelector((state: RootState) => state.userData.globalGameVar);
+   const defaultLang = globalVar['Default_Language'] ?? '';
+ 
+@@ -64,18 +67,19 @@ export default function Translation() {
+   return (
+     <>
+       {isShowSelectLanguage && (
+-        <div className={s.trans}>
++        <div ref={layer} className={s.trans} role="dialog" aria-modal="true" aria-labelledby="language-select-title">
+           <div className={s.langWrapper}>
+-            <div className={s.lang}>LANGUAGE SELECT</div>
++            <div id="language-select-title" className={s.lang}>LANGUAGE SELECT</div>
+             <div className={s.langSelect}>
+               {Object.keys(languages).map((key) => (
+-                <div
++                <button
+                   key={key}
++                  type="button"
+                   className={s.langSelectButton}
+                   onClick={() => setLang(language[key as unknown as language] as unknown as language)}
+                 >
+                   {languages[key]}
+-                </div>
++                </button>
+               ))}
+             </div>
+           </div>
+diff --git a/packages/webgal/src/UI/Translation/translation.module.scss b/packages/webgal/src/UI/Translation/translation.module.scss
+index 6f61edab0472077fb87614e6bb5a8e19886a06b9..3773fc224b0b1660b34b48ea2fedd5beda1cc0a9 100644
+--- a/packages/webgal/src/UI/Translation/translation.module.scss
++++ b/packages/webgal/src/UI/Translation/translation.module.scss
+@@ -43,6 +43,7 @@
+   cursor: pointer;
+   font-size: 200%;
+   color: #FFFFFF;
++  background: transparent;
+   border-radius: 4px;
+   border: 1px solid rgba(255,255,255,0.8);
+   padding: 10px 50px;
+@@ -54,3 +55,10 @@
+   background: white;
+   color: #93a5cf;
+ }
++
++.langSelectButton:focus{
++  background: white;
++  color: #3f5f96;
++  outline: 4px solid #1f3f75;
++  outline-offset: 4px;
++}
+diff --git a/packages/webgal/src/UI/Translation/useKeyboardLayer.ts b/packages/webgal/src/UI/Translation/useKeyboardLayer.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a2149aebad6262e4ac1996a2dc5158d730e5aaa
+--- /dev/null
++++ b/packages/webgal/src/UI/Translation/useKeyboardLayer.ts
+@@ -0,0 +1,80 @@
++import { RefObject, useEffect } from 'react';
++
++const arrows: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
++
++/** The start cover sits above the game until the player clicks or presses its button. */
++function startCover() {
++  const cover = document.querySelector<HTMLElement>('.html-body__title-enter');
++  return cover && !cover.inert && cover.style.display !== 'none' ? cover : null;
++}
++
++/**
++ * Keeps the keyboard inside a full-screen choice that must be made before the game.
++ * The title and stage below stay mounted and listen on `document`, so covering
++ * them visually is not enough to stop them reacting to the same keys.
++ */
++export function useKeyboardLayer(layer: RefObject<HTMLElement>, open: boolean) {
++  useEffect(() => {
++    const element = layer.current;
++    if (!open || !element) return;
++    const buttons = () => Array.from(element.querySelectorAll('button'));
++    const inside = () => element.contains(document.activeElement);
++    // An unfocused preview frame must not take the caret from the editor around it.
++    const enter = () => {
++      if (!startCover() && document.hasFocus() && !inside()) buttons()[0]?.focus();
++    };
++
++    const covered = Array.from(element.parentElement?.children ?? []).filter(
++      (item): item is HTMLElement => item !== element && item instanceof HTMLElement && !item.inert,
++    );
++    covered.forEach((item) => (item.inert = true));
++
++    const shield = (event: Event) => {
++      if (!startCover()) event.stopPropagation();
++    };
++    const keydown = (event: KeyboardEvent) => {
++      if (startCover() || event.key === 'F11') return;
++      event.stopPropagation();
++      if (event.ctrlKey || event.metaKey || event.altKey) return;
++      const items = buttons();
++      const step = arrows[event.key];
++      const edge = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : undefined;
++      if (step === undefined && edge === undefined) {
++        // After a click on the background, the next key returns to the choices.
++        // A host notice above the game keeps its own button.
++        const lost = !document.activeElement || document.activeElement === document.body;
++        if (lost && (event.key === 'Enter' || event.key === ' ')) {
++          event.preventDefault();
++          enter();
++        }
++        return;
++      }
++      event.preventDefault();
++      if (!inside()) {
++        enter();
++        return;
++      }
++      const current = items.indexOf(document.activeElement as HTMLButtonElement);
++      items[edge ?? (current + step + items.length) % items.length]?.focus();
++    };
++
++    const cover = startCover();
++    const uncovered = cover && new MutationObserver(enter);
++    if (cover) uncovered?.observe(cover, { attributes: true, attributeFilter: ['inert', 'style'] });
++    window.addEventListener('keydown', keydown, true);
++    window.addEventListener('keyup', shield, true);
++    window.addEventListener('wheel', shield, true);
++    window.addEventListener('contextmenu', shield, true);
++    window.addEventListener('focus', enter);
++    enter();
++    return () => {
++      uncovered?.disconnect();
++      window.removeEventListener('keydown', keydown, true);
++      window.removeEventListener('keyup', shield, true);
++      window.removeEventListener('wheel', shield, true);
++      window.removeEventListener('contextmenu', shield, true);
++      window.removeEventListener('focus', enter);
++      covered.forEach((item) => (item.inert = false));
++    };
++  }, [layer, open]);
++}

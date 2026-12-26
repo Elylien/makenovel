@@ -46,9 +46,20 @@ await build({
   } }],
 });
 
-const result = spawnSync(process.execPath, ['--test', fileURLToPath(new URL('./hotkey.test.mjs', import.meta.url))], {
+await build({
+  entryPoints: [path.join(source, 'UI/Translation/useKeyboardLayer.ts')],
+  outfile: path.join(out, 'keyboard-layer.mjs'), bundle: true, format: 'esm', platform: 'node', target: 'node22',
+  plugins: [{ name: 'layer-effect', setup(api) {
+    api.onResolve({ filter: /^react$/ }, args => ({ path: args.path, namespace: 'mock' }));
+    api.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: 'export const useEffect=f=>{globalThis.__layerCleanup=f();};' }));
+  } }],
+});
+
+const tests = ['./hotkey.test.mjs', './keyboard-layer.test.mjs'].map(file => fileURLToPath(new URL(file, import.meta.url)));
+const result = spawnSync(process.execPath, ['--test', ...tests], {
   stdio: 'inherit',
-  env: { ...process.env, PLAYER_HOTKEY_BUNDLE: path.join(out, 'hook.mjs') },
+  env: { ...process.env, PLAYER_HOTKEY_BUNDLE: path.join(out, 'hook.mjs'),
+    KEYBOARD_LAYER_BUNDLE: path.join(out, 'keyboard-layer.mjs') },
 });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

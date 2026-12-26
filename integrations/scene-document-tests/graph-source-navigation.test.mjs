@@ -40,7 +40,7 @@ async function harness(){
   const document=new SceneDocument(transport,{read:()=>null,write:()=>{},clear:()=>{}});await document.load();
   const realEdit=document.edit.bind(document);document.edit=(...args)=>{calls.edit++;return realEdit(...args);};
   globalThis.__graphDocument=document;
-  globalThis.document={activeElement:null};globalThis.HTMLInputElement=class {};globalThis.HTMLTextAreaElement=class {};
+  globalThis.document={activeElement:null};globalThis.window={addEventListener(){},removeEventListener(){}};globalThis.HTMLInputElement=class {};globalThis.HTMLTextAreaElement=class {};
   globalThis.__graphPreview=(...args)=>calls.preview.push(args);globalThis.__graphRecordLine=(...args)=>calls.record.push(args);globalThis.__graphEvent=(...args)=>calls.event.push(args);
   let visible=[142],wanted=142,count=0;const mounted=new Map();
   const virtualizer={getVirtualItems:()=>visible.filter(index=>index<count).map(index=>({index,start:index*100,size:100})),getTotalSize:()=>count*100,measureElement:()=>{},scrollToIndex:(index,options)=>{calls.scroll.push({index,options});wanted=index;}};

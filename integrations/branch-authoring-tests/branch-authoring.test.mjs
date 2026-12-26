@@ -71,6 +71,17 @@ test('insertion before an existing end preserves BOM CRLF comments unknown comma
   assert.ok(identity.nodes.some(n=>n.nodeId==='original'));
 });
 
+test('continuing from a written line inserts after its whole statement but never past an ending',()=>{
+  const at=(source,line)=>createBranchSession(source,0,line,'after').beforeLine;
+  const source='say:第一句\n  -speaker=林;\nsay:第二句;\nend;';
+  assert.equal(at(source,0),2);assert.equal(at(source,1),2);assert.equal(at(source,2),3);assert.equal(at(source,3),3);
+  assert.equal(at('say:只有一句;',0),null);assert.equal(at('',undefined),null);
+  assert.equal(at('say:甲;\nchoose:去:road;\nlabel:road;\nend;',1),1);
+  const result=commitBranchSession(source,0,createBranchSession(source,0,0,'after'),data(),generator(),()=>'branch_route');
+  assert.ok(result.source.indexOf('第一句')<result.source.indexOf('choose:'));
+  assert.ok(result.source.indexOf('choose:')<result.source.indexOf('第二句'));
+});
+
 test('preferred native insertion point is explicit and mid-continuation points resolve to the complete statement',()=>{
   const source='say:第一句\n  -speaker=林;\nend;';
   const session=createBranchSession(source,2,1);

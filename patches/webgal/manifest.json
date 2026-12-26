@@ -220,6 +220,10 @@
     {
       "file": "0055-keep-media-seek-and-pause-in-sync.patch",
       "sha256": "70f37bb50c6c97e19c265e791554ee0171262e2c834d92e19fa5bbf90fbf50eb"
+    },
+    {
+      "file": "0056-keep-language-choice-keyboard-off-the-game.patch",
+      "sha256": "f114aea7692d3806804613c151e13933aee632dea240f37d7c70b3beecbf8308"
     }
   ]
 }

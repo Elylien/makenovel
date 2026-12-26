@@ -320,6 +320,10 @@
     {
       "file": "0080-fit-editor-commands-and-navigate-wide-toolbars.patch",
       "sha256": "6641ad6866c946b5854ab620e90ce08f708414e18c3a23ceb49aa02dc3ba3b9a"
+    },
+    {
+      "file": "0081-keep-saving-after-branches-and-steady-the-scene-toolbar.patch",
+      "sha256": "0ec41611a52fca737f5db3a90ddfe5598c5f76e8a48e361195927687b916ee95"
     }
   ]
 }

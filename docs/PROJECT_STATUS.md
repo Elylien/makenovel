@@ -52,7 +52,7 @@ Studio 的剧本查找页支持跨场景对白批改。作者可按句审阅和�
 
 ## 未完成事项
 
-后续重点包括[新作者试用](evidence/AT50_TRIAL.md)和干净 Windows 环境交付验证。远程 Fork 尚未切换，当前保留[本地重放与重建](integrations/MAINTENANCE_REHEARSAL.md)。按[路线图](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)更新进度。
+2026-12-26 起，[新作者试用](evidence/AT50_TRIAL.md)和干净 Windows 环境交付验证按项目所有者的决定不再安排，状态仍为未验证。RC26 之后的[五项桌面修复](evidence/DESKTOP_ACCEPTANCE_20261226.md)尚待打包。远程 Fork 尚未切换，当前保留[本地重放与重建](integrations/MAINTENANCE_REHEARSAL.md)。按[路线图](PROJECT_REVIEW_AND_ROADMAP.md#近期工作)更新进度。
 
 **仍需验证的场景** 包括更多模板组件、断线重连、预设全部参数与站位组合、真实 IME、音频扩展、更多调用深度与跨场景条件组合，以及多端并发写入。两种播放器均已通过[双层调用改选、单槽覆盖失败和恢复中断测试](evidence/TEMPLATES_0035.md#存档与重置)。详见[问题清单](KNOWN_ISSUES.md)。
 

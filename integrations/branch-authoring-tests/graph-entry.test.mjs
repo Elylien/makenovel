@@ -27,12 +27,14 @@ async function harness(source='say:第一句 -clear;\nsay:第二句 -clear;\nend
   let saves=0;
   const document=new SceneDocument({read:async()=>({text:source,revision:'a'.repeat(64)}),save:async text=>{saves++;return{text,revision:'b'.repeat(64)};}},{read:()=>null,write:()=>{},clear:()=>{}});
   await document.load();globalThis.__branchDocument=document;globalThis.__branchSelectedLine=0;
-  globalThis.document={activeElement:null};globalThis.HTMLElement=class{};globalThis.HTMLInputElement=class extends HTMLElement{};globalThis.HTMLTextAreaElement=class extends HTMLElement{};
+  const listeners=new Set();globalThis.window={addEventListener:(type,fn)=>type==='keydown'&&listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)};
+  const body={};let modal=null;globalThis.document={activeElement:null,body,querySelector:()=>modal};globalThis.HTMLElement=class{};globalThis.HTMLInputElement=class extends HTMLElement{};globalThis.HTMLTextAreaElement=class extends HTMLElement{};
   const hooks=new Hooks();let tree;const props={targetPath:'games/test/game/scene/start.txt',targetName:'start.txt'};
   const render=()=>{tree=hooks.render(Graph,props);hooks.commit();return tree;};render();
   const open=()=>find(tree,node=>node.type==='button'&&node.props.children==='创建选择分支').props.onClick();
   const wizard=()=>find(tree,node=>node.type==='branch-wizard');
-  return{document,hooks,props,render,open,wizard,get tree(){return tree;},get saves(){return saves;}};
+  const press=(key,target=body,extra={})=>{const event={key,ctrlKey:true,target,defaultPrevented:false,preventDefault(){this.defaultPrevented=true;},stopPropagation(){},...extra};for(const fn of [...listeners])fn(event);return event.defaultPrevented;};
+  return{document,hooks,props,render,open,wizard,press,listeners,body,setModal:value=>{modal=value;},get tree(){return tree;},get saves(){return saves;}};
 }
 
 test('graph entry opens comment-only scene without registering identity, changing draft or saving',async()=>{
@@ -41,14 +43,14 @@ test('graph entry opens comment-only scene without registering identity, changin
   assert.equal(h.document.getSnapshot().text,source);assert.equal(h.document.getSnapshot().canUndo,false);assert.equal(h.saves,0);
 });
 
-test('focused native row wins over preview position, including the first statement',async()=>{
+test('a branch created after writing a line defaults to following that line',async()=>{
   const h=await harness();globalThis.__branchSelectedLine=3;
   const field=new HTMLElement();field.closest=()=>({dataset:{sourceStartLine:'0'}});
-  h.tree.props.onFocusCapture({target:field});h.open();await flush();h.render();assert.equal(h.wizard().props.initialSession.beforeLine,0);
+  h.tree.props.onFocusCapture({target:field});h.open();await flush();h.render();assert.equal(h.wizard().props.initialSession.beforeLine,1);
 });
 
-test('first preview line is a valid insertion point and no selection defaults before existing end',async()=>{
-  const h=await harness();globalThis.__branchSelectedLine=1;h.open();await flush();h.render();assert.equal(h.wizard().props.initialSession.beforeLine,0);
+test('first preview line is continued from and no selection defaults before existing end',async()=>{
+  const h=await harness();globalThis.__branchSelectedLine=1;h.open();await flush();h.render();assert.equal(h.wizard().props.initialSession.beforeLine,1);
   const next=await harness();next.open();await flush();next.render();assert.equal(next.wizard().props.initialSession.beforeLine,2);
 });
 
@@ -71,4 +73,21 @@ test('wizard composition and save shortcuts cannot reach the underlying graphica
   const h=await harness();h.open();await flush();h.render();h.tree.props.onCompositionStartCapture();assert.equal(h.document.getSnapshot().isComposing,false);
   let prevented=false;h.tree.props.onKeyDownCapture({key:'s',ctrlKey:true,nativeEvent:{isComposing:false},preventDefault(){prevented=true;},stopPropagation(){}});
   assert.equal(prevented,false);assert.equal(h.saves,0);
+});
+
+test('closing the wizard returns the keyboard to the editor and Ctrl S works straight away',async()=>{
+  const h=await harness();h.open();await flush();h.render();
+  const root={focused:0,focus(){this.focused++;}};h.tree.props.ref.current=root;
+  assert.equal(h.press('s'),false);assert.equal(h.saves,0);
+  h.document.edit('say:加入分支 -clear;\nend;');h.wizard().props.onClose();h.render();
+  globalThis.document.activeElement=h.body;await new Promise(resolve=>setTimeout(resolve,80));assert.equal(root.focused,1);
+  assert.equal(h.press('s'),true);await flush();assert.equal(h.saves,1);assert.equal(h.document.getSnapshot().status,'saved');
+});
+
+test('body shortcuts leave fields, open dialogs, composition and unmounted editors alone',async()=>{
+  const h=await harness();h.document.edit('say:草稿 -clear;\nend;');h.render();
+  assert.equal(h.press('s',{}),false);h.setModal({});assert.equal(h.press('s'),false);h.setModal(null);
+  h.press('s',h.body,{isComposing:true});assert.equal(h.press('s',h.body,{defaultPrevented:true}),true);
+  await flush();assert.equal(h.saves,0);
+  h.hooks.unmount();assert.equal(h.listeners.size,0);
 });

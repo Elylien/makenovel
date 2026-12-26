@@ -62,7 +62,7 @@ async function harness(){
   const transport={read:async()=>({text:'say:原文 -clear; @makenovel-node test-say',revision:A}),save:async text=>({text,revision:B})};
   const document=new SceneDocument(transport,{read:()=>null,write:()=>{},clear:()=>{}});await document.load();
   globalThis.__graphDocument=document;
-  globalThis.document={activeElement:null};
+  globalThis.document={activeElement:null};globalThis.window={addEventListener(){},removeEventListener(){}};
   globalThis.HTMLInputElement=class {};
   globalThis.HTMLTextAreaElement=class {};
   const graph=new Hooks(); const path='games/甲/game/scene/start.txt';
@@ -247,7 +247,7 @@ test('director modal composition and save shortcuts do not reach the main graph'
   const h=await harness();find(h.tree,node=>node.type==='button'&&node.props.children==='舞台与声音').props.onClick();
   await Promise.resolve();await Promise.resolve();const tree=h.render();
   tree.props.onCompositionStartCapture();assert.equal(h.document.getSnapshot().isComposing,false);
-  let prevented=0;tree.props.onKeyDownCapture({ctrlKey:true,key:'s',preventDefault(){prevented++;}});
+  let prevented=0;tree.props.onKeyDownCapture({ctrlKey:true,key:'s',nativeEvent:{isComposing:false},preventDefault(){prevented++;}});
   assert.equal(prevented,0); // The modal owns this event and its own local draft.
   h.say.unmount();h.graph.unmount();
 });

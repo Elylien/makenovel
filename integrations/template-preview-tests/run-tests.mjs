@@ -41,7 +41,8 @@ await build({
 });
 // Exercise the real startup language effect without mounting unrelated engine UI.
 const languageStubs = {
-  react: `export const useEffect = fn => globalThis.__templateLanguageTest.effects.push(fn);
+  react: `export const useRef = current => ({ current });
+    export const useEffect = fn => globalThis.__templateLanguageTest.effects.push(fn);
     export const useState = initial => [globalThis.__templateLanguageTest.shown ?? initial,
       value => { globalThis.__templateLanguageTest.shown = value; }];`,
   'react/jsx-runtime': `export const Fragment = 'fragment';

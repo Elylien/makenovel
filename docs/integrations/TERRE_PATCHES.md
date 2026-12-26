@@ -1,6 +1,6 @@
 # Terre 补丁重放
 
-MakeNovel `0.0.35` 的 80 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
+MakeNovel `0.0.35` 的 81 份 Terre 顺序补丁使用上游提交 `cf73dd58535d3ef15bddf0852adee153fa92d7da`。第 26 份提供跨场景引用查询。[引用检查记录](../evidence/ROUND36_ASSET_REFERENCES.md)
 
 第 27 份接入素材面板、影响预览和按摘要提交的服务。第 28 份增加配置草稿恢复，并让 SVG 解析依赖复用上游冻结锁中的 sax 1.4.4，使安装、构建和导出继续使用同一份锁文件。工作台与 CLI 源码随根仓分发。[清单与 SHA-256](../../patches/terre/manifest.json) · [归集文件与源码树](../evidence/local/round38/patch.json)
 
@@ -52,7 +52,7 @@ MakeNovel `0.0.35` 的 80 份 Terre 顺序补丁使用上游提交 `cf73dd58535d
 
 第 60 份[固定编辑器的 CommonJS 加载规则](../../patches/terre/0060-deterministic-editor-commonjs.patch)。对生产构建使用 `strictRequires: true`，在首次请求模块时执行初始化。语言服务依赖含条件加载，交给打包器自动判断时，两次独立构建出现过不同的加载代码。复验见[离线重建](MAINTENANCE_REHEARSAL.md)。
 
-第 61 至 80 份与 Studio 0.0.35 配套。文件名与 SHA-256 见[清单](../../patches/terre/manifest.json)。
+第 61 至 81 份与 Studio 0.0.35 配套。文件名与 SHA-256 见[清单](../../patches/terre/manifest.json)。
 
 | 顺序 | 改动 |
 | --- | --- |
@@ -74,8 +74,9 @@ MakeNovel `0.0.35` 的 80 份 Terre 顺序补丁使用上游提交 `cf73dd58535d
 | 78 | 在作品库或项目配置中按时间选择模板备份。按页读取本作品的记录，预览和恢复时复核文件版本，中断时优先恢复现场 |
 | 79 | Windows 导出失败时尝试在本次新目录写入未完成标记，不覆盖已有文件。复制被拒时向 Studio 传递阶段、时间、错误码和文件名，供发布页诊断 |
 | 80 | 让 33 个语句命令适配窄窗。功能区超宽时提供翻页和滚轮操作，键盘焦点自动移入可见区。恢复系统对比色，并补齐已有的英、日、韩翻译条目 |
+| 81 | 分支、短对话等表单关闭后把键盘交还编辑区，焦点落在页面空白处时仍可保存和撤销。新分支默认接在刚写的句子之后。输入法组字时工具栏高度不变，不再误报待处理文件。作品库「设置」按钮的读屏名称与文字一致 |
 
-第 73 至 80 份的验证见[模板、资源与玩家菜单](../evidence/TEMPLATES_0035.md)。模板样式与动画需要 WebGAL 第 47、48 份补丁。鉴赏影片的 `-video` 参数需要 WebGAL 第 53 份补丁。
+第 73 至 80 份的验证见[模板、资源与玩家菜单](../evidence/TEMPLATES_0035.md)，第 81 份见[桌面实操验收与修复](../evidence/DESKTOP_ACCEPTANCE_20261226.md)。模板样式与动画需要 WebGAL 第 47、48 份补丁。鉴赏影片的 `-video` 参数需要 WebGAL 第 53 份补丁。
 
 WebGAL 的独立补丁顺序与变更说明见[运行时清单](../../patches/webgal/manifest.json)和[运行时补丁](RUNTIME_PATCHES.md)。
 

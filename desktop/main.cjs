@@ -190,7 +190,12 @@ function secureSession(targetSession) {
 
 function attachWindowPolicy(win, kind) {
   const contents = win.webContents;
-  const openPlayer = url => openGameWindow(url, windows.ownerOf(win));
+  const openPlayer = url => {
+    const record = windows.ownerOf(win);
+    // Only the editor itself can hold unsaved text for the page it opens.
+    if (record?.window === win) void playSaved(url, record).catch(error => reportError('打开游玩窗口失败', error, win));
+    else openGameWindow(url, record);
+  };
   contents.setWindowOpenHandler(({ url }) => {
     const target = classifyNavigation(url, config.origin);
     if (target === 'game' || target === 'preview') openPlayer(url);
@@ -216,6 +221,28 @@ function attachWindowPolicy(win, kind) {
   contents.on('render-process-gone', (_event, details) => {
     reportError('页面进程停止', new Error(`页面已停止（${details.reason}）。作品文件保留，可重新打开窗口或重启程序。`), win);
   });
+}
+
+const askingToPlay = new Set();
+/** The player reads files. Never let it show an older script without saying so. */
+async function playSaved(url, record) {
+  if (askingToPlay.has(record)) return;
+  askingToPlay.add(record);
+  try {
+    const state = await checkEditorSaved(ipcMain, record.window).then(() => 'saved', error => error.code || 'EDITOR_UNAVAILABLE');
+    if (record.window.isDestroyed()) return;
+    if (state !== 'saved') {
+      const choice = await dialog.showMessageBox(record.window, {
+        type: 'warning', title: '试玩已保存的版本',
+        message: state === 'EDITOR_PENDING' ? '有修改还没有保存，试玩时看不到这些修改。' : '暂时无法确认是否有未保存的修改。',
+        detail: '试玩读取已保存的作品。要试玩最新内容，请返回编辑，完成输入并关闭编辑中的对话框，按 Ctrl+S 保存后再试玩。',
+        buttons: ['返回编辑', '试玩已保存版本'], defaultId: 0, cancelId: 0,
+      });
+      if (record.window.isDestroyed()) return;
+      if (choice.response !== 1) { focusWindow(record.window); return; }
+    }
+    return openGameWindow(url, record);
+  } finally { askingToPlay.delete(record); }
 }
 
 function openGameWindow(rawUrl, record = activeEditor()) {
@@ -517,7 +544,9 @@ function createMenus() {
       { label: '在独立窗口游玩当前作品', accelerator: 'F6', click: menuAction(() => {
         const game = getCurrentGame();
         if (!game) throw new Error('请先打开一个作品，或在作品首页点击游玩。');
-        openGameWindow(game.url);
+        // From a player window this only returns to the game already on screen.
+        if (playerGames.has(activeWindow())) openGameWindow(game.url);
+        else return playSaved(game.url, game.record);
       }) },
       { label: '返回编辑器', accelerator: 'F7', click: returnToEditor },
       { label: '重新载入当前游玩窗口…', accelerator: 'F8', click: menuAction(reloadActiveGame) },
@@ -617,7 +646,7 @@ if (config && app.requestSingleInstanceLock()) {
       if (action === 'play') {
         const current = getCurrentGame(win);
         if (!current || current.name !== game) throw new Error('请重新打开当前作品。');
-        openGameWindow(current.url, current.record);
+        await playSaved(current.url, current.record);
         return;
       }
       if (action === 'check') return experience.progress(root, game);

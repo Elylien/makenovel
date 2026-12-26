@@ -9,7 +9,8 @@ const { createRequire } = require('node:module');
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 async function fixture(dataRoot = path.resolve(__dirname, '../.scratch/multiwindow-fixture-desktop')) {
-  const instances = [], handlers = new Map(), dialogs = [];
+  const instances = [], handlers = new Map(), dialogs = [], ipc = new EventEmitter();
+  const answers = [];
   let focused, menu, starts = 0, stops = 0, releases = 0;
   let pendingWrite = false;
   const authorData = path.resolve(__dirname, '../.scratch/multiwindow-fixture-author');
@@ -24,7 +25,11 @@ async function fixture(dataRoot = path.resolve(__dirname, '../.scratch/multiwind
       this.webContents.mainFrame = { url: '' }; this.webContents.getURL = () => this.url;
       this.webContents.setWindowOpenHandler = handler => { this.popup = handler; };
       this.webContents.reload = () => { this.reloads = (this.reloads || 0) + 1; };
-      this.webContents.send = () => {};
+      this.webContents.send = (channel, token) => {
+        if (channel !== 'makenovel-asset-write-check') return;
+        if (this.unresponsive) throw new Error('page is gone');
+        ipc.emit('makenovel-asset-write-state', { sender: this.webContents, senderFrame: this.webContents.mainFrame }, token, !this.dirty);
+      };
       instances.push(this);
     }
     static getFocusedWindow() { return focused?.destroyed ? null : focused; }
@@ -78,8 +83,8 @@ async function fixture(dataRoot = path.resolve(__dirname, '../.scratch/multiwind
   };
   const electron = { app, BrowserWindow, nativeTheme: { themeSource: 'system' },
     Menu: { buildFromTemplate: value => value, setApplicationMenu: value => { menu = value; } },
-    ipcMain: { handle: (name, value) => handlers.set(name, value) },
-    dialog: { showMessageBox: async (win, options) => { dialogs.push(options); return { response: 0 }; }, showMessageBoxSync: () => 0,
+    ipcMain: Object.assign(ipc, { handle: (name, value) => handlers.set(name, value) }),
+    dialog: { showMessageBox: async (win, options) => { dialogs.push(options); return { response: answers.shift() ?? 0 }; }, showMessageBoxSync: () => 0,
       showErrorBox: (title, message) => { throw new Error(title + ': ' + message); } },
     shell: { openPath: async () => '' }, session: { defaultSession: targetSession, fromPartition: () => targetSession } };
   const filename = path.join(__dirname, 'main.cjs'), localRequire = createRequire(filename);
@@ -104,7 +109,7 @@ async function fixture(dataRoot = path.resolve(__dirname, '../.scratch/multiwind
   await settle();
   const invoke = (name, win, ...args) => handlers.get(name)({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, ...args);
   const click = async label => { const item = menu.flatMap(group => group.submenu).find(i => i.label === label); assert.ok(item, label); await item.click(); await settle(); };
-  return { ...sandbox.module.exports, instances, invoke, handlers, click, app, config, dialogs, workbenches,
+  return { ...sandbox.module.exports, instances, invoke, handlers, click, app, config, dialogs, answers, workbenches,
     appearance: () => menu.flatMap(group => group.submenu).find(item => item.label === '外观').submenu,
     nativeTheme: electron.nativeTheme,
     focused: () => focused, counts: () => ({ starts, stops, releases }), pending: value => { pendingWrite = value; } };
@@ -214,9 +219,31 @@ test('library bridge and native window menu preserve the current editor document
 test('iframe open button and F6 reuse one player and override a supplied foreign session', async () => {
   const f = await fixture(), a = await f.openProject('alpha');
   a.focus(); await f.click('在独立窗口游玩当前作品'); const player = f.instances.at(-1);
-  a.popup({ url: f.config.origin + '/games/alpha?makenovelPreviewSession=foreign-session' });
+  a.popup({ url: f.config.origin + '/games/alpha?makenovelPreviewSession=foreign-session' }); await settle();
   assert.equal(f.instances.at(-1), player); assert.equal(f.instances.length, 3);
   assert.equal(new URL(player.url).searchParams.get('makenovelPreviewSession'), f.windows.get('alpha').previewSessionId);
+});
+
+test('playing with unsaved text asks first instead of silently showing the older script', async () => {
+  const f = await fixture(), a = await f.openProject('alpha'); a.dirty = true;
+  a.focus(); await f.click('在独立窗口游玩当前作品');
+  assert.equal(f.instances.length, 2); assert.equal(f.focused(), a);
+  assert.match(f.dialogs.at(-1).message, /还没有保存/); assert.equal(f.dialogs.at(-1).defaultId, 0);
+  a.popup({ url: f.config.origin + '/games/alpha/' }); await settle();
+  assert.equal(f.dialogs.length, 2); assert.equal(f.instances.length, 2);
+  await f.invoke('makenovel-studio', a, 'play'); assert.equal(f.dialogs.length, 3); assert.equal(f.instances.length, 2);
+  f.answers.push(1); await f.click('在独立窗口游玩当前作品');
+  const player = f.instances.at(-1); assert.equal(f.instances.length, 3); assert.match(player.url, /games\/alpha/);
+  // Pressing F6 inside the game is not a request to load anything again.
+  player.focus(); await f.click('在独立窗口游玩当前作品'); assert.equal(f.dialogs.length, 4);
+  a.dirty = false; a.focus(); await f.click('在独立窗口游玩当前作品');
+  assert.equal(f.dialogs.length, 4); assert.equal(f.focused(), player); assert.equal(f.instances.length, 3);
+});
+
+test('an editor that cannot answer is reported as unknown, not as saved', async () => {
+  const f = await fixture(), a = await f.openProject('alpha'); a.unresponsive = true;
+  a.focus(); await f.click('在独立窗口游玩当前作品');
+  assert.match(f.dialogs.at(-1).message, /无法确认/); assert.equal(f.instances.length, 2);
 });
 
 test('cancelling dirty-window exit never reaches backend shutdown', async () => {
