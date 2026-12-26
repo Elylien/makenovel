@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adaptGameManifest, hash, inside, listFiles } from './package-files.mjs';
+import { engineLicenses } from './engine-licenses.mjs';
 import { loadEngine } from '../../player/protocol.mjs';
 import handbook from '../../desktop/help-window.cjs';
 
@@ -93,9 +94,13 @@ export async function collectPlayerFiles(runtime, output) {
   await write('resources/engine-files.json', pretty({ engineFiles }));
   for (const [source, name] of [['LICENSE', 'LICENSE.MakeNovel.txt'], ['vendor/WebGAL/LICENSE', 'LICENSE.WebGAL.txt'],
     ['vendor/WebGAL/node_modules/@pixi/unsafe-eval/LICENSE', 'LICENSE.PixiStaticShaders.txt'],
+    ['vendor/WebGAL/packages/webgal/src/assets/fonts/LICENSE-ResourceHanRounded', 'LICENSE.Fonts.txt'],
+    ['vendor/WebGAL/packages/webgal/src/assets/se/license.txt', 'LICENSE.Sounds.txt'],
+    ['player/notices/GPL-3.0.txt', 'LICENSE.GPL-3.0.txt'],
     ['THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'], ['patches/webgal/manifest.json', 'webgal-patches.json']]) {
     await copy(source, `resources/notices/${name}`);
   }
+  await write('resources/notices/LICENSES.Engine.txt', await engineLicenses(path.join(root, 'vendor/WebGAL')));
   await write('使用说明.txt', instructions);
   for (const [source, digest] of sources) {
     if (hash(await fs.readFile(source)) !== digest) throw new Error(`Player input changed during build: ${source}`);
