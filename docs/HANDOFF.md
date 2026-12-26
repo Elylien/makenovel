@@ -8,7 +8,7 @@
 
 **Player 安装程序**　已由 MSI 改为 EXE。错误 1926 来自 Windows Installer，新安装程序不经过它，可在非系统盘直接升级，也能接管旧 MSI。ZIP 与安装程序在 `.local/player-delivery/0.0.35-20261227-000351-7675b519/`，沿用 RC26 播放器内容，RC26 归档仍是 MSI，未替换。[原因与结果](evidence/PLAYER_SETUP_20261227.md)
 
-**公开发布**　[v0.0.35](https://github.com/Elylien/makenovel/releases/tag/v0.0.35) 只含 Player 安装程序，由标签处源码重新构建，含语言页键盘修复，并随附引擎依赖、字体和音效的许可。Studio 尚未公开发布，仍以本机 RC26 为准。安装包未签名。
+**公开发布**　[v0.0.35](https://github.com/Elylien/makenovel/releases/tag/v0.0.35) 含 Player 安装程序和 Studio、Player 套件 ZIP。Player 由标签处源码构建，Studio 由 `bc5df82` 构建，只多出许可文件的改动。两者随附引擎、编辑器依赖、字体和音效的许可，均未签名。解压后的套件已用 `studio-blank-native` 走通新建、发布、导出和续玩。
 
 **模板兼容性**　RC18 及更早版本在替换模板或编辑样式前请备份工程。新版可核对文件差异、选择旧版本并撤回恢复。历史备份保存在资料库，迁移前请一并备份。[已知风险](KNOWN_ISSUES.md#模板替换与样式编辑)
 

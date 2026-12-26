@@ -165,7 +165,7 @@ const accept = (...titles) => app.evaluate((_, titles) => { globalThis.accept = 
 const calls = () => app.evaluate(() => globalThis.calls);
 async function stop() {
   if (!app) return;
-  result.dialogs.push(...await calls().catch(() => []));
+  result.dialogs.push(...(await calls().catch(() => []) ?? []));
   const running = app;
   app = null;
   if (result.failure) {
