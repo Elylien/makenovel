@@ -1,3 +1,4 @@
+import { editorLicenses, engineLicenses } from './engine-licenses.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { adaptGameManifest, hash, inside, listFiles } from './package-files.mjs';
@@ -206,7 +207,7 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await copyFile(path.join(runtimeRoot, 'electron.exe'), path.join(outputRoot, 'MakeNovel.exe'));
   await copyTree(desktopRoot, path.join(outputRoot, 'resources/app'), relative =>
     !/(^|\/)(node_modules|\.git|test|tests)(\/|$)/.test(relative) && !/\.test\.[cm]?js$/.test(relative) &&
-    (!relative.startsWith('lesson-assets/') || relative.endsWith('.png')) && relative !== 'package.json');
+    (!relative.startsWith('lesson-assets/') || relative.endsWith('.png')) && !relative.startsWith('notices/') && relative !== 'package.json');
   const player = await collectPlayerFiles(runtimeRoot);
   if (player.version !== rootManifest.version) throw new Error('Studio and Player versions differ.');
   await writeGenerated('resources/app/package.json', JSON.stringify({
@@ -254,6 +255,11 @@ export async function packageDesktop({ repoRoot, runtimeRoot, nodePath, outputRo
   await copyFile(path.join(repoRoot, 'vendor/WebGAL/packages/parser/build/cjs/index.cjs'), path.join(outputRoot, 'resources/game-manifest/native-parser/index.cjs'));
   await copyFile(path.join(repoRoot, 'vendor/WebGAL/node_modules/@pixi/unsafe-eval/LICENSE'), path.join(outputRoot, 'resources/notices/LICENSE.PixiStaticShaders.txt'));
   for (const [source, target] of [['LICENSE', 'LICENSE.MakeNovel.txt'], ['vendor/WebGAL/LICENSE', 'LICENSE.WebGAL.txt'], ['vendor/WebGAL_Terre/LICENSE', 'LICENSE.Terre.txt'], ['upstream.lock.json', 'upstream.lock.json'], ['scripts/desktop/runtime.lock.json', 'desktop-runtime.lock.json'], ['.local/runtime-sync/runtime-build.json', 'runtime-build.json'], ['.local/runtime-sync/editor-build.json', 'editor-build.json']]) await copyFile(path.join(repoRoot, source), path.join(outputRoot, 'resources/notices', target));
+  for (const [source, target] of [['THIRD_PARTY_NOTICES.md'], ['desktop/notices/THIRD_PARTY_STUDIO.md'], ['desktop/notices/LICENSE.JetBrainsMono.txt'],
+    ['player/notices/GPL-3.0.txt', 'LICENSE.GPL-3.0.txt'], ['vendor/WebGAL/packages/webgal/src/assets/fonts/LICENSE-ResourceHanRounded', 'LICENSE.Fonts.txt'],
+    ['vendor/WebGAL/packages/webgal/src/assets/se/license.txt', 'LICENSE.Sounds.txt']]) await copyFile(path.join(repoRoot, source), path.join(outputRoot, 'resources/notices', target ?? path.basename(source)));
+  await writeGenerated('resources/notices/LICENSES.Engine.txt', await engineLicenses(path.join(repoRoot, 'vendor/WebGAL')), 'License files of installed engine dependencies');
+  await writeGenerated('resources/notices/LICENSES.Editor.txt', await editorLicenses(terreRoot), 'License files of installed editor dependencies');
   await writeGenerated('使用说明.txt', 'MakeNovel 桌面创作套件\r\n\r\n双击 MakeNovel.exe。请保留整个文件夹，不能只复制 EXE。\r\n编辑器、预览与导出游戏均为独立程序窗口。首次使用的数据与日志位于用户 AppData 的 MakeNovel Studio 目录。\r\n本包不含本地旧作品或私有输入；使用菜单导入作品副本。\r\n本开发包没有发行签名；Windows 游戏导出仍使用锁定上游 Electron 29.3.3 壳。\r\n来源、依赖和逐文件校验见 makenovel-desktop.json 与 resources/notices。\r\n', 'Generated package instructions');
   for (const name of desktopGuides) {
     const source = path.join(repoRoot, 'docs', name);

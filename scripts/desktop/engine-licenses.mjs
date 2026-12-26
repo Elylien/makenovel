@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 // Build tools listed as dependencies upstream. They are not part of the page.
-const buildOnly = new Set(['sass', 'vite-plugin-package-version']);
+const buildOnly = new Set(['sass', 'vite-plugin-package-version', 'postcss', '@codingame/monaco-vscode-rollup-vsix-plugin']);
 const read = async file => JSON.parse(await fs.readFile(file, 'utf8'));
 
 // Follow Node's lookup, so nested versions are found as well.
@@ -14,19 +14,22 @@ async function locate(name, from, stop) {
   }
 }
 
-// License texts of the engine's runtime dependencies, as installed for the
-// build. May include packages that the bundler dropped, never fewer.
-export async function engineLicenses(webgal) {
-  const start = path.join(webgal, 'packages/webgal');
+export const engineLicenses = webgal => bundledLicenses(webgal, 'packages/webgal', 'the MakeNovel player engine (WebGAL)');
+export const editorLicenses = terre => bundledLicenses(terre, 'packages/origine2', 'the MakeNovel editor (WebGAL Terre)');
+
+// License texts of the runtime dependencies of a bundled page, as installed for
+// the build. May include packages that the bundler dropped, never fewer.
+async function bundledLicenses(workspace, packageName, title) {
+  const start = path.join(workspace, packageName);
   const found = new Map();
   const queue = [[start, (await read(path.join(start, 'package.json'))).dependencies, {}]];
   while (queue.length) {
     const [from, required, optional] = queue.shift();
     for (const name of new Set([...Object.keys(required ?? {}), ...Object.keys(optional ?? {})])) {
       if (buildOnly.has(name)) continue;
-      const folder = await locate(name, from, webgal);
+      const folder = await locate(name, from, workspace);
       if (!folder) {
-        if (required?.[name] && !optional?.[name]) throw new Error(`Engine dependency is not installed: ${name}`);
+        if (required?.[name] && !optional?.[name]) throw new Error(`Bundled dependency is not installed: ${name}`);
         continue;
       }
       const meta = await read(path.join(folder, 'package.json'));
@@ -39,7 +42,7 @@ export async function engineLicenses(webgal) {
         }
       }
       const license = typeof meta.license === 'string' ? meta.license : meta.license?.type ?? meta.licenses?.map(x => x.type).join(', ');
-      if (!license && !texts.length) throw new Error(`Engine dependency has no license information: ${id}`);
+      if (!license && !texts.length) throw new Error(`Bundled dependency has no license information: ${id}`);
       const source = typeof meta.repository === 'string' ? meta.repository : meta.repository?.url ?? meta.homepage;
       const author = typeof meta.author === 'string' ? meta.author : meta.author?.name;
       found.set(id, { license, source, author, texts });
@@ -47,7 +50,7 @@ export async function engineLicenses(webgal) {
     }
   }
   const ids = [...found.keys()].sort((a, b) => (a < b ? -1 : 1));
-  return 'Runtime dependencies of the MakeNovel player engine (WebGAL)\n\n' + ids.map(id => {
+  return `Runtime dependencies of ${title}\n\n` + ids.map(id => {
     const { license, source, author, texts } = found.get(id);
     return ['='.repeat(72), id, `License: ${license ?? 'see below'}`, author && `Author: ${author}`, source && `Source: ${source}`, '',
       texts.join('\n\n') || 'The package declares this license without including its text.', ''].filter(line => line !== undefined).join('\n');
